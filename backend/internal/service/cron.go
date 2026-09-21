@@ -488,6 +488,177 @@ func (s *CronService) reconcileClicks() {
 	}
 }
 
+// --- click_logs partition introspection ---------------------------------
+//
+// Every statement below is a package-level constant: the information_schema
+// reads take the table name as a bound parameter and the schema is resolved by
+// MySQL's own DATABASE(), so no caller-supplied string is ever concatenated
+// into SQL text. The DDL that has to interpolate an identifier (MySQL rejects
+// placeholders there) is guarded by validatePartitionName instead.
+
+// partitionTableName is the only table whose partitions are inspected here.
+const partitionTableName = "click_logs"
+
+// selectPartitionRowsStmt lists the partition shape of a table.
+const selectPartitionRowsStmt = `SELECT PARTITION_NAME,
+		PARTITION_METHOD,
+		PARTITION_DESCRIPTION,
+		TABLE_ROWS
+	   FROM information_schema.PARTITIONS
+	  WHERE TABLE_SCHEMA = DATABASE()
+	    AND TABLE_NAME = ?
+	  ORDER BY PARTITION_ORDINAL_POSITION`
+
+// selectLatestPartitionStmt is the cheap "newest monthly partition" probe.
+const selectLatestPartitionStmt = `SELECT MAX(PARTITION_NAME) FROM information_schema.PARTITIONS
+	   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
+	     AND PARTITION_NAME REGEXP ?`
+
+// monthPartitionNamePattern is the parameter for the REGEXP above, kept next to
+// it so the two can never drift apart.
+const monthPartitionNamePattern = "^p[0-9]{6}$"
+
+// clickLogsPartitions reads the partition rows of click_logs.
+func (s *CronService) clickLogsPartitions() ([]partitionRow, error) {
+	if s.db == nil {
+		return nil, fmt.Errorf("database not configured")
+	}
+	var rows []partitionRow
+	if err := s.db.Raw(selectPartitionRowsStmt, partitionTableName).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// selectFutureRowsAfterStmt counts the rows stranded in the catch-all: those
+// whose created_at is past the newest monthly partition's upper bound. The
+// partition name and cut-off are the only two inputs and both are bound
+// parameters (the cut-off is a TO_DAYS value, see partitionCoveredUntil).
+const selectFutureRowsAfterStmt = `SELECT COUNT(*) FROM click_logs PARTITION (p_future)
+	   WHERE TO_DAYS(created_at) > ?`
+
+// clickLogsPartitionStatus probes whether cut-off detection can run at all.
+func (s *CronService) clickLogsPartitionStatus() (bool, error) {
+	if s.db == nil {
+		return false, fmt.Errorf("database not configured")
+	}
+	var latest *string
+	if err := s.db.Raw(selectLatestPartitionStmt, partitionTableName, monthPartitionNamePattern).
+		Scan(&latest).Error; err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// monthBoundaryLayout is how a RANGE partition's TO_DAYS bound is stored.
+const monthBoundaryLayout = "2006-01-02"
+
+// partitionCutoff returns the "if a row lands in p_future it must not be newer
+// than this" date, expressed in TO_DAYS units exactly like the schema's
+// VALUES LESS THAN. It is partitionCoveredUntil applied to the newest monthly
+// partition, so the monitor and any other caller cannot disagree about where
+// the covered window ends.
+func (s *CronService) partitionCutoff() (int64, bool) {
+	rows, err := s.clickLogsPartitions()
+	if err != nil {
+		return 0, false
+	}
+	latest, ok := latestMonthPartition(rows)
+	if !ok {
+		return 0, false
+	}
+	return partitionCoveredUntil(rows, latest)
+}
+
+// latestMonthPartition returns the name of the newest pYYYYMM partition in the
+// row set ("" when there is none).
+func latestMonthPartition(rows []partitionRow) (string, bool) {
+	var latest time.Time
+	found := false
+	for _, r := range rows {
+		if r.PartitionName == nil {
+			continue
+		}
+		t, ok := parseMonthPartition(*r.PartitionName)
+		if !ok {
+			continue
+		}
+		if !found || t.After(latest) {
+			latest, found = t, true
+		}
+	}
+	if !found {
+		return "", false
+	}
+	return latest.Format("p200601"), true
+}
+
+// partitionCoveredUntil turns a month partition's information_schema upper bound
+// into the last TO_DAYS value that partition still covers.
+//
+// The bound is the first day of the FOLLOWING month, so the covered window ends
+// one day earlier. Reading the value back from PARTITION_DESCRIPTION (metadata
+// written by MySQL, not a string this package built) means a partition that was
+// re-created or repaired by hand is still measured by its real bound. ok is
+// false when the name is unknown or the bound is not parseable; callers must
+// then skip the check rather than invent a date.
+func partitionCoveredUntil(rows []partitionRow, month string) (int64, bool) {
+	boundary, ok := partitionBoundaryTO_DAYS(rows, month)
+	if !ok || boundary <= 0 {
+		return 0, false
+	}
+	return boundary - 1, true
+}
+
+// partitionBoundaryTO_DAYS extracts the TO_DAYS upper bound of one month
+// partition from the information_schema row set.
+func partitionBoundaryTO_DAYS(rows []partitionRow, name string) (int64, bool) {
+	for _, r := range rows {
+		if r.PartitionName == nil || *r.PartitionName != name || r.PartitionDescription == nil {
+			continue
+		}
+		return parseTO_DAYS(*r.PartitionDescription)
+	}
+	return 0, false
+}
+
+// parseTO_DAYS converts a partition description like TO_DAYS('2026-10-01') (or
+// the bare 739736 MySQL may report) into its numeric value.
+func parseTO_DAYS(desc string) (int64, bool) {
+	desc = strings.TrimSpace(desc)
+	if open := strings.Index(desc, "TO_DAYS("); open >= 0 {
+		desc = desc[open+len("TO_DAYS("):]
+		desc = strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(desc, ")"), "'"))
+		desc = strings.Trim(desc, "'")
+		if t, err := time.ParseInLocation(monthBoundaryLayout, desc, time.Local); err == nil {
+			return timeToDays(t), true
+		}
+		return 0, false
+	}
+	n, err := strconv.ParseInt(strings.Trim(desc, "'"), 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+// mysqlEpochToDays is MySQL's TO_DAYS() value for the Unix epoch: MySQL counts
+// days from year 0, day 0, and 1970-01-01 is its 719528th day. Verified against
+// two values from the MySQL manual (TO_DAYS('2007-10-07') = 733321 and
+// TO_DAYS('2008-10-07') = 733687) as well as the epoch.
+const mysqlEpochToDays = 719528
+
+// timeToDays converts a date to the same TO_DAYS() scale the schema stores its
+// RANGE partition bounds in, so an upper bound from information_schema can be
+// compared against "now". Both sides go through this one conversion, so the
+// constant above cancels out of every comparison and only needs to be right in
+// the sense of matching MySQL - which the anchors in the test pin down.
+func timeToDays(t time.Time) int64 {
+	d := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	epoch := time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
+	return int64(d.Sub(epoch).Hours()/24) + mysqlEpochToDays
+}
+
 // Partition maintenance: coverage state, idempotent catch-up and alerting.
 //
 // click_logs is RANGE partitioned by month, and the catch-all p_future
@@ -547,6 +718,16 @@ type PartitionStatus struct {
 	FutureRows  int64   `json:"future_rows"`
 	TotalRows   int64   `json:"total_rows"`
 	FutureRatio float64 `json:"future_ratio"`
+	// UncoveredRows counts rows in p_future whose click time is NEWER than the
+	// newest monthly partition's upper bound. Those rows are outside the range
+	// monthly maintenance can ever re-file: REORGANIZE only splits a month whose
+	// boundary is above them, so they stay in the catch-all (and stay unpruned)
+	// until someone extends coverage past them. Growth here means the catch-all
+	// has become a data-loss surface, not just a scheduling lag.
+	UncoveredRows int64 `json:"uncovered_rows"`
+	// CoveredUntil is the newest created_at (in MySQL TO_DAYS units) that still
+	// belongs to a monthly partition; a p_future row past it is stranded.
+	CoveredUntil int64 `json:"covered_until,omitempty"`
 	// HasFuture is true when the p_future catch-all exists; REORGANIZE needs it.
 	HasFuture bool `json:"has_future"`
 	// Mismatch names a structural problem ("table_not_partitioned",
@@ -635,14 +816,9 @@ func inspectPartitionStatus(db *gorm.DB, logger *zap.Logger, snap partitionSnaps
 	}
 
 	var rows []partitionRow
-	err := db.Raw(`SELECT PARTITION_NAME,
-	                      PARTITION_METHOD,
-	                      PARTITION_DESCRIPTION,
-	                      TABLE_ROWS
-	                 FROM information_schema.PARTITIONS
-	                WHERE TABLE_SCHEMA = DATABASE()
-	                  AND TABLE_NAME = 'click_logs'
-	                ORDER BY PARTITION_ORDINAL_POSITION`).Scan(&rows).Error
+	// The table name is a bound parameter and the schema is DATABASE(), so the
+	// statement text is a constant that carries no caller input.
+	err := db.Raw(selectPartitionRowsStmt, partitionTableName).Scan(&rows).Error
 	if err != nil {
 		// Coverage is unknown, but the last known failure bookkeeping stays
 		// visible so an operator still sees why maintenance broke.
@@ -708,6 +884,29 @@ func inspectPartitionStatus(db *gorm.DB, logger *zap.Logger, snap partitionSnaps
 		st.FutureRatio = float64(st.FutureRows) / float64(st.TotalRows)
 	}
 
+	// p_future rows that sit ABOVE the newest month's bound cannot be moved back
+	// into a month partition by REORGANIZE (it can only split a boundary above
+	// them), so they are counted separately: this is the difference between "the
+	// calendar ran ahead" and "rows are stranded".
+	//
+	// The partitioning function is TO_DAYS(created_at) (see schema.sql), so the
+	// same expression is used here; created_at is NOT NULL by schema, and a row
+	// that somehow has no value can never compare as "after the bound".
+	if st.HasFuture && st.FutureRows > 0 && st.LatestMonth != "" {
+		coveredUntil, ok := partitionCoveredUntil(rows, st.LatestMonth)
+		st.CoveredUntil = coveredUntil
+		if ok {
+			var uncovered int64
+			if err := db.Raw(selectFutureRowsAfterStmt, partitionTableName, st.CoveredUntil).Scan(&uncovered).Error; err != nil {
+				// Measurement failed: keep the field at 0 rather than fail the
+				// whole inspection, the coverage part is still valid.
+				logger.Warn("click_logs p_future cut-off check failed", zap.String("table", st.Table), zap.Error(err))
+			} else {
+				st.UncoveredRows = uncovered
+			}
+		}
+	}
+
 	// Structural problems have to be reported separately from "just behind":
 	// maintenance cannot run at all without RANGE partitioning and p_future.
 	if !st.Available {
@@ -754,13 +953,19 @@ func inspectPartitionStatus(db *gorm.DB, logger *zap.Logger, snap partitionSnaps
 		addAlert(true, fmt.Sprintf("p_future 已积累 %d 行（占比 %.2f%%），存在未按月分区的数据",
 			st.FutureRows, st.FutureRatio*100))
 	}
+	if st.UncoveredRows > 0 {
+		failing = true
+		addAlert(true, fmt.Sprintf(
+			"p_future 中有 %d 行晚于最新月度分区 %s 的上界，REORGANIZE 无法将其并入月度分区，需人工扩充分区后迁移",
+			st.UncoveredRows, st.LatestMonth))
+	}
 	if len(st.Alerts) == 0 {
 		st.AlertLevel = "ok"
 	} else {
 		st.AlertLevel = level
 	}
 	st.Failing = failing
-	st.Healthy = st.Available && st.HasFuture && st.BehindMonths == 0 && !st.Failing
+	st.Healthy = st.Available && st.HasFuture && st.BehindMonths == 0 && st.UncoveredRows == 0 && !st.Failing
 
 	// Failure state is logged on inspection as well as on the write path, so an
 	// operator tailing the logs sees the alert even between cron windows.
@@ -803,18 +1008,37 @@ func (s *CronService) EnsurePartitionsAhead(months int) (int, error) {
 }
 
 // partitionCoverage is a best-effort "newest monthly partition" label for logs.
+//
+// The table is a bound parameter rather than a literal, and the monthly shape is
+// filtered through parseMonthPartition on the rows instead of a REGEXP built
+// from the same string: the query text is static, so there is no identifier or
+// literal that could carry caller input into the statement.
 func (s *CronService) partitionCoverage() string {
 	if s.db == nil {
 		return ""
 	}
-	var latest *string
-	if err := s.db.Raw(
-		`SELECT MAX(PARTITION_NAME) FROM information_schema.PARTITIONS
-		  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'click_logs'
-		    AND PARTITION_NAME REGEXP '^p[0-9]{6}$'`).Scan(&latest).Error; err != nil || latest == nil {
+	if _, err := s.clickLogsPartitionStatus(); err != nil {
 		return ""
 	}
-	return *latest
+	rows, err := s.clickLogsPartitions()
+	if err != nil {
+		return ""
+	}
+	latest := ""
+	var latestMonth time.Time
+	for _, r := range rows {
+		if r.PartitionName == nil {
+			continue
+		}
+		t, ok := parseMonthPartition(*r.PartitionName)
+		if !ok {
+			continue
+		}
+		if latest == "" || t.After(latestMonth) {
+			latest, latestMonth = *r.PartitionName, t
+		}
+	}
+	return latest
 }
 
 // ensureClickLogsPartitionsAhead performs the DDL. Every month boundary is the

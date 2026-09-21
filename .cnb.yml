@@ -284,6 +284,17 @@
             fi
             echo "PHP 语法检查通过"
 
+        # --- Content-Type 改写行为断言 ---------------------------------------
+        # api_proxy.php 的白名单是一段单引号字符串里的正则字面量。转义写错
+        # （例如把 \' 写成会让字符串提前终止的形式）时语法完全合法，php -l
+        # 抓不到，但运行时 pattern 会变——合法含 '+' 的类型被静默改坏、可渲染
+        # 类型漏拦。这类坑只能靠行为断言守住，见脚本内注释。
+        - name: Content-Type 改写行为断言
+          image: php:8.2-cli
+          script: |
+            set -e
+            php deploy/test_api_proxy_content_type.php
+
         # --- 安全配置断言 -----------------------------------------------------
         # XFF 必须使用覆盖式赋值。追加式（$proxy_add_x_forwarded_for）会把
         # 客户端自带的 X-Forwarded-For 带进后端，访客可据此伪造来源 IP，
@@ -772,6 +783,17 @@ master:
               exit 1
             fi
             echo "PHP 语法检查通过"
+
+        # --- Content-Type 改写行为断言 ---------------------------------------
+        # api_proxy.php 的白名单是一段单引号字符串里的正则字面量。转义写错
+        # （例如把 \' 写成会让字符串提前终止的形式）时语法完全合法，php -l
+        # 抓不到，但运行时 pattern 会变——合法含 '+' 的类型被静默改坏、可渲染
+        # 类型漏拦。这类坑只能靠行为断言守住，见脚本内注释。
+        - name: Content-Type 改写行为断言
+          image: php:8.2-cli
+          script: |
+            set -e
+            php deploy/test_api_proxy_content_type.php
 
         # --- 安全配置断言 -----------------------------------------------------
         # XFF 必须使用覆盖式赋值。追加式（$proxy_add_x_forwarded_for）会把

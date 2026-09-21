@@ -152,12 +152,40 @@ if ($hdrSize === 0) {
 $rawHeaders = substr($response, 0, $hdrSize);
 $respBody   = substr($response, $hdrSize);
 
+// 响应体的输出方式由「后端声明的 Content-Type」决定，而不是把后端声明的
+// Content-Type 原样透传给浏览器。本文件是 PHP 兜底代理，被它转发的接口
+// (/admin/api、/member/api、/public/api、/health) 全部是 JSON API：后端若把
+// 响应标成 text/html 或干脆不标，浏览器就会把响应体当 HTML 解析，于是后端
+// 回显的任何入参都成了可执行标记（CVI-140003 的 XSS 面）。
+//
+// 因此只透传「不可作为 HTML 渲染」的类型；text/html、application/xhtml+xml
+// 一类会被改写成 JSON 并补上 nosniff。响应体仍原样输出（不做 htmlentities：
+// 它是代理的原始字节流，压缩/长度/二进制接口都依赖原样透传，转义会直接打挂
+// 所有 JSON 接口）。
+$contentType = '';
+foreach (explode("\r\n", $rawHeaders) as $line) {
+    if (stripos($line, 'content-type:') === 0) {
+        $contentType = trim(substr($line, strlen('content-type:')));
+        break;
+    }
+}
+
+$renderableTypes = array('text/html', 'application/xhtml+xml', 'application/xml', 'text/xml');
+$renderable = false;
+if ($contentType !== '') {
+    $bare = strtolower(trim(strtok($contentType, ';')));
+    $renderable = in_array($bare, $renderableTypes, true);
+}
+
 http_response_code($status);
 $sentHeaderNames = array();
 foreach (explode("\r\n", $rawHeaders) as $line) {
     if ($line === '' || stripos($line, 'HTTP/') === 0) continue;
     $l = strtolower($line);
-    // 由 PHP 自行处理编码与长度，避免与压缩/长度不一致。
+    // Content-Type 单独处理（见下），其余由 PHP 自行处理编码与长度。
+    if (strpos($l, 'content-type:') === 0) {
+        continue;
+    }
     if (strpos($l, 'transfer-encoding:') === 0
         || strpos($l, 'content-length:') === 0
         || strpos($l, 'connection:') === 0
@@ -168,8 +196,21 @@ foreach (explode("\r\n", $rawHeaders) as $line) {
     $sentHeaderNames[] = strtolower(strtok($line, ':'));
     header($line, false);
 }
-// 后端未声明 Content-Type 时补 JSON，避免浏览器嗅探成 HTML。
-if (!headers_sent() && !in_array('content-type', $sentHeaderNames, true)) {
-    header('Content-Type: application/json; charset=utf-8');
+if (!headers_sent()) {
+    if ($contentType === '' || $renderable) {
+        // 未声明、或声明成可被渲染成 HTML 的类型：一律按 JSON 输出。
+        header('Content-Type: application/json; charset=utf-8');
+    } else {
+        // 只保留 content-type 语法里允许的字符；这段值来自上游响应，虽然已经
+        // 剥除 CR/LF，也不应被原样拼进响应头（否则仍是响应头注入面）。
+        $contentType = preg_replace('/[^A-Za-z0-9!#$&^_.+\-\/;=: \t*\'"]/', '', $contentType);
+        if ($contentType === '' || stripos($contentType, 'content-type:') !== false) {
+            header('Content-Type: application/json; charset=utf-8');
+        } else {
+            header('Content-Type: ' . $contentType);
+        }
+    }
+    // 禁止浏览器嗅探：即使声明的类型被改写，也不会再被猜成 HTML。
+    header('X-Content-Type-Options: nosniff');
 }
 echo $respBody;

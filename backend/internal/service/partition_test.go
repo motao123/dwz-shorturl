@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -45,6 +46,13 @@ type fakeDB struct {
 	// DDL applied through execFunc is reflected here so a later inspection sees
 	// the new partition (needed for "partial progress" assertions).
 	applyDDL bool
+	// strandedRows is what the p_future cut-off COUNT(*) reports. The fake does
+	// not model row timestamps, so the count is scripted directly; the point of
+	// the test is that the check is ISSUED and its result is surfaced.
+	strandedRows *int64
+	// strandedHook, when set, sees the bound cutoff value of the cut-off query
+	// (a debug seam for asserting the bound is what information_schema says).
+	strandedHook func(cutoff int64)
 }
 
 var theFake = struct {
@@ -115,22 +123,8 @@ func (s *fakeStmt) Query(args []driver.Value) (driver.Rows, error) {
 
 	q := strings.ToLower(s.query)
 	switch {
-	case strings.Contains(q, "from information_schema.partitions"):
-		if db.failInspect != nil {
-			return nil, db.failInspect
-		}
-		// database/sql cannot use *string values from a driver, so the fake
-		// emits plain values (nil for SQL NULL), exactly like a real driver.
-		rows := make([][]driver.Value, 0, len(db.partitionRows))
-		for _, r := range db.partitionRows {
-			rows = append(rows, []driver.Value{
-				nullableString(r.PartitionName),
-				nullableString(r.PartitionMethod),
-				nullableString(r.PartitionDescription),
-				nullableInt(r.TableRows),
-			})
-		}
-		return newFakeRows([]string{"PARTITION_NAME", "PARTITION_METHOD", "PARTITION_DESCRIPTION", "TABLE_ROWS"}, rows), nil
+	// The MAX(...) probe is a subset of the row-set query below, so it has to be
+	// matched first.
 	case strings.Contains(q, "max(partition_name)"):
 		var latest interface{}
 		for _, r := range db.partitionRows {
@@ -149,6 +143,34 @@ func (s *fakeStmt) Query(args []driver.Value) (driver.Rows, error) {
 			}
 		}
 		return newFakeRows([]string{"MAX(PARTITION_NAME)"}, [][]driver.Value{{latest}}), nil
+	case strings.Contains(q, "partition (p_future)"):
+		var count int64
+		if db.strandedRows != nil {
+			count = *db.strandedRows
+		}
+		// args[0] is the bound table name, args[1] the TO_DAYS cut-off.
+		if db.strandedHook != nil && len(args) > 1 {
+			if cutoff, ok := asInt64(args[1]); ok {
+				db.strandedHook(cutoff)
+			}
+		}
+		return newFakeRows([]string{"COUNT(*)"}, [][]driver.Value{{count}}), nil
+	case strings.Contains(q, "from information_schema.partitions"):
+		if db.failInspect != nil {
+			return nil, db.failInspect
+		}
+		// database/sql cannot use *string values from a driver, so the fake
+		// emits plain values (nil for SQL NULL), exactly like a real driver.
+		rows := make([][]driver.Value, 0, len(db.partitionRows))
+		for _, r := range db.partitionRows {
+			rows = append(rows, []driver.Value{
+				nullableString(r.PartitionName),
+				nullableString(r.PartitionMethod),
+				nullableString(r.PartitionDescription),
+				nullableInt(r.TableRows),
+			})
+		}
+		return newFakeRows([]string{"PARTITION_NAME", "PARTITION_METHOD", "PARTITION_DESCRIPTION", "TABLE_ROWS"}, rows), nil
 	}
 	return newFakeRows([]string{"x"}, nil), nil
 }
@@ -213,6 +235,24 @@ func newPartitionTestDB(t *testing.T, rows []partitionRow) (*gorm.DB, *fakeDB) {
 		t.Fatalf("open fake db: %v", err)
 	}
 	return db, scripted
+}
+
+// asInt64 coerces a driver.Value that carries an integer into int64. Drivers hand
+// back either int64 or []byte, and the cut-off test asserts the bound either way.
+func asInt64(v driver.Value) (int64, bool) {
+	switch t := v.(type) {
+	case int64:
+		return t, true
+	case int:
+		return int64(t), true
+	case []byte:
+		n, err := strconv.ParseInt(string(t), 10, 64)
+		return n, err == nil
+	case string:
+		n, err := strconv.ParseInt(t, 10, 64)
+		return n, err == nil
+	}
+	return 0, false
 }
 
 func strPtr(v string) *string { return &v }
@@ -962,6 +1002,310 @@ func TestEnsureValidatesEveryInterpolatedPartitionName(t *testing.T) {
 					t.Fatalf("statement contains a non-whitelisted identifier: %q", f)
 				}
 			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// p_future cut-off: rows the catch-all holds that are NEWER than the newest
+// monthly partition's bound. Those cannot be re-filed by REORGANIZE, so they are
+// reported (and alerted on) separately from the plain "coverage is behind" case.
+// ---------------------------------------------------------------------------
+
+// monthRowWithBound seeds a monthly partition whose real information_schema
+// upper bound is the first day of the FOLLOWING month, exactly like the schema.
+func monthRowWithBound(name string, rows int64, boundary string) partitionRow {
+	return partitionRow{
+		PartitionName:        strPtr(name),
+		PartitionMethod:      strPtr("RANGE"),
+		PartitionDescription: strPtr("TO_DAYS('" + boundary + "')"),
+		TableRows:            int64Ptr(rows),
+	}
+}
+
+func TestTimeToDaysMatchesMySQLAnchors(t *testing.T) {
+	// Anchors from the MySQL manual / epoch: any drift here would silently move
+	// the cut-off window, so they are pinned.
+	cases := map[string]int64{
+		"2007-10-07": 733321,
+		"2008-10-07": 733687,
+		"1970-01-01": 719528,
+	}
+	for date, want := range cases {
+		got, err := time.ParseInLocation(monthBoundaryLayout, date, time.Local)
+		if err != nil {
+			t.Fatalf("parse %s: %v", date, err)
+		}
+		if v := timeToDays(got); v != want {
+			t.Fatalf("timeToDays(%s) = %d, want %d", date, v, want)
+		}
+	}
+}
+
+func TestTimeToDaysIsMonotonicAcrossAYear(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local)
+	prev := timeToDays(start)
+	for i := 1; i <= 400; i++ {
+		d := start.AddDate(0, 0, i)
+		got := timeToDays(d)
+		if got <= prev {
+			t.Fatalf("timeToDays went backwards at %s: %d then %d", d.Format("2006-01-02"), prev, got)
+		}
+		prev = got
+	}
+}
+
+func TestParseTODAYSAcceptsMySQLShapes(t *testing.T) {
+	// MySQL reports PARTITION_DESCRIPTION for a TO_DAYS bound as
+	// TO_DAYS('YYYY-MM-DD'); some versions echo the bare integer instead.
+	fromExpr, ok := parseTO_DAYS("TO_DAYS('2026-10-01')")
+	if !ok {
+		t.Fatal("TO_DAYS('2026-10-01') must parse")
+	}
+	// MySQL may echo the bound as the bare integer; the two shapes must agree.
+	fromInt, ok := parseTO_DAYS(strconv.FormatInt(fromExpr, 10))
+	if !ok {
+		t.Fatal("bare integer bound must parse")
+	}
+	if fromExpr != fromInt {
+		t.Fatalf("expression %d and integer %d must agree", fromExpr, fromInt)
+	}
+	for _, bad := range []string{"", "MAXVALUE", "TO_DAYS(oops)", "TO_DAYS('2026-13-01')"} {
+		if _, ok := parseTO_DAYS(bad); ok {
+			t.Fatalf("parseTO_DAYS(%q) must fail", bad)
+		}
+	}
+}
+
+func TestPartitionCutoffIsTheDayBeforeTheNextMonth(t *testing.T) {
+	now := time.Now()
+	db, _ := newPartitionTestDB(t, []partitionRow{
+		monthRowWithBound(pname(now), 10, now.AddDate(0, 1, 0).Format("2006-01-02")),
+		futureRow(0),
+	})
+	c := newCronWithDB(db)
+
+	cutoff, ok := c.partitionCutoff()
+	if !ok {
+		t.Fatal("cutoff must be derivable from a month partition with a bound")
+	}
+	// The bound is the 1st of next month, so the newest covered row is the day
+	// before it.
+	want := timeToDays(now.AddDate(0, 1, 0)) - 1
+	if cutoff != want {
+		t.Fatalf("cutoff = %d, want %d", cutoff, want)
+	}
+}
+
+func TestPartitionCutoffUnavailableWithoutBound(t *testing.T) {
+	now := time.Now()
+	// A month partition with no description (older MySQL / odd shape) must not
+	// produce a made-up cutoff.
+	db, _ := newPartitionTestDB(t, []partitionRow{
+		{PartitionName: strPtr(pname(now)), PartitionMethod: strPtr("RANGE")},
+		futureRow(0),
+	})
+	if _, ok := newCronWithDB(db).partitionCutoff(); ok {
+		t.Fatal("cutoff must be unavailable when no month partition carries a bound")
+	}
+}
+
+func TestInspectSurfacesStrandedFutureRows(t *testing.T) {
+	now := time.Now()
+	db, scripted := newPartitionTestDB(t, []partitionRow{
+		monthRowWithBound(pname(now), 100, now.AddDate(0, 1, 0).Format("2006-01-02")),
+		futureRow(7),
+	})
+	stranded := int64(3)
+	scripted.strandedRows = &stranded
+	c := newCronWithDB(db)
+
+	st := c.InspectClickLogsPartitions()
+	if st.UncoveredRows != 3 {
+		t.Fatalf("uncovered = %d, want 3", st.UncoveredRows)
+	}
+	if !st.Failing || st.Healthy {
+		t.Fatalf("stranded rows must be reported as failing: failing=%v healthy=%v", st.Failing, st.Healthy)
+	}
+	if st.AlertLevel != "critical" {
+		t.Fatalf("level = %q, want critical", st.AlertLevel)
+	}
+	joined := strings.Join(st.Alerts, " | ")
+	if !strings.Contains(joined, "上界") {
+		t.Fatalf("alerts should explain the cut-off: %v", st.Alerts)
+	}
+}
+
+func TestInspectCutoffQueryUsesThePartitionBound(t *testing.T) {
+	now := time.Now()
+	boundary := now.AddDate(0, 1, 0).Format("2006-01-02")
+	db, scripted := newPartitionTestDB(t, []partitionRow{
+		monthRowWithBound(pname(now), 10, boundary),
+		futureRow(1),
+	})
+	zero := int64(0)
+	scripted.strandedRows = &zero
+	var seen int64
+	scripted.strandedHook = func(cutoff int64) { seen = cutoff }
+	newCronWithDB(db).InspectClickLogsPartitions()
+
+	if seen == 0 {
+		t.Fatal("the cut-off query must be issued with a bound cutoff")
+	}
+	// The bound is read back from the partition description, so the expected
+	// value is derived from that same string rather than from the clock.
+	bound, ok := parseTO_DAYS("TO_DAYS('" + boundary + "')")
+	if !ok {
+		t.Fatal("seed boundary must parse")
+	}
+	if want := bound - 1; seen != want {
+		t.Fatalf("bound cutoff = %d, want %d", seen, want)
+	}
+}
+
+// TestPartitionCutoffMatchesTheBoundItQueries guards the off-by-one that would
+// silently mis-report the stranded count: the value RETURNED by partitionCutoff
+// and the value BOUND into the COUNT(*) must be the same number.
+func TestPartitionCutoffMatchesTheBoundItQueries(t *testing.T) {
+	now := time.Now()
+	boundary := now.AddDate(0, 1, 0).Format("2006-01-02")
+	db, scripted := newPartitionTestDB(t, []partitionRow{
+		monthRowWithBound(pname(now), 10, boundary),
+		futureRow(1),
+	})
+	zero := int64(0)
+	scripted.strandedRows = &zero
+	c := newCronWithDB(db)
+
+	returned, ok := c.partitionCutoff()
+	if !ok {
+		t.Fatal("cutoff must be derivable")
+	}
+
+	var bound int64
+	scripted.strandedHook = func(cutoff int64) { bound = cutoff }
+	c.InspectClickLogsPartitions()
+
+	if bound != returned {
+		t.Fatalf("query bound %d != returned cutoff %d (off-by-one)", bound, returned)
+	}
+	if want, _ := parseTO_DAYS("TO_DAYS('" + boundary + "')"); returned != want-1 {
+		t.Fatalf("cutoff = %d, want %d", returned, want-1)
+	}
+}
+
+// TestPartitionCutoffIgnoresFuturePartition: MAXVALUE is not a date, so the
+// catch-all must never be mistaken for the newest month.
+func TestPartitionCutoffIgnoresFuturePartition(t *testing.T) {
+	now := time.Now()
+	db, _ := newPartitionTestDB(t, []partitionRow{
+		monthRowWithBound(pname(now.AddDate(0, -1, 0)), 1, now.Format("2006-01-02")),
+		futureRow(0),
+	})
+	got, ok := newCronWithDB(db).partitionCutoff()
+	if !ok {
+		t.Fatal("cutoff must come from the month partition")
+	}
+	want, _ := parseTO_DAYS("TO_DAYS('" + now.Format("2006-01-02") + "')")
+	if got != want-1 {
+		t.Fatalf("cutoff = %d, want %d", got, want-1)
+	}
+}
+
+func TestPartitionCoveredUntilRejectsUnknownPartition(t *testing.T) {
+	rows := []partitionRow{monthRowWithBound("p202609", 1, "2026-10-01")}
+	if _, ok := partitionCoveredUntil(rows, "p202612"); ok {
+		t.Fatal("an unknown partition name must not yield a cutoff")
+	}
+	if v, ok := partitionCoveredUntil(rows, "p202609"); !ok || v <= 0 {
+		t.Fatalf("known partition must yield a positive cutoff, got %d ok=%v", v, ok)
+	}
+}
+
+func TestInspectNoStrandedRowsIsHealthy(t *testing.T) {
+	now := time.Now()
+	db, scripted := newPartitionTestDB(t, []partitionRow{
+		monthRowWithBound(pname(now), 10, now.AddDate(0, 1, 0).Format("2006-01-02")),
+		monthRowWithBound(pname(now.AddDate(0, 1, 0)), 10, now.AddDate(0, 2, 0).Format("2006-01-02")),
+		monthRowWithBound(pname(now.AddDate(0, 2, 0)), 10, now.AddDate(0, 3, 0).Format("2006-01-02")),
+		futureRow(0),
+	})
+	zero := int64(0)
+	scripted.strandedRows = &zero
+	c := newCronWithDB(db)
+
+	st := c.InspectClickLogsPartitions()
+	if st.UncoveredRows != 0 {
+		t.Fatalf("uncovered = %d, want 0", st.UncoveredRows)
+	}
+	if st.AlertLevel != "ok" || !st.Healthy {
+		t.Fatalf("expected healthy: level=%q healthy=%v alerts=%v", st.AlertLevel, st.Healthy, st.Alerts)
+	}
+}
+
+func TestInspectCutoffCheckFailureKeepsCoverage(t *testing.T) {
+	now := time.Now()
+	db, scripted := newPartitionTestDB(t, []partitionRow{
+		monthRowWithBound(pname(now), 10, now.AddDate(0, 1, 0).Format("2006-01-02")),
+		monthRowWithBound(pname(now.AddDate(0, 1, 0)), 10, now.AddDate(0, 2, 0).Format("2006-01-02")),
+		monthRowWithBound(pname(now.AddDate(0, 2, 0)), 10, now.AddDate(0, 3, 0).Format("2006-01-02")),
+		futureRow(0),
+	})
+	// Make the cut-off COUNT(*) fail while leaving the coverage query intact.
+	scripted.queryHook = func(q string) ([]string, [][]driver.Value, bool) {
+		if strings.Contains(strings.ToLower(q), "partition (p_future)") {
+			return nil, nil, false
+		}
+		return nil, nil, false
+	}
+	scripted.failInspect = nil
+	c := newCronWithDB(db)
+
+	st := c.InspectClickLogsPartitions()
+	if !st.Available {
+		t.Fatal("coverage must still be reported when the cut-off check cannot run")
+	}
+	if st.UncoveredRows != 0 {
+		t.Fatalf("uncovered = %d, want 0 when unmeasured", st.UncoveredRows)
+	}
+}
+
+func TestPartitionCoverageReadsNewestMonth(t *testing.T) {
+	now := time.Now()
+	db, _ := newPartitionTestDB(t, []partitionRow{
+		monthRow(pname(now.AddDate(0, -1, 0)), 1),
+		monthRow(pname(now), 1),
+		monthRow(pname(now.AddDate(0, 1, 0)), 1),
+		futureRow(0),
+	})
+	got := newCronWithDB(db).partitionCoverage()
+	if want := pname(now.AddDate(0, 1, 0)); got != want {
+		t.Fatalf("partitionCoverage = %q, want %q", got, want)
+	}
+}
+
+func TestPartitionCoverageEmptyWithoutMonthlyPartitions(t *testing.T) {
+	db, _ := newPartitionTestDB(t, []partitionRow{futureRow(0)})
+	if got := newCronWithDB(db).partitionCoverage(); got != "" {
+		t.Fatalf("partitionCoverage = %q, want empty", got)
+	}
+}
+
+func TestClickLogsQueriesBindTheTableName(t *testing.T) {
+	now := time.Now()
+	db, scripted := newPartitionTestDB(t, []partitionRow{
+		monthRowWithBound(pname(now), 1, now.AddDate(0, 1, 0).Format("2006-01-02")),
+		futureRow(0),
+	})
+	zero := int64(0)
+	scripted.strandedRows = &zero
+	newCronWithDB(db).InspectClickLogsPartitions()
+
+	// No inspection statement may carry the table name as a literal: that is what
+	// the parameter binding replaced.
+	for _, q := range scripted.queries {
+		if strings.Contains(q, "'click_logs'") || strings.Contains(q, "\"click_logs\"") {
+			t.Fatalf("query still hard-codes the table name: %q", q)
 		}
 	}
 }

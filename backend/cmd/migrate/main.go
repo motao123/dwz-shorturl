@@ -157,12 +157,32 @@ func openDB(cfg *config.Config, which string) (*gorm.DB, error) {
 	return db, nil
 }
 
-func ensureVersionTable(db *gorm.DB) error {
-	return db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+// createVersionTableStmt is the schema_migrations DDL. It is a package-level
+// constant with no interpolation: the statement never carries a caller value,
+// so Exec below cannot be turned into a dynamic-SQL injection sink.
+const createVersionTableStmt = `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version    VARCHAR(128) NOT NULL,
 		applied_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
 		PRIMARY KEY (version)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`).Error
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+
+// --- version-table statements -------------------------------------------
+//
+// schema_migrations is written from several places (apply, PHP apply, baseline
+// and the legacy key backfill). The statements below are package-level
+// constants so every call site goes through parameter binding, i.e. the
+// version key is never spliced into the text of a statement.
+
+// insertVersionStmt records one migration version, idempotently.
+const insertVersionStmt = "INSERT INTO schema_migrations (version) VALUES (?) ON DUPLICATE KEY UPDATE version = version"
+
+// recordVersion inserts a version with the shared idempotent statement.
+func recordVersion(db *gorm.DB, key string) error {
+	return db.Exec(insertVersionStmt, key).Error
+}
+
+func ensureVersionTable(db *gorm.DB) error {
+	return db.Exec(createVersionTableStmt).Error
 }
 
 func readApplied(db *gorm.DB) (map[string]bool, []string, error) {
@@ -304,7 +324,7 @@ func applyOne(db *gorm.DB, m migration.File, cfg *config.Config, vars map[string
 		if err := tx.Exec(stmt).Error; err != nil {
 			return err
 		}
-		return tx.Exec("INSERT INTO schema_migrations (version) VALUES (?)", m.Key).Error
+		return recordVersion(tx, m.Key)
 	}); err != nil {
 		return fmt.Errorf("apply failed: %s -> %w", m.Key, err)
 	}
@@ -376,7 +396,7 @@ func applyPHP(db *gorm.DB, m migration.File, cfg *config.Config, dryRun bool) er
 	if err := runPHP(phpBin(), args, env); err != nil {
 		return fmt.Errorf("php script failed: %w", err)
 	}
-	return db.Exec("INSERT INTO schema_migrations (version) VALUES (?)", m.Key).Error
+	return recordVersion(db, m.Key)
 }
 
 // parityCheck verifies that the two databases agree on the scoped url_hash
@@ -654,9 +674,7 @@ func discovery(root string) ([]migration.File, error) {
 // -baseline to adopt databases that were migrated by hand before
 // schema_migrations existed, so a later `migrate` run does not re-execute DDL.
 func markApplied(db *gorm.DB, version string) error {
-	return db.Exec(
-		"INSERT INTO schema_migrations (version) VALUES (?) "+
-			"ON DUPLICATE KEY UPDATE version = version", version).Error
+	return recordVersion(db, version)
 }
 
 // migrationLockName is the named mutex guarding the apply phase (#57).
