@@ -78,16 +78,19 @@ if (!empty($query)) {
 }
 
 // 4) 透传请求头：剔除 Hop-by-Hop 头，保留 Authorization / Content-Type / X-API-Key 等。
+// 头名与头值均来自请求，含 CR/LF 时会被 curl 拼进请求头，故先剥掉控制字符。
 $forwardHeaders = array();
 foreach ($_SERVER as $key => $value) {
     if (strpos($key, 'HTTP_') !== 0) continue;
-    $name = str_replace('_', '-', substr($key, 5));
+    $name = preg_replace('/[^A-Za-z0-9-]/', '', str_replace('_', '-', substr($key, 5)));
+    if ($name === '') continue;
     $lower = strtolower($name);
     if (in_array($lower, array('connection', 'keep-alive', 'proxy-authenticate',
         'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade',
         'host', 'content-length'), true)) {
         continue;
     }
+    $value = preg_replace('/[\x00-\x1F\x7F]+/', ' ', (string)$value);
     $forwardHeaders[] = $name . ': ' . $value;
 }
 // 覆盖式传入真实客户端 IP，避免访客伪造 X-Forwarded-For 绕过限流。
@@ -140,10 +143,17 @@ $status   = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 $hdrSize  = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
 curl_close($ch);
 
+// 上游若非 HTTP/1.x，curl 的 header size 不含响应头，需自行定位分隔符。
+if ($hdrSize === 0) {
+    $sep = strpos($response, "\r\n\r\n");
+    $hdrSize = $sep === false ? 0 : $sep + 4;
+}
+
 $rawHeaders = substr($response, 0, $hdrSize);
 $respBody   = substr($response, $hdrSize);
 
 http_response_code($status);
+$sentHeaderNames = array();
 foreach (explode("\r\n", $rawHeaders) as $line) {
     if ($line === '' || stripos($line, 'HTTP/') === 0) continue;
     $l = strtolower($line);
@@ -154,6 +164,12 @@ foreach (explode("\r\n", $rawHeaders) as $line) {
         || strpos($l, 'content-encoding:') === 0) {
         continue;
     }
+    $line = preg_replace('/[\x00-\x1F\x7F]+/', '', $line);
+    $sentHeaderNames[] = strtolower(strtok($line, ':'));
     header($line, false);
+}
+// 后端未声明 Content-Type 时补 JSON，避免浏览器嗅探成 HTML。
+if (!headers_sent() && !in_array('content-type', $sentHeaderNames, true)) {
+    header('Content-Type: application/json; charset=utf-8');
 }
 echo $respBody;
