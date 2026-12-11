@@ -73,20 +73,22 @@ DWZ 短网址平台是一套 **PHP 前台 + Go 核心 + Vue3 管理台** 的三�
 | 🔁 原子去重 | `url_hash` 唯一索引，**同一会员内**同 URL 复用短码（不同会员各建一条，互不影响） |
 | ⏰ 有效期管理 | 永久/1/7/30/365 天，过期返回 410 |
 | 📊 点击统计 | 独立 Token 统计页，总量/Top10/最近 20 |
+| 👤 账号设置 | 修改密码 / 修改邮箱（验证状态重置）/ 注销账号（停号 + 停名下短链，保留统计审计），均需密码确认 |
 
 ### 🎛️ 管理后台（Go + Vue3 + Element Plus）
 
 | 能力 | 说明 |
 |------|------|
-| 🔐 认证体系 | JWT 双令牌 + Redis 登出黑名单 + **TOTP 2FA** |
-| 👥 RBAC 权限 | 4 级角色、22 个权限点、树形授权 |
+| 🔐 认证体系 | JWT 双令牌 + Redis 登出黑名单 + **TOTP 2FA**；管理台令牌走 HttpOnly Cookie + 同源校验 |
+| 👥 RBAC 权限 | 4 级角色、独立资源权限点（含 webhooks/violations/members/monitor）、树形授权 |
 | 🔗 短链管理 | 列表/搜索/筛选/分页/CRUD/批量/**CSV 导出**/回收站恢复 |
-| 📈 数据统计 | ECharts 概览卡片/趋势折线/Top10 柱状 |
+| 📈 数据统计 | ECharts 概览卡片/趋势折线/Top10 柱状，按当前筛选**导出 CSV** |
 | 🛰️ 域名池 | 多域名短链 + 负载均衡 + DNS/SSL 健康检测 |
 | 🧾 审计日志 | 全操作记录 + JSON 详情 + 多维筛选 |
 | 🔑 API 密钥 | SHA-256 哈希存储、用量统计、吊销管理 |
 | 📡 Webhook | link.created/clicked/expired/deleted 事件投递 + 重试 |
-| 🚨 违规检测 | 菠菜/仿冒/恶意关键词库，blocked/review/passed 三态 |
+| 🚨 违规检测 | 菠菜/仿冒/恶意关键词库，blocked/review/passed 三态；**正文深度扫描**每 6 小时轮换复检存量短链，命中进审核队列（不自动封禁） |
+| 🧹 日志治理 | 审计日志保留期（默认 180 天，可调）+ 夜间清理任务 |
 | 🖥️ 实时监控 | 系统健康面板（DB 连接池/Redis/Goroutine） |
 
 ### 🛡️ 安全体系
@@ -395,6 +397,29 @@ php migrations/build_assets.php --check
 
 > 💡 `webhook_queue` 表由 `backend/migrations/php/add_webhook_queue.sql` 创建；未建表时程序会自动退化为同步投递并在 `logs/php_error.log` 告警，功能不中断。
 
+Go 后端的常驻任务（无需手工启用，随 `cmd/server` 启动）新增两项：
+
+| 任务 | 频率 | 说明 |
+|------|------|------|
+| `scan_violations_deep` | 每 6 小时 | 对存活短链分批抓取目标页正文，关键词命中写入违规审核队列；不自动封禁。游标轮换覆盖全量存量 |
+| `cleanup_audit_logs` | 每天 03:45 | 按 `analytics.audit_log_retention_days`（默认 180）清理过期审计日志 |
+
+两项都可在管理台「系统配置 → 运维操作」手动触发，设置页开关由 `system_configs` 下发。
+
+---
+
+## ✅ 端到端验证
+
+```bash
+# 全自动：拉起隔离的 Docker Compose 栈 → 等初始化 → 跑 23 项冒烟断言 → 拆栈删卷
+bash deploy/e2e.sh
+
+# 只对已部署实例执行（需要 admin 密码）
+BASE_URL=http://localhost:8088 ADMIN_PASSWORD='你的密码' bash deploy/smoke_test.sh
+```
+
+冒烟覆盖：健康检查、登录与 HttpOnly Cookie、`/auth/me`、权限种子、建链、Go/PHP 双路径跳转、深度扫描与审计清理任务、统计 CSV 导出（含 BOM）、手动验证邮箱路由、首页。`deploy/e2e.sh` 使用独立项目名与端口（默认 18088），不影响正在运行的实例。
+
 ---
 
 ## 🔐 短链去重作用域（url_hash）
@@ -442,6 +467,7 @@ cd backend && go build -o migrate ./cmd/migrate && ./migrate -status
 ```
 
 - 迁移是**幂等且只向前**的：升级不需要 dump/restore，但**降级不被支持** —— 打了新迁移的库不要退回旧 tag 运行。
+- 本轮升级注意（Unreleased）：先运行 `backend/cmd/migrate` 落新增的权限/配置迁移，再重启 Go 服务；源码部署必须配置 `jwt.member_secret`（空值会拒绝启动）；管理台登录改为 Cookie 会话，升级后需重新登录一次。
 - 备份请在升级前单独做一次：`bash deploy/backup.sh`，恢复演练脚本 `deploy/restore.sh`。
 - 安全修复**只随 tag 发布**。如果你在用旧版本而无法升级，请通过 [SECURITY.md](SECURITY.md) 的渠道联系，说明你受影响的版本号。
 
@@ -500,6 +526,13 @@ cd frontend && npm run build && npm test && npm audit
 #    只跑 --check 会因为没有产物而失败（这不是代码问题）。
 php migrations/build_assets.php          # 首次 / 改动 assets 下的源文件后
 php -l api.php && php migrations/build_assets.php --check   # 提交前校验
+
+# 端到端（需要 Docker，自动起栈/拆栈，约 1-2 分钟）
+bash deploy/e2e.sh
+
+# 辅助工具
+cd backend && go run ./cmd/genkeys      # 生成 PHP/Go 共享 member_secret
+cd backend && go run ./cmd/openapi > openapi.json   # 从 router.go 生成 OpenAPI 路径清单
 ```
 
 > 单测覆盖：统计参数与点击计数、短链批量下标对齐、迁移注册表契约、GeoIP/SSRF/限流、分区维护；
