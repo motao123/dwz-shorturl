@@ -67,9 +67,25 @@ export function getShortUrl(id: number): Promise<ShortUrl> {
   return request.get<ShortUrl>(`/short-urls/${id}`)
 }
 
+/**
+ * 创建短链的请求体映射。
+ * 表单/编辑接口用 long_url、uid，但 POST /short-urls 的契约是 url、custom
+ * （见 backend/internal/handler/short_url.go 的 CreateShortUrlRequest）。
+ * 直接把表单对象 POST 出去会得到「url 不能为空」，这里显式转换收口。
+ */
+export function buildAdminCreatePayload(data: ShortUrlPayload) {
+  return {
+    url: data.long_url?.trim(),
+    custom: data.uid?.trim(),
+    expire_days: data.expire_days,
+    domain_id: data.domain_id,
+    password: data.password
+  }
+}
+
 /** 创建短链 */
 export function createShortUrl(data: ShortUrlPayload): Promise<ShortUrl> {
-  return request.post<ShortUrl>('/short-urls', data)
+  return request.post<ShortUrl>('/short-urls', buildAdminCreatePayload(data))
 }
 
 /** 编辑短链 */
