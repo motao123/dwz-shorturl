@@ -55,10 +55,23 @@ function rejectQueue(reason: unknown) {
   queue.forEach(({ reject }) => reject(reason))
 }
 
+// 已经在登录页时绝不能再次跳转：登录页会探测会话，未登录必然 401，
+// 若这里再跳回 /login?redirect=<当前地址>，query 会逐层叠加成无限重定向。
+export function needsLoginRedirect(pathname: string): boolean {
+  return pathname !== '/admin/login'
+}
+
 function hardLogout() {
   localStorage.removeItem('dwz_user_info')
+  if (!needsLoginRedirect(window.location.pathname)) return
   const redirect = encodeURIComponent(window.location.pathname + window.location.search)
   window.location.href = `/admin/login?redirect=${redirect}`
+}
+
+// 这些接口本身就是在确认/建立登录态。它们的 401 由调用方自行处理，
+// 拦截器不做整页跳转，否则登录页的会话探测会触发上面的循环。
+export function isSessionProbe(url = '') {
+  return url.includes('/auth/me') || url.includes('/auth/login') || url.includes('/auth/refresh')
 }
 
 async function doRefreshToken(): Promise<void> {
@@ -107,8 +120,7 @@ service.interceptors.response.use(
       status === 401 &&
       original &&
       !original._retried &&
-      !original.url?.includes('/auth/login') &&
-      !original.url?.includes('/auth/refresh')
+      !isSessionProbe(original.url)
     ) {
       original._retried = true
 
@@ -135,7 +147,7 @@ service.interceptors.response.use(
       }
     }
 
-    if (status === 401) {
+    if (status === 401 && !isSessionProbe(original?.url)) {
       hardLogout()
     }
 
