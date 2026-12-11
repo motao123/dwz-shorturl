@@ -181,6 +181,8 @@ SMTP_SSL=true
 
 源码部署则在 `backend/configs/config.yaml` 里填写同名的 `smtp:` 段（见 `config.example.yaml`）。未配置时接口会返回「邮件服务未配置，请联系管理员」，而不是笼统的发送失败。
 
+**没有 SMTP 的自建部署**：到管理台「注册用户」页，对目标会员点「手动验证邮箱」即可解锁批量生成；忘记密码则由管理员在列表中直接重置。请在通过其他途径核实邮箱归属后再点验证——这一步绕过了邮件回路，等于把信任决定交给了管理员。
+
 ##### 单库 vs 分库
 
 | | 单库（`docker-compose.yml`） | 分库（`deploy/docker-compose.yml`） |
@@ -207,7 +209,9 @@ docker compose -f deploy/docker-compose.yml up -d
 # 1. 后端（Go）
 cd backend
 cp configs/config.example.yaml configs/config.yaml   # 填数据库/Redis 配置
-go run ./cmd/server
+go run ./cmd/genkeys   # 生成 PHP/Go 共享密钥：把输出的两行分别粘贴到
+                       # configs/config.yaml 的 jwt: 段与 config.php
+go run ./cmd/server    # jwt.secret / jwt.member_secret 留空或用占位值会直接拒绝启动
 
 # 2. 前端管理台（Vue3）
 cd frontend
@@ -241,6 +245,8 @@ php setup.php --host=127.0.0.1 --port=3306 \
   --public-url=https://localhost --single-db
 
 #    分库部署（已有独立两库时）：不加 --single-db，随后编辑 config.php 填 admin_db_*
+#    setup.php 会自动生成随机 member_secret 并在末尾打印对应的 YAML 行，复制到
+#    backend/configs/config.yaml 的 jwt.member_secret；用 genkeys 自行生成亦可。
 
 # 5. 创建管理员账号（重要：库表基线不再预置任何默认口令）
 cd backend

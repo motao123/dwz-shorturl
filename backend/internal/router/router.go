@@ -108,8 +108,12 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		member.GET("/links/:uid/stats", h.MemberApi.GetLinkStats)
 	}
 
-	// Admin API group
+	// Admin API group. The console authenticates with HttpOnly cookies, so a
+	// cross-site form/fetch could otherwise ride the victim's cookie. Origin
+	// (or Referer) checking closes that path; Bearer clients without an Origin
+	// header are unaffected.
 	admin := engine.Group("/admin/api")
+	admin.Use(middleware.RequireSameSiteOrigin(func() string { return config.Get().Public.BaseURL }))
 	{
 		// Public auth routes (rate-limited to slow brute-force)
 		admin.POST("/auth/login", middleware.RateLimitByIP(rateLimiter, "admin-login", 10, time.Minute), h.Auth.Login)
@@ -163,6 +167,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			stats := auth.Group("/stats")
 			{
 				stats.GET("/overview", middleware.RequirePermission("stats", "read"), h.Stats.Overview)
+				stats.GET("/export", middleware.RequirePermission("stats", "export"), h.Stats.Export)
 				stats.GET("/trend", middleware.RequirePermission("stats", "read"), h.Stats.Trend)
 				stats.GET("/top", middleware.RequirePermission("stats", "read"), h.Stats.TopN)
 				stats.GET("/recent", middleware.RequirePermission("stats", "read"), h.Stats.Recent)
@@ -172,11 +177,11 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// System monitoring
-			auth.GET("/monitor", middleware.RequirePermission("stats", "read"), h.Monitor.Status)
-			auth.POST("/monitor/run-task", middleware.RequirePermission("stats", "update"), h.Monitor.RunTask)
-			auth.POST("/monitor/ensure-partitions", middleware.RequirePermission("stats", "update"), h.Monitor.EnsurePartitions)
+			auth.GET("/monitor", middleware.RequirePermission("monitor", "read"), h.Monitor.Status)
+			auth.POST("/monitor/run-task", middleware.RequirePermission("monitor", "update"), h.Monitor.RunTask)
+			auth.POST("/monitor/ensure-partitions", middleware.RequirePermission("monitor", "update"), h.Monitor.EnsurePartitions)
 			// Read-only partition coverage, safe to poll (no DDL).
-			auth.GET("/monitor/partitions", middleware.RequirePermission("stats", "read"), h.Monitor.PartitionStatus)
+			auth.GET("/monitor/partitions", middleware.RequirePermission("monitor", "read"), h.Monitor.PartitionStatus)
 
 			// Users
 			users := auth.Group("/users")
@@ -196,22 +201,21 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// Public members (registered users on the PHP frontend).
-			// Reuses the `users` permission resource to avoid extra RBAC seeding.
 			members := auth.Group("/members")
 			{
-				members.GET("", middleware.RequirePermission("users", "read"), h.Member.List)
-				members.PUT("/:id/status", middleware.RequirePermission("users", "update"), h.Member.UpdateStatus)
-				members.PUT("/:id/password", middleware.RequirePermission("users", "update"), h.Member.ResetPassword)
-				members.DELETE("/:id", middleware.RequirePermission("users", "delete"), h.Member.Delete)
+				members.GET("", middleware.RequirePermission("members", "read"), h.Member.List)
+				members.PUT("/:id/status", middleware.RequirePermission("members", "update"), h.Member.UpdateStatus)
+				members.PUT("/:id/verify-email", middleware.RequirePermission("members", "update"), h.Member.VerifyEmail)
+				members.PUT("/:id/password", middleware.RequirePermission("members", "update"), h.Member.ResetPassword)
+				members.DELETE("/:id", middleware.RequirePermission("members", "delete"), h.Member.Delete)
 			}
 
 			// Violation reviews (blocked URLs awaiting moderation).
-			// Uses the audit resource: read to view, update/delete to act.
 			violations := auth.Group("/violations")
 			{
-				violations.GET("", middleware.RequirePermission("audit", "read"), h.Violation.List)
-				violations.PUT("/:id/review", middleware.RequirePermission("audit", "update"), h.Violation.MarkReviewed)
-				violations.DELETE("/:id", middleware.RequirePermission("audit", "delete"), h.Violation.Delete)
+				violations.GET("", middleware.RequirePermission("violations", "read"), h.Violation.List)
+				violations.PUT("/:id/review", middleware.RequirePermission("violations", "update"), h.Violation.MarkReviewed)
+				violations.DELETE("/:id", middleware.RequirePermission("violations", "delete"), h.Violation.Delete)
 			}
 
 			// Roles
@@ -254,12 +258,12 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			// Webhooks
 			webhooks := auth.Group("/webhooks")
 			{
-				webhooks.GET("", middleware.RequirePermission("api_keys", "read"), h.Webhook.List)
-				webhooks.POST("", middleware.RequirePermission("api_keys", "create"), h.Webhook.Create)
-				webhooks.DELETE("/:id", middleware.RequirePermission("api_keys", "revoke"), h.Webhook.Delete)
-				webhooks.POST("/:id/ping", middleware.RequirePermission("api_keys", "create"), h.Webhook.TestPing)
-				webhooks.GET("/deliveries", middleware.RequirePermission("api_keys", "read"), h.Webhook.ListDeliveries)
-				webhooks.POST("/deliveries/:id/retry", middleware.RequirePermission("api_keys", "create"), h.Webhook.RetryDelivery)
+				webhooks.GET("", middleware.RequirePermission("webhooks", "read"), h.Webhook.List)
+				webhooks.POST("", middleware.RequirePermission("webhooks", "create"), h.Webhook.Create)
+				webhooks.DELETE("/:id", middleware.RequirePermission("webhooks", "revoke"), h.Webhook.Delete)
+				webhooks.POST("/:id/ping", middleware.RequirePermission("webhooks", "create"), h.Webhook.TestPing)
+				webhooks.GET("/deliveries", middleware.RequirePermission("webhooks", "read"), h.Webhook.ListDeliveries)
+				webhooks.POST("/deliveries/:id/retry", middleware.RequirePermission("webhooks", "create"), h.Webhook.RetryDelivery)
 			}
 		}
 	}

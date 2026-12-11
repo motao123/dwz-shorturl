@@ -231,7 +231,8 @@ $config .= "\$rate_limit_dir = __DIR__ . '/logs/ratelimit';\n";
 // 链接访问密码与会员 token 的 HMAC 密钥：随机生成并写入配置。
 // 注意：必须与 Go 后端 config.yaml 的 jwt.member_secret 保持一致，
 // 否则 PHP 与 Go 两条跳转路径的密码解锁 cookie 互不认可。
-$config .= "\$member_secret = " . var_export(bin2hex(random_bytes(32)), true) . ";\n";
+$memberSecret = bin2hex(random_bytes(32));
+$config .= "\$member_secret = " . var_export($memberSecret, true) . ";\n";
 $config .= "\n";
 $config .= "\$stats_enabled = false;\n";
 $config .= "\$stats_token = '';\n";
@@ -250,3 +251,7 @@ if (file_exists($configFile) || !@rename($temporary, $configFile)) {
 
 mysqli_close($link);
 outputMessage('安装成功。已生成 config.php（' . ($singleDb ? '单库模式' : '分库模式') . '）；请立即删除 setup.php。');
+// 会员 JWT / 密码短链解锁 cookie 的密钥由 PHP 与 Go 共享。只写入 config.php 会让
+// Go 侧 member_secret 为空、会员中心全部 401，因此把可直接粘贴的 YAML 行一并打印。
+outputMessage('请把下面这一行复制到 backend/configs/config.yaml 的 jwt: 段（与 config.php 的 $member_secret 必须完全一致）：');
+outputMessage('    member_secret: ' . var_export($memberSecret, true));

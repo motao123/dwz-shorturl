@@ -53,9 +53,30 @@ func main() {
 		os.Exit(1)
 	}
 
+	// The member secret is shared with the PHP frontend: it signs member JWTs and
+	// password-link unlock cookies. An empty value used to boot "successfully"
+	// while every /member/api call returned 401 and password links never unlocked,
+	// which made source deployments look broken for no visible reason. Fail fast.
+	if isInsecureMemberSecret(cfg.JWT.MemberSecret) {
+		fmt.Fprintf(os.Stderr, "FATAL: jwt.member_secret is empty or an insecure placeholder.\n"+
+			"Set the SAME random value in configs/config.yaml (jwt.member_secret) and\n"+
+			"PHP config.php ($member_secret). Generate a matching pair with:\n"+
+			"  cd backend && go run ./cmd/genkeys\n")
+		os.Exit(1)
+	}
+
 	// Initialize logger
 	zapLogger := initLogger(cfg.Log.Level, cfg.Log.File, cfg.Log.Format)
 	defer zapLogger.Sync()
+
+	// Weak-but-non-placeholder secrets still work, so warn instead of refusing
+	// to boot (upgrading an existing deployment must not be blocked by this).
+	if len(cfg.JWT.Secret) < 32 {
+		zapLogger.Warn("jwt.secret is shorter than 32 bytes; use a longer random value")
+	}
+	if len(cfg.JWT.MemberSecret) < 32 {
+		zapLogger.Warn("jwt.member_secret is shorter than 32 bytes; use a longer random value")
+	}
 
 	// public.base_url is no longer defaulted to any domain (#20). Without it the
 	// API returns relative short-link addresses and expiry emails omit the member
@@ -307,6 +328,18 @@ func isInsecureJWTSecret(secret string) bool {
 		if secret == s {
 			return true
 		}
+	}
+	return false
+}
+
+// isInsecureMemberSecret reports values that must never be accepted as the
+// shared PHP/Go HMAC key. Empty is fatal too: the PHP side silently signs with
+// an empty key and the Go side rejects every member token, so the member center
+// breaks without an obvious cause.
+func isInsecureMemberSecret(secret string) bool {
+	s := strings.TrimSpace(secret)
+	if s == "" || isInsecureJWTSecret(s) {
+		return true
 	}
 	return false
 }

@@ -27,21 +27,27 @@ func SetSessionRevocationCheck(fn pkg.SessionChecker) {
 // the Authorization header, validates it, and sets user context values.
 func Auth() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		tokenStr := ""
 		authHeader := c.GetHeader("Authorization")
-		if authHeader == "" {
-			pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "missing authorization header")
+		if authHeader != "" {
+			parts := strings.SplitN(authHeader, " ", 2)
+			if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+				pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "invalid authorization format")
+				c.Abort()
+				return
+			}
+			tokenStr = parts[1]
+		} else if cookie, err := c.Cookie(pkg.AdminTokenCookie); err == nil {
+			// The admin console carries its access token in an HttpOnly cookie so
+			// XSS cannot read it. Bearer remains for scripts and API clients.
+			tokenStr = cookie
+		}
+
+		if tokenStr == "" {
+			pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "missing authorization credential")
 			c.Abort()
 			return
 		}
-
-		parts := strings.SplitN(authHeader, " ", 2)
-		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-			pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "invalid authorization format")
-			c.Abort()
-			return
-		}
-
-		tokenStr := parts[1]
 		claims, err := pkg.ParseToken(tokenStr)
 		if err != nil {
 			if err == pkg.ErrTokenExpired {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { Refresh, DocumentCopy } from '@element-plus/icons-vue'
+import { Refresh, DocumentCopy, Download } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
@@ -11,10 +11,22 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import type { ComposeOption } from 'echarts/core'
 import type { LineSeriesOption, BarSeriesOption } from 'echarts/charts'
 import type { GridComponentOption, TooltipComponentOption } from 'echarts/components'
-import { getTrend, getTop, getRecent, getCountries, getReferrerTypes, type TrendGranularity, type RecentUrl, type TrendPoint } from '@/api/stats'
+import { getTrend, getTop, getRecent, getCountries, getReferrerTypes, exportStatsCsv, type TrendGranularity, type RecentUrl, type TrendPoint } from '@/api/stats'
 import { SOURCE_LABELS, shortUrlOf } from '@/utils/constants'
 import { copyText } from '@/utils/clipboard'
 import { useChartTheme } from '@/composables/useChartTheme'
+import { useExportCsv } from '@/composables/useExportCsv'
+import { useAuthStore } from '@/stores/auth'
+import { hasPermission } from '@/utils/permission'
+
+const auth = useAuthStore()
+const canExport = computed(() => auth.isSuperAdmin || hasPermission('stats.export'))
+
+const { exporting, exportCsv } = useExportCsv({
+  fetcher: () => exportStatsCsv({ granularity: granularity.value, ...dateParams() }),
+  filename: 'dwz-stats',
+  successMessage: '统计数据已导出'
+})
 
 use([CanvasRenderer, LineChart, BarChart, GridComponent, TooltipComponent])
 type ECOption = ComposeOption<LineSeriesOption | BarSeriesOption | GridComponentOption | TooltipComponentOption>
@@ -327,6 +339,7 @@ onMounted(() => {
           @change="handleFilterChange"
         />
         <el-button :icon="Refresh" circle aria-label="刷新" title="刷新" @click="reload" />
+        <el-button v-if="canExport" :icon="Download" :loading="exporting" title="按当前筛选导出 CSV" @click="exportCsv()">导出</el-button>
       </div>
     </div>
 

@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"dwz-admin/internal/pkg"
@@ -143,4 +144,56 @@ func (h *StatsHandler) ReferrerTypes(c *gin.Context) {
 		return
 	}
 	pkg.Success(c, result)
+}
+
+// Export writes the currently filtered analytics as CSV. The permission for
+// this route (stats.export) was removed in v1.0.0 because it had no handler —
+// this is the handler that makes the switch meaningful again. It reuses the
+// exact same date/granularity parsing as the on-screen charts.
+func (h *StatsHandler) Export(c *gin.Context) {
+	granularity := c.DefaultQuery("granularity", "day")
+	dateFrom, dateTo := queryDateRange(c)
+
+	overview, err := h.svc.Overview()
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get overview")
+		return
+	}
+	trend, err := h.svc.Trend(granularity, dateFrom, dateTo)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get trend")
+		return
+	}
+	top, err := h.svc.TopN(50, dateFrom, dateTo)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get top links")
+		return
+	}
+
+	var b strings.Builder
+	b.WriteString("\xEF\xBB\xBF") // UTF-8 BOM: Excel otherwise mojibakes Chinese.
+	b.WriteString("DWZ 统计分析导出\n")
+	b.WriteString("指标,值\n")
+	b.WriteString("短链总数," + strconv.FormatInt(overview.TotalUrls, 10) + "\n")
+	b.WriteString("累计点击," + strconv.FormatInt(overview.TotalClicks, 10) + "\n")
+	b.WriteString("今日新增," + strconv.FormatInt(overview.TodayNew, 10) + "\n")
+	b.WriteString("今日点击," + strconv.FormatInt(overview.TodayClicks, 10) + "\n")
+	b.WriteString("\n趋势（" + granularity + "）\n时间,点击,新增短链\n")
+	for _, p := range trend {
+		b.WriteString(csvCell(p.Label) + "," + strconv.FormatInt(p.Clicks, 10) + "," + strconv.FormatInt(p.NewURLs, 10) + "\n")
+	}
+	b.WriteString("\n点击 Top 50\n排名,短码,标题,目标地址,点击\n")
+	for i, u := range top {
+		b.WriteString(strconv.Itoa(i+1) + "," + csvCell(u.UID) + "," + csvCell(u.Title) + "," +
+			csvCell(u.LongURL) + "," + strconv.FormatUint(uint64(u.Clicks), 10) + "\n")
+	}
+
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", "attachment; filename=stats_export.csv")
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", []byte(b.String()))
+}
+
+// csvCell quotes a CSV field and escapes embedded double quotes.
+func csvCell(s string) string {
+	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 }

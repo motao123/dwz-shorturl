@@ -3,8 +3,10 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
+	"dwz-admin/internal/config"
 	"dwz-admin/internal/pkg"
 	"dwz-admin/internal/service"
 
@@ -28,7 +30,36 @@ type LoginRequest struct {
 }
 
 type RefreshRequest struct {
-	RefreshToken string `json:"refresh_token" binding:"required"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+// setAdminSessionCookies puts both tokens in HttpOnly, SameSite=Lax cookies
+// scoped to the admin API. The console no longer needs localStorage, so an
+// XSS payload cannot read a super_admin token. Secure is set whenever the
+// request arrived over TLS (including a trusted reverse proxy's HTTPS).
+func setAdminSessionCookies(c *gin.Context, access, refresh string, expiresIn int64) {
+	maxAge := int(expiresIn)
+	if maxAge <= 0 {
+		maxAge = 2 * 60 * 60
+	}
+	refreshMaxAge := 7 * 24 * 60 * 60
+	if cfg := config.Get(); cfg != nil && cfg.JWT.RefreshExpiry > 0 {
+		refreshMaxAge = int(cfg.JWT.RefreshExpiry.Seconds())
+	}
+	secure := c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https")
+
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(pkg.AdminTokenCookie, access, maxAge, pkg.AdminCookiePath, "", secure, true)
+	c.SetCookie(pkg.AdminRefreshCookie, refresh, refreshMaxAge, pkg.AdminCookiePath, "", secure, true)
+}
+
+// clearAdminSessionCookies mirrors the cookie attributes used when setting
+// them; a cookie with mismatched Path would not be overwritten.
+func clearAdminSessionCookies(c *gin.Context) {
+	secure := c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https")
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(pkg.AdminTokenCookie, "", -1, pkg.AdminCookiePath, "", secure, true)
+	c.SetCookie(pkg.AdminRefreshCookie, "", -1, pkg.AdminCookiePath, "", secure, true)
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {
@@ -49,22 +80,37 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	setAdminSessionCookies(c, result.AccessToken, result.RefreshToken, result.ExpiresIn)
 	pkg.Success(c, result)
 }
 
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	var req RefreshRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "refresh_token 不能为空")
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "请求体不是合法 JSON")
 		return
 	}
 
-	result, err := h.svc.Refresh(req.RefreshToken)
+	// The console sends no token in the body: its refresh credential lives in
+	// an HttpOnly cookie. Keep the body form for non-browser API clients.
+	refreshToken := req.RefreshToken
+	if refreshToken == "" {
+		if cookie, err := c.Cookie(pkg.AdminRefreshCookie); err == nil {
+			refreshToken = cookie
+		}
+	}
+	if refreshToken == "" {
+		pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "refresh_token 不能为空")
+		return
+	}
+
+	result, err := h.svc.Refresh(refreshToken)
 	if err != nil {
 		pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, err.Error())
 		return
 	}
 
+	setAdminSessionCookies(c, result.AccessToken, result.RefreshToken, result.ExpiresIn)
 	pkg.Success(c, result)
 }
 
@@ -85,12 +131,19 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	// token for up to refresh_expiry (7 days by default) — "log out" did not log
 	// the session out.
 	if h.rev != nil {
-		if rt := c.Query("refresh_token"); rt != "" {
+		rt := c.Query("refresh_token")
+		if rt == "" {
+			if cookie, err := c.Cookie(pkg.AdminRefreshCookie); err == nil {
+				rt = cookie
+			}
+		}
+		if rt != "" {
 			if jti, ttl, err := pkg.RefreshTokenIdentity(rt); err == nil && jti != "" && ttl > 0 {
 				_ = h.rev.BlacklistToken(c.Request.Context(), jti, time.Now().Add(ttl))
 			}
 		}
 	}
+	clearAdminSessionCookies(c)
 	pkg.Success(c, nil)
 }
 

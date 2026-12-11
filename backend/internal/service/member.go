@@ -16,6 +16,10 @@ var ErrMemberNotFound = errors.New("member not found")
 type MemberService interface {
 	List(page, perPage int, keyword string, status *int8) ([]model.Member, int64, error)
 	UpdateStatus(id uint64, status int8) error
+	// MarkEmailVerified lets an operator verify a member without SMTP. Without
+	// it, self-hosted instances with no mail server can never satisfy the
+	// "verified email required for batch creation" gate.
+	MarkEmailVerified(id uint64) error
 	ResetPassword(id uint64, newPassword string) error
 	// Delete removes the member and neutralises everything it owned (#39).
 	Delete(id uint64) error
@@ -54,6 +58,20 @@ func (s *memberService) UpdateStatus(id uint64, status int8) error {
 		return err
 	}
 	return s.memberRepo.UpdateStatus(id, status)
+}
+
+func (s *memberService) MarkEmailVerified(id uint64) error {
+	member, err := s.memberRepo.FindByID(id)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrMemberNotFound
+		}
+		return err
+	}
+	if member.EmailVerified == 1 {
+		return nil
+	}
+	return s.memberRepo.MarkVerified(id)
 }
 
 func (s *memberService) ResetPassword(id uint64, newPassword string) error {

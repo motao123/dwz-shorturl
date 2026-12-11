@@ -47,9 +47,9 @@ export function logout(): Promise<null> {
   return request.post<null>('/auth/logout')
 }
 
-/** 刷新 Access Token */
-export function refreshToken(refresh_token: string): Promise<LoginResult> {
-  return request.post<LoginResult>('/auth/refresh', { refresh_token })
+/** 刷新 Access Token（凭证在 HttpOnly Cookie 中，无需传参） */
+export function refreshToken(): Promise<LoginResult> {
+  return request.post<LoginResult>('/auth/refresh')
 }
 
 /** 获取当前用户信息 + 权限列表 */

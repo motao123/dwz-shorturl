@@ -146,3 +146,119 @@ function member_logout($DB = null) {
     }
     session_destroy();
 }
+
+/* Change the logged-in member's password after verifying the current one.
+   Bumps token_version like logout does, so a stolen token stops working the
+   moment the owner changes the password. The caller must re-issue a token
+   because every previously issued JWT is invalidated by the bump. */
+function member_change_password($DB, $currentPassword, $newPassword) {
+    $id = (int)member_id();
+    if ($id <= 0) return array('ok' => false, 'msg' => '请先登录', 'code' => 10015);
+    if (!is_string($newPassword) || strlen($newPassword) < 6) {
+        return array('ok' => false, 'msg' => '新密码至少 6 位', 'code' => 10021);
+    }
+
+    $stmt = $DB->prepare('SELECT password_hash FROM members WHERE id=? AND status=1 LIMIT 1');
+    if (!$stmt) return array('ok' => false, 'msg' => '服务暂时不可用', 'code' => 10010);
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    if (!mysqli_stmt_execute($stmt)) {
+        mysqli_stmt_close($stmt);
+        return array('ok' => false, 'msg' => '服务暂时不可用', 'code' => 10010);
+    }
+    mysqli_stmt_bind_result($stmt, $hash);
+    $found = mysqli_stmt_fetch($stmt);
+    mysqli_stmt_close($stmt);
+    if (!$found || !password_verify((string)$currentPassword, (string)$hash)) {
+        return array('ok' => false, 'msg' => '当前密码不正确', 'code' => 10022);
+    }
+
+    $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
+    $stmt = $DB->prepare('UPDATE members SET password_hash=?, token_version=token_version+1 WHERE id=?');
+    if (!$stmt) return array('ok' => false, 'msg' => '服务暂时不可用', 'code' => 10010);
+    mysqli_stmt_bind_param($stmt, 'si', $newHash, $id);
+    $ok = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+    return $ok
+        ? array('ok' => true, 'msg' => '密码已修改，请重新登录', 'code' => 1)
+        : array('ok' => false, 'msg' => '修改失败，请稍后重试', 'code' => 10010);
+}
+
+function member_password_matches($DB, $password) {
+    $id = (int)member_id();
+    if ($id <= 0) return false;
+    $stmt = $DB->prepare('SELECT password_hash FROM members WHERE id=? AND status=1 LIMIT 1');
+    if (!$stmt) return false;
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    if (!mysqli_stmt_execute($stmt)) { mysqli_stmt_close($stmt); return false; }
+    mysqli_stmt_bind_result($stmt, $hash);
+    $found = mysqli_stmt_fetch($stmt);
+    mysqli_stmt_close($stmt);
+    return $found && password_verify((string)$password, (string)$hash);
+}
+
+/* Change the member's email. Verification is reset (the new address is not
+   proven yet); the console's existing "resend verification" flow handles it. */
+function member_change_email($DB, $password, $newEmail) {
+    $id = (int)member_id();
+    if ($id <= 0) return array('ok' => false, 'msg' => '请先登录', 'code' => 10015);
+    $newEmail = strtolower(trim((string)$newEmail));
+    if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
+        return array('ok' => false, 'msg' => '邮箱格式不正确', 'code' => 10023);
+    }
+    if (!member_password_matches($DB, $password)) {
+        return array('ok' => false, 'msg' => '密码不正确', 'code' => 10022);
+    }
+
+    $stmt = $DB->prepare('SELECT id FROM members WHERE email=? AND id<>? LIMIT 1');
+    if (!$stmt) return array('ok' => false, 'msg' => '服务暂时不可用', 'code' => 10010);
+    mysqli_stmt_bind_param($stmt, 'si', $newEmail, $id);
+    mysqli_stmt_execute($stmt);
+    mysqli_stmt_store_result($stmt);
+    $taken = mysqli_stmt_num_rows($stmt) > 0;
+    mysqli_stmt_close($stmt);
+    if ($taken) return array('ok' => false, 'msg' => '该邮箱已被使用', 'code' => 10024);
+
+    $stmt = $DB->prepare('UPDATE members SET email=?, email_verified=0, verify_token="", verify_expires_at=NULL, token_version=token_version+1 WHERE id=?');
+    if (!$stmt) return array('ok' => false, 'msg' => '服务暂时不可用', 'code' => 10010);
+    mysqli_stmt_bind_param($stmt, 'si', $newEmail, $id);
+    $ok = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+    return $ok
+        ? array('ok' => true, 'msg' => '邮箱已修改，请重新验证', 'code' => 1)
+        : array('ok' => false, 'msg' => '修改失败，请稍后重试', 'code' => 10010);
+}
+
+/* Self-service account closure. We disable the account and stop every link it
+   owns instead of hard-deleting rows: the click analytics and audit trail stay
+   intact, and the admin console keeps its full cascade for GDPR-style erasure. */
+function member_close_account($DB, $password) {
+    $id = (int)member_id();
+    if ($id <= 0) return array('ok' => false, 'msg' => '请先登录', 'code' => 10015);
+    if (!member_password_matches($DB, $password)) {
+        return array('ok' => false, 'msg' => '密码不正确', 'code' => 10022);
+    }
+
+    $stmt = $DB->prepare('UPDATE members SET status=0, token_version=token_version+1 WHERE id=?');
+    if (!$stmt) return array('ok' => false, 'msg' => '服务暂时不可用', 'code' => 10010);
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    $ok = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+    if (!$ok) return array('ok' => false, 'msg' => '注销失败，请稍后重试', 'code' => 10010);
+
+    global $ADMIN_DB;
+    if ($ADMIN_DB && !empty($ADMIN_DB->link)) {
+        $stmt = $ADMIN_DB->prepare('UPDATE short_urls SET status=0 WHERE member_id=? AND deleted_at IS NULL');
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, 'i', $id);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+        }
+        $stmt = $ADMIN_DB->prepare('UPDATE wjoy_log SET status=0 WHERE uid IN (SELECT uid FROM short_urls WHERE member_id=?)');
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, 'i', $id);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+        }
+    }
+    return array('ok' => true, 'msg' => '账号已注销', 'code' => 1);
+}

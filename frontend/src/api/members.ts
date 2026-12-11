@@ -29,6 +29,11 @@ export function updateMemberStatus(id: number, status: MemberStatus): Promise<nu
   return request.put<null>(`/members/${id}/status`, { status })
 }
 
+/** 管理员手动验证邮箱（无 SMTP 的部署用此解锁批量生成） */
+export function verifyMemberEmail(id: number): Promise<null> {
+  return request.put<null>(`/members/${id}/verify-email`)
+}
+
 /** 重置密码 */
 export function resetMemberPassword(id: number, password: string): Promise<null> {
   return request.put<null>(`/members/${id}/password`, { password })

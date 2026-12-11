@@ -36,6 +36,28 @@ func captureStdout(t *testing.T, fn func()) string {
 	return out
 }
 
+// The shared member secret must be explicitly configured. An empty value used
+// to boot fine while the member center returned 401 on every call.
+func TestIsInsecureMemberSecret(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		secret string
+		want   bool
+	}{
+		{"empty", "", true},
+		{"whitespace only", "   ", true},
+		{"admin placeholder reused", "change-me-to-random-32-bytes!!", true},
+		{"other known placeholder", "change-me-in-production-32bytes!", true},
+		{"real random secret", "9f2c1a77d40b8e35a6f0c2d19b7e4a58", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isInsecureMemberSecret(tc.secret); got != tc.want {
+				t.Fatalf("isInsecureMemberSecret(%q) = %v, want %v", tc.secret, got, tc.want)
+			}
+		})
+	}
+}
+
 // #59：容器部署的日志必须能被 Loki/ELK 结构化解析。此前 JSON 编码器只在设置
 // log.file 时才生效，stdout 永远是 console 格式——即推荐部署路径下日志不可解析。
 func TestInitLoggerFormat(t *testing.T) {

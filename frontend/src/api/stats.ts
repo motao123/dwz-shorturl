@@ -51,6 +51,14 @@ export interface RecentUrl {
   created_at: string
 }
 
+/** 按当前筛选导出统计 CSV（后端返回 Blob） */
+export function exportStatsCsv(params: TrendQuery & TopQuery): Promise<Blob> {
+  return request.get<Blob>('/stats/export', {
+    params,
+    responseType: 'blob'
+  })
+}
+
 /** 概览：总数 / 今日新增 / 今日点击 / 活跃率 */
 export function getOverview(): Promise<StatsOverview> {
   return request.get<StatsOverview>('/stats/overview')

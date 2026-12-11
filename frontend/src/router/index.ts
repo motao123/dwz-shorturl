@@ -51,7 +51,7 @@ const routes: RouteRecordRaw[] = [
         path: 'members',
         name: 'Members',
         component: () => import('@/views/members/MemberList.vue'),
-        meta: { title: '注册用户', icon: 'UserFilled', perm: 'users.read' }
+        meta: { title: '注册用户', icon: 'UserFilled', perm: 'members.read' }
       },
       {
         path: 'roles',
@@ -69,7 +69,7 @@ const routes: RouteRecordRaw[] = [
         path: 'monitor',
         name: 'Monitor',
         component: () => import('@/views/monitor/MonitorView.vue'),
-        meta: { title: '系统监控', icon: 'Monitor', perm: 'stats.read' }
+        meta: { title: '系统监控', icon: 'Monitor', perm: 'monitor.read' }
       },
       {
         path: 'configs',
@@ -87,7 +87,7 @@ const routes: RouteRecordRaw[] = [
         path: 'violations',
         name: 'Violations',
         component: () => import('@/views/violations/ViolationReviewList.vue'),
-        meta: { title: '违规审核', icon: 'WarningFilled', perm: 'audit.read' }
+        meta: { title: '违规审核', icon: 'WarningFilled', perm: 'violations.read' }
       },
       {
         path: 'api-keys',
@@ -105,7 +105,7 @@ const routes: RouteRecordRaw[] = [
         path: 'webhooks',
         name: 'Webhooks',
         component: () => import('@/views/webhooks/WebhookList.vue'),
-        meta: { title: 'Webhook', icon: 'BellFilled', perm: 'api_keys.read' }
+        meta: { title: 'Webhook', icon: 'BellFilled', perm: 'webhooks.read' }
       }
     ]
   },
@@ -126,26 +126,22 @@ router.beforeEach(async (to) => {
 
   const auth = useAuthStore()
 
+  // 会话凭证在 HttpOnly Cookie 里，前端看不到；每次新页面加载都要用 /auth/me
+  // 确认一次，不能靠 localStorage 里的旧用户信息判断登录态。
+  if (!auth.sessionReady) {
+    await auth.ensureSession()
+  }
+
   if (to.meta.public) {
     // 已登录用户访问登录页时直接回仪表盘
-    if (auth.token && to.path === '/login') {
+    if (auth.isLoggedIn && to.path === '/login') {
       return { path: '/dashboard' }
     }
     return true
   }
 
-  if (!auth.token) {
+  if (!auth.isLoggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }
-  }
-
-  // 已持有 Token 但尚未拉取用户信息时补拉（含权限列表）
-  if (!auth.userInfo) {
-    try {
-      await auth.fetchMe()
-    } catch {
-      auth.logoutLocal()
-      return { path: '/login', query: { redirect: to.fullPath } }
-    }
   }
 
   // P1: 路由级权限校验，防止低权限用户直接改 URL 进入无权限页面

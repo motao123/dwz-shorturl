@@ -15,6 +15,9 @@ import {
   createLink,
   deleteLink,
   logout,
+  changePassword,
+  changeEmail,
+  closeAccount,
   getLinkStats,
   updateLinkExpiry,
   updateLink,
@@ -469,6 +472,101 @@ async function handleLogout() {
   router.push('/login')
 }
 
+// 账号设置：修改密码会提升 token_version 并让后端登出，成功后回登录页。
+const passwordVisible = ref(false)
+const passwordSaving = ref(false)
+const passwordForm = reactive({ current: '', next: '', confirm: '' })
+
+function openPassword() {
+  passwordForm.current = ''
+  passwordForm.next = ''
+  passwordForm.confirm = ''
+  passwordVisible.value = true
+}
+
+async function submitPassword() {
+  if (passwordForm.next.length < 6) {
+    ElMessage.error('新密码至少 6 位')
+    return
+  }
+  if (passwordForm.next !== passwordForm.confirm) {
+    ElMessage.error('两次输入的新密码不一致')
+    return
+  }
+  passwordSaving.value = true
+  try {
+    await changePassword(passwordForm.current, passwordForm.next)
+    passwordVisible.value = false
+    ElMessage.success('密码已修改，请用新密码重新登录')
+    router.push('/login')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '修改失败')
+  } finally {
+    passwordSaving.value = false
+  }
+}
+
+// 账号设置：修改邮箱与注销账号（均需密码确认）
+const emailVisible = ref(false)
+const emailSaving = ref(false)
+const emailForm = reactive({ password: '', email: '' })
+
+function openEmail() {
+  emailForm.password = ''
+  emailForm.email = member.value?.email ?? ''
+  emailVisible.value = true
+}
+
+async function submitEmail() {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailForm.email)) {
+    ElMessage.error('请输入有效邮箱')
+    return
+  }
+  if (emailForm.email === member.value?.email) {
+    ElMessage.info('邮箱未变更')
+    return
+  }
+  emailSaving.value = true
+  try {
+    await changeEmail(emailForm.password, emailForm.email)
+    emailVisible.value = false
+    ElMessage.success('邮箱已修改，请用新邮箱对应的账号重新登录并完成验证')
+    router.push('/login')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '修改失败')
+  } finally {
+    emailSaving.value = false
+  }
+}
+
+const closeVisible = ref(false)
+const closeSaving = ref(false)
+const closeForm = reactive({ password: '', confirm: '' })
+
+function openClose() {
+  closeForm.password = ''
+  closeForm.confirm = ''
+  closeVisible.value = true
+}
+
+async function submitClose() {
+  if (closeForm.confirm !== 'DELETE') {
+    ElMessage.error('请输入 DELETE 确认注销')
+    return
+  }
+  closeSaving.value = true
+  try {
+    await closeAccount(closeForm.password)
+    closeVisible.value = false
+    ElMessage.success('账号已注销')
+    router.push('/login')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '注销失败')
+  } finally {
+    closeSaving.value = false
+  }
+}
+
 const batchVisible = ref(false)
 const batchText = ref('')
 const batchLoading = ref(false)
@@ -569,6 +667,9 @@ onMounted(async () => {
         <el-button text :icon="themeStore.dark ? Sunny : Moon" :aria-label="themeStore.dark ? '切换到浅色' : '切换到深色'" :title="themeStore.dark ? '切换到浅色' : '切换到深色'" @click="themeStore.toggle()" />
         <span class="user-name">{{ member?.username }}</span>
         <a class="home-link" href="/">返回首页</a>
+        <el-button text aria-label="修改密码" title="修改密码" @click="openPassword">改密码</el-button>
+        <el-button text aria-label="修改邮箱" title="修改邮箱" @click="openEmail">改邮箱</el-button>
+        <el-button text aria-label="注销账号" title="注销账号" @click="openClose">注销</el-button>
         <el-button text @click="handleLogout">退出</el-button>
       </div>
     </header>
@@ -737,6 +838,57 @@ onMounted(async () => {
     <!-- 单链统计弹窗（共享组件） -->
     <LinkStatsDialog v-model="statsVisible" :loading="statsLoading" :stats="normalizedStats" />
 
+    <el-dialog v-model="passwordVisible" title="账号设置 · 修改密码" width="440px" align-center :close-on-click-modal="false">
+      <el-form label-width="90px">
+        <el-form-item label="当前密码">
+          <el-input v-model="passwordForm.current" type="password" show-password autocomplete="current-password" />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="passwordForm.next" type="password" show-password autocomplete="new-password" placeholder="至少 6 位" />
+        </el-form-item>
+        <el-form-item label="确认新密码">
+          <el-input v-model="passwordForm.confirm" type="password" show-password autocomplete="new-password" @keyup.enter="submitPassword" />
+        </el-form-item>
+      </el-form>
+      <p class="pw-hint">修改成功后，所有设备上的登录状态都会失效，需要用新密码重新登录。</p>
+      <template #footer>
+        <el-button @click="passwordVisible = false">取消</el-button>
+        <el-button type="primary" :loading="passwordSaving" @click="submitPassword">确认修改</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="emailVisible" title="账号设置 · 修改邮箱" width="440px" align-center :close-on-click-modal="false">
+      <el-form label-width="90px">
+        <el-form-item label="当前密码">
+          <el-input v-model="emailForm.password" type="password" show-password autocomplete="current-password" />
+        </el-form-item>
+        <el-form-item label="新邮箱">
+          <el-input v-model="emailForm.email" type="email" autocomplete="email" />
+        </el-form-item>
+      </el-form>
+      <p class="pw-hint">修改后邮箱验证状态会重置，需重新点击首页验证条发送验证邮件。</p>
+      <template #footer>
+        <el-button @click="emailVisible = false">取消</el-button>
+        <el-button type="primary" :loading="emailSaving" @click="submitEmail">确认修改</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="closeVisible" title="注销账号" width="460px" align-center :close-on-click-modal="false">
+      <p class="pw-hint">注销后：账号无法登录、全部登录令牌立即失效、该账号名下所有短链停止跳转。点击明细与审计记录保留，如需彻底删除请联系管理员。</p>
+      <el-form label-width="90px" style="margin-top: 14px">
+        <el-form-item label="当前密码">
+          <el-input v-model="closeForm.password" type="password" show-password autocomplete="current-password" />
+        </el-form-item>
+        <el-form-item label="确认">
+          <el-input v-model="closeForm.confirm" placeholder="输入 DELETE" @keyup.enter="submitClose" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="closeVisible = false">取消</el-button>
+        <el-button type="danger" :loading="closeSaving" @click="submitClose">确认注销</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="createdVisible" title="短链创建成功" width="440px" align-center :close-on-click-modal="false">
       <div class="create-result">
         <a :href="createdResult" target="_blank" rel="noopener" class="result-link mono">{{ createdResult }}</a>
@@ -865,6 +1017,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.pw-hint { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.6; }
 .shell {
   max-width: 1080px;
   margin: 0 auto;

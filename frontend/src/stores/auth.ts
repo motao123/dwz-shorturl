@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import * as authApi from '@/api/auth'
 import type { LoginParams, MeInfo } from '@/api/auth'
-import { tokenStorage } from '@/api/request'
 
 const USER_KEY = 'dwz_user_info'
 
@@ -15,12 +14,14 @@ function readCachedUser(): MeInfo | null {
   }
 }
 
+// 令牌不再进入前端状态：登录时后端写入 HttpOnly Cookie，前端只保存非敏感的用户
+// 展示信息。sessionReady 只在本次页面加载中 /auth/me 成功后才为 true，避免拿
+// localStorage 里的旧用户信息冒充有效会话。
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref(tokenStorage.token)
-  const refreshToken = ref(tokenStorage.refreshToken)
   const userInfo = ref<MeInfo | null>(readCachedUser())
+  const sessionReady = ref(false)
 
-  const isLoggedIn = computed(() => Boolean(token.value))
+  const isLoggedIn = computed(() => sessionReady.value && Boolean(userInfo.value))
   const displayName = computed(
     () => userInfo.value?.display_name || userInfo.value?.username || '未登录'
   )
@@ -28,20 +29,9 @@ export const useAuthStore = defineStore('auth', () => {
   const permissions = computed<string[]>(() => userInfo.value?.permissions ?? [])
   const isSuperAdmin = computed(() => roles.value.includes('super_admin'))
 
-  function setTokens(access: string, refresh?: string) {
-    token.value = access
-    tokenStorage.token = access
-    if (refresh) {
-      refreshToken.value = refresh
-      tokenStorage.refreshToken = refresh
-    }
-  }
-
-  /** 登录 */
+  /** 用户名密码登录（Cookie 由后端设置） */
   async function login(params: LoginParams): Promise<void> {
-    const res = await authApi.login(params)
-    setTokens(res.access_token, res.refresh_token)
-    // 登录响应里的 user 不含权限明细，随后拉取 /me 获取完整权限
+    await authApi.login(params)
     await fetchMe()
   }
 
@@ -49,42 +39,55 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchMe(): Promise<MeInfo> {
     const me = await authApi.getMe()
     userInfo.value = me
+    sessionReady.value = true
     localStorage.setItem(USER_KEY, JSON.stringify(me))
     return me
   }
 
-  /** 刷新 Token */
-  async function refreshAccessToken(): Promise<void> {
-    if (!refreshToken.value) throw new Error('无可用的 Refresh Token')
-    const res = await authApi.refreshToken(refreshToken.value)
-    setTokens(res.access_token, res.refresh_token)
+  /** 路由守卫调用：确认本次页面加载中会话确实有效 */
+  async function ensureSession(): Promise<boolean> {
+    if (sessionReady.value) return true
+    try {
+      await fetchMe()
+      return true
+    } catch {
+      logoutLocal()
+      return false
+    }
+  }
+
+  /** 刷新会话（凭证在 HttpOnly Cookie 里，无需传参） */
+  async function refreshAccessToken(): Promise<boolean> {
+    try {
+      await authApi.refreshToken()
+      sessionReady.value = true
+      return true
+    } catch {
+      logoutLocal()
+      return false
+    }
   }
 
   /** 仅清理本地状态（用于 401 被动登出） */
   function logoutLocal() {
-    token.value = ''
-    refreshToken.value = ''
     userInfo.value = null
-    tokenStorage.clear()
+    sessionReady.value = false
     localStorage.removeItem(USER_KEY)
   }
 
-  /** 主动登出：通知后端拉黑 Token，再清理本地 */
+  /** 主动登出：通知后端拉黑令牌并清除 Cookie，再清理本地 */
   async function logout(): Promise<void> {
-    if (token.value) {
-      try {
-        await authApi.logout()
-      } catch {
-        // 后端不可达时也允许本地登出
-      }
+    try {
+      await authApi.logout()
+    } catch {
+      // 后端不可达时也允许本地登出
     }
     logoutLocal()
   }
 
   return {
-    token,
-    refreshToken,
     userInfo,
+    sessionReady,
     isLoggedIn,
     displayName,
     roles,
@@ -92,9 +95,9 @@ export const useAuthStore = defineStore('auth', () => {
     isSuperAdmin,
     login,
     fetchMe,
+    ensureSession,
     refreshAccessToken,
     logout,
-    logoutLocal,
-    setTokens
+    logoutLocal
   }
 })

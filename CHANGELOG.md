@@ -3,6 +3,31 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## Unreleased — 待发布
+
+本轮按用户 / 管理员 / 开发三方视角收口，重点是与部署可用性和授权粒度有关的缺口。
+
+### 用户
+- 源码部署不再因 `member_secret` 缺失导致会员中心全部 401：`config.example.yaml` 补齐该键，服务端启动时对空值/占位值直接拒绝启动，新增 `cmd/genkeys` 一次性生成 PHP/Go 共享密钥，`setup.php` 自动打印可粘贴的 YAML 行。
+- 会员中心新增账号设置：修改密码、修改邮箱（验证状态归零并作废会话）、注销账号（停用账号 + 停止名下全部短链 + 保留统计与审计）。均需密码确认，注销额外要求输入 `DELETE`。
+- 无 SMTP 的自建部署：管理员可在「注册用户」页手动验证邮箱，解锁批量生成。
+
+### 管理员
+- 违规检测增加页面正文深度扫描：SSRF-safe 抓取 + 关键词匹配，每 6 小时轮换扫描一批存活短链，命中写入违规审核队列（不自动封禁，避免误伤）。运维页可手动触发 `scan_violations_deep`。
+- RBAC 拆分被复用的资源：`webhooks`/`violations`/`members`/`monitor` 各有独立权限点，不再与 `api_keys`/`audit`/`users`/`stats` 绑定；旧死权限由迁移清理。
+- 统计导出恢复：`stats.export` 重新可用，按当前筛选导出概览/趋势/Top50 的 CSV。
+- 审计日志新增保留期与清理任务（默认 180 天，可在系统配置调整）。
+
+### 开发 / 安全
+- 管理台令牌从 `localStorage` 迁到 HttpOnly + SameSite=Lax Cookie；Bearer 仍兼容脚本调用。管理 API 增加 Origin/Referer 同源校验；刷新失败时排队请求改为 reject 而非带空 token 重放。
+- 新增 `cmd/openapi`：从 `router.go` 直接生成 OpenAPI 路径清单，避免 API 文档与路由漂移。
+- 新增 `deploy/e2e.sh`：一键拉起隔离的 Docker Compose 栈、等待初始化、跑 23 项冒烟断言、自动拆栈删卷，全程无交互；`deploy/smoke_test.sh` 可对任意已部署实例单独执行。
+- 新增迁移：`add_fine_grained_permissions.sql`、`add_stats_export_permission.sql`、`add_audit_log_retention.sql`。
+
+### 升级注意
+- 本轮新增迁移必须在重启 Go 服务前执行；`jwt.member_secret` 现在为必填，源码部署请先运行 `cmd/genkeys` 并同步 PHP `config.php`。
+- 管理台登录改为 Cookie 会话，升级后需重新登录；已签发的 localStorage 令牌不再被前端使用。
+
 ## v1.0.0 — 2026-09-21
 
 首个正式发布。此前该项目没有建立发布线（零 tag），部署方只能跟踪 `master` ——

@@ -327,9 +327,13 @@ $phpConfigPath = $configDir . '/config.php';
 if (file_put_contents($phpConfigPath, $phpConfig, LOCK_EX) === false) {
     fatal("写入 {$phpConfigPath} 失败");
 }
-@chmod($phpConfigPath, 0600);
+// 0644 而非 0600：web 容器的 php-fpm 以 www-data 运行，只靠软链指向本文件，
+// 0600 会让 acquire 后的 PHP 前台全部 500（do.php/api.php/member.php 都 require 它）。
+// 该文件位于共享卷、不在 Web 根下，nginx 也显式拒绝 /config.php，且同卷的
+// config.yaml 出于同样理由使用 0644，因此这里保持一致。
+@chmod($phpConfigPath, 0644);
 @chmod($configDir, 0755); // web 容器需要读到软链目标
-logLine('已生成前台 config.php（单库模式，0600）');
+logLine('已生成前台 config.php（单库模式，0644，供 php-fpm 读取）');
 
 // ---------------- 4. 打印访问信息 ----------------
 $backendUrl = 'http://127.0.0.1:' . env('HTTP_PORT', '8080');

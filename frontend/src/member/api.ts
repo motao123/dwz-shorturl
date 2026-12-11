@@ -61,7 +61,7 @@ async function ensureCsrf(): Promise<string> {
 async function phpHtml(action: string, params: Record<string, string> = {}): Promise<any> {
   const body = new URLSearchParams(params)
   body.set('action', action)
-  if (action === 'login' || action === 'register' || action === 'logout') {
+  if (['login', 'register', 'logout', 'change_password', 'change_email', 'close_account'].includes(action)) {
     body.set('csrf', await ensureCsrf())
   }
   const res = await fetch('/member.php', {
@@ -127,6 +127,21 @@ export async function verifyEmail(token: string): Promise<void> {
     method: 'POST',
     body: JSON.stringify({ token })
   })
+}
+
+/** 修改密码（成功后后端会登出，前端应跳转登录页） */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await phpHtml('change_password', { current_password: currentPassword, new_password: newPassword })
+}
+
+/** 修改邮箱（成功后需重新验证并登录） */
+export async function changeEmail(password: string, email: string): Promise<void> {
+  await phpHtml('change_email', { password, email })
+}
+
+/** 注销账号（成功后跳转登录页） */
+export async function closeAccount(password: string): Promise<void> {
+  await phpHtml('close_account', { password, confirm: 'DELETE' })
 }
 
 export async function register(username: string, email: string, password: string): Promise<any> {

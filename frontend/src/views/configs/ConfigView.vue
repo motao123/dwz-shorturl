@@ -49,7 +49,9 @@ const OPS_TASKS: { name: string; label: string; hint: string; danger?: boolean }
   { name: 'cleanup_click_logs', label: '清理过期点击日志', hint: '删除超出保留期的点击明细', danger: true },
   { name: 'cleanup_stats', label: '清理历史统计', hint: '删除过期的聚合统计数据', danger: true },
   { name: 'remind_expiring', label: '发送到期提醒', hint: '给临期链接的属主发送提醒（需邮件服务）' },
-  { name: 'ensure_partitions', label: '补齐日志分区', hint: '创建缺失的 click_logs 月度分区（幂等）' }
+  { name: 'ensure_partitions', label: '补齐日志分区', hint: '创建缺失的 click_logs 月度分区（幂等）' },
+  { name: 'scan_violations_deep', label: '违规深度扫描', hint: '抓取短链目标页正文，关键词命中写入违规审核队列（不自动封禁）' },
+  { name: 'cleanup_audit_logs', label: '清理过期审计日志', hint: '按 analytics.audit_log_retention_days 删除过期审计记录', danger: true }
 ]
 const runningTask = ref('')
 

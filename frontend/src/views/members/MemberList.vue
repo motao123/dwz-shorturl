@@ -7,6 +7,7 @@ import dayjs from 'dayjs'
 import {
   listMembers,
   updateMemberStatus,
+  verifyMemberEmail,
   resetMemberPassword,
   removeMember,
   type Member,
@@ -27,7 +28,7 @@ const total = ref(0)
 /** 骨架行数取 page-size，尺寸与真实表格一致，避免 CLS */
 const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 /** 骨架列宽与真实列（用户 / 邮箱 / 验证 / 状态 / 最近登录 / 注册 / 操作）对齐 */
-const skeletonWidths = ['minmax(170px, 1fr)', 'minmax(180px, 1fr)', '80px', '70px', '140px', '140px', '130px']
+const skeletonWidths = ['minmax(170px, 1fr)', 'minmax(180px, 1fr)', '80px', '70px', '140px', '140px', '170px']
 
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
@@ -86,6 +87,29 @@ async function handleToggleStatus(row: Member) {
     loadData()
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : `${label}失败`)
+  }
+}
+
+async function handleVerifyEmail(row: Member) {
+  if (row.email_verified === 1) {
+    ElMessage.info('该会员邮箱已验证')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确定将「${row.username}」的邮箱标记为已验证吗？仅在无法发送验证邮件（未配置 SMTP）的自建部署中使用；请已通过其他方式核实其邮箱归属。`,
+      '手动验证邮箱',
+      { confirmButtonText: '确认验证', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await verifyMemberEmail(row.id)
+    ElMessage.success('邮箱已验证，该会员可使用批量生成')
+    loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '验证失败')
   }
 }
 
@@ -221,12 +245,17 @@ onMounted(() => loadData(false))
               <span class="mono user-cell__sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="150" fixed="right" align="center">
+          <el-table-column label="操作" width="190" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip :content="row.status === 1 ? '禁用' : '启用'" placement="top">
                   <button class="mini-btn" :aria-label="row.status === 1 ? '禁用会员' : '启用会员'" @click="handleToggleStatus(row as Member)">
                     <el-icon :size="13"><component :is="row.status === 1 ? CircleClose : CircleCheck" /></el-icon>
+                  </button>
+                </el-tooltip>
+                <el-tooltip :content="row.email_verified === 1 ? '邮箱已验证' : '手动验证邮箱'" placement="top">
+                  <button class="mini-btn" :aria-label="row.email_verified === 1 ? '邮箱已验证' : '手动验证会员邮箱'" :disabled="row.email_verified === 1" @click="handleVerifyEmail(row as Member)">
+                    <el-icon :size="13"><CircleCheck /></el-icon>
                   </button>
                 </el-tooltip>
                 <el-tooltip content="重置密码" placement="top">

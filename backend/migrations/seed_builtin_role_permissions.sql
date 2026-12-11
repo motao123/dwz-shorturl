@@ -28,12 +28,16 @@ SELECT r.`id`, p.`id`
 FROM `roles` r
 JOIN `permissions` p ON (
      (p.`resource` = 'short_urls' AND p.`action` IN ('create', 'read', 'update', 'delete', 'export'))
-  OR (p.`resource` = 'stats'      AND p.`action` IN ('read', 'update'))
+  OR (p.`resource` = 'stats'      AND p.`action` IN ('read'))
+  OR (p.`resource` = 'monitor'    AND p.`action` IN ('read', 'update'))
   OR (p.`resource` = 'users'      AND p.`action` IN ('create', 'read', 'update', 'assign_roles'))
+  OR (p.`resource` = 'members'    AND p.`action` IN ('read', 'update', 'delete'))
   OR (p.`resource` = 'roles'      AND p.`action` IN ('read'))
   OR (p.`resource` = 'configs'    AND p.`action` IN ('read'))
-  OR (p.`resource` = 'audit'      AND p.`action` IN ('read', 'update'))
+  OR (p.`resource` = 'audit'      AND p.`action` IN ('read'))
+  OR (p.`resource` = 'violations' AND p.`action` IN ('read', 'update'))
   OR (p.`resource` = 'api_keys'   AND p.`action` IN ('create', 'read', 'revoke'))
+  OR (p.`resource` = 'webhooks'   AND p.`action` IN ('create', 'read', 'revoke'))
   OR (p.`resource` = 'domains'    AND p.`action` IN ('read', 'create', 'update'))
 )
 WHERE r.`name` = 'admin'
@@ -46,7 +50,9 @@ FROM `roles` r
 JOIN `permissions` p ON (
      (p.`resource` = 'short_urls' AND p.`action` IN ('read', 'update', 'delete'))
   OR (p.`resource` = 'stats'      AND p.`action` IN ('read'))
-  OR (p.`resource` = 'audit'      AND p.`action` IN ('read', 'update'))
+  OR (p.`resource` = 'monitor'    AND p.`action` IN ('read'))
+  OR (p.`resource` = 'audit'      AND p.`action` IN ('read'))
+  OR (p.`resource` = 'violations' AND p.`action` IN ('read', 'update'))
   OR (p.`resource` = 'domains'    AND p.`action` IN ('read'))
 )
 WHERE r.`name` = 'operator'
@@ -59,11 +65,15 @@ FROM `roles` r
 JOIN `permissions` p ON (
      (p.`resource` = 'short_urls' AND p.`action` IN ('read'))
   OR (p.`resource` = 'stats'      AND p.`action` IN ('read'))
+  OR (p.`resource` = 'monitor'    AND p.`action` IN ('read'))
   OR (p.`resource` = 'users'      AND p.`action` IN ('read'))
+  OR (p.`resource` = 'members'    AND p.`action` IN ('read'))
   OR (p.`resource` = 'roles'      AND p.`action` IN ('read'))
   OR (p.`resource` = 'configs'    AND p.`action` IN ('read'))
   OR (p.`resource` = 'audit'      AND p.`action` IN ('read'))
+  OR (p.`resource` = 'violations' AND p.`action` IN ('read'))
   OR (p.`resource` = 'api_keys'   AND p.`action` IN ('read'))
+  OR (p.`resource` = 'webhooks'   AND p.`action` IN ('read'))
   OR (p.`resource` = 'domains'    AND p.`action` IN ('read'))
 )
 WHERE r.`name` = 'viewer'

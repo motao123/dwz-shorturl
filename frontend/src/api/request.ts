@@ -26,76 +26,51 @@ export interface PageParams {
   per_page?: number
 }
 
-const TOKEN_KEY = 'dwz_access_token'
-const REFRESH_KEY = 'dwz_refresh_token'
-
-export const tokenStorage = {
-  get token(): string {
-    return localStorage.getItem(TOKEN_KEY) ?? ''
-  },
-  set token(v: string) {
-    v ? localStorage.setItem(TOKEN_KEY, v) : localStorage.removeItem(TOKEN_KEY)
-  },
-  get refreshToken(): string {
-    return localStorage.getItem(REFRESH_KEY) ?? ''
-  },
-  set refreshToken(v: string) {
-    v ? localStorage.setItem(REFRESH_KEY, v) : localStorage.removeItem(REFRESH_KEY)
-  },
-  clear() {
-    localStorage.removeItem(TOKEN_KEY)
-    localStorage.removeItem(REFRESH_KEY)
-  }
-}
-
+// 管理台令牌只放在后端签发的 HttpOnly Cookie 里：localStorage 里的令牌可以被
+// 任意 XSS 读走，而超管令牌一旦泄露等于整个后台失守。浏览器同源请求会自动带上
+// Cookie，因此这里既不读也不写令牌。
 const service: AxiosInstance = axios.create({
   baseURL: '/admin/api',
-  timeout: 15000
-})
-
-/* ---------------- 请求拦截器 ---------------- */
-
-service.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  const token = tokenStorage.token
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-  }
-  return config
+  timeout: 15000,
+  withCredentials: true
 })
 
 /* ---------------- 响应拦截器 ---------------- */
 
-// Token 刷新单飞控制
+// Token 刷新单飞控制。刷新失败时必须 reject 排队请求，不能像以前那样用空 token
+// resolve——那会让排队请求带着 "Bearer " 再打一次，产生一串无意义的 401。
 let refreshing = false
-let pendingQueue: Array<(token: string) => void> = []
+type QueueEntry = { resolve: (token: string) => void; reject: (reason: unknown) => void }
+let pendingQueue: QueueEntry[] = []
 
 function flushQueue(token: string) {
-  pendingQueue.forEach((cb) => cb(token))
+  const queue = pendingQueue
   pendingQueue = []
+  queue.forEach(({ resolve }) => resolve(token))
+}
+
+function rejectQueue(reason: unknown) {
+  const queue = pendingQueue
+  pendingQueue = []
+  queue.forEach(({ reject }) => reject(reason))
 }
 
 function hardLogout() {
-  tokenStorage.clear()
   localStorage.removeItem('dwz_user_info')
   const redirect = encodeURIComponent(window.location.pathname + window.location.search)
   window.location.href = `/admin/login?redirect=${redirect}`
 }
 
-async function doRefreshToken(): Promise<string> {
-  const refreshToken = tokenStorage.refreshToken
-  if (!refreshToken) throw new Error('missing refresh token')
-  // 使用裸 axios，避免走拦截器造成死循环
-  const { data } = await axios.post<ApiEnvelope<{ access_token: string; refresh_token?: string }>>(
+async function doRefreshToken(): Promise<void> {
+  // 裸 axios：避免走响应拦截器形成递归。刷新凭证在 HttpOnly Cookie 里，请求体为空。
+  const { data } = await axios.post<ApiEnvelope<{ access_token: string }>>(
     '/admin/api/auth/refresh',
-    { refresh_token: refreshToken }
+    {},
+    { withCredentials: true }
   )
-  const payload = data?.data
-  if (data?.code !== 0 || !payload?.access_token) {
+  if (data?.code !== 0 || !data?.data?.access_token) {
     throw new Error(data?.msg || 'refresh failed')
   }
-  tokenStorage.token = payload.access_token
-  if (payload.refresh_token) tokenStorage.refreshToken = payload.refresh_token
-  return payload.access_token
 }
 
 service.interceptors.response.use(
@@ -127,36 +102,32 @@ service.interceptors.response.use(
     const status = error.response?.status
     const msg = error.response?.data?.msg
 
-    // 401：尝试用 Refresh Token 静默续期并重放请求
+    // 401：尝试静默续期并重放一次。凭证在 Cookie 里，不需要前端持有任何 token。
     if (
       status === 401 &&
       original &&
       !original._retried &&
       !original.url?.includes('/auth/login') &&
-      !original.url?.includes('/auth/refresh') &&
-      tokenStorage.refreshToken
+      !original.url?.includes('/auth/refresh')
     ) {
       original._retried = true
 
       if (refreshing) {
-        // 已在刷新中：排队等待新 Token
-        return new Promise((resolve) => {
-          pendingQueue.push((token: string) => {
-            original.headers.Authorization = `Bearer ${token}`
-            resolve(service(original))
+        return new Promise((resolve, reject) => {
+          pendingQueue.push({
+            resolve: () => resolve(service(original)),
+            reject
           })
         })
       }
 
       refreshing = true
       try {
-        const token = await doRefreshToken()
-        flushQueue(token)
-        original.headers.Authorization = `Bearer ${token}`
-        return service(original)
-      } catch {
+        await doRefreshToken()
         flushQueue('')
-        pendingQueue = []
+        return service(original)
+      } catch (refreshErr) {
+        rejectQueue(refreshErr)
         hardLogout()
         return Promise.reject(new Error('登录已过期，请重新登录'))
       } finally {
@@ -181,8 +152,6 @@ service.interceptors.response.use(
 /* ---------------- 便捷方法（直接返回 data） ---------------- */
 
 const request = {
-	// 四个便捷方法统一用显式收口：axios 1.18+ 各方法的重载默认泛型不再稳定
-	// 透传 R=T，依赖 <never, T> 双泛型会在部分小版本下类型报错。
 	get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
 		return service.get(url, config) as unknown as Promise<T>
 	},

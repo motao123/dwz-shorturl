@@ -75,6 +75,27 @@ func (h *MemberHandler) UpdateStatus(c *gin.Context) {
 	pkg.Success(c, nil)
 }
 
+// VerifyEmail is the SMTP-less escape hatch: an operator who cannot receive
+// the verification mail (no SMTP configured) can verify their own account and
+// unlock batch creation from the admin console.
+func (h *MemberHandler) VerifyEmail(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
+		return
+	}
+	if err := h.svc.MarkEmailVerified(id); err != nil {
+		if errors.Is(err, service.ErrMemberNotFound) {
+			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "member not found")
+			return
+		}
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
+		return
+	}
+	h.audit(c, "member_verify_email", id, `{"verified_by":"admin"}`)
+	pkg.Success(c, nil)
+}
+
 func (h *MemberHandler) ResetPassword(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {

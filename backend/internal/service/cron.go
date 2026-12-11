@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"dwz-admin/internal/model"
+	"dwz-admin/internal/pkg"
 
 	"github.com/robfig/cron/v3"
 	"go.uber.org/zap"
@@ -35,6 +36,11 @@ type CronService struct {
 	partitionLastErrorAt    time.Time
 	partitionFailures       int
 	partitionAlert          PartitionAlertFunc
+
+	// deep violation scan state. A separate mutex keeps the (network-bound)
+	// scan from holding s.mu while other callers read LastRun.
+	deepMu         sync.Mutex
+	deepScanCursor uint64
 }
 
 // NewCronService creates and returns a CronService. Tasks are registered
@@ -122,6 +128,20 @@ func (s *CronService) registerTasks() {
 	if _, err := s.cron.AddFunc("15 3 * * *", safe("ensure_partitions", s.logger, func() { s.markRun("ensure_partitions"); s.ensureClickLogsPartitions() })); err != nil {
 		s.logger.Error("failed to register partition maintenance task", zap.Error(err))
 	}
+
+	// Task 9: Deep violation detection. Re-scans a bounded batch of live links
+	// every 6 hours, fetching each page through the SSRF-safe client and
+	// flagging body keyword matches for human review. This also covers the
+	// "existing link turns bad later" case that creation-time URL checks miss.
+	if _, err := s.cron.AddFunc("0 */6 * * *", safe("scan_violations_deep", s.logger, func() { s.markRun("scan_violations_deep"); s.scanViolationsDeep() })); err != nil {
+		s.logger.Error("failed to register deep violation scan task", zap.Error(err))
+	}
+
+	// Task 10: Prune audit logs older than the configured retention. Without
+	// this the evidence table grows without bound on long-running installs.
+	if _, err := s.cron.AddFunc("45 3 * * *", safe("cleanup_audit_logs", s.logger, func() { s.markRun("cleanup_audit_logs"); s.cleanupOldAuditLogs() })); err != nil {
+		s.logger.Error("failed to register audit-log cleanup task", zap.Error(err))
+	}
 }
 
 // Retention defaults for analytics tables. Both are overridable at runtime via
@@ -131,6 +151,9 @@ func (s *CronService) registerTasks() {
 const (
 	defaultClickLogRetentionDays = 90
 	defaultStatsRetentionDays    = 90
+	// Audit logs are evidence: keep them longer than analytics (180 days) and
+	// let operators tune the value from the config page.
+	defaultAuditRetentionDays = 180
 
 	// Guard rails: below 1 day the nightly job would erase fresh data, and a
 	// value that large is almost certainly a typo.
@@ -139,6 +162,7 @@ const (
 
 	configKeyClickLogRetention = "analytics.click_logs_retention_days"
 	configKeyStatsRetention    = "analytics.stats_hourly_retention_days"
+	configKeyAuditRetention    = "analytics.audit_log_retention_days"
 )
 
 // retentionDays resolves a retention override from system_configs, clamping it
@@ -262,6 +286,23 @@ func (s *CronService) cleanupOldStats() {
 	}
 }
 
+func (s *CronService) cleanupOldAuditLogs() {
+	days := s.retentionDays(configKeyAuditRetention, defaultAuditRetentionDays)
+	threshold := time.Now().AddDate(0, 0, -days)
+	result := s.db.Where("created_at < ?", threshold).Delete(&model.AuditLog{})
+	if result.Error != nil {
+		s.logger.Error("audit-log cleanup task failed", zap.Error(result.Error))
+		return
+	}
+	if result.RowsAffected > 0 {
+		s.logger.Info("cleaned up old audit_logs rows",
+			zap.Int64("deleted", result.RowsAffected),
+			zap.Time("threshold", threshold),
+			zap.Int("retention_days", days),
+		)
+	}
+}
+
 // RunTask executes a named task synchronously (for admin-triggered runs and
 // tests). Returns false when the name is unknown.
 func (s *CronService) RunTask(name string) (bool, error) {
@@ -284,11 +325,120 @@ func (s *CronService) RunTask(name string) (bool, error) {
 		s.reconcileClicks()
 	case "ensure_partitions":
 		s.ensureClickLogsPartitions()
+	case "cleanup_audit_logs":
+		s.cleanupOldAuditLogs()
+	case "scan_violations_deep":
+		s.scanViolationsDeep()
 	default:
 		return false, fmt.Errorf("unknown task: %s", name)
 	}
 	s.lastRuns[name] = time.Now()
 	return true, nil
+}
+
+const (
+	// Bound one scan pass so a large installation cannot monopolise the worker.
+	// With a cursor that advances across passes, every live link is eventually
+	// re-checked without a full-table fetch in a single run.
+	deepScanBatchSize = 100
+	deepScanSource    = "deep_scan"
+)
+
+// scanViolationsDeep performs one bounded pass of deep content inspection.
+// It only creates review records; it never disables a link automatically,
+// because body keyword matches have a real false-positive rate.
+func (s *CronService) scanViolationsDeep() {
+	if s.db == nil || s.publicDB == nil {
+		s.logger.Debug("deep violation scan skipped: database not configured")
+		return
+	}
+	if !s.deepMu.TryLock() {
+		s.logger.Warn("deep violation scan skipped: previous pass still running")
+		return
+	}
+	defer s.deepMu.Unlock()
+
+	keywords := pkg.BlockedKeywords()
+	if len(keywords) == 0 {
+		return
+	}
+
+	query := func(cursor uint64) ([]model.ShortUrl, error) {
+		var links []model.ShortUrl
+		q := s.db.Where("status = 1 AND id > ?", cursor).Order("id ASC").Limit(deepScanBatchSize)
+		// Respect expiry: no point fetching a page nobody can reach any more.
+		q = q.Where("expire_at IS NULL OR expire_at > ?", time.Now())
+		err := q.Find(&links).Error
+		return links, err
+	}
+
+	links, err := query(s.deepScanCursor)
+	if err != nil {
+		s.logger.Error("deep violation scan: query failed", zap.Error(err))
+		return
+	}
+	if len(links) == 0 && s.deepScanCursor != 0 {
+		// Wrap around so old links are re-checked on later passes.
+		s.deepScanCursor = 0
+		links, err = query(0)
+		if err != nil {
+			s.logger.Error("deep violation scan: wrapped query failed", zap.Error(err))
+			return
+		}
+	}
+
+	for _, link := range links {
+		res, matched, err := pkg.ScanPageBody(link.LongURL, keywords)
+		if err != nil {
+			s.logger.Debug("deep violation scan: fetch failed",
+				zap.String("uid", link.UID), zap.Error(err))
+			continue
+		}
+		if !matched {
+			continue
+		}
+
+		var existing int64
+		if err := s.publicDB.Model(&model.ViolationReview{}).
+			Where("url = ? AND source = ?", link.LongURL, deepScanSource).
+			Count(&existing).Error; err != nil {
+			s.logger.Warn("deep violation scan: dedupe check failed", zap.Error(err))
+			continue
+		}
+		if existing > 0 {
+			continue
+		}
+
+		review := model.ViolationReview{
+			URL:      link.LongURL,
+			Reason:   truncateDeepReason("正文关键词命中: " + res.Keyword),
+			Source:   deepScanSource,
+			Reviewed: 0,
+		}
+		if err := s.publicDB.Create(&review).Error; err != nil {
+			s.logger.Error("deep violation scan: failed to record review",
+				zap.String("uid", link.UID), zap.Error(err))
+			continue
+		}
+		s.logger.Warn("deep violation scan flagged link for review",
+			zap.String("uid", link.UID), zap.String("keyword", res.Keyword))
+	}
+
+	if len(links) > 0 {
+		s.deepScanCursor = links[len(links)-1].ID
+	}
+}
+
+// truncateDeepReason keeps the reason within the violation_reviews.reason
+// column (size 64) by counting runes, so a multi-byte keyword is never cut in
+// the middle of a character.
+func truncateDeepReason(reason string) string {
+	const maxRunes = 60
+	runes := []rune(reason)
+	if len(runes) <= maxRunes {
+		return reason
+	}
+	return string(runes[:maxRunes])
 }
 
 // remindExpiring emails members whose short links expire within 7 days. Each

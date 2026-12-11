@@ -34,7 +34,7 @@ $action = $preAction;
 
 /* CSRF 防护：登录/注册/登出需要先获取 token（GET /me） */
 $csrf = isset($_POST['csrf']) && is_string($_POST['csrf']) ? trim($_POST['csrf']) : '';
-if (in_array($action, array('register', 'login', 'logout'), true)) {
+if (in_array($action, array('register', 'login', 'logout', 'change_password', 'change_email', 'close_account'), true)) {
     if ($csrf === '' || !hash_equals($_SESSION['member_csrf'] ?? '', $csrf)) {
         member_result(0, '页面已过期，请刷新后重试', 10020, 403);
     }
@@ -73,6 +73,41 @@ if ($action === 'login') {
 if ($action === 'logout') {
     member_logout($DB);
     member_result(1, '已退出登录', 1, 200);
+}
+
+// 修改密码：验证当前密码后写入新哈希，并提升 token_version 作废所有已签发令牌。
+// 成功后主动登出，让客户端跳转到登录页（与「改密后其它设备也应失效」一致）。
+if ($action === 'change_password') {
+    if (!rate_limit_allows('member.change_pw:' . member_id(), 5, 3600)) member_result(0, '操作过于频繁，请稍后再试', 10005, 429);
+    $current = isset($_POST['current_password']) && is_string($_POST['current_password']) ? $_POST['current_password'] : '';
+    $new = isset($_POST['new_password']) && is_string($_POST['new_password']) ? $_POST['new_password'] : '';
+    $r = member_change_password($DB, $current, $new);
+    if (!$r['ok']) member_result(0, $r['msg'], $r['code'], 422);
+    member_logout($DB);
+    member_result(1, '密码已修改，请用新密码重新登录', 1, 200, array('must_login' => true));
+}
+
+// 修改邮箱：改后 email_verified 归零，前端会显示验证提示条引导重新验证。
+if ($action === 'change_email') {
+    if (!rate_limit_allows('member.change_email:' . member_id(), 5, 3600)) member_result(0, '操作过于频繁，请稍后再试', 10005, 429);
+    $password = isset($_POST['password']) && is_string($_POST['password']) ? $_POST['password'] : '';
+    $email = isset($_POST['email']) && is_string($_POST['email']) ? $_POST['email'] : '';
+    $r = member_change_email($DB, $password, $email);
+    if (!$r['ok']) member_result(0, $r['msg'], $r['code'], 422);
+    member_logout($DB);
+    member_result(1, '邮箱已修改，请重新验证并登录', 1, 200, array('must_login' => true));
+}
+
+// 注销账号：停用账号 + 作废全部令牌 + 停止其名下所有短链跳转。
+if ($action === 'close_account') {
+    if (!rate_limit_allows('member.close_account:' . member_id(), 3, 3600)) member_result(0, '操作过于频繁，请稍后再试', 10005, 429);
+    $password = isset($_POST['password']) && is_string($_POST['password']) ? $_POST['password'] : '';
+    $confirm = isset($_POST['confirm']) && is_string($_POST['confirm']) ? trim($_POST['confirm']) : '';
+    if ($confirm !== 'DELETE') member_result(0, '请输入 DELETE 确认注销', 10025, 422);
+    $r = member_close_account($DB, $password);
+    if (!$r['ok']) member_result(0, $r['msg'], $r['code'], 422);
+    member_logout($DB);
+    member_result(1, '账号已注销', 1, 200, array('must_login' => true));
 }
 
 // 我的短链：需登录，列出该会员创建的双写短链
