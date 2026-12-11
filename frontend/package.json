@@ -39,5 +39,8 @@
     "vite": "^6.0.5",
     "vitest": "^5.0.0",
     "vue-tsc": "^2.1.10"
+  },
+  "overrides": {
+    "minimatch": "^11.0.12"
   }
 }

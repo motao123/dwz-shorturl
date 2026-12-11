@@ -24,7 +24,7 @@ export function getAllConfigs(): Promise<ConfigItem[]> {
   return request.get<ConfigItem[]>('/configs')
 }
 
-/** 批量更新配置 */
+/** 批量更新配置（后端契约是 configs，不是 items） */
 export function batchUpdateConfigs(items: ConfigUpdateItem[]): Promise<{ updated: number }> {
-  return request.put<{ updated: number }>('/configs', { items })
+  return request.put<{ updated: number }>('/configs', { configs: items })
 }

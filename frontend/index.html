@@ -7,36 +7,10 @@
     <meta name="description" content="短网址管理后台 — 短链创建、统计分析、用户权限与系统配置" />
     <title>短网址管理后台</title>
     <!--
-      字体：优先使用国内可直连的 fonts.googleapis.cn 镜像（googleapis.com 在大陆常被墙，
-      超时后才会回退系统字体，导致首屏 FOUT）；display=swap 保证字体未就绪时先用回退字体
-      渲染、不阻塞首屏。字体缺失时由 index.scss 的 --dwz-font-body / --dwz-font-mono
-      回退到系统字体，加载失败也不影响可用性。
+      字体不依赖外部 CDN：Web IDE / 加固部署的 CSP 只允许 style-src 'self'，
+      外链样式与 onerror 内联处理器会被拦截并产生控制台错误。index.scss 的
+      --dwz-font-body / --dwz-font-mono 已包含系统中文字体回退，可用性不受影响。
     -->
-    <link rel="preconnect" href="https://fonts.googleapis.cn" />
-    <link rel="preconnect" href="https://fonts.gstatic.cn" crossorigin />
-    <link
-      href="https://fonts.googleapis.cn/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-      onerror="this.onerror=null;this.href='https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap'"
-    />
-    <script>
-      // 镜像返回 200 但内容异常（CDN 劫持 / 半开连接）时 CSS onerror 不会触发，
-      // 这里用字体就绪探测补一层回退；最终回退系统字体，不阻塞渲染。
-      (function () {
-        if (!document.fonts || !document.fonts.ready) return;
-        var switched = false;
-        setTimeout(function () {
-          document.fonts.ready.then(function () {
-            if (switched || document.fonts.check('16px Manrope')) return;
-            switched = true;
-            var link = document.createElement('link');
-            link.rel = 'stylesheet';
-            link.href = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap';
-            document.head.appendChild(link);
-          });
-        }, 3000);
-      })();
-    </script>
   </head>
   <body>
     <div id="app"></div>

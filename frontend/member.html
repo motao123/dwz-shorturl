@@ -7,31 +7,7 @@
     <meta name="description" content="短网址 — 我的短链、点击统计与批量管理" />
     <meta name="theme-color" content="#0e6e75" />
     <title>短网址 - 会员中心</title>
-    <!-- 字体与后台保持同一镜像/回退策略，避免同站两套字体加载行为 -->
-    <link rel="preconnect" href="https://fonts.googleapis.cn" />
-    <link rel="preconnect" href="https://fonts.gstatic.cn" crossorigin />
-    <link
-      href="https://fonts.googleapis.cn/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-      onerror="this.onerror=null;this.href='https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap'"
-    />
-    <script>
-      // 与 index.html 保持同一兜底策略：镜像 200 但内容异常时探测并回退官方源。
-      (function () {
-        if (!document.fonts || !document.fonts.ready) return;
-        var switched = false;
-        setTimeout(function () {
-          document.fonts.ready.then(function () {
-            if (switched || document.fonts.check('16px Manrope')) return;
-            switched = true;
-            var link = document.createElement('link');
-            link.rel = 'stylesheet';
-            link.href = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap';
-            document.head.appendChild(link);
-          });
-        }, 3000);
-      })();
-    </script>
+    <!-- 字体与后台一致：只用系统字体栈，避免 CSP 拦截外链与内联兜底脚本 -->
   </head>
   <body>
     <div id="app"></div>

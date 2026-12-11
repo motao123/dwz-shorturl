@@ -23,6 +23,10 @@
 - 新增 `cmd/openapi`：从 `router.go` 直接生成 OpenAPI 路径清单，避免 API 文档与路由漂移。
 - 新增 `deploy/e2e.sh`：一键拉起隔离的 Docker Compose 栈、等待初始化、跑 23 项冒烟断言、自动拆栈删卷，全程无交互；`deploy/smoke_test.sh` 可对任意已部署实例单独执行。
 - 新增迁移：`add_fine_grained_permissions.sql`、`add_stats_export_permission.sql`、`add_audit_log_retention.sql`。
+- 修复登录页会话探测触发的无限重定向：`/auth/me` 等认证态接口 401 不再触发整页跳转，已在登录页时 `hardLogout()` 直接返回。
+- 修复三处前后端请求体契约不一致：新建短链（`long_url`/`uid` → `url`/`custom`）、系统配置（`items` → `configs`）、API 密钥（`permissions` 数组 → JSON 字符串、`expires_days` → RFC3339 `expires_at`）；三处均补了契约单测。
+- 移除管理台/会员中心的外部字体 CDN 与内联兜底脚本，消除加固部署 CSP 下的控制台错误；沿用 CSS 系统字体回退。
+- 前端依赖升级到无已知漏洞版本（axios / vue / follow-redirects / source-map-js 及构建期 minimatch），`npm audit` 归零。
 
 ### 升级注意
 - 本轮新增迁移必须在重启 Go 服务前执行；`jwt.member_secret` 现在为必填，源码部署请先运行 `cmd/genkeys` 并同步 PHP `config.php`。

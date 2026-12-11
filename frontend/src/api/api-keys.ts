@@ -44,9 +44,25 @@ export function listApiKeys(params?: PageParams): Promise<PageResult<ApiKey>> {
   return request.get<PageResult<ApiKey>>('/api-keys', { params })
 }
 
+/**
+ * 创建密钥的请求体映射。后端 CreateApiKeyRequest 收的是
+ * permissions: JSON 字符串（不是数组）、expires_at: RFC3339（不是天数）。
+ * 直接把表单对象发过去会 400，且到期天数静默失效。
+ */
+export function buildApiKeyCreatePayload(data: ApiKeyCreatePayload) {
+  return {
+    name: data.name,
+    rate_limit: data.rate_limit,
+    permissions: JSON.stringify(data.permissions ?? []),
+    expires_at: data.expires_days
+      ? new Date(Date.now() + data.expires_days * 86400000).toISOString()
+      : ''
+  }
+}
+
 /** 创建密钥（明文仅返回一次） */
 export function createApiKey(data: ApiKeyCreatePayload): Promise<ApiKeyCreateResult> {
-  return request.post<ApiKeyCreateResult>('/api-keys', data)
+  return request.post<ApiKeyCreateResult>('/api-keys', buildApiKeyCreatePayload(data))
 }
 
 /** 吊销密钥 */
