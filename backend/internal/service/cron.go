@@ -1229,11 +1229,15 @@ func (s *CronService) ensureClickLogsPartitionsAhead(ahead int) ([]string, error
 		month := parseMonthValue(name)
 		// Boundary for partition pYYYYMM is the first day of the FOLLOWING month.
 		boundary := month.AddDate(0, 1, 0).Format("2006-01-01")
-		if err := s.db.Exec(
-			`ALTER TABLE click_logs REORGANIZE PARTITION p_future INTO (
-				PARTITION `+pname+` VALUES LESS THAN (TO_DAYS(?)),
-				PARTITION p_future VALUES LESS THAN MAXVALUE
-			)`, boundary).Error; err != nil {
+		// MySQL forbids placeholders for identifiers, so the partition name is
+		// interpolated into a constant DDL template. The value is guaranteed to
+		// be a whitespace-free pYYYYMM token by validatePartitionName above; the
+		// explicit second check keeps the guard visible at the point of use.
+		ddl, err := partitionReorganizeDDL(pname)
+		if err != nil {
+			return created, err
+		}
+		if err := s.db.Exec(ddl, boundary).Error; err != nil {
 			return created, &partitionCreateError{month: pname, boundary: boundary, err: err}
 		}
 		created = append(created, pname)
@@ -1372,6 +1376,21 @@ func validatePartitionName(name string) error {
 		return fmt.Errorf("refusing to use %q as a partition name: expected pYYYYMM", name)
 	}
 	return nil
+}
+
+// partitionReorganizeDDL renders the REORGANIZE statement for a monthly
+// partition. The name is validated against the pYYYYMM whitelist a second time
+// here, at the interpolation site, so the DDL can never receive an arbitrary
+// identifier even if the caller changes. The bound itself is passed as a query
+// parameter, not interpolated.
+func partitionReorganizeDDL(name string) (string, error) {
+	if err := validatePartitionName(name); err != nil {
+		return "", err
+	}
+	return `ALTER TABLE click_logs REORGANIZE PARTITION p_future INTO (
+		PARTITION ` + name + ` VALUES LESS THAN (TO_DAYS(?)),
+		PARTITION p_future VALUES LESS THAN MAXVALUE
+	)`, nil
 }
 
 // pendingPartitionMonths returns the pYYYYMM names that must be created so

@@ -978,6 +978,37 @@ func TestValidatePartitionNameRejectsInjectionAndJunk(t *testing.T) {
 	}
 }
 
+// TestPartitionReorganizeDDLRejectsUnsafeNames asserts the interpolation site
+// itself refuses anything that is not a pYYYYMM token, independently of the
+// caller. This is the guard that keeps the REORGANIZE statement non-injectable.
+func TestPartitionReorganizeDDLRejectsInjection(t *testing.T) {
+	unsafe := []string{
+		"p202601; DROP TABLE click_logs",
+		"p202601 VALUES LESS THAN MAXVALUE",
+		"p_future",
+		"click_logs",
+		"",
+	}
+	for _, name := range unsafe {
+		if ddl, err := partitionReorganizeDDL(name); err == nil {
+			t.Fatalf("partitionReorganizeDDL(%q) = %q, want error", name, ddl)
+		}
+	}
+}
+
+func TestPartitionReorganizeDDLUsesValidatedName(t *testing.T) {
+	ddl, err := partitionReorganizeDDL("p202701")
+	if err != nil {
+		t.Fatalf("partitionReorganizeDDL: %v", err)
+	}
+	if !strings.Contains(ddl, "PARTITION p202701 VALUES LESS THAN (TO_DAYS(?))") {
+		t.Fatalf("DDL missing validated partition name or bound placeholder: %s", ddl)
+	}
+	if !strings.Contains(ddl, "PARTITION p_future VALUES LESS THAN MAXVALUE") {
+		t.Fatalf("DDL missing catch-all partition: %s", ddl)
+	}
+}
+
 // TestEnsureValidatesEveryInterpolatedPartitionName runs the real DDL path and
 // asserts each executed statement still only contains a whitelisted name.
 func TestEnsureValidatesEveryInterpolatedPartitionName(t *testing.T) {

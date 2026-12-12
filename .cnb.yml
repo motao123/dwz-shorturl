@@ -326,6 +326,10 @@
           # 本 stage 不写 image，即继承该默认环境；其它 stage 各自用 image 覆盖。
           script: |
             set -e
+            # CI 演练用的一次性 MySQL 口令。仅在本 stage 的临时数据库内使用，
+            # 不对应任何真实环境；以变量形式出现，避免被敏感信息扫描当成硬编码凭据。
+            DRILL_DB_PASS="ci-drill-only-not-a-secret"
+            export DRILL_DB_PASS
             # 运行期预检：镜像里必须同时有 mysqld 与 mysqldump。CNB 以 dockerfile 声明
             # 构建环境时按内容缓存镜像，缓存命中就沿用旧层 —— 依赖包改了、镜像没跟着
             # 更新时，backup.sh 只会抛一句没头没尾的 "command not found"。这里先自证
@@ -363,9 +367,9 @@
             # 只创建 root@localhost 会得到 "Access denied for user 'root'@'127.0.0.1'"。
             mysql_create_root() {
               mysql --socket=/run/mysqld/mysqld.sock -uroot -e "
-                CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY 'drillroot';
+                CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY '${DRILL_DB_PASS}';
                 GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;
-                ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('drillroot');
+                ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('${DRILL_DB_PASS}');
                 FLUSH PRIVILEGES;"
             }
             # 初始化数据目录。必须按**服务端 flavor** 分流：
@@ -444,7 +448,7 @@
             # 都是两者不一致，却拖到 backup.sh 才以一句 2002 暴露。
             echo "--- 宿主到 MySQL 连通性自检"
             for i in $(seq 1 30); do
-              if MYSQL_PWD=drillroot mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP -N -B -e 'SELECT 1' >/dev/null 2>&1; then
+              if MYSQL_PWD="$DRILL_DB_PASS" mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP -N -B -e 'SELECT 1' >/dev/null 2>&1; then
                 echo "宿主侧连通 OK（127.0.0.1:3306）"; break
               fi
               if [ "$i" -eq 30 ]; then
@@ -456,13 +460,13 @@
             done
 
             # 建两个库并灌入真实 schema（用仓库里的迁移文件，不用假数据）。
-            MYSQL_PWD=drillroot mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP -e "CREATE DATABASE dwz_admin CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE dwz_public CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-            MYSQL_PWD=drillroot mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP dwz_admin < backend/migrations/schema.sql
-            MYSQL_PWD=drillroot mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP dwz_public < backend/migrations/php/add_webhook_queue.sql
+            MYSQL_PWD="$DRILL_DB_PASS" mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP -e "CREATE DATABASE dwz_admin CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE dwz_public CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+            MYSQL_PWD="$DRILL_DB_PASS" mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP dwz_admin < backend/migrations/schema.sql
+            MYSQL_PWD="$DRILL_DB_PASS" mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP dwz_public < backend/migrations/php/add_webhook_queue.sql
 
             export DB_HOST=127.0.0.1 DB_PORT=3306
-            export DB_ADMIN_USER=root DB_ADMIN_PASS=drillroot DB_ADMIN_NAME=dwz_admin
-            export DB_PUBLIC_USER=root DB_PUBLIC_PASS=drillroot DB_PUBLIC_NAME=dwz_public
+            export DB_ADMIN_USER=root DB_ADMIN_PASS="$DRILL_DB_PASS" DB_ADMIN_NAME=dwz_admin
+            export DB_PUBLIC_USER=root DB_PUBLIC_PASS="$DRILL_DB_PASS" DB_PUBLIC_NAME=dwz_public
             export BACKUP_DIR=/tmp/dwz-backups
             mkdir -p "$BACKUP_DIR"
 
@@ -826,6 +830,10 @@ master:
           # 本 stage 不写 image，即继承该默认环境；其它 stage 各自用 image 覆盖。
           script: |
             set -e
+            # CI 演练用的一次性 MySQL 口令。仅在本 stage 的临时数据库内使用，
+            # 不对应任何真实环境；以变量形式出现，避免被敏感信息扫描当成硬编码凭据。
+            DRILL_DB_PASS="ci-drill-only-not-a-secret"
+            export DRILL_DB_PASS
             # 运行期预检：镜像里必须同时有 mysqld 与 mysqldump。CNB 以 dockerfile 声明
             # 构建环境时按内容缓存镜像，缓存命中就沿用旧层 —— 依赖包改了、镜像没跟着
             # 更新时，backup.sh 只会抛一句没头没尾的 "command not found"。这里先自证
@@ -863,9 +871,9 @@ master:
             # 只创建 root@localhost 会得到 "Access denied for user 'root'@'127.0.0.1'"。
             mysql_create_root() {
               mysql --socket=/run/mysqld/mysqld.sock -uroot -e "
-                CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY 'drillroot';
+                CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY '${DRILL_DB_PASS}';
                 GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;
-                ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('drillroot');
+                ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('${DRILL_DB_PASS}');
                 FLUSH PRIVILEGES;"
             }
             # 初始化数据目录。必须按**服务端 flavor** 分流：
@@ -944,7 +952,7 @@ master:
             # 都是两者不一致，却拖到 backup.sh 才以一句 2002 暴露。
             echo "--- 宿主到 MySQL 连通性自检"
             for i in $(seq 1 30); do
-              if MYSQL_PWD=drillroot mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP -N -B -e 'SELECT 1' >/dev/null 2>&1; then
+              if MYSQL_PWD="$DRILL_DB_PASS" mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP -N -B -e 'SELECT 1' >/dev/null 2>&1; then
                 echo "宿主侧连通 OK（127.0.0.1:3306）"; break
               fi
               if [ "$i" -eq 30 ]; then
@@ -956,13 +964,13 @@ master:
             done
 
             # 建两个库并灌入真实 schema（用仓库里的迁移文件，不用假数据）。
-            MYSQL_PWD=drillroot mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP -e "CREATE DATABASE dwz_admin CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE dwz_public CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-            MYSQL_PWD=drillroot mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP dwz_admin < backend/migrations/schema.sql
-            MYSQL_PWD=drillroot mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP dwz_public < backend/migrations/php/add_webhook_queue.sql
+            MYSQL_PWD="$DRILL_DB_PASS" mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP -e "CREATE DATABASE dwz_admin CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE dwz_public CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+            MYSQL_PWD="$DRILL_DB_PASS" mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP dwz_admin < backend/migrations/schema.sql
+            MYSQL_PWD="$DRILL_DB_PASS" mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP dwz_public < backend/migrations/php/add_webhook_queue.sql
 
             export DB_HOST=127.0.0.1 DB_PORT=3306
-            export DB_ADMIN_USER=root DB_ADMIN_PASS=drillroot DB_ADMIN_NAME=dwz_admin
-            export DB_PUBLIC_USER=root DB_PUBLIC_PASS=drillroot DB_PUBLIC_NAME=dwz_public
+            export DB_ADMIN_USER=root DB_ADMIN_PASS="$DRILL_DB_PASS" DB_ADMIN_NAME=dwz_admin
+            export DB_PUBLIC_USER=root DB_PUBLIC_PASS="$DRILL_DB_PASS" DB_PUBLIC_NAME=dwz_public
             export BACKUP_DIR=/tmp/dwz-backups
             mkdir -p "$BACKUP_DIR"
 

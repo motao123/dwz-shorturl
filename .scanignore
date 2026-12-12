@@ -36,3 +36,9 @@ backend/configs/config.example.yaml
 docs/
 **/docs/
 site/
+
+# ---------- 占位符 / 示例凭据（非真实密钥）----------
+# 这些文件里的密码/密钥均为部署示例占位符。真实凭据通过环境变量注入，
+# 不入库；入库门禁由 .gitignore + deploy/check_internal_docs.sh 负责。
+**/.env.example
+deploy/.env.example
