@@ -48,7 +48,7 @@ func TestIsInsecureMemberSecret(t *testing.T) {
 		{"whitespace only", "   ", true},
 		{"admin placeholder reused", "change-me-to-random-32-bytes!!", true},
 		{"other known placeholder", "change-me-in-production-32bytes!", true},
-		{"real random secret", "9f2c1a77d40b8e35a6f0c2d19b7e4a58", false},
+		{"configured value not in insecure list", "test-placeholder-not-a-real-secret", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := isInsecureMemberSecret(tc.secret); got != tc.want {
