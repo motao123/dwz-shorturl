@@ -8,7 +8,6 @@ import (
 	"html"
 	"net/http"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -568,47 +567,37 @@ a.btn.ghost{background:transparent;color:var(--ep-brand);border:1px solid var(--
 	c.Data(status, "text/html; charset=utf-8", []byte(body))
 }
 
-// Health returns detailed system health information.
+// Health is the public liveness/readiness probe.
+//
+// It used to answer 200 no matter what: the only signal was a nested DB/Redis
+// block, and the response also leaked connection-pool counters and raw Redis
+// error strings to anyone on the internet. An orchestrator reading the status
+// code therefore always believed the service was fine, while DSN/host details
+// travelled out unauthenticated.
+//
+// Now: the status code is meaningful (200 when the admin DB answers a ping,
+// 503 otherwise), the body carries no internal detail, and the rich
+// diagnostics remain on /metrics (restricted at the proxy) and the
+// authenticated /admin/api/monitor endpoint.
 func (h *RedirectHandler) Health(c *gin.Context) {
-	status := gin.H{
-		"status":     "ok",
-		"goroutines": runtime.NumGoroutine(),
-		"time":       time.Now().UTC().Format(time.RFC3339),
-	}
-
-	// DB health
-	sqlDB, err := h.db.DB()
-	if err == nil && sqlDB != nil {
-		dbStats := sqlDB.Stats()
-		status["db"] = gin.H{
-			"healthy":    true,
-			"open_conns": dbStats.OpenConnections,
-			"in_use":     dbStats.InUse,
-			"idle":       dbStats.Idle,
-		}
-	} else {
-		status["db"] = gin.H{"healthy": false}
-	}
-
-	// Redis health
-	if h.rdb != nil {
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
-		defer cancel()
-		if err := h.rdb.Ping(ctx).Err(); err == nil {
-			status["redis"] = gin.H{"healthy": true}
+	healthy := true
+	if h.db != nil {
+		sqlDB, err := h.db.DB()
+		if err != nil || sqlDB == nil {
+			healthy = false
 		} else {
-			status["redis"] = gin.H{"healthy": false, "error": err.Error()}
+			ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+			if pingErr := sqlDB.PingContext(ctx); pingErr != nil {
+				healthy = false
+			}
+			cancel()
 		}
-	} else {
-		status["redis"] = gin.H{"healthy": false, "error": "not configured"}
 	}
-
-	// Click queue pending count
-	if h.clickQueue != nil {
-		status["click_queue_pending"] = h.clickQueue.PendingCount()
+	if healthy {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		return
 	}
-
-	c.JSON(http.StatusOK, status)
+	c.JSON(http.StatusServiceUnavailable, gin.H{"status": "degraded"})
 }
 
 // --- helpers ---

@@ -38,6 +38,9 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 	engine.Use(middleware.CORS(cfg))
 	engine.Use(middleware.Logger(logger))
 	engine.Use(middleware.Recovery(logger))
+	// Cap the request body at the innermost layer: nginx already limits it, but
+	// direct installs (宝塔/裸机) have nothing in front of the Go process.
+	engine.Use(middleware.BodyLimit(middleware.DefaultBodyLimit))
 
 	// Public redirect route. POST is needed for password-protected links: the
 	// unlock interstitial posts the password back to the same short URL.

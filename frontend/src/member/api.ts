@@ -192,6 +192,8 @@ export interface MemberSummary {
   total_links: number
   total_clicks: number
   month_new: number
+  /** 单次批量上限（后台 batch.max_urls，默认 100，上限 1000） */
+  batch_max_urls?: number
 }
 
 export async function getSummary(): Promise<MemberSummary> {

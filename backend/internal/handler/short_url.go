@@ -38,8 +38,22 @@ type CreateShortUrlRequest struct {
 }
 
 type BatchCreateRequest struct {
-	URLs     []string `json:"urls" binding:"required,min=1,max=100"`
+	// No `max=100` binding here: the effective cap is the runtime switch
+	// batch.max_urls (1..1000, default 100), and a static validator made the
+	// admin setting unreachable — raising it to 500 still rejected at 101 (#50/#63).
+	URLs     []string `json:"urls" binding:"required,min=1"`
 	DomainID *uint64  `json:"domain_id"`
+}
+
+// batchMaxURLs resolves the effective per-request batch cap. Falls back to the
+// documented default when no runtime config is attached (unit tests).
+func batchMaxURLs(svc service.ShortUrlService) int {
+	if svc != nil {
+		if rc := svc.Settings(); rc != nil {
+			return rc.BatchMaxURLs()
+		}
+	}
+	return service.DefaultBatchMaxURLs()
 }
 
 type UpdateShortUrlRequest struct {
@@ -183,7 +197,12 @@ type batchResultRow struct {
 func (h *ShortUrlHandler) BatchCreatePublic(c *gin.Context) {
 	var req BatchCreateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "urls 数组不能为空（1-100 条）")
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "urls 数组不能为空")
+		return
+	}
+	if max := batchMaxURLs(h.svc); len(req.URLs) > max {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation,
+			"too many urls; maximum is "+strconv.Itoa(max))
 		return
 	}
 
@@ -222,7 +241,12 @@ func (h *ShortUrlHandler) BatchCreatePublic(c *gin.Context) {
 func (h *ShortUrlHandler) BatchCreate(c *gin.Context) {
 	var req BatchCreateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "urls 数组不能为空（1-100 条）")
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "urls 数组不能为空")
+		return
+	}
+	if max := batchMaxURLs(h.svc); len(req.URLs) > max {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation,
+			"too many urls; maximum is "+strconv.Itoa(max))
 		return
 	}
 

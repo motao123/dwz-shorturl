@@ -31,7 +31,7 @@ const responseExample = `{
   }
 }`
 
-const curlBatchExample = `# 批量创建短链（每次最多 100 条）
+const curlBatchExample = `# 批量创建短链（每次条数由后台 batch.max_urls 配置，默认 100，上限 1000）
 curl -X POST '${baseUrl}/public/api/short-urls/batch' \\
   -H 'Content-Type: application/json' \\
   -H 'X-API-Key: dwz_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' \\
@@ -196,7 +196,7 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
         <pre class="code-block"><code>{{ batchResponseExample }}</code></pre>
         <h4>请求参数</h4>
         <el-table :data="[
-          { name: 'urls', type: 'string[]', required: '是', desc: '目标网址数组，每项 http/https，≤100 条' }
+          { name: 'urls', type: 'string[]', required: '是', desc: '目标网址数组，每项 http/https，条数上限取后台 batch.max_urls（默认 100，上限 1000）' }
         ]" size="small" stripe>
           <el-table-column prop="name" label="参数" width="120" />
           <el-table-column prop="type" label="类型" width="110" />

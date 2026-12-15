@@ -95,6 +95,12 @@ func main() {
 	// Initialize Redis
 	rdb := initRedis(cfg)
 
+	// Redis 同时存会话吊销记录（jwt:revoked_before:* / jwt:blacklist:*）、
+	// 限流桶（rl:*）与跳转缓存（shorturl:*）。驱逐策略若为 allkeys-* / volatile-*，
+	// 内存吃紧时被禁账号的吊销水位线可能被当缓存驱逐 —— 旧令牌「复活」。
+	// 这里只告警不阻断（Redis 权限可能不允许 CONFIG GET），把风险摆到启动日志里。
+	warnRedisEvictionPolicy(rdb, zapLogger)
+
 	// 会话吊销：登出作废单个 jti；禁用账号、重置密码、改角色按用户水位线作废其全部在授凭证。
 	// redis.addr 留空 = 该部署没有吊销能力，检查恒为放行；配置了却连不上属于"不可用"，
 	// 由鉴权中间件按拒绝处理（#38/#42）。
@@ -258,6 +264,19 @@ func main() {
 	srv := &http.Server{
 		Addr:    addr,
 		Handler: engine,
+		// Timeouts: without them a slow-loris client (or a stuck upstream)
+		// holds a connection open forever. A reverse proxy in front hides this
+		// on the recommended deployment, but a bare-metal / 宝塔 install is
+		// exposed directly. ReadHeaderTimeout is the one that actually stops a
+		// Slowloris attack; the others bound a normal request's lifetime.
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		// Cap the request head so a client cannot make the server buffer
+		// unlimited headers/method bytes. nginx sets client_max_body_size too,
+		// this is the inner line of defence.
+		MaxHeaderBytes: 1 << 20,
 	}
 
 	// Start cron scheduler
@@ -425,6 +444,30 @@ func initDB(cfg *config.Config, zapLogger *zap.Logger) *gorm.DB {
 	)
 
 	return db
+}
+
+// warnRedisEvictionPolicy logs a loud warning when Redis is configured with an
+// eviction policy that may drop session-revocation keys. Composes ship
+// `noeviction`; this catches hand-rolled Redis or an operator changing it back
+// to the old `allkeys-lru`.
+func warnRedisEvictionPolicy(rdb *redis.Client, logger *zap.Logger) {
+	if rdb == nil || logger == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	// CONFIG GET replies with [key, value] pairs; v8 exposes it as a flat slice.
+	got, err := rdb.ConfigGet(ctx, "maxmemory-policy").Result()
+	if err != nil || len(got) < 2 {
+		return // CONFIG may be disabled/renamed in managed Redis; stay silent
+	}
+	p := strings.TrimSpace(fmt.Sprintf("%v", got[1]))
+	if p == "" || p == "noeviction" {
+		return
+	}
+	logger.Warn("redis maxmemory-policy may evict session revocation records; use noeviction",
+		zap.String("maxmemory-policy", p),
+		zap.String("why", "jwt:revoked_before:*/jwt:blacklist:*/rl:* share this instance with the redirect cache"))
 }
 
 func initRedis(cfg *config.Config) *redis.Client {

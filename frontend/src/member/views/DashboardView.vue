@@ -42,6 +42,8 @@ const themeStore = useThemeStore()
 const router = useRouter()
 const member = ref<any>(null)
 const summary = ref<MemberSummary>({ total_links: 0, total_clicks: 0, month_new: 0 })
+/** 单次批量上限：取后台 batch.max_urls（随 summary 下发），不要硬编码 100 */
+const batchMax = computed(() => summary.value.batch_max_urls || 100)
 
 /**
  * 列表骨架：分页 / 筛选 / 加载 / 竞态防护统一由 useListPage 提供，
@@ -485,8 +487,12 @@ function openPassword() {
 }
 
 async function submitPassword() {
-  if (passwordForm.next.length < 6) {
-    ElMessage.error('新密码至少 6 位')
+  if (passwordForm.next.length < 8 || passwordForm.next.length > 64) {
+    ElMessage.error('新密码需 8-64 位')
+    return
+  }
+  if (!/[A-Za-z]/.test(passwordForm.next) || !/[0-9]/.test(passwordForm.next)) {
+    ElMessage.error('新密码需同时包含字母和数字')
     return
   }
   if (passwordForm.next !== passwordForm.confirm) {
@@ -584,8 +590,8 @@ async function submitBatch() {
     ElMessage.warning('请至少输入一个网址')
     return
   }
-  if (lines.length > 100) {
-    ElMessage.warning('一次最多 100 条')
+  if (lines.length > batchMax.value) {
+    ElMessage.warning(`一次最多 ${batchMax.value} 条`)
     return
   }
   batchLoading.value = true
@@ -844,7 +850,7 @@ onMounted(async () => {
           <el-input v-model="passwordForm.current" type="password" show-password autocomplete="current-password" />
         </el-form-item>
         <el-form-item label="新密码">
-          <el-input v-model="passwordForm.next" type="password" show-password autocomplete="new-password" placeholder="至少 6 位" />
+          <el-input v-model="passwordForm.next" type="password" show-password autocomplete="new-password" placeholder="8-64 位，含字母和数字" />
         </el-form-item>
         <el-form-item label="确认新密码">
           <el-input v-model="passwordForm.confirm" type="password" show-password autocomplete="new-password" @keyup.enter="submitPassword" />
@@ -946,7 +952,7 @@ onMounted(async () => {
         v-model="batchText"
         type="textarea"
         :rows="8"
-        placeholder="每行一个网址，最多 100 条"
+        :placeholder="`每行一个网址，最多 ${batchMax} 条`"
       />
       <div v-if="batchResults.length" class="batch-results">
         <div v-for="(r, i) in batchResults" :key="i" class="batch-row">

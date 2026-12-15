@@ -26,8 +26,6 @@ const partitionBusy = ref(false)
 const CRON_LABELS: Record<string, string> = {
   mark_expired: '过期链接标记',
   cleanup_click_logs: '点击日志清理',
-  aggregate_stats: '统计预聚合',
-  cleanup_stats: '统计缓存清理',
   remind_expiring: '到期邮件提醒',
   reconcile_dual_write: '双写对账',
   reconcile_clicks: '点击数对账',

@@ -231,8 +231,12 @@ func (h *MemberApiHandler) BatchCreateLinks(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "urls 不能为空")
 		return
 	}
-	if len(req.URLs) > 100 {
-		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "too many urls; maximum is 100")
+	// Same cap as the public batch endpoint: batch.max_urls (1..1000). It was
+	// hard-coded to 100 here, so raising the admin setting had no effect on the
+	// member console (#50/#63).
+	if max := h.svc.BatchMaxURLs(); len(req.URLs) > max {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest,
+			"too many urls; maximum is "+strconv.Itoa(max))
 		return
 	}
 	results, err := h.svc.BatchCreateLinks(memberID, req.URLs, c.ClientIP())

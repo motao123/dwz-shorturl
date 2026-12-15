@@ -14,8 +14,13 @@ import {
   type Domain,
   type DomainPayload
 } from '@/api/domains'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 
 const loading = ref(false)
+/** 首次加载是否完成：首屏骨架 → 内容，此后不再整表遮罩（见 DESIGN.md 加载态规范） */
+const initialized = ref(false)
+const showSkeleton = computed(() => loading.value && !initialized.value)
+const skeletonWidths = ['44px', 'minmax(180px, 1fr)', '70px', '90px', '70px', 'minmax(150px, 1fr)', '160px']
 const rows = ref<Domain[]>([])
 const selected = ref<Domain[]>([])
 
@@ -77,6 +82,7 @@ async function loadData() {
       statusFilter.value !== '' ? (statusFilter.value as number) : undefined
     )
     rows.value = Array.isArray(res) ? res : []
+    initialized.value = true
   } catch (err) {
     rows.value = []
     ElMessage.error(err instanceof Error ? err.message : '加载域名列表失败')
@@ -272,8 +278,10 @@ onMounted(loadData)
 
       <!-- 表格 -->
       <div class="app-table-wrap">
+        <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
+        <TableSkeleton v-if="showSkeleton" :rows="8" :widths="skeletonWidths" />
         <el-table
-          v-loading="loading"
+          v-show="!showSkeleton"
           :data="filteredRows"
           row-key="id"
           stripe

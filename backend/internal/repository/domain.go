@@ -18,7 +18,6 @@ type DomainRepo interface {
 	DecrementLinkCount(id uint64) error
 	UpdateDNSStatus(id uint64, status string) error
 	UpdateSSLStatus(id uint64, status string) error
-	PickAvailable() (*model.Domain, error)
 }
 
 type domainRepo struct {
@@ -87,18 +86,4 @@ func (r *domainRepo) UpdateDNSStatus(id uint64, status string) error {
 func (r *domainRepo) UpdateSSLStatus(id uint64, status string) error {
 	return r.db.Model(&model.Domain{}).Where("id = ?", id).
 		UpdateColumn("ssl_status", status).Error
-}
-
-// PickAvailable selects the best available domain: lowest link_count first,
-// then lowest priority, among non-deleted active domains.
-func (r *domainRepo) PickAvailable() (*model.Domain, error) {
-	var d model.Domain
-	err := r.db.
-		Where("status = ?", 1).
-		Order("link_count ASC, priority ASC, id ASC").
-		First(&d).Error
-	if err != nil {
-		return nil, err
-	}
-	return &d, nil
 }

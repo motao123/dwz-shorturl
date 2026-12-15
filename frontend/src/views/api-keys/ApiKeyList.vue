@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Plus, DocumentCopy, CircleClose, DataLine, WarningFilled } from '@element-plus/icons-vue'
@@ -12,10 +12,15 @@ import {
   type ApiKey,
   type ApiKeyStats
 } from '@/api/api-keys'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 import { API_KEY_STATUS } from '@/utils/constants'
 import { copyText } from '@/utils/clipboard'
 
 const loading = ref(false)
+/** 首次加载是否完成：首屏骨架 → 内容，此后翻页不再整表遮罩（见 DESIGN.md 加载态规范） */
+const initialized = ref(false)
+const showSkeleton = computed(() => loading.value && !initialized.value)
+const skeletonWidths = ['minmax(160px, 1fr)', '150px', '110px', '150px', '100px', '140px', '120px']
 const rows = ref<ApiKey[]>([])
 const total = ref(0)
 const query = reactive({ page: 1, per_page: 20 })
@@ -79,6 +84,7 @@ async function loadData() {
       rows.value = res?.list ?? []
       total.value = res?.total ?? 0
     }
+    initialized.value = true
   } catch (err) {
     rows.value = []
     total.value = 0
@@ -191,7 +197,9 @@ onMounted(loadData)
 
     <section class="app-card">
       <div class="app-table-wrap" style="padding-top: 16px">
-        <el-table v-loading="loading" :data="rows" row-key="id" stripe>
+        <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
+        <TableSkeleton v-if="showSkeleton" :rows="query.per_page" :widths="skeletonWidths" />
+        <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
           <el-table-column label="名称" min-width="180">
             <template #default="{ row }">
               <span class="key-name">{{ row.name }}</span>

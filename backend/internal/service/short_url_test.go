@@ -24,6 +24,8 @@ type mockShortRepo struct {
 	createFn func(*model.ShortUrl) error // optional override
 	// memberCount backs CountByMember for the per-member quota tests (#41).
 	memberCount int64
+	// listFn lets a test script the List result (the default is empty).
+	listFn func(repository.ShortUrlFilters) []model.ShortUrl
 }
 
 func newMockShortRepo() *mockShortRepo {
@@ -175,6 +177,10 @@ func (m *mockShortRepo) BatchDeleteWithDomainCount(urls []model.ShortUrl) error 
 	return nil
 }
 func (m *mockShortRepo) List(page, perPage int, f repository.ShortUrlFilters) ([]model.ShortUrl, int64, error) {
+	if m.listFn != nil {
+		rows := m.listFn(f)
+		return rows, int64(len(rows)), nil
+	}
 	return nil, 0, nil
 }
 func (m *mockShortRepo) Count() (int64, error)                            { return int64(len(m.records)), nil }
@@ -226,9 +232,8 @@ func (m *mockDomainRepo) DecrementLinkCount(id uint64) error {
 	m.decrIDs = append(m.decrIDs, id)
 	return nil
 }
-func (m *mockDomainRepo) UpdateDNSStatus(uint64, string) error  { return nil }
-func (m *mockDomainRepo) UpdateSSLStatus(uint64, string) error  { return nil }
-func (m *mockDomainRepo) PickAvailable() (*model.Domain, error) { return nil, gorm.ErrRecordNotFound }
+func (m *mockDomainRepo) UpdateDNSStatus(uint64, string) error { return nil }
+func (m *mockDomainRepo) UpdateSSLStatus(uint64, string) error { return nil }
 
 // buildService wires a shortUrlService with mock repos and an unconnected redis.
 func buildService(sr *mockShortRepo, dr *mockDomainRepo) ShortUrlService {

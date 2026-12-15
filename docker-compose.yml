@@ -49,9 +49,14 @@ services:
     container_name: dwz-redis
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?redis password required}
+    # 驱逐策略必须是 noeviction（不能用 allkeys-lru）：这个 Redis 同时存着
+    # 「会话吊销黑名单」（jwt:revoked_before:* / jwt:blacklist:*）与限流桶
+    # （rl:*）。allkeys-lru 在内存吃紧时会把它们当普通缓存驱逐 —— 被禁用账号的
+    # 旧 refresh token 会因此「复活」、限流计数清零。宁可让写入报错（缓存与限流
+    # 退化但安全语义不破，Go 侧已有降级处理），也不能悄悄放行。
     command: >
       redis-server --appendonly yes --maxmemory 256mb
-      --maxmemory-policy allkeys-lru
+      --maxmemory-policy noeviction
       --requirepass ${REDIS_PASSWORD:?请在 .env 设置 REDIS_PASSWORD}
     volumes:
       - redis_data:/data
@@ -129,8 +134,11 @@ services:
       context: .
       dockerfile: deploy/docker/Dockerfile.web
     container_name: dwz-frontend
-    security_opt:
-      - seccomp:unconfined
+    # 这里曾有 security_opt: seccomp:unconfined —— 起因是内核 3.10 + overlay2 下
+    # nginx 写 pid 返回 EPERM。真正的解法是下面的 tmpfs /run/nginx（pid 落在内存
+    # 文件系统上，不再走 overlay2），unconfined 等于把整容器逃逸门槛降回默认之外，
+    # 只为一条 pwrite 不值得。若在极老内核上 nginx 仍起不来，优先换内核/升 docker，
+    # 不要把手动加回来。
     depends_on:
       backend:
         condition: service_started

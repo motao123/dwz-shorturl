@@ -43,4 +43,10 @@ USER app
 
 EXPOSE 8080
 
+# Health probe: /health answers 503 when the admin DB is unreachable, so the
+# orchestrator can restart a wedged container instead of routing traffic to it.
+# (It used to answer 200 unconditionally, which made any probe meaningless.)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1
+
 ENTRYPOINT ["./server"]

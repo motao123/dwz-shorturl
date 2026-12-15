@@ -31,9 +31,25 @@
 - 会员侧建链与改链补齐后台治理开关：违规拦截与审核入库、有效期白名单、自定义短码开关与格式校验（此前只作用于管理端与公开 API）。
 - 会员侧生成的短码首次尝试也带随机盐，不再由 `md5(url + scope)` 确定性推导。
 
+### 运维 / 部署（第二轮）
+- `/health` 语义化：管理库不可达时返回 **503**（此前恒 200，编排层的探针形同虚设），响应体收敛为 `{"status":"ok"}`，不再向公网暴露连接池计数与 Redis 错误原文；详细诊断留在 `/metrics` 与需鉴权的 `/admin/api/monitor`。`backend/Dockerfile` 补 `HEALTHCHECK`。
+- Go 侧 `http.Server` 补 `ReadHeaderTimeout`/`ReadTimeout`/`WriteTimeout`/`IdleTimeout` 与 `MaxHeaderBytes`（此前零超时，裸机部署可被 Slowloris 拖住）；全局中间件把请求体上限收到 4 MiB（`Content-Length` 与 chunked 都拦），不再只依赖 nginx 的 `client_max_body_size`。
+- Redis 驱逐策略由 `allkeys-lru` 改为 `noeviction`：`jwt:revoked_before:*`/`jwt:blacklist:*`/`rl:*` 与跳转缓存共用同一实例，内存吃紧时被 LRU 驱逐等于「被禁用账号的旧令牌复活、限流桶清零」；启动时若检测到非 `noeviction` 会打告警。
+- cron 任务加 MySQL `GET_LOCK` 跨副本互斥（锁名按任务区分，非阻塞跳过）：此前第二个 backend 副本会重复发到期提醒邮件、并发踩同一批行。
+- 移除 `stats_hourly` 死表：`aggregate_stats` / `cleanup_stats` 每 10 分钟写入、每夜清理，但全仓没有任何查询读它（统计一律直查 `click_logs`）。任务、后台入口、`analytics.stats_hourly_retention_days` 配置项与表本体一并删除（`drop_stats_hourly.sql`）。
+- 前端一键部署容器去掉 `seccomp:unconfined`（pid 落 tmpfs 后不再需要），回收被放宽的容器隔离。
+- 会员改密强度对齐注册/重置：8-64 位且含字母数字（此前只要求 6 位，同一账号体系三套标准）。
+- 批量条数统一由 `batch.max_urls` 决定：管理端 / 公开 API / 会员 API（含 CSV 导入）四处同源，`/member/api/summary` 下发 `batch_max_urls`，前端不再硬编码 100。
+- CSV 导出统一带 UTF-8 BOM（管理端短链导出、会员导出此前没有，Excel 打开中文列乱码）；`RenewIfExpired` 续期后同步 `wjoy_log`（此前只改管理库，PHP 路径仍判过期返 410）。
+- 删除死配置 `deploy/nginx/default.conf`（无任何构建加载）、死代码 `PickDomain/PickAvailable`；`DESIGN.md` 对齐实际两套 token（墨青 `#0e6e75` + Manrope/JetBrains Mono），不再描述第三套 Shadcn 配色。
+- 管理台补齐首屏骨架屏：角色、域名、API 密钥、系统配置四处从 `v-loading` 遮罩改为骨架占位（与 `DESIGN.md` 加载态规范一致）。
+- `.env.example` 必填项标注改为 4 项（原来写 3 项却标了 1/3~4/4）；`README` 批量条数改为「由 `batch.max_urls` 配置」。
+
 ### 升级注意
-- 本轮新增迁移必须在重启 Go 服务前执行；`jwt.member_secret` 现在为必填，源码部署请先运行 `cmd/genkeys` 并同步 PHP `config.php`。
+- 本轮新增迁移（含 `drop_stats_hourly.sql`，会删 `stats_hourly` 表与那条配置）必须在重启 Go 服务前执行；`jwt.member_secret` 现在为必填，源码部署请先运行 `cmd/genkeys` 并同步 PHP `config.php`。
 - 管理台登录改为 Cookie 会话，升级后需重新登录；已签发的 localStorage 令牌不再被前端使用。
+- Redis 需为 `noeviction`（compose 已改）；已有实例请自行 `CONFIG SET maxmemory-policy noeviction`。
+- 若你自建 nginx 按过 `deploy/nginx/default.conf`，请改用根目录 `nginx.example.conf` 或 `deploy/docker/web/nginx.conf`。
 
 ## v1.0.0 — 2026-09-21
 

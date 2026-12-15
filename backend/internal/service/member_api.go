@@ -69,6 +69,10 @@ type MemberApiService interface {
 	ResetPassword(token, password string) error
 	SendVerification(email string) error
 	VerifyEmail(token string) error
+	// BatchMaxURLs is the effective per-request cap for the bulk endpoints,
+	// resolved from the batch.max_urls runtime switch so the member console and
+	// the admin/public paths enforce the same number (#50/#63).
+	BatchMaxURLs() int
 }
 
 // MemberSummary is the member console overview dashboard.
@@ -76,6 +80,9 @@ type MemberSummary struct {
 	TotalLinks  int64 `json:"total_links"`
 	TotalClicks int64 `json:"total_clicks"`
 	MonthNew    int64 `json:"month_new"`
+	// BatchMaxUrls is the effective per-request batch cap (batch.max_urls), so
+	// the console stops hard-coding 100 in its own validation (#50/#63).
+	BatchMaxUrls int `json:"batch_max_urls"`
 }
 
 // MemberBatchResult is one row of a batch create result.
@@ -86,10 +93,11 @@ type MemberBatchResult struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// MemberImportResult is the outcome of a CSV import. MemberImportMaxRows bounds
-// how many rows are processed in one call; when the input exceeds it the extra
-// rows are skipped and Truncated is set so the caller can warn the user instead
-// of silently assuming everything was imported.
+// MemberImportMaxRows is the fallback bound for one import call. The effective
+// bound is batch.max_urls (see BatchMaxURLs), so an operator who raises the cap
+// gets it on every bulk path instead of only on some (#50/#63). When the input
+// exceeds the cap the extra rows are skipped and Truncated is set so the caller
+// can warn the user instead of silently assuming everything was imported.
 const MemberImportMaxRows = 100
 
 type MemberImportResult struct {
@@ -117,6 +125,17 @@ func NewMemberApiService(shortUrlRepo repository.ShortUrlRepo, wjoyLog repositor
 // the pre-edit snapshot (deleted links keep redirecting, edited targets keep the
 // old destination) for up to the 1h TTL while do.php already shows the new state
 // — the two redirect paths disagree (#63).
+// BatchMaxURLs delegates to the shared runtime switch; without a resolver it
+// falls back to the documented default so behaviour is unchanged in tests.
+func (s *memberApiService) BatchMaxURLs() int {
+	if s.shortUrlSvc != nil {
+		if rc := s.shortUrlSvc.Settings(); rc != nil {
+			return rc.BatchMaxURLs()
+		}
+	}
+	return DefaultBatchMaxURLs()
+}
+
 func (s *memberApiService) invalidateCache(uid string) {
 	if s.shortUrlSvc != nil && uid != "" {
 		s.shortUrlSvc.InvalidateCache(uid)
@@ -298,6 +317,8 @@ func (s *memberApiService) ExportLinks(memberID uint64) ([]byte, error) {
 	s.shortUrlSvc.FillShortURLs(urls)
 
 	var buf bytes.Buffer
+	// UTF-8 BOM so Excel does not read the Chinese title column as GBK (#63 audit).
+	buf.WriteString("\xEF\xBB\xBF")
 	buf.WriteString("uid,short_url,long_url,title,clicks,expire_at,created_at\n")
 	for _, u := range urls {
 		expireAt := ""
@@ -337,6 +358,7 @@ func (s *memberApiService) Summary(memberID uint64) (*MemberSummary, error) {
 		return nil, err
 	}
 	res.MonthNew = monthNew
+	res.BatchMaxUrls = s.BatchMaxURLs()
 
 	return res, nil
 }
@@ -687,7 +709,7 @@ func (s *memberApiService) ImportLinks(memberID uint64, content string, ip strin
 			row.ShortURL = record.ShortURL
 		}
 		results = append(results, row)
-		if len(results) >= MemberImportMaxRows {
+		if len(results) >= s.BatchMaxURLs() {
 			// 还有剩余有效行未处理：标记截断，让调用方明确提示用户。
 			truncated = validTotal > len(results)
 			break

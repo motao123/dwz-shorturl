@@ -154,8 +154,11 @@ function member_logout($DB = null) {
 function member_change_password($DB, $currentPassword, $newPassword) {
     $id = (int)member_id();
     if ($id <= 0) return array('ok' => false, 'msg' => '请先登录', 'code' => 10015);
-    if (!is_string($newPassword) || strlen($newPassword) < 6) {
-        return array('ok' => false, 'msg' => '新密码至少 6 位', 'code' => 10021);
+    // 与注册 / 重置密码同一套强度标准（8-64 位、字母 + 数字）。此前这里只要求
+    // 6 位，同一账号体系里三处口径不一：注册时被拒的弱密码，改密反而能设进去。
+    $newPassword = (string)$newPassword;
+    if (strlen($newPassword) < 8 || strlen($newPassword) > 64 || !preg_match('/[A-Za-z]/', $newPassword) || !preg_match('/[0-9]/', $newPassword)) {
+        return array('ok' => false, 'msg' => '密码需 8-64 位且同时包含字母和数字', 'code' => 10021);
     }
 
     $stmt = $DB->prepare('SELECT password_hash FROM members WHERE id=? AND status=1 LIMIT 1');

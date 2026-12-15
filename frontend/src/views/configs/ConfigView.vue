@@ -5,8 +5,12 @@ import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Refresh, Check, Operation } from '@element-plus/icons-vue'
 import { getAllConfigs, batchUpdateConfigs, type ConfigItem } from '@/api/configs'
 import { runTask } from '@/api/monitor'
+import CardSkeleton from '@/components/CardSkeleton.vue'
 
 const loading = ref(false)
+/** 首次加载是否完成：首屏用卡片骨架，此后不再整块遮罩（见 DESIGN.md 加载态规范） */
+const initialized = ref(false)
+const showSkeleton = computed(() => loading.value && !initialized.value)
 const saving = ref(false)
 const configs = ref<ConfigItem[]>([])
 /** 编辑缓冲：config_key -> 字符串值 */
@@ -45,9 +49,7 @@ const OPS_TASKS: { name: string; label: string; hint: string; danger?: boolean }
   { name: 'mark_expired', label: '标记过期短链', hint: '扫描到期链接并置为过期状态' },
   { name: 'reconcile_dual_write', label: '双写对账', hint: '合并 PHP 前台与后台的短链数据' },
   { name: 'reconcile_clicks', label: '点击数校准', hint: '双向校准两表的点击计数' },
-  { name: 'aggregate_stats', label: '统计聚合', hint: '把点击明细聚合到小时表，加速报表' },
   { name: 'cleanup_click_logs', label: '清理过期点击日志', hint: '删除超出保留期的点击明细', danger: true },
-  { name: 'cleanup_stats', label: '清理历史统计', hint: '删除过期的聚合统计数据', danger: true },
   { name: 'remind_expiring', label: '发送到期提醒', hint: '给临期链接的属主发送提醒（需邮件服务）' },
   { name: 'ensure_partitions', label: '补齐日志分区', hint: '创建缺失的 click_logs 月度分区（幂等）' },
   { name: 'scan_violations_deep', label: '违规深度扫描', hint: '抓取短链目标页正文，关键词命中写入违规审核队列（不自动封禁）' },
@@ -118,6 +120,7 @@ async function loadConfigs() {
     for (const c of configs.value) buf[c.config_key] = c.config_value
     edits.value = buf
     dirtyKeys.value = new Set()
+    initialized.value = true
   } catch (err) {
     configs.value = []
     ElMessage.error(err instanceof Error ? err.message : '加载配置失败')
@@ -229,8 +232,12 @@ onMounted(loadConfigs)
 
     <el-tabs class="config-tabs">
       <el-tab-pane label="参数配置">
-        <div v-loading="loading" class="config-groups">
-          <el-empty v-if="!loading && !configs.length" description="暂无配置项" />
+        <!-- 首屏骨架：卡片占位与真实 .config-group 同尺寸，避免 CLS -->
+        <div v-if="showSkeleton" class="config-groups">
+          <CardSkeleton v-for="i in 3" :key="`sk-${i}`" class="config-group app-card" :lines="4" />
+        </div>
+        <div v-else class="config-groups">
+          <el-empty v-if="!configs.length" description="暂无配置项" />
 
           <section v-for="group in groups" :key="group.key" class="config-group app-card">
             <header class="config-group__head">

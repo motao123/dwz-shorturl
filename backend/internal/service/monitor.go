@@ -208,8 +208,6 @@ func (s *monitorService) Status() (*MonitorStatus, error) {
 		status.Cron = []CronStatus{
 			{Name: "mark_expired", LastRun: s.cron.LastRun("mark_expired")},
 			{Name: "cleanup_click_logs", LastRun: s.cron.LastRun("cleanup_click_logs")},
-			{Name: "aggregate_stats", LastRun: s.cron.LastRun("aggregate_stats")},
-			{Name: "cleanup_stats", LastRun: s.cron.LastRun("cleanup_stats")},
 			{Name: "remind_expiring", LastRun: s.cron.LastRun("remind_expiring")},
 			{Name: "reconcile_dual_write", LastRun: s.cron.LastRun("reconcile_dual_write")},
 			{Name: "reconcile_clicks", LastRun: s.cron.LastRun("reconcile_clicks")},

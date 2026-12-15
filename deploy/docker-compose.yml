@@ -102,7 +102,9 @@ services:
     #   - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD 必须在 .env 中设置}
+    # 同根目录 docker-compose.yml：不能用 allkeys-lru —— 会话吊销记录（jwt:*）
+    # 与限流桶（rl:*）会被当缓存驱逐，被禁账号的旧令牌随之复活。
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD 必须在 .env 中设置}
     healthcheck:
       # B9：redis-cli 改从 REDISCLI_AUTH 读取密码，避免 -a 参数让密码出现在 ps 输出。
       test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep PONG']

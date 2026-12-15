@@ -37,7 +37,7 @@ import (
 //	dwz_clicks_persisted_total   clicks successfully written
 //	dwz_clicks_failed_total      clicks whose insert failed
 //
-// Suggested alerts (see deploy/prometheus-alerts.yml):
+// Suggested alerts (see deploy/prometheus/alert-rules.yml):
 //   - dwz_clicks_dropped_total increasing  → queue saturated, clicks are being lost
 //   - dwz_up == 0                          → process down
 //   - dwz_db_up == 0 for 1m                → admin DB unreachable

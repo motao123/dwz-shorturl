@@ -185,6 +185,10 @@ func (r *RuntimeConfig) RequireRegistration() bool {
 	return parseBool(v, false)
 }
 
+// DefaultBatchMaxURLs is the documented default cap, exported so handlers without
+// a runtime-config resolver (unit tests) reject at the same number as production.
+func DefaultBatchMaxURLs() int { return defaultBatchMaxURLs }
+
 // BatchMaxURLs is the per-request cap for the batch endpoints, clamped to a
 // sane range. The admin UI used to accept 1..1000 here while the frontend
 // hard-coded 100, so raising it had no effect (#50); the number is now resolved

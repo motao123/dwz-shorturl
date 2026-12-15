@@ -13,8 +13,13 @@ import {
   type Role,
   type Permission
 } from '@/api/roles'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 
 const loading = ref(false)
+/** 首次加载是否完成：首屏用骨架屏，此后不再整表遮罩（见 DESIGN.md 加载态规范） */
+const initialized = ref(false)
+const showSkeleton = computed(() => loading.value && !initialized.value)
+const skeletonWidths = ['minmax(180px, 1fr)', 'minmax(120px, 1fr)', 'minmax(220px, 2fr)', '90px', '150px']
 const rows = ref<Role[]>([])
 const allPermissions = ref<Permission[]>([])
 
@@ -94,6 +99,7 @@ async function loadData() {
   try {
     const res = await listRoles()
     rows.value = Array.isArray(res) ? res : ((res as unknown as { list: Role[] })?.list ?? [])
+    initialized.value = true
   } catch (err) {
     rows.value = []
     ElMessage.error(err instanceof Error ? err.message : '加载角色列表失败')
@@ -231,7 +237,9 @@ onMounted(() => {
 
     <section class="app-card">
       <div class="app-table-wrap" style="padding-top: 16px">
-        <el-table v-loading="loading" :data="rows" row-key="id" stripe>
+        <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
+        <TableSkeleton v-if="showSkeleton" :rows="8" :widths="skeletonWidths" />
+        <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
           <el-table-column label="角色" min-width="220">
             <template #default="{ row }">
               <div class="role-cell">

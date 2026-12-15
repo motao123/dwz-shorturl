@@ -857,6 +857,10 @@ func (s *shortUrlService) Export(filters repository.ShortUrlFilters) ([]byte, er
 	}
 
 	var buf bytes.Buffer
+	// UTF-8 BOM: Excel on Windows reads a BOM-less CSV as GBK and mojibakes the
+	// Chinese title column. The admin stats export already wrote it; this one
+	// and the member export did not (#63 audit).
+	buf.WriteString("\xEF\xBB\xBF")
 	buf.WriteString("uid,long_url,title,clicks,status,created_at\n")
 	for _, u := range urls {
 		line := fmt.Sprintf("%s,\"%s\",\"%s\",%d,%d,%s\n",
@@ -1124,6 +1128,14 @@ func (s *shortUrlService) RenewIfExpired(existing *model.ShortUrl, expireDays in
 	}
 	existing.Status = 1
 	_ = s.repo.Update(existing)
+	// Mirror the renewal into the PHP-facing wjoy_log row as well: without it
+	// the public API / admin console reports the link as renewed while do.php
+	// still reads the expired row and answers 410 — the two redirect paths
+	// disagree, which is the exact class of bug this service exists to avoid.
+	if s.wjoyLog != nil {
+		_ = s.wjoyLog.Update(existing.UID, existing.LongURL, existing.URLHash, existing.ExpireAt, nil)
+		_ = s.wjoyLog.SetStatus(existing.UID, 1)
+	}
 	// The cache still holds the expired snapshot (status/expire_at), so without
 	// this drop the renewed link keeps 410-ing on /r/:code until the TTL lapses.
 	s.invalidateCache(existing.UID)

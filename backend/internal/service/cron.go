@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
@@ -80,52 +81,47 @@ func (s *CronService) markRun(name string) {
 func (s *CronService) registerTasks() {
 	// Task 1: Mark expired short URLs as status=2 (expired)
 	// Runs every hour on the hour.
-	if _, err := s.cron.AddFunc("0 * * * *", safe("mark_expired", s.logger, func() { s.markRun("mark_expired"); s.markExpiredLinks() })); err != nil {
+	if _, err := s.cron.AddFunc("0 * * * *", s.task("mark_expired", func() { s.markExpiredLinks() })); err != nil {
 		s.logger.Error("failed to register mark-expired task", zap.Error(err))
 	}
 
 	// Task 2: Clean up old click_logs rows older than 90 days
 	// Runs at 03:00 daily.
-	if _, err := s.cron.AddFunc("0 3 * * *", safe("cleanup_click_logs", s.logger, func() { s.markRun("cleanup_click_logs"); s.cleanupOldClickLogs() })); err != nil {
+	if _, err := s.cron.AddFunc("0 3 * * *", s.task("cleanup_click_logs", func() { s.cleanupOldClickLogs() })); err != nil {
 		s.logger.Error("failed to register click-log cleanup task", zap.Error(err))
 	}
 
-	// Task 3: Warm stats cache by pre-aggregating hourly click counts
-	// Runs every 10 minutes.
-	if _, err := s.cron.AddFunc("*/10 * * * *", safe("aggregate_stats", s.logger, func() { s.markRun("aggregate_stats"); s.aggregateStats() })); err != nil {
-		s.logger.Error("failed to register stats aggregation task", zap.Error(err))
-	}
-
-	// Task 4: Clean up old stats_hourly rows older than 90 days (same retention
-	// as click_logs) so the aggregation table doesn't grow unbounded.
-	// Runs at 03:30 daily.
-	if _, err := s.cron.AddFunc("30 3 * * *", safe("cleanup_stats", s.logger, func() { s.markRun("cleanup_stats"); s.cleanupOldStats() })); err != nil {
-		s.logger.Error("failed to register stats cleanup task", zap.Error(err))
-	}
+	// (The former aggregate_stats / cleanup_stats pair was removed: it wrote
+	// stats_hourly every 10 minutes and pruned it nightly, but no query in the
+	// repository ever read that table — stats.go aggregates click_logs directly.
+	// A scheduled job that costs writes and disk while feeding nothing is worse
+	// than no job: it looks like an optimisation that does not exist. The table
+	// and its retention switch are dropped by
+	// backend/migrations/drop_stats_hourly.sql.)
 
 	// Task 5: Email members whose short links expire within 7 days.
 	// Runs at 09:00 daily.
-	if _, err := s.cron.AddFunc("0 9 * * *", safe("remind_expiring", s.logger, func() { s.markRun("remind_expiring"); s.remindExpiring() })); err != nil {
+	if _, err := s.cron.AddFunc("0 9 * * *", s.task("remind_expiring", func() { s.remindExpiring() })); err != nil {
 		s.logger.Error("failed to register expiry reminder task", zap.Error(err))
 	}
 
 	// Task 6: Reconcile the short_urls ↔ wjoy_log dual-write so a transient
 	// write failure on one side no longer silently forks the data.
 	// Runs every 30 minutes.
-	if _, err := s.cron.AddFunc("*/30 * * * *", safe("reconcile_dual_write", s.logger, func() { s.markRun("reconcile_dual_write"); s.reconcileDualWrite() })); err != nil {
+	if _, err := s.cron.AddFunc("*/30 * * * *", s.task("reconcile_dual_write", func() { s.reconcileDualWrite() })); err != nil {
 		s.logger.Error("failed to register dual-write reconciliation task", zap.Error(err))
 	}
 
 	// Task 7: Keep the public wjoy_log.clicks counter in sync with
 	// short_urls.clicks (the single source of truth), so the PHP stats page
 	// shows Go-served clicks too. Runs daily at 04:00.
-	if _, err := s.cron.AddFunc("0 4 * * *", safe("reconcile_clicks", s.logger, func() { s.markRun("reconcile_clicks"); s.reconcileClicks() })); err != nil {
+	if _, err := s.cron.AddFunc("0 4 * * *", s.task("reconcile_clicks", func() { s.reconcileClicks() })); err != nil {
 		s.logger.Error("failed to register click-counter reconciliation task", zap.Error(err))
 	}
 
 	// Task 8: Ensure click_logs has a partition for the next two months so new
 	// rows never fall into the catch-all p_future partition. Runs daily at 03:15.
-	if _, err := s.cron.AddFunc("15 3 * * *", safe("ensure_partitions", s.logger, func() { s.markRun("ensure_partitions"); s.ensureClickLogsPartitions() })); err != nil {
+	if _, err := s.cron.AddFunc("15 3 * * *", s.task("ensure_partitions", func() { s.ensureClickLogsPartitions() })); err != nil {
 		s.logger.Error("failed to register partition maintenance task", zap.Error(err))
 	}
 
@@ -133,13 +129,13 @@ func (s *CronService) registerTasks() {
 	// every 6 hours, fetching each page through the SSRF-safe client and
 	// flagging body keyword matches for human review. This also covers the
 	// "existing link turns bad later" case that creation-time URL checks miss.
-	if _, err := s.cron.AddFunc("0 */6 * * *", safe("scan_violations_deep", s.logger, func() { s.markRun("scan_violations_deep"); s.scanViolationsDeep() })); err != nil {
+	if _, err := s.cron.AddFunc("0 */6 * * *", s.task("scan_violations_deep", func() { s.scanViolationsDeep() })); err != nil {
 		s.logger.Error("failed to register deep violation scan task", zap.Error(err))
 	}
 
 	// Task 10: Prune audit logs older than the configured retention. Without
 	// this the evidence table grows without bound on long-running installs.
-	if _, err := s.cron.AddFunc("45 3 * * *", safe("cleanup_audit_logs", s.logger, func() { s.markRun("cleanup_audit_logs"); s.cleanupOldAuditLogs() })); err != nil {
+	if _, err := s.cron.AddFunc("45 3 * * *", s.task("cleanup_audit_logs", func() { s.cleanupOldAuditLogs() })); err != nil {
 		s.logger.Error("failed to register audit-log cleanup task", zap.Error(err))
 	}
 }
@@ -150,7 +146,6 @@ func (s *CronService) registerTasks() {
 // rather than deleting more (or less) than intended.
 const (
 	defaultClickLogRetentionDays = 90
-	defaultStatsRetentionDays    = 90
 	// Audit logs are evidence: keep them longer than analytics (180 days) and
 	// let operators tune the value from the config page.
 	defaultAuditRetentionDays = 180
@@ -161,7 +156,6 @@ const (
 	maxRetentionDays = 3650
 
 	configKeyClickLogRetention = "analytics.click_logs_retention_days"
-	configKeyStatsRetention    = "analytics.stats_hourly_retention_days"
 	configKeyAuditRetention    = "analytics.audit_log_retention_days"
 )
 
@@ -207,6 +201,74 @@ func safe(name string, logger *zap.Logger, fn func()) func() {
 		}()
 		fn()
 	}
+}
+
+// taskLockName is the MySQL named mutex guarding a cron task across replicas.
+// A single named lock would serialise unrelated tasks, and a per-task name means
+// two replicas skip the SAME task while different tasks still run in parallel.
+func taskLockName(task string) string { return "dwz_cron_" + task }
+
+// tryTaskLock takes a non-blocking GET_LOCK on a pinned connection. A dedicated
+// connection is required: the lock is per-session in MySQL, and running the
+// task's queries off the pool would release it on whichever connection the
+// pool hands out next.
+//
+// Non-blocking (timeout 0) is deliberate: if another replica is running this
+// task right now, the correct behaviour is to skip this tick, not to queue
+// behind it and then repeat the work twice.
+func (s *CronService) tryTaskLock(task string) (func(), bool) {
+	if s.db == nil {
+		return func() {}, true
+	}
+	sqlDB, err := s.db.DB()
+	if err != nil || sqlDB == nil {
+		// No usable *sql.DB (unit tests with a stubbed dialector): run without
+		// the cross-process guard rather than skipping every task.
+		return func() {}, true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		s.logger.Warn("cron lock: cannot pin a connection, running unguarded",
+			zap.String("task", task), zap.Error(err))
+		return func() {}, true
+	}
+	var got sql.NullInt64
+	if err := conn.QueryRowContext(ctx, "SELECT GET_LOCK(?, 0)", taskLockName(task)).Scan(&got); err != nil {
+		_ = conn.Close()
+		s.logger.Warn("cron lock: GET_LOCK failed, running unguarded",
+			zap.String("task", task), zap.Error(err))
+		return func() {}, true
+	}
+	if !got.Valid || got.Int64 != 1 {
+		_ = conn.Close()
+		return nil, false
+	}
+	return func() {
+		_, _ = conn.ExecContext(context.Background(), "SELECT RELEASE_LOCK(?)", taskLockName(task))
+		_ = conn.Close()
+	}, true
+}
+
+// task wraps a scheduled job: panic-safe, cross-replica safe, and it records the
+// run time only when it actually ran.
+//
+// Before this, a second backend replica ran every job as well: remind_expiring
+// mailed the same member twice, aggregate_stats / reconcile_* raced on the same
+// rows. cmd/migrate already guarded its DDL with GET_LOCK; cron had nothing.
+func (s *CronService) task(name string, fn func()) func() {
+	return safe(name, s.logger, func() {
+		release, acquired := s.tryTaskLock(name)
+		if !acquired {
+			s.logger.Info("cron task skipped: another instance is running it",
+				zap.String("task", name))
+			return
+		}
+		defer release()
+		s.markRun(name)
+		fn()
+	})
 }
 
 // Start begins the cron scheduler. This is non-blocking.
@@ -266,26 +328,6 @@ func (s *CronService) cleanupOldClickLogs() {
 	}
 }
 
-// cleanupOldStats removes stats_hourly rows older than the retention period to
-// keep the aggregation table bounded. Configurable for the same reason as
-// click_logs (see cleanupOldClickLogs).
-func (s *CronService) cleanupOldStats() {
-	days := s.retentionDays(configKeyStatsRetention, defaultStatsRetentionDays)
-	threshold := time.Now().AddDate(0, 0, -days)
-	result := s.db.Table("stats_hourly").Where("hour < ?", threshold).Delete(&map[string]interface{}{})
-	if result.Error != nil {
-		s.logger.Error("stats cleanup task failed", zap.Error(result.Error))
-		return
-	}
-	if result.RowsAffected > 0 {
-		s.logger.Info("cleaned up old stats_hourly rows",
-			zap.Int64("deleted", result.RowsAffected),
-			zap.Time("threshold", threshold),
-			zap.Int("retention_days", days),
-		)
-	}
-}
-
 func (s *CronService) cleanupOldAuditLogs() {
 	days := s.retentionDays(configKeyAuditRetention, defaultAuditRetentionDays)
 	threshold := time.Now().AddDate(0, 0, -days)
@@ -313,10 +355,6 @@ func (s *CronService) RunTask(name string) (bool, error) {
 		s.markExpiredLinks()
 	case "cleanup_click_logs":
 		s.cleanupOldClickLogs()
-	case "aggregate_stats":
-		s.aggregateStats()
-	case "cleanup_stats":
-		s.cleanupOldStats()
 	case "remind_expiring":
 		s.remindExpiring()
 	case "reconcile_dual_write":
@@ -560,42 +598,6 @@ func (s *CronService) remindExpiring() {
 		sent++
 	}
 	s.logger.Info("expiry reminder done", zap.Int("members", sent), zap.Int("failed", failed), zap.Int("links", len(rows)))
-}
-
-// aggregateStats pre-computes hourly click counts into a stats cache table
-// so the dashboard can serve faster. Creates the cache table lazily if it
-// doesn't exist.
-func (s *CronService) aggregateStats() {
-	// Ensure the stats_hourly table exists (lazy migration, separate from AutoMigrate)
-	s.db.Exec(`CREATE TABLE IF NOT EXISTS stats_hourly (
-		id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-		hour DATETIME NOT NULL,
-		clicks INT UNSIGNED NOT NULL DEFAULT 0,
-		new_urls INT UNSIGNED NOT NULL DEFAULT 0,
-		updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-		UNIQUE KEY uk_hour (hour)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`)
-
-	// Aggregate clicks for the last 2 hours (covers any gaps from previous runs)
-	cutoff := time.Now().Add(-2 * time.Hour).Truncate(time.Hour)
-	hourStr := cutoff.Format("2006-01-02 15:00:00")
-
-	sql := `
-		INSERT INTO stats_hourly (hour, clicks, new_urls)
-		SELECT
-			? AS hour,
-			COUNT(c.id) AS clicks,
-			COUNT(DISTINCT CASE WHEN s.created_at >= ? AND s.created_at < DATE_ADD(?, INTERVAL 1 HOUR) THEN s.id END) AS new_urls
-		FROM short_urls s
-		LEFT JOIN click_logs c ON c.short_url_id = s.id AND c.created_at >= ? AND c.created_at < DATE_ADD(?, INTERVAL 1 HOUR)
-		WHERE s.deleted_at IS NULL
-		ON DUPLICATE KEY UPDATE clicks = VALUES(clicks), new_urls = VALUES(new_urls)
-	`
-	result := s.db.Exec(sql, hourStr, hourStr, hourStr, hourStr, hourStr)
-	if result.Error != nil {
-		// Non-fatal: stats are nice-to-have, not critical
-		s.logger.Debug("stats aggregation query failed", zap.Error(result.Error))
-	}
 }
 
 // reconcileClicks syncs the public wjoy_log.clicks counter from the admin

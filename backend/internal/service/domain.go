@@ -14,10 +14,9 @@ import (
 )
 
 var (
-	ErrDomainInvalid     = errors.New("domain is invalid")
-	ErrDomainExists      = errors.New("domain already exists")
-	ErrDomainNotFound    = errors.New("domain not found")
-	ErrNoDomainAvailable = errors.New("no available domain in the pool")
+	ErrDomainInvalid  = errors.New("domain is invalid")
+	ErrDomainExists   = errors.New("domain already exists")
+	ErrDomainNotFound = errors.New("domain not found")
 )
 
 // DomainService handles domain pool management operations.
@@ -28,7 +27,6 @@ type DomainService interface {
 	Update(id uint64, domain, scheme, name, project string, status *int8, priority *int) (*model.Domain, error)
 	Delete(id uint64) error
 	CheckDomain(id uint64) error
-	PickDomain() (*model.Domain, error)
 	BuildShortURL(uid string, domainID *uint64) string
 	IncrementLinkCount(id uint64) error
 	DecrementLinkCount(id uint64) error
@@ -187,14 +185,6 @@ func (s *domainService) CheckDomain(id uint64) error {
 	}
 
 	return nil
-}
-
-func (s *domainService) PickDomain() (*model.Domain, error) {
-	d, err := s.repo.PickAvailable()
-	if err != nil {
-		return nil, ErrNoDomainAvailable
-	}
-	return d, nil
 }
 
 // BuildShortURL builds the full public short URL for a uid.
