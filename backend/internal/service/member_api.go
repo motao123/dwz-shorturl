@@ -112,6 +112,17 @@ func NewMemberApiService(shortUrlRepo repository.ShortUrlRepo, wjoyLog repositor
 	return &memberApiService{shortUrlRepo: shortUrlRepo, wjoyLog: wjoyLog, memberRepo: memberRepo, db: db, email: email, shortUrlSvc: shortUrlSvc}
 }
 
+// invalidateCache drops the redirect cache entry for uid. Member write paths
+// live outside shortUrlService, so without this the /r/:code path keeps serving
+// the pre-edit snapshot (deleted links keep redirecting, edited targets keep the
+// old destination) for up to the 1h TTL while do.php already shows the new state
+// — the two redirect paths disagree (#63).
+func (s *memberApiService) invalidateCache(uid string) {
+	if s.shortUrlSvc != nil && uid != "" {
+		s.shortUrlSvc.InvalidateCache(uid)
+	}
+}
+
 func (s *memberApiService) ListLinks(memberID uint64, page, perPage int, keyword, status string) ([]model.ShortUrl, int64, error) {
 	filters := repository.ShortUrlFilters{MemberID: &memberID, Keyword: strings.TrimSpace(keyword)}
 	now := time.Now()
@@ -179,7 +190,15 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 		return nil, err
 	}
 	custom = trimSpace(custom)
-	if custom != "" && !isValidCustomCode(custom) {
+	// #63: this path used to hand-roll its own validation and therefore skipped
+	// every governance switch the admin console and the public API honour —
+	// violation rules, the expiry whitelist and the "允许自定义短码" gate. It now
+	// calls the same policy function so the three create paths cannot drift.
+	if s.shortUrlSvc != nil {
+		if err := s.shortUrlSvc.ValidateCreatePolicy(url, custom, &expireDays, "member", ip); err != nil {
+			return nil, err
+		}
+	} else if custom != "" && !isValidCustomCode(custom) {
 		return nil, ErrCustomCodeFormat
 	}
 	hash := urlHash(url, urlScopeKey(&memberID, nil))
@@ -224,11 +243,12 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 		var uid string
 		if custom != "" {
 			uid = custom
-		} else if attempt == 0 {
-			uid = pkg.ShortURL(url + urlScopeSeparator + urlScopeKey(&memberID, nil))
 		} else {
-			salt := pkg.GenerateRandomCode(8)
-			uid = pkg.ShortURL(url + urlScopeSeparator + urlScopeKey(&memberID, nil) + "|" + salt)
+			// #63: every attempt carries a random salt, matching the admin/public
+			// path. Deriving attempt 0 as md5(url + scope) let anyone who knew the
+			// long URL compute another member's short code offline.
+			salt := fmt.Sprintf("|%d|%s", attempt, pkg.GenerateRandomCode(8))
+			uid = pkg.ShortURL(url + urlScopeSeparator + urlScopeKey(&memberID, nil) + salt)
 		}
 		record := model.ShortUrl{
 			UID:          uid,
@@ -247,6 +267,9 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 			if s.wjoyLog != nil {
 				_ = s.wjoyLog.Create(record.UID, record.LongURL, record.URLHash, record.ExpireAt, record.PasswordHash)
 			}
+			// A custom code may have belonged to a previously deleted link whose
+			// "disabled" verdict is still cached; drop it so /r/:code serves the new row.
+			s.invalidateCache(record.UID)
 			return &record, nil
 		} else if !isDuplicateError(err) {
 			return nil, err
@@ -330,6 +353,11 @@ func (s *memberApiService) RenewExpiring(memberID uint64, expireDays int) (int64
 	if expireDays <= 0 {
 		return 0, nil, errors.New("expire_days must be positive")
 	}
+	if s.shortUrlSvc != nil {
+		if err := s.shortUrlSvc.ValidateCreatePolicy("", "", &expireDays, "member_renew_expiring", ""); err != nil {
+			return 0, nil, err
+		}
+	}
 	now := time.Now()
 	week := now.AddDate(0, 0, 7)
 	expireAt := now.Add(time.Duration(expireDays) * 24 * time.Hour)
@@ -355,6 +383,7 @@ func (s *memberApiService) RenewExpiring(memberID uint64, expireDays int) (int64
 		if err := s.shortUrlRepo.Update(rec); err != nil {
 			continue
 		}
+		s.invalidateCache(rec.UID)
 		if s.wjoyLog != nil {
 			updateErr := s.wjoyLog.Update(rec.UID, rec.LongURL, rec.URLHash, rec.ExpireAt, nil)
 			var statusErr error
@@ -396,6 +425,26 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 		if err := validateURL(longURL); err != nil {
 			return nil, err
 		}
+	}
+	// #63: same governance gates as the admin edit path (#31): repointing a link
+	// at a blocked destination or setting an expiry outside the whitelist was
+	// only checked on the admin side. Fields the member is not changing are
+	// passed empty/nil so their current values are not re-validated.
+	if s.shortUrlSvc != nil {
+		checkURL, checkExpire := "", (*int)(nil)
+		if longURL != "" && longURL != record.LongURL {
+			checkURL = longURL
+		}
+		if expireDays != nil {
+			checkExpire = expireDays
+		}
+		if checkURL != "" || checkExpire != nil {
+			if err := s.shortUrlSvc.ValidateCreatePolicy(checkURL, "", checkExpire, "member_update", ""); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if longURL != "" {
 		record.LongURL = longURL
 		record.URLHash = urlHash(longURL, urlScopeKey(record.MemberID, record.CreatedBy))
 	}
@@ -432,6 +481,7 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 	if err := s.shortUrlRepo.UpdatesByID(record.ID, updates); err != nil {
 		return nil, err
 	}
+	s.invalidateCache(record.UID)
 	// Refresh the returned record so the caller sees the persisted state.
 	record, err = s.shortUrlRepo.FindByID(linkID)
 	if err != nil {
@@ -709,6 +759,7 @@ func (s *memberApiService) DeleteLink(memberID, linkID uint64) error {
 	if err := s.shortUrlRepo.SoftDeleteWithDomainCount(record); err != nil {
 		return err
 	}
+	s.invalidateCache(record.UID)
 	// Disable the public wjoy_log row so the primary PHP path stops serving it.
 	// Same rationale as the admin path: the local row is already gone, so a sync
 	// failure is reported (not rolled back) and surfaced to the member — ignoring
@@ -736,6 +787,12 @@ func (s *memberApiService) UpdateLinkExpiry(memberID, linkID uint64, expireDays 
 		return nil, ErrMemberLinkNotFound
 	}
 
+	if s.shortUrlSvc != nil {
+		if err := s.shortUrlSvc.ValidateCreatePolicy("", "", &expireDays, "member_update_expiry", ""); err != nil {
+			return nil, err
+		}
+	}
+
 	var expireAt *time.Time
 	if expireDays > 0 {
 		exp := time.Now().Add(time.Duration(expireDays) * 24 * time.Hour)
@@ -749,6 +806,7 @@ func (s *memberApiService) UpdateLinkExpiry(memberID, linkID uint64, expireDays 
 	if err := s.shortUrlRepo.Update(record); err != nil {
 		return nil, err
 	}
+	s.invalidateCache(record.UID)
 	if s.wjoyLog != nil {
 		// The local row is already committed, so a mirror failure cannot be rolled
 		// back — it is reported instead of ignored, otherwise the console would

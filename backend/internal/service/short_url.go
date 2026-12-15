@@ -93,6 +93,16 @@ type ShortUrlService interface {
 	ValidateDomain(domainID *uint64) error
 	// CheckMemberQuota enforces the per-member live-link cap (#41).
 	CheckMemberQuota(memberID uint64) error
+	// ValidateCreatePolicy runs the governance gates every write path must
+	// honour: violation rules on longURL (skipped when empty), the expiry
+	// whitelist on expireDays (skipped when nil, i.e. "expiry unchanged") and the
+	// custom-code switch plus format check (#63). Exported so the member console
+	// path enforces the same switches instead of growing its own half-copy.
+	ValidateCreatePolicy(longURL, custom string, expireDays *int, source, ip string) error
+	// InvalidateCache drops the redirect cache entry for uid. Exported so write
+	// paths living outside this service (member console) can drop stale entries
+	// too, instead of serving a deleted/edited link from cache for up to 1h (#63).
+	InvalidateCache(uid string)
 	// WithSettings attaches the runtime governance switches (#4/#62).
 	WithSettings(rc *RuntimeConfig) ShortUrlService
 	// FillShortURLs / FillShortURL / FillShortURLOutcomes populate each record's
@@ -253,25 +263,9 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 		return nil, err
 	}
 
-	// P0-6: reject clearly-blocked URLs and queue suspicious ones for review.
-	if err := s.checkViolation(longURL, source, ip); err != nil {
-		return nil, err
-	}
-
-	if err := s.expireDaysAllowed(expireDays); err != nil {
-		return nil, err
-	}
-
 	custom = strings.TrimSpace(custom)
-	if custom != "" {
-		// #4: the "允许自定义短码" switch is a governance gate; honouring it only in
-		// PHP meant the admin UI showed it closed while this path ignored it.
-		if !s.allowCustomCode() {
-			return nil, ErrCustomCodeDisabled
-		}
-		if !isValidCustomCode(custom) {
-			return nil, ErrCustomCodeFormat
-		}
+	if err := s.ValidateCreatePolicy(longURL, custom, &expireDays, source, ip); err != nil {
+		return nil, err
 	}
 
 	if err := s.ValidateDomain(domainID); err != nil {
@@ -544,21 +538,9 @@ func (s *shortUrlService) createWithTitle(longURL, title, custom string, expireD
 	if err := validateURL(longURL); err != nil {
 		return nil, err
 	}
-	// P0-6: reject clearly-blocked URLs and queue suspicious ones for review.
-	if err := s.checkViolation(longURL, source, ip); err != nil {
-		return nil, err
-	}
-	if err := s.expireDaysAllowed(expireDays); err != nil {
-		return nil, err
-	}
 	custom = strings.TrimSpace(custom)
-	if custom != "" {
-		if !s.allowCustomCode() {
-			return nil, ErrCustomCodeDisabled
-		}
-		if !isValidCustomCode(custom) {
-			return nil, ErrCustomCodeFormat
-		}
+	if err := s.ValidateCreatePolicy(longURL, custom, &expireDays, source, ip); err != nil {
+		return nil, err
 	}
 	hash := urlHash(longURL, urlScopeKey(nil, createdBy))
 
@@ -1077,10 +1059,52 @@ func (s *shortUrlService) resolveFromLegacy(uid string) *model.ShortUrl {
 	}
 }
 
+// ValidateCreatePolicy runs the governance gates shared by every write path:
+// violation rules (blocking / review queue), the admin expiry whitelist and the
+// custom-code switch plus format check (#4/#62/#63). Keeping them in one place
+// is what stops the member console from silently accepting what the admin and
+// public API paths reject.
+//
+// Empty longURL skips the violation scan (an edit that keeps the target) and a
+// nil expireDays skips the whitelist (an edit that keeps the expiry), so callers
+// pass only the fields they are actually changing.
+func (s *shortUrlService) ValidateCreatePolicy(longURL, custom string, expireDays *int, source, ip string) error {
+	if longURL != "" {
+		// P0-6: reject clearly-blocked URLs and queue suspicious ones for review.
+		if err := s.checkViolation(longURL, source, ip); err != nil {
+			return err
+		}
+	}
+	if expireDays != nil {
+		if err := s.expireDaysAllowed(*expireDays); err != nil {
+			return err
+		}
+	}
+	if strings.TrimSpace(custom) == "" {
+		return nil
+	}
+	// #4: the "允许自定义短码" switch is a governance gate; honouring it only in
+	// PHP meant the admin UI showed it closed while Go paths ignored it.
+	if !s.allowCustomCode() {
+		return ErrCustomCodeDisabled
+	}
+	if !isValidCustomCode(custom) {
+		return ErrCustomCodeFormat
+	}
+	return nil
+}
+
 func (s *shortUrlService) invalidateCache(uid string) {
+	if s.rdb == nil || uid == "" {
+		return
+	}
 	ctx := s.rdb.Context()
 	s.rdb.Del(ctx, "shorturl:"+uid)
 }
+
+// InvalidateCache is the exported form of invalidateCache for write paths that
+// live outside this service (member console deletes/edits, #63).
+func (s *shortUrlService) InvalidateCache(uid string) { s.invalidateCache(uid) }
 
 // ValidateURL is the exported form of validateURL for handler-side outbound
 // requests (link health checks, title scraping) that need SSRF-safe validation.
@@ -1100,6 +1124,9 @@ func (s *shortUrlService) RenewIfExpired(existing *model.ShortUrl, expireDays in
 	}
 	existing.Status = 1
 	_ = s.repo.Update(existing)
+	// The cache still holds the expired snapshot (status/expire_at), so without
+	// this drop the renewed link keeps 410-ing on /r/:code until the TTL lapses.
+	s.invalidateCache(existing.UID)
 }
 
 func ValidateURL(rawURL string) error { return validateURL(rawURL) }

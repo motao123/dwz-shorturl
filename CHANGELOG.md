@@ -27,6 +27,9 @@
 - 修复三处前后端请求体契约不一致：新建短链（`long_url`/`uid` → `url`/`custom`）、系统配置（`items` → `configs`）、API 密钥（`permissions` 数组 → JSON 字符串、`expires_days` → RFC3339 `expires_at`）；三处均补了契约单测。
 - 移除管理台/会员中心的外部字体 CDN 与内联兜底脚本，消除加固部署 CSP 下的控制台错误；沿用 CSS 系统字体回退。
 - 前端依赖升级到无已知漏洞版本（axios / vue / follow-redirects / source-map-js 及构建期 minimatch），`npm audit` 归零。
+- 会员侧写操作（删除 / 改目标 / 改有效期 / 续期）补齐跳转缓存失效：此前已删或已改的短链在 `/r/:code` 上最多仍按旧值跳 1 小时，与 `do.php` 结果不一致。
+- 会员侧建链与改链补齐后台治理开关：违规拦截与审核入库、有效期白名单、自定义短码开关与格式校验（此前只作用于管理端与公开 API）。
+- 会员侧生成的短码首次尝试也带随机盐，不再由 `md5(url + scope)` 确定性推导。
 
 ### 升级注意
 - 本轮新增迁移必须在重启 Go 服务前执行；`jwt.member_secret` 现在为必填，源码部署请先运行 `cmd/genkeys` 并同步 PHP `config.php`。
