@@ -45,6 +45,11 @@
 - 管理台补齐首屏骨架屏：角色、域名、API 密钥、系统配置四处从 `v-loading` 遮罩改为骨架占位（与 `DESIGN.md` 加载态规范一致）。
 - `.env.example` 必填项标注改为 4 项（原来写 3 项却标了 1/3~4/4）；`README` 批量条数改为「由 `batch.max_urls` 配置」。
 
+- 真机跑通项（本轮实测修掉的 3 个上线阻塞）：
+  - `click_logs` 月度分区补建此前**必然失败**：`TO_DAYS(?)` 用占位符绑值，MySQL 8.0 与 MariaDB 10.11 都报 `Error 1564 This partition function is not allowed`；同时边界日期用错了 layout（`"2006-01-01"` 会把日号与偏移量拼进字面量，1 月 1 日渲染成 `2027-02-02`）。现改为校验后的 `YYYY-MM-DD` 字面量（边界正则二次校验），cron / 运维页两条入口都能正常补出月份分区。
+  - 运维页手动触发 `/admin/api/monitor/run-task` **会死锁**：`CronService.RunTask` 全程持有 `s.mu`，而任务体内部（`notePartitionRun`/`markRun`/`partitionSnapshot`）再次取同一把锁 —— 触发 `ensure_partitions` 后该 goroutine 卡死，随后所有 `/admin/api/monitor*` 请求一起阻塞。现改用独立的 `runMu` 串行化手工触发，状态锁不再跨任务体持有；`lastRuns` 改走 `markRun`。
+  - 后台停用/删除短链后**两条跳转路径仍会短暂不一致**：`short_url.go` 的 legacy 兜底（`wjoy_log`）把 `status` 写死为 1，导致已删/已停用的短链在缓存失效后又被 Go 路径判为可跳（`/r/:code` 302 而 `do.php` 404），并把错误快照重新写回 Redis 一小时；另外 `Update` 只在改有效期时才同步 `wjoy_log.status`，纯 `status=0` 的停用要等 30 分钟对账才生效。现 legacy 兜底读取并沿用真实 `status`，`Update`/批量改状态都即时同步 `wjoy_log`。
+
 ### 升级注意
 - 本轮新增迁移（含 `drop_stats_hourly.sql`，会删 `stats_hourly` 表与那条配置）必须在重启 Go 服务前执行；`jwt.member_secret` 现在为必填，源码部署请先运行 `cmd/genkeys` 并同步 PHP `config.php`。
 - 管理台登录改为 Cookie 会话，升级后需重新登录；已签发的 localStorage 令牌不再被前端使用。

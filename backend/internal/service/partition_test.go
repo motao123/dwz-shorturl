@@ -590,9 +590,16 @@ func TestEnsureCreatesMissingMonthsUpToTarget(t *testing.T) {
 		}
 	}
 	// The boundary must be the first day of the FOLLOWING month, matching the
-	// schema's TO_DAYS('<next month>-01') layout.
-	if !strings.Contains(scripted.execs[0], "VALUES LESS THAN (TO_DAYS(?))") {
-		t.Fatalf("boundary must be bound as a parameter: %s", scripted.execs[0])
+	// schema's TO_DAYS('<next month>-01') layout, and it must be a literal:
+	// MySQL rejects a placeholder inside a partitioning function (Error 1564).
+	firstNext := now.AddDate(0, 1, 0)
+	wantBoundary := time.Date(firstNext.Year(), firstNext.Month(), 1, 0, 0, 0, 0, time.Local).
+		AddDate(0, 1, 0).Format("2006-01-02")
+	if !strings.Contains(scripted.execs[0], "VALUES LESS THAN (TO_DAYS('"+wantBoundary+"'))") {
+		t.Fatalf("boundary %s must be a literal in the DDL: %s", wantBoundary, scripted.execs[0])
+	}
+	if strings.Contains(scripted.execs[0], "TO_DAYS(?)") {
+		t.Fatalf("placeholder in a partition function is rejected by MySQL: %s", scripted.execs[0])
 	}
 }
 
@@ -990,19 +997,40 @@ func TestPartitionReorganizeDDLRejectsInjection(t *testing.T) {
 		"",
 	}
 	for _, name := range unsafe {
-		if ddl, err := partitionReorganizeDDL(name); err == nil {
+		if ddl, err := partitionReorganizeDDL(name, "2027-02-01"); err == nil {
 			t.Fatalf("partitionReorganizeDDL(%q) = %q, want error", name, ddl)
 		}
 	}
 }
 
+// TestPartitionReorganizeDDLRejectsUnsafeBoundary guards the second
+// interpolation site: the boundary is spliced into the DDL as a literal, so it
+// must be re-validated there too.
+func TestPartitionReorganizeDDLRejectsUnsafeBoundary(t *testing.T) {
+	unsafe := []string{
+		"",
+		"2027-02-01'); DROP TABLE click_logs; --",
+		"2027-2-1",
+		"MAXVALUE",
+		"2027-02-01 00:00:00",
+	}
+	for _, b := range unsafe {
+		if ddl, err := partitionReorganizeDDL("p202701", b); err == nil {
+			t.Fatalf("partitionReorganizeDDL(p202701, %q) = %q, want error", b, ddl)
+		}
+	}
+	if ddl, err := partitionReorganizeDDL("p202701", "2027-02-01"); err != nil {
+		t.Fatalf("valid boundary rejected: %v (%s)", err, ddl)
+	}
+}
+
 func TestPartitionReorganizeDDLUsesValidatedName(t *testing.T) {
-	ddl, err := partitionReorganizeDDL("p202701")
+	ddl, err := partitionReorganizeDDL("p202701", "2027-02-01")
 	if err != nil {
 		t.Fatalf("partitionReorganizeDDL: %v", err)
 	}
-	if !strings.Contains(ddl, "PARTITION p202701 VALUES LESS THAN (TO_DAYS(?))") {
-		t.Fatalf("DDL missing validated partition name or bound placeholder: %s", ddl)
+	if !strings.Contains(ddl, "PARTITION p202701 VALUES LESS THAN (TO_DAYS('2027-02-01'))") {
+		t.Fatalf("DDL missing validated partition name or literal boundary: %s", ddl)
 	}
 	if !strings.Contains(ddl, "PARTITION p_future VALUES LESS THAN MAXVALUE") {
 		t.Fatalf("DDL missing catch-all partition: %s", ddl)

@@ -29,6 +29,9 @@ type CronService struct {
 	email    *EmailService
 	mu       sync.RWMutex
 	lastRuns map[string]time.Time
+	// runMu serialises admin-triggered runs with each other. It is deliberately
+	// separate from mu: mu guards state that the tasks themselves read/write.
+	runMu sync.Mutex
 
 	// partition maintenance observability (guarded by mu)
 	partitionLastRunAt      time.Time
@@ -347,9 +350,15 @@ func (s *CronService) cleanupOldAuditLogs() {
 
 // RunTask executes a named task synchronously (for admin-triggered runs and
 // tests). Returns false when the name is unknown.
+//
+// Manual runs are serialised by runMu, NOT by s.mu: the tasks themselves take
+// s.mu (notePartitionRun, markRun, partitionSnapshot), so holding the state
+// lock across the call deadlocks the goroutine and — because every monitor
+// endpoint then blocks on the same mutex — takes the whole admin API down.
 func (s *CronService) RunTask(name string) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+	var unknown bool
 	switch name {
 	case "mark_expired":
 		s.markExpiredLinks()
@@ -368,9 +377,12 @@ func (s *CronService) RunTask(name string) (bool, error) {
 	case "scan_violations_deep":
 		s.scanViolationsDeep()
 	default:
+		unknown = true
+	}
+	if unknown {
 		return false, fmt.Errorf("unknown task: %s", name)
 	}
-	s.lastRuns[name] = time.Now()
+	s.markRun(name)
 	return true, nil
 }
 
@@ -1230,16 +1242,15 @@ func (s *CronService) ensureClickLogsPartitionsAhead(ahead int) ([]string, error
 		}
 		month := parseMonthValue(name)
 		// Boundary for partition pYYYYMM is the first day of the FOLLOWING month.
-		boundary := month.AddDate(0, 1, 0).Format("2006-01-01")
-		// MySQL forbids placeholders for identifiers, so the partition name is
-		// interpolated into a constant DDL template. The value is guaranteed to
-		// be a whitespace-free pYYYYMM token by validatePartitionName above; the
-		// explicit second check keeps the guard visible at the point of use.
-		ddl, err := partitionReorganizeDDL(pname)
+		// The layout must be 2006-01-02: with "2006-01-01" Go renders the day into
+		// the day slot and the offset into the "-01" literal part, so Jan 1 came
+		// out as "2027-02-02" and every partition boundary was a month too wide.
+		boundary := month.AddDate(0, 1, 0).Format("2006-01-02")
+		ddl, err := partitionReorganizeDDL(pname, boundary)
 		if err != nil {
 			return created, err
 		}
-		if err := s.db.Exec(ddl, boundary).Error; err != nil {
+		if err := s.db.Exec(ddl).Error; err != nil {
 			return created, &partitionCreateError{month: pname, boundary: boundary, err: err}
 		}
 		created = append(created, pname)
@@ -1380,17 +1391,27 @@ func validatePartitionName(name string) error {
 	return nil
 }
 
+// partitionBoundaryDateRe pins the TO_DAYS bound to a plain YYYY-MM-DD literal.
+var partitionBoundaryDateRe = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+
 // partitionReorganizeDDL renders the REORGANIZE statement for a monthly
-// partition. The name is validated against the pYYYYMM whitelist a second time
-// here, at the interpolation site, so the DDL can never receive an arbitrary
-// identifier even if the caller changes. The bound itself is passed as a query
-// parameter, not interpolated.
-func partitionReorganizeDDL(name string) (string, error) {
+// partition. Both the name and the boundary are validated at the interpolation
+// site, so the DDL can never receive an arbitrary identifier or value even if
+// the caller changes.
+//
+// The bound must be a literal, not a placeholder: MySQL (8.0 and MariaDB alike)
+// rejects a prepared parameter inside a partitioning function with
+// "Error 1564 (HY000): This partition function is not allowed", which made
+// every monthly ALTER fail and click_logs stuck behind the calendar.
+func partitionReorganizeDDL(name, boundary string) (string, error) {
 	if err := validatePartitionName(name); err != nil {
 		return "", err
 	}
+	if !partitionBoundaryDateRe.MatchString(boundary) {
+		return "", fmt.Errorf("refusing to use %q as a partition boundary: expected YYYY-MM-DD", boundary)
+	}
 	return `ALTER TABLE click_logs REORGANIZE PARTITION p_future INTO (
-		PARTITION ` + name + ` VALUES LESS THAN (TO_DAYS(?)),
+		PARTITION ` + name + ` VALUES LESS THAN (TO_DAYS('` + boundary + `')),
 		PARTITION p_future VALUES LESS THAN MAXVALUE
 	)`, nil
 }

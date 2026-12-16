@@ -736,17 +736,21 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 		return nil, err
 	}
 
-	// Keep the public wjoy_log row in sync so the primary PHP path serves the
-	// updated target/expiry. Only relevant when the URL, expiry or password
-	// changed.
-	if s.wjoyLog != nil && (longURL != "" || expireDays != nil || password != nil) {
-		if err := s.wjoyLog.Update(record.UID, record.LongURL, record.URLHash, record.ExpireAt, password); err != nil {
-			log.Printf("sync wjoy_log on update failed: uid=%s err=%v", record.UID, err)
+	if s.wjoyLog != nil {
+		// Keep the public wjoy_log row in sync so the primary PHP path serves the
+		// updated target/expiry. Only relevant when the URL, expiry or password
+		// changed.
+		if longURL != "" || expireDays != nil || password != nil {
+			if err := s.wjoyLog.Update(record.UID, record.LongURL, record.URLHash, record.ExpireAt, password); err != nil {
+				log.Printf("sync wjoy_log on update failed: uid=%s err=%v", record.UID, err)
+			}
 		}
-		// Keep the public row's status in sync: renewing an expired link, or
-		// switching it to permanent (expire_days <= 0), must both re-enable it.
-		if expireDays != nil && record.Status == 1 {
-			if err := s.wjoyLog.SetStatus(record.UID, 1); err != nil {
+		// Status is synced on every edit that can change it — including a plain
+		// disable (status=0) with no other field touched. Previously that branch
+		// only ran for expiry edits, so an admin-disabled link kept 302-ing on
+		// do.php until the 30-minute reconcile pass.
+		if status != nil || (expireDays != nil && record.Status == 1) {
+			if err := s.wjoyLog.SetStatus(record.UID, record.Status); err != nil {
 				log.Printf("sync wjoy_log status on update failed: uid=%s err=%v", record.UID, err)
 				return record, &PublicSyncError{Op: "update", UIDs: []string{record.UID}, Err: err}
 			}
@@ -1031,6 +1035,7 @@ func (s *shortUrlService) resolveFromLegacy(uid string) *model.ShortUrl {
 		LongURL      string `gorm:"column:longurl"`
 		ExpireAt     *time.Time
 		PasswordHash string
+		Status       int8
 	}
 	var row legacyRow
 	// Check if wjoy_log table exists before querying (avoids noise on fresh
@@ -1040,7 +1045,7 @@ func (s *shortUrlService) resolveFromLegacy(uid string) *model.ShortUrl {
 	}
 
 	err := s.db.Table("wjoy_log").
-		Select("longurl, expire_at, password_hash").
+		Select("longurl, expire_at, password_hash, status").
 		Where("uid = ?", uid).
 		Limit(1).
 		Scan(&row).Error
@@ -1053,10 +1058,14 @@ func (s *shortUrlService) resolveFromLegacy(uid string) *model.ShortUrl {
 		row.LongURL = dec
 	}
 
+	// status is honoured rather than assumed: admin/member deletes and disables
+	// only flip wjoy_log.status, so a hard-coded 1 here resurrected every
+	// deleted link on the Go path (/r/:code 302 while do.php 404) for a full
+	// cache TTL, and then re-cached it.
 	return &model.ShortUrl{
 		UID:          uid,
 		LongURL:      row.LongURL,
-		Status:       1,
+		Status:       row.Status,
 		ExpireAt:     row.ExpireAt,
 		PasswordHash: row.PasswordHash,
 		Source:       "legacy",
