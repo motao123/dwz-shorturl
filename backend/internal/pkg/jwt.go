@@ -31,6 +31,17 @@ var (
 	ErrTokenInvalid = errors.New("token invalid")
 )
 
+// iat/exp 默认按秒序列化（jwt 库的默认 TimePrecision）。会话吊销水位线要能区分
+// 「同一秒内签发」与「同一秒内被吊销」这两件事，必须把精度提到毫秒（F5）：
+// 秒级 iat 只能靠把水位线抬高整整一秒来覆盖同秒凭证，代价是新建用户/改密后
+// 同一秒内的首次登录被误判为「会话已失效」。
+//
+// 精度只在**序列化**时生效：升级前签发的秒级 token 仍然能被解析（JSON 数字无小数点
+// 也能解），所以这里改的是新签凭证的写入精度，不影响存量会话。
+func init() {
+	jwt.TimePrecision = time.Millisecond
+}
+
 func GenerateTokens(userID uint64, username string, roles []string) (access, refresh string, err error) {
 	cfg := config.Get()
 	now := time.Now()

@@ -74,7 +74,7 @@
             done
             bash --version | head -1
             shellcheck --version | grep -E '^version:'
-            for f in deploy/backup.sh deploy/restore.sh deploy/ci_backup_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy.sh ops/one_click_migrate.sh; do
+            for f in deploy/backup.sh deploy/restore.sh deploy/ci_backup_drill.sh deploy/ci_migrate_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy.sh ops/one_click_migrate.sh; do
               echo "--- bash -n $f"
               bash -n "$f"
               echo "--- shellcheck $f"
@@ -249,6 +249,10 @@
             go vet ./...
             go build ./...
             go test ./...
+            # 「真实迁移顺序」门禁要用真的 cmd/migrate（顺序由迁移注册表决定），
+            # 二进制放在仓库根的 verify-bin/（.gitignore 已忽略）。
+            mkdir -p ../verify-bin
+            CGO_ENABLED=0 go build -o ../verify-bin/migrate ./cmd/migrate
 
         # --- PHP：全量语法检查（用 8.2 对齐运行时）----------------------------
         # #60：运行时基线是 deploy/docker/Dockerfile.web 的 php:8.2-fpm-alpine，
@@ -333,6 +337,15 @@
           # 本 stage 不写 image，即继承该默认环境；其它 stage 各自用 image 覆盖。
           script: |
             bash deploy/ci_backup_drill.sh
+
+        # --- 真实迁移顺序门禁（空库 + 真实 migrate，端到端）--------------------
+        # F3 的形状是「迁移顺序错了，ALTER 被静默跳过」：只看退出码看不出来，
+        # 因为表不存在时 ALTER 是被 guard 条件跳过的，不报错，只是少一列。
+        # 旧的验证流水线手工 `mysql < 各个文件`（顺序写死在 CI 里），天然不可能
+        # 发现顺序错乱 —— 这里的顺序全部交给迁移注册表，跑完再断言列真的在。
+        - name: 真实迁移顺序门禁
+          script: |
+            bash deploy/ci_migrate_drill.sh
 
         # --- 内部文档入库门禁 ------------------------------------------------
         # 为什么需要：本仓库的审计/分析类文档里逐条写着缺陷与可利用路径，
@@ -435,7 +448,7 @@ master:
             done
             bash --version | head -1
             shellcheck --version | grep -E '^version:'
-            for f in deploy/backup.sh deploy/restore.sh deploy/ci_backup_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy.sh ops/one_click_migrate.sh; do
+            for f in deploy/backup.sh deploy/restore.sh deploy/ci_backup_drill.sh deploy/ci_migrate_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy.sh ops/one_click_migrate.sh; do
               echo "--- bash -n $f"
               bash -n "$f"
               echo "--- shellcheck $f"
@@ -584,6 +597,10 @@ master:
             go vet ./...
             go build ./...
             go test ./...
+            # 「真实迁移顺序」门禁要用真的 cmd/migrate（顺序由迁移注册表决定），
+            # 二进制放在仓库根的 verify-bin/（.gitignore 已忽略）。
+            mkdir -p ../verify-bin
+            CGO_ENABLED=0 go build -o ../verify-bin/migrate ./cmd/migrate
 
         # PHP lint 用 8.2 对齐运行时（#60，理由见 PR 分支同名 stage）。
         - name: PHP 语法检查
@@ -665,6 +682,15 @@ master:
           # 本 stage 不写 image，即继承该默认环境；其它 stage 各自用 image 覆盖。
           script: |
             bash deploy/ci_backup_drill.sh
+
+        # --- 真实迁移顺序门禁（空库 + 真实 migrate，端到端）--------------------
+        # F3 的形状是「迁移顺序错了，ALTER 被静默跳过」：只看退出码看不出来，
+        # 因为表不存在时 ALTER 是被 guard 条件跳过的，不报错，只是少一列。
+        # 旧的验证流水线手工 `mysql < 各个文件`（顺序写死在 CI 里），天然不可能
+        # 发现顺序错乱 —— 这里的顺序全部交给迁移注册表，跑完再断言列真的在。
+        - name: 真实迁移顺序门禁
+          script: |
+            bash deploy/ci_migrate_drill.sh
 
         # --- 内部文档入库门禁 ------------------------------------------------
         # 为什么需要：本仓库的审计/分析类文档里逐条写着缺陷与可利用路径，

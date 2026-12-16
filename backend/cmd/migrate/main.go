@@ -345,9 +345,20 @@ func phpBin() string {
 // ANY migration is applied so a missing ext/mysqli cannot leave the database
 // half-migrated with the version table giving no hint about where it stopped.
 // No-op when the migration set has no PHP files.
-func preflightPHP(files []migration.File) error {
+//
+// Only migrations that will actually be applied are checked (F9): with
+// `-only admin` the PHP/public scripts never run, so requiring a php binary
+// would block admin-only runs — e.g. the CI gate that applies the real
+// migration set to a throwaway MariaDB, which has no PHP in its image.
+func preflightPHP(files []migration.File, wantAdmin, wantPublic bool) error {
 	for _, f := range files {
 		if f.IsSQL() {
+			continue
+		}
+		if f.Target == migration.TargetPublic && !wantPublic {
+			continue
+		}
+		if f.Target != migration.TargetPublic && !wantAdmin {
 			continue
 		}
 		if err := migration.CheckPHPReady(phpBin()); err != nil {
@@ -610,7 +621,7 @@ func main() {
 	// Pre-flight the PHP interpreter before touching the schema: the PHP
 	// migrations need ext/mysqli, and discovering that mid-run leaves a
 	// half-migrated database behind.
-	if err := preflightPHP(migs); err != nil {
+	if err := preflightPHP(migs, wantAdmin, wantPublic); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

@@ -114,16 +114,18 @@ func (h *AuditHandler) Export(c *gin.Context) {
 		if log.Detail != nil {
 			detail = string(*log.Detail)
 		}
+		// IP / User-Agent / detail are attacker-influenced (X-Forwarded-For,
+		// User-Agent header), so every field goes through the formula guard (F7).
 		_ = w.Write([]string{
 			strconv.FormatUint(log.ID, 10),
 			log.CreatedAt.Format("2006-01-02 15:04:05"),
-			uid,
-			log.Action,
-			log.Resource,
-			log.ResourceID,
-			log.IP,
-			log.UserAgent,
-			detail,
+			pkg.CSVGuardPrefix(uid),
+			pkg.CSVGuardPrefix(log.Action),
+			pkg.CSVGuardPrefix(log.Resource),
+			pkg.CSVGuardPrefix(log.ResourceID),
+			pkg.CSVGuardPrefix(log.IP),
+			pkg.CSVGuardPrefix(log.UserAgent),
+			pkg.CSVGuardPrefix(detail),
 		})
 	}
 	w.Flush()

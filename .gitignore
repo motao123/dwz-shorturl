@@ -79,3 +79,6 @@ docs/
 # Python 字节码缓存（集成测试脚本）
 __pycache__/
 *.pyc
+
+# 验证流水线里 go build 产出的二进制（CI 与本地演练共用）
+verify-bin/

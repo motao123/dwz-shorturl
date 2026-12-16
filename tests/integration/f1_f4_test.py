@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Compose-level integration tests for F1–F4.
+"""Compose-level integration tests for F1–F8.
 
 Runs against a real nginx + PHP-FPM + Go + MySQL stack (deploy/e2e.sh):
   F1  guest claim requires the one-time claim token; uid-only claim fails;
@@ -10,6 +10,13 @@ Runs against a real nginx + PHP-FPM + Go + MySQL stack (deploy/e2e.sh):
   F3  fresh deployment has webhooks.secret_rotated_at: create + rotate work.
   F4  webhook creation rejects private/metadata targets (delivery-time guard is
       covered by backend/cmd/verify and service unit tests).
+  F5  creating a user / resetting a password then logging in within the same
+      second must not be rejected as "会话已失效" (watermark is ms-precise).
+  F6  behind a TLS-terminating proxy (X-Forwarded-Proto: https) the session and
+      password-unlock cookies carry Secure; without it they don't.
+  F7  CSV exports neutralise formula injection in attacker-controlled cells.
+  F8  API-key rotate / IP allow-list and webhook ping / retry / rotate-secret
+      require the dedicated `update` permission, not `create`.
 
 Usage:
   BASE_URL=http://localhost:18088 ADMIN_PASSWORD=... python3 tests/integration/f1_f4_test.py
@@ -198,6 +205,143 @@ if guest_uid and member_token:
     r = req("POST", "/member/api/links/claim", json_body={"links": [{"uid": guest_uid, "claim_token": claim_token}]}, token=member_token)
     d = (r.json or {}).get("data") or {}
     check("F1 已认领的短链再次提交进入 skipped（令牌已失效）", r.status == 200 and guest_uid in (d.get("skipped") or []) and not d.get("claimed"), f"{r.status} {r.text()[:200]}")
+
+# ---- F5: same-second login after an account change must work ----
+# 水位线曾按秒比较，必须抬高整整一秒才能覆盖同秒签发的旧凭证，代价是
+# 新建用户 / 改密后同一秒内的首次登录被误判为「会话已失效」。
+f5_name = ("f5" + SUFFIX)[:24]
+r = req("POST", "/admin/api/users", json_body={
+    "username": f5_name, "email": f5_name + "@example.com",
+    "password": "Passw0rd!2024", "display_name": "F5",
+}, token=admin_token)
+check("F5 管理员创建新用户", r.status == 200, f"{r.status} {r.text()[:160]}")
+
+r = req("POST", "/admin/api/auth/login", json_body={"username": f5_name, "password": "Passw0rd!2024"})
+check("F5 新建用户同秒内首次登录成功（不再 401 会话已失效）", r.status == 200 and bool(((r.json or {}).get("data") or {}).get("access_token")),
+      f"{r.status} {r.text()[:160]}")
+f5_token = ((r.json or {}).get("data") or {}).get("access_token") or ""
+
+if f5_token:
+    r = req("GET", "/admin/api/auth/me", token=f5_token)
+    check("F5 新登录的会话可用", r.status == 200, f"{r.status}")
+
+    # 改密后旧 token 必须立刻失效（F5 不能靠放宽比较来修）
+    r = req("POST", "/admin/api/auth/login", json_body={"username": "admin", "password": ADMIN_PASS})
+    admin_token2 = ((r.json or {}).get("data") or {}).get("access_token") or admin_token
+    r = req("GET", "/admin/api/users?keyword=" + f5_name, token=admin_token2)
+    uid5 = 0
+    rows = ((r.json or {}).get("data") or {}).get("list") or []
+    if rows:
+        uid5 = rows[0].get("id") or 0
+    if uid5:
+        r = req("PUT", f"/admin/api/users/{uid5}/password", json_body={"password": "NewPassw0rd!2024"}, token=admin_token2)
+        check("F5 管理员重置该用户密码", r.status == 200, f"{r.status} {r.text()[:160]}")
+        r = req("GET", "/admin/api/auth/me", token=f5_token)
+        check("F5 改密后旧会话立即失效（401）", r.status == 401, f"{r.status}")
+        r = req("POST", "/admin/api/auth/login", json_body={"username": f5_name, "password": "NewPassw0rd!2024"})
+        check("F5 改密后同秒内用新密码登录成功", r.status == 200, f"{r.status} {r.text()[:160]}")
+
+# ---- F6: Secure cookie behind a TLS-terminating proxy ----
+# 外层代理传入 X-Forwarded-Proto: https 时，两枚 cookie 都必须带 Secure；
+# 不传则不应带（否则明文部署下浏览器根本不会回传）。
+r = req("POST", "/admin/api/auth/login",
+        json_body={"username": "admin", "password": ADMIN_PASS},
+        extra={"X-Forwarded-Proto": "https"})
+set_cookie = " || ".join(v for k, v in r.headers.items() if k.lower() == "set-cookie")
+check("F6 代理传 https 时管理员会话 cookie 带 Secure", r.status == 200 and "Secure" in set_cookie,
+      f"{r.status} {set_cookie[:160]}")
+
+r_plain = req("POST", "/admin/api/auth/login",
+              json_body={"username": "admin", "password": ADMIN_PASS},
+              extra={"X-Forwarded-Proto": "http"})
+plain_cookie = " || ".join(v for k, v in r_plain.headers.items() if k.lower() == "set-cookie")
+check("F6 代理传 http 时 cookie 不带 Secure", "Secure" not in plain_cookie, plain_cookie[:160])
+
+if pw_uid:
+    jar_f6 = http.cookiejar.CookieJar()
+    r = req("POST", f"/{pw_uid}", form={"password": "Secret123!"}, op=opener(jar_f6),
+            extra={"X-Forwarded-Proto": "https"})
+    unlock_cookie = " || ".join(v for k, v in r.headers.items() if k.lower() == "set-cookie")
+    check("F6 代理传 https 时密码解锁 cookie 也带 Secure", r.status == 302 and "Secure" in unlock_cookie,
+          f"{r.status} {unlock_cookie[:160]}")
+
+# ---- F7: CSV exports neutralise formula injection ----
+# 标题是用户可控字段（新建时不收，编辑时收），导出后一打开就是公式执行。
+f7_url = f"https://example.com/it-csv/{SUFFIX}"
+r = req("POST", "/admin/api/short-urls", json_body={"url": f7_url}, token=admin_token)
+f7_uid = ((r.json or {}).get("data") or {}).get("uid") or ""
+f7_id = ((r.json or {}).get("data") or {}).get("id") or 0
+check("F7 创建测试短链", r.status == 200 and bool(f7_uid), f"{r.status} {r.text()[:160]}")
+
+if f7_id:
+    r = req("PUT", f"/admin/api/short-urls/{f7_id}", json_body={"title": "=cmd|'/c calc'!A0"}, token=admin_token)
+    check("F7 把标题改成公式样式", r.status == 200, f"{r.status} {r.text()[:160]}")
+
+r = req("GET", "/admin/api/stats/export?granularity=day", token=admin_token)
+body = r.text()
+check("F7 统计导出把 = 开头的标题中和为文本", r.status == 200 and "'=cmd" in body, f"{r.status} {body[:300]}")
+
+# 审计导出里的 User-Agent 来自请求头，同样是攻击者可控的。
+req("POST", "/admin/api/short-urls", json_body={"url": f"https://example.com/it-ua/{SUFFIX}"},
+    token=admin_token, extra={"User-Agent": "=1+1"})
+r = req("GET", "/admin/api/audit-logs/export", token=admin_token)
+check("F7 审计导出中和 User-Agent 里的公式", r.status == 200 and "'=1+1" in r.text(), f"{r.status} {r.text()[:300]}")
+
+# ---- F8: update-type operations need the dedicated `update` permission ----
+# 只被授予 create 的角色不该能轮换密钥 / 改白名单 / 重放投递。
+role_name = ("f8role" + SUFFIX)[:24]
+r = req("POST", "/admin/api/roles",
+        json_body={"name": role_name, "display_name": "F8 create-only", "description": "F8"},
+        token=admin_token)
+role_id = ((r.json or {}).get("data") or {}).get("id") or 0
+check("F8 创建只有 create 权限的角色", r.status == 200 and role_id > 0, f"{r.status} {r.text()[:200]}")
+
+f8_token = ""
+if role_id:
+    # 只给 api_keys.create + webhooks.create（+ 读，能进页面），**不给 update**
+    r = req("PUT", f"/admin/api/roles/{role_id}/permissions",
+            json_body={"permissions": ["api_keys.create", "api_keys.read",
+                                       "webhooks.create", "webhooks.read"]},
+            token=admin_token)
+    check("F8 给角色只授 create/read（不含 update）", r.status == 200, f"{r.status} {r.text()[:200]}")
+
+    f8_name = ("f8user" + SUFFIX)[:24]
+    r = req("POST", "/admin/api/users", json_body={
+        "username": f8_name, "email": f8_name + "@example.com",
+        "password": "Passw0rd!2024", "display_name": "F8", "role_ids": [role_id],
+    }, token=admin_token)
+    check("F8 创建只带该角色的用户", r.status == 200, f"{r.status} {r.text()[:200]}")
+    r = req("POST", "/admin/api/auth/login", json_body={"username": f8_name, "password": "Passw0rd!2024"})
+    f8_token = ((r.json or {}).get("data") or {}).get("access_token") or ""
+    check("F8 该用户登录成功", r.status == 200 and bool(f8_token), f"{r.status} {r.text()[:160]}")
+
+if f8_token:
+    r = req("POST", "/admin/api/api-keys",
+            json_body={"name": "f8-" + SUFFIX, "permissions": '["*"]', "rate_limit": 10},
+            token=admin_token)
+    k8 = ((r.json or {}).get("data") or {}).get("id") or 0
+    if k8:
+        r = req("POST", f"/admin/api/api-keys/{k8}/rotate", token=f8_token)
+        check("F8 只有 create 权限不能轮换 API Key（403）", r.status == 403, f"{r.status} {r.text()[:120]}")
+        r = req("PUT", f"/admin/api/api-keys/{k8}/ips",
+                json_body={"allowed_ips": "127.0.0.1"}, token=f8_token)
+        check("F8 只有 create 权限不能改 IP 白名单（403）", r.status == 403, f"{r.status} {r.text()[:120]}")
+        # 同一个角色调「创建」本身是允许的，说明拦截点确实在 update 而不是全禁
+        r = req("POST", "/admin/api/api-keys",
+                json_body={"name": "f8-ok-" + SUFFIX, "permissions": '["*"]', "rate_limit": 10},
+                token=f8_token)
+        check("F8 该角色仍可创建 API Key（只拦 update）", r.status == 200, f"{r.status} {r.text()[:120]}")
+
+    if hook_id:
+        r = req("POST", f"/admin/api/webhooks/{hook_id}/rotate-secret", token=f8_token)
+        check("F8 只有 create 权限不能轮换 Webhook 密钥（403）", r.status == 403, f"{r.status} {r.text()[:120]}")
+        r = req("POST", f"/admin/api/webhooks/{hook_id}/ping", json_body={}, token=f8_token)
+        check("F8 只有 create 权限不能 Ping Webhook（403）", r.status == 403, f"{r.status} {r.text()[:120]}")
+
+    # 反过来：admin（拿到 update）仍然可以，说明不是一刀切禁掉
+    if hook_id:
+        r = req("POST", f"/admin/api/webhooks/{hook_id}/rotate-secret", json_body={}, token=admin_token)
+        check("F8 admin 仍可轮换 Webhook 密钥", r.status == 200, f"{r.status} {r.text()[:120]}")
 
 print("")
 print("== Result: %d passed, %d failed ==" % (PASS, FAIL))

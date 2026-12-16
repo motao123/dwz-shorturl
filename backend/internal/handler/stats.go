@@ -193,7 +193,9 @@ func (h *StatsHandler) Export(c *gin.Context) {
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", []byte(b.String()))
 }
 
-// csvCell quotes a CSV field and escapes embedded double quotes.
+// csvCell quotes a CSV field and neutralises formula injection — it used to
+// only escape quotes, so a link title beginning with "=" was exported as a
+// live formula (F7). Delegates to the shared helper so all exports agree.
 func csvCell(s string) string {
-	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+	return `"` + pkg.CSVSafeCell(s) + `"`
 }

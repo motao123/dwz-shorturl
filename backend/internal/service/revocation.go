@@ -20,9 +20,18 @@ const (
 	// 按用户而不是按 jti 记账，才能覆盖「禁用/降权/改密」这类并没有具体 jti 的场景。
 	userRevokeKeyPrefix = "jwt:revoked_before:"
 
-	// revokeClockMargin：iat 只有秒级精度，水位线抬高 1 秒，保证与吊销发生在同一秒的
-	// 旧凭证也被作废；代价是同一秒内新签的凭证会被误杀，而这类操作都需要人点一下。
-	revokeClockMargin = time.Second
+	// revokeClockMargin：水位线在吊销时刻上再抬高 1 毫秒，用来兜住「与吊销同一毫秒
+	// 内签发」的旧凭证（iat 在 pkg/jwt.go 里是毫秒精度，见 F5）。
+	//
+	// 这里曾是 time.Second：iat 只有秒级精度时只能靠「抬高整整一秒」区分同秒凭证，
+	// 代价是新建用户/改密后同一秒内的首次登录被误判为「会话已失效」（F5）——
+	// 而 bcrypt 校验一次就要几十毫秒，一秒窗口远远大于任何真实操作。
+	revokeClockMargin = time.Millisecond
+
+	// watermarkMillisThreshold：水位线历史上按「秒」写入，升级前写下的键还会活到
+	// refresh 生命周期结束。小于 1e12 的整数值只可能是秒级时间戳，读到旧键时换算成毫秒，
+	// 否则新代码会把秒级水位线当成 1970 年的毫秒值、让存量吊销记录全体失效。
+	watermarkMillisThreshold = int64(1e12)
 )
 
 // Revoker 让 user service 在改动凭证效力时不必知道背后是 Redis。
@@ -94,10 +103,25 @@ func (s *SessionRevocation) Check(ctx context.Context, userID uint64, jti string
 		// 而这类 token 也带不上新的角色声明，风险由 jti 黑名单与 access token 自然过期兜住。
 		return pkg.SessionActive
 	}
-	if issuedAt.Unix() < ts {
+	if revokedByWatermark(issuedAt, ts) {
 		return pkg.SessionRevoked
 	}
 	return pkg.SessionActive
+}
+
+// revokedByWatermark 判定一个签发时间是否已被用户水位线作废。
+// 比较放在毫秒精度上（F5）：秒级比较必须把水位线抬高整整一秒才能覆盖同秒凭证，
+// 于是同一秒内新签的凭证也被一起拒掉。把比较下沉成一个纯函数，精度规则才能被单测钉住。
+func revokedByWatermark(issuedAt time.Time, storedWatermark int64) bool {
+	return issuedAt.UnixMilli() < watermarkMillis(storedWatermark)
+}
+
+// watermarkMillis 把 Redis 里存的水位线归一化到毫秒：旧值按秒写入（见常量说明）。
+func watermarkMillis(stored int64) int64 {
+	if stored < watermarkMillisThreshold {
+		return stored * 1000
+	}
+	return stored
 }
 
 // RevokeUser 把该用户当前签发的全部 access/refresh token 作废到自然过期为止。
@@ -109,7 +133,7 @@ func (s *SessionRevocation) revokeUserAt(ctx context.Context, userID uint64, at 
 	if !s.enabled() || userID == 0 {
 		return nil
 	}
-	watermark := at.Add(revokeClockMargin).Unix()
+	watermark := at.Add(revokeClockMargin).UnixMilli()
 	return s.rdb.Set(ctx, userRevokeKeyPrefix+strconv.FormatUint(userID, 10), watermark, s.revokeTTL()).Err()
 }
 

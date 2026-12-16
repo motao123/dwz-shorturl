@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# ============================================================
+# CNB「真实迁移顺序」门禁脚本（PR 与 master 两条流水线共用）。
+#
+# 为什么需要：F3 是一条「迁移顺序」缺陷 —— add_p2_enhancements.sql 挂在
+# drop_stats_hourly.sql 后面，整条链被插到 base 文件之前，于是它给 webhooks
+# 加的 secret_rotated_at 在全新库里被静默跳过（表还不存在），新部署的
+# Webhook 功能直接 400。旧验证流水线**手工按固定顺序 mysql < 各个文件**，
+# 这个顺序是写死在 .cnb.yml 里的，天然不可能发现顺序错乱。
+#
+# 这里改为：起一个空的 MariaDB，跑真实的 `cmd/migrate`（顺序由迁移注册表决定，
+# 与生产执行路径完全一致），再断言那些「顺序错了就会缺」的列与权限确实存在。
+# 只看 `migrate` 的退出码不够 —— 被跳过的 ALTER 不会报错，只会少一列。
+# ============================================================
+set -e
+
+MYSQL_SOCK=/run/mysqld-migrate/mysqld.sock
+MYSQL_PID=/run/mysqld-migrate/mysqld.pid
+cleanup() {
+  if [ -f "$MYSQL_PID" ]; then
+    kill "$(cat "$MYSQL_PID")" >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+
+MIGRATE_BIN="${MIGRATE_BIN:-./verify-bin/migrate}"
+if [ ! -x "$MIGRATE_BIN" ]; then
+  echo "缺少 migrate 二进制：$MIGRATE_BIN（由 Go 阶段 go build ./cmd/migrate 产出）"
+  exit 1
+fi
+
+for bin in mysql mysqladmin mysqld mariadb-install-db; do
+  command -v "$bin" >/dev/null || { echo "演练环境缺少 $bin（drill 镜像依赖不全）"; exit 1; }
+done
+
+DRILL_DB_PASS="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+export DRILL_DB_PASS
+
+# 用独立端口 / socket / 数据目录：同一 stage 里可能已经有 mysqld 占着 3306
+# （「备份→恢复演练」刚跑完，且它的 root 口令是本脚本不知道的随机值）。
+# 自己起一个就不会相互踩，也不必去猜别人的口令。
+MYSQL_DATA=/var/lib/mysql-migrate
+MYSQL_PORT="${MIGRATE_DRILL_PORT:-3307}"
+mkdir -p /run/mysqld-migrate /tmp/mysql-migrate-logs
+# 数据目录每次重建：上一轮跑完 root 口令是本轮不知道的随机值，复用旧目录会
+# 直接在第一条 mysql 语句上 "Access denied"（演练要的是「空库」，本来也该重建）。
+rm -rf "$MYSQL_DATA"
+mkdir -p "$MYSQL_DATA"
+chown -R mysql:mysql /run/mysqld-migrate "$MYSQL_DATA" /tmp/mysql-migrate-logs
+
+if mysqld --version 2>&1 | grep -qi 'mariadb'; then
+  timeout 90 mariadb-install-db --user=mysql --datadir="$MYSQL_DATA" --skip-test-db >/dev/null || true
+else
+  timeout 90 mysqld --initialize-insecure --user=mysql --datadir="$MYSQL_DATA" || true
+fi
+test -d "$MYSQL_DATA/mysql"
+
+nohup mysqld --skip-networking=0 --user=mysql --datadir="$MYSQL_DATA" \
+  --socket="$MYSQL_SOCK" --pid-file="$MYSQL_PID" \
+  --port="$MYSQL_PORT" --bind-address=127.0.0.1 \
+  --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci \
+  >/tmp/mysql-migrate-logs/mysqld.log 2>&1 &
+
+for i in $(seq 1 60); do
+  if mysqladmin --socket="$MYSQL_SOCK" -uroot ping >/dev/null 2>&1; then break; fi
+  [ "$i" -eq 60 ] && { echo "MySQL 未能在 120s 内就绪"; tail -n 50 /tmp/mysql-migrate-logs/mysqld.log; exit 1; }
+  sleep 2
+done
+
+# 迁移工具走 TCP 连 127.0.0.1；MariaDB 会把 127.0.0.1 反解成 localhost 匹配账号，
+# 所以两个 host 都要给上同一口令。改口令语法 MariaDB 与 MySQL 8 不同，按 flavor 分流。
+if mysqld --version 2>&1 | grep -qi 'mariadb'; then
+  LOCALHOST_AUTH="IDENTIFIED VIA mysql_native_password USING PASSWORD('${DRILL_DB_PASS}')"
+else
+  LOCALHOST_AUTH="IDENTIFIED BY '${DRILL_DB_PASS}'"
+fi
+mysql --socket="$MYSQL_SOCK" -uroot -e "
+  CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY '${DRILL_DB_PASS}';
+  GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;
+  ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY '${DRILL_DB_PASS}';
+  ALTER USER 'root'@'localhost' ${LOCALHOST_AUTH};
+  FLUSH PRIVILEGES;
+  CREATE DATABASE dwz_migrate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+export MYSQL_PWD="$DRILL_DB_PASS"
+MYSQL="mysql -h127.0.0.1 -P${MYSQL_PORT} -uroot --protocol=TCP --batch --skip-column-names dwz_migrate"
+
+CONF=/tmp/migrate-config.yaml
+cat > "$CONF" <<CONF
+database:
+  host: 127.0.0.1
+  port: ${MYSQL_PORT}
+  user: root
+  password: "${DRILL_DB_PASS}"
+  dbname: dwz_migrate
+  charset: utf8mb4
+public_db:
+  host: 127.0.0.1
+  port: ${MYSQL_PORT}
+  user: root
+  password: "${DRILL_DB_PASS}"
+  dbname: dwz_migrate
+  charset: utf8mb4
+CONF
+
+echo "--- 真实 migrate（顺序由迁移注册表决定）"
+# 跑全量：管理库 + php/* 公共库脚本。drill 镜像已装 php83 + mysqli，
+# 所以能走完与生产同一条路径（缺 php 时 preflight 会明确报错而不是半迁移）。
+# 单库模式下 admin 与 public 指向同一个 schema，php/* 的跨库占位符也一起被覆盖。
+"$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations
+
+echo "--- 断言：顺序错了就会缺的列真的在"
+fail=0
+assert_col() {
+  local table="$1" column="$2"
+  local n
+  n=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND COLUMN_NAME='$column'")
+  if [ "$n" != "1" ]; then
+    echo "缺少列 $table.$column（迁移顺序或注册表有问题）"
+    fail=1
+  else
+    echo "  列 $table.$column 存在"
+  fi
+}
+# F3：add_p2_enhancements.sql 给 webhooks 加的两列
+assert_col webhooks secret_rotated_at
+assert_col webhooks secret
+# F1：游客认领令牌
+assert_col short_urls claim_token_hash
+# P1/P2：域名证书监控、API Key 白名单、短链分组
+assert_col domains ssl_expire_at
+assert_col api_keys allowed_ips
+assert_col short_urls group_name
+# php/* 侧（公共库）的表：全量迁移才会被建出来
+assert_col members token_version
+assert_col wjoy_log url_hash
+assert_col violation_reviews reviewed
+assert_col webhook_queue status
+
+echo "--- 断言：权限点与角色授权与 router 一致"
+assert_perm() {
+  local resource="$1" action="$2"
+  local n
+  n=$($MYSQL -e "SELECT COUNT(*) FROM permissions WHERE resource='$resource' AND action='$action'")
+  [ "$n" = "1" ] || { echo "缺少权限点 $resource.$action"; fail=1; }
+}
+assert_perm api_keys update
+assert_perm webhooks update
+assert_perm webhooks read
+assert_perm monitor update
+
+# admin 必须拿到 update（F8：升级前它靠 create 就能轮换，改绑后不能变成 403）
+n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.name='admin' AND p.resource IN ('api_keys','webhooks') AND p.action='update'")
+[ "$n" = "2" ] || { echo "admin 未拿到 api_keys.update/webhooks.update（实际 $n 条）"; fail=1; }
+# 只读角色不该拿到写权限
+n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.name='viewer' AND p.action IN ('update','create','revoke') AND p.resource IN ('api_keys','webhooks')")
+[ "$n" = "0" ] || { echo "viewer 拿到了 API Key/Webhook 的写权限（$n 条）"; fail=1; }
+
+echo "--- 断言：迁移全部记录在案且无未分类项"
+recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
+[ "$recorded" -ge 25 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+
+# 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
+echo "--- 幂等：第二次 migrate 应为 no pending migrations"
+out=$("$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations 2>&1)
+echo "$out" | grep -q "no pending migrations" || { echo "第二次 migrate 不是无操作："; echo "$out"; fail=1; }
+
+if [ "$fail" -ne 0 ]; then
+  echo "真实迁移顺序门禁失败"
+  exit 1
+fi
+echo "真实迁移顺序门禁通过"

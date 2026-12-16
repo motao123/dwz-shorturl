@@ -3,7 +3,6 @@ package handler
 import (
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"dwz-admin/internal/config"
@@ -46,7 +45,7 @@ func setAdminSessionCookies(c *gin.Context, access, refresh string, expiresIn in
 	if cfg := config.Get(); cfg != nil && cfg.JWT.RefreshExpiry > 0 {
 		refreshMaxAge = int(cfg.JWT.RefreshExpiry.Seconds())
 	}
-	secure := c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https")
+	secure := pkg.RequestIsHTTPS(c)
 
 	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie(pkg.AdminTokenCookie, access, maxAge, pkg.AdminCookiePath, "", secure, true)
@@ -56,7 +55,7 @@ func setAdminSessionCookies(c *gin.Context, access, refresh string, expiresIn in
 // clearAdminSessionCookies mirrors the cookie attributes used when setting
 // them; a cookie with mismatched Path would not be overwritten.
 func clearAdminSessionCookies(c *gin.Context) {
-	secure := c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https")
+	secure := pkg.RequestIsHTTPS(c)
 	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie(pkg.AdminTokenCookie, "", -1, pkg.AdminCookiePath, "", secure, true)
 	c.SetCookie(pkg.AdminRefreshCookie, "", -1, pkg.AdminCookiePath, "", secure, true)

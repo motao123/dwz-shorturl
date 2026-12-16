@@ -89,3 +89,78 @@ func TestWiring_RevocationIsInstalled(t *testing.T) {
 		}
 	}
 }
+
+// F5 回归：吊销水位线此前按「秒」比较，必须把水位线抬高整整一秒才能覆盖
+// 「吊销与签发落在同一秒」的旧凭证，代价是新建用户 / 改密后同一秒内的首次登录
+// 被判成「会话已失效」（实测 401，等约 1 秒后重试才好）。
+// 改用毫秒精度后：同一毫秒内签发的旧凭证仍被作废，紧接其后签发的凭证可用。
+func TestRevocation_WatermarkIsMillisecondPrecise(t *testing.T) {
+	revokedAt := time.Unix(1700000000, 300*int64(time.Millisecond))
+
+	cases := []struct {
+		name     string
+		issuedAt time.Time
+		stored   int64
+		want     pkg.SessionState
+	}{
+		{
+			name:     "吊销前同秒签发的旧凭证仍被作废（F5 不能靠放宽比较来修）",
+			issuedAt: time.Unix(1700000000, 200*int64(time.Millisecond)),
+			stored:   revokedAt.Add(revokeClockMargin).UnixMilli(),
+			want:     pkg.SessionRevoked,
+		},
+		{
+			name:     "同一毫秒内签发的旧凭证也被作废（水位线仍有 +1ms 余量）",
+			issuedAt: revokedAt,
+			stored:   revokedAt.Add(revokeClockMargin).UnixMilli(),
+			want:     pkg.SessionRevoked,
+		},
+		{
+			name:     "吊销之后同一秒内签发的凭证必须可用（F5 本体）",
+			issuedAt: time.Unix(1700000000, 800*int64(time.Millisecond)),
+			stored:   revokedAt.Add(revokeClockMargin).UnixMilli(),
+			want:     pkg.SessionActive,
+		},
+		{
+			name:     "升级前按秒写入的水位线仍能作废旧凭证",
+			issuedAt: time.Unix(1700000000, 0),
+			stored:   revokedAt.Add(time.Second).Unix(), // 旧代码的写法：秒级整数
+			want:     pkg.SessionRevoked,
+		},
+		{
+			name:     "旧秒级水位线不会把升级后的新凭证误杀",
+			issuedAt: time.Unix(1700000000, 800*int64(time.Millisecond)),
+			stored:   revokedAt.Unix(),
+			want:     pkg.SessionActive,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			revoked := revokedByWatermark(tc.issuedAt, tc.stored)
+			got := pkg.SessionActive
+			if revoked {
+				got = pkg.SessionRevoked
+			}
+			if got != tc.want {
+				t.Errorf("issuedAt=%v stored=%d -> %v, 期望 %v", tc.issuedAt, tc.stored, got, tc.want)
+			}
+		})
+	}
+}
+
+// 写入侧必须真的按毫秒落库：只改比较、不改写入会让两组精度对不上，
+// 而这正是本 bug 的形状（比较与写入分处两行，谁都不会报错）。
+func TestRevocation_WritesMillisecondWatermark(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join(".", "revocation.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(src)
+	if !strings.Contains(text, "at.Add(revokeClockMargin).UnixMilli()") {
+		t.Error("revokeUserAt 必须用水位线的毫秒值（UnixMilli），否则与 Check 的毫秒比较对不上")
+	}
+	if strings.Contains(text, "revokeClockMargin = time.Second") {
+		t.Error("revokeClockMargin 仍是整整一秒：说明还停留在秒级比较，F5 会复发")
+	}
+}
