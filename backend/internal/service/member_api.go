@@ -2,6 +2,9 @@ package service
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -80,9 +83,10 @@ type MemberApiService interface {
 	// BatchOperate applies group / delete / renew to a set of the member's own
 	// links (action = "group" | "delete" | "renew").
 	BatchOperate(memberID uint64, ids []uint64, action, groupName string, expireDays int) (int64, error)
-	// ClaimLinks transfers ownership of guest-created links (member_id IS NULL)
-	// to the logged-in member.
-	ClaimLinks(memberID uint64, uids []string) (*MemberClaimResult, error)
+	// ClaimLinks transfers ownership of guest-created links to the logged-in
+	// member. Each item must carry the one-time claim token issued at creation;
+	// the public uid alone is never sufficient.
+	ClaimLinks(memberID uint64, items []MemberClaimItem) (*MemberClaimResult, error)
 	BatchCreateLinks(memberID uint64, urls []string, ip string) ([]MemberBatchResult, error)
 	DeleteLink(memberID, linkID uint64) error
 	Me(memberID uint64) (*model.Member, error)
@@ -132,6 +136,13 @@ type MemberBatchResult struct {
 // exceeds the cap the extra rows are skipped and Truncated is set so the caller
 // can warn the user instead of silently assuming everything was imported.
 const MemberImportMaxRows = 100
+
+// MemberClaimItem is one claim attempt: the public short code plus the
+// one-time secret returned when that guest link was created.
+type MemberClaimItem struct {
+	UID        string `json:"uid"`
+	ClaimToken string `json:"claim_token"`
+}
 
 // MemberClaimResult reports the outcome of claiming guest-created short links.
 type MemberClaimResult struct {
@@ -1285,20 +1296,28 @@ func (s *memberApiService) BatchOperate(memberID uint64, ids []uint64, action, g
 	return affected, nil
 }
 
-// ClaimLinks transfers guest-created links (member_id IS NULL) to memberID.
-// Links owned by someone else are reported as failed rather than silently moved.
-func (s *memberApiService) ClaimLinks(memberID uint64, uids []string) (*MemberClaimResult, error) {
+// ClaimLinks transfers guest-created links to memberID.
+//
+// Security contract (F1): the uid is public by design — anyone who receives a
+// short link knows it. Ownership therefore requires the one-time claim token
+// issued to the browser that created the guest link, stored only as a SHA-256
+// hash. Only unowned links created through the PHP guest frontend
+// (source='web', created_by/api_key_id/member_id all NULL) are claimable;
+// admin-created and API-key-created links can never be claimed. Tokens are
+// cleared after a successful claim so they cannot be replayed.
+func (s *memberApiService) ClaimLinks(memberID uint64, items []MemberClaimItem) (*MemberClaimResult, error) {
 	res := &MemberClaimResult{Claimed: []string{}, Skipped: []string{}, Failed: []string{}}
-	if len(uids) == 0 {
+	if len(items) == 0 {
 		return res, nil
 	}
-	if len(uids) > 100 {
-		uids = uids[:100]
+	if len(items) > 100 {
+		items = items[:100]
 	}
 	seen := map[string]bool{}
-	for _, raw := range uids {
-		uid := strings.TrimSpace(raw)
-		if uid == "" || seen[uid] {
+	for _, item := range items {
+		uid := strings.TrimSpace(item.UID)
+		token := strings.TrimSpace(item.ClaimToken)
+		if uid == "" || token == "" || seen[uid] {
 			continue
 		}
 		seen[uid] = true
@@ -1315,7 +1334,23 @@ func (s *memberApiService) ClaimLinks(memberID uint64, uids []string) (*MemberCl
 			}
 			continue
 		}
-		if err := s.shortUrlRepo.UpdatesByID(rec.ID, map[string]interface{}{"member_id": memberID}); err != nil {
+		// Only unowned guest links from the public PHP frontend are claimable.
+		// Admin-created links (created_by set), public-API links (api_key_id
+		// set) and links without a claim token (legacy rows) are rejected.
+		if rec.CreatedBy != nil || rec.APIKeyID != nil || rec.Source != "web" || rec.ClaimTokenHash == "" {
+			res.Failed = append(res.Failed, uid)
+			continue
+		}
+		sum := sha256.Sum256([]byte(token))
+		expected := hex.EncodeToString(sum[:])
+		if subtle.ConstantTimeCompare([]byte(rec.ClaimTokenHash), []byte(expected)) != 1 {
+			res.Failed = append(res.Failed, uid)
+			continue
+		}
+		if err := s.shortUrlRepo.UpdatesByID(rec.ID, map[string]interface{}{
+			"member_id":        memberID,
+			"claim_token_hash": "",
+		}); err != nil {
 			res.Failed = append(res.Failed, uid)
 			continue
 		}

@@ -75,3 +75,7 @@ docs/
 *[Hh][Aa][Nn][Dd][Oo][Vv][Ee][Rr]*.rst
 *[Hh][Aa][Nn][Dd][Oo][Vv][Ee][Rr]*.pdf
 *[Hh][Aa][Nn][Dd][Oo][Vv][Ee][Rr]*.docx
+
+# Python 字节码缓存（集成测试脚本）
+__pycache__/
+*.pyc

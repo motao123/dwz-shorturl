@@ -5,6 +5,9 @@ CREATE TABLE IF NOT EXISTS `webhooks` (
   `url`        VARCHAR(512) NOT NULL,
   `events`     JSON         NOT NULL,
   `secret`     VARCHAR(64)  NULL,
+  -- 签名密钥最近轮换时间。必须包含在新建表 DDL 里：add_p2_enhancements.sql
+  -- 曾在 add_webhooks.sql 之前执行而静默跳过 ALTER（F3），新库只能靠这里建列。
+  `secret_rotated_at` DATETIME(3) NULL COMMENT 'last signing secret rotation',
   `status`     TINYINT      NOT NULL DEFAULT 1,
   `created_by` BIGINT UNSIGNED NULL,
   `created_at` DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),

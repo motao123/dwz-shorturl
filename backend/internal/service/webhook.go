@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"dwz-admin/internal/model"
+	"dwz-admin/internal/pkg"
 	"dwz-admin/internal/repository"
 
 	"go.uber.org/zap"
@@ -55,8 +56,15 @@ func NewWebhookService(repo repository.WebhookRepo, logger *zap.Logger) WebhookS
 		logger = zap.NewNop()
 	}
 	return &webhookService{
-		repo:   repo,
-		client: &http.Client{Timeout: 10 * time.Second},
+		repo: repo,
+		// F4: outbound webhook delivery is server-side fetching of an
+		// admin-supplied URL. Use the SSRF-safe client: it refuses to dial
+		// private/loopback/link-local addresses at connect time (DNS rebinding
+		// included) and re-validates every redirect hop, so a public URL that
+		// 302s to http://169.254.169.254 or an internal service cannot be used
+		// to reach the private network. Create() still validates the URL up
+		// front for a clear error message.
+		client: pkg.NewSafeHTTPClient(10 * time.Second),
 		sem:    make(chan struct{}, maxConcurrentDeliveries),
 		logger: logger,
 	}

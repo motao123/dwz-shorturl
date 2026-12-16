@@ -28,6 +28,7 @@ import {
   renewExpiring,
   batchOperateLinks,
   claimLinks,
+  type ClaimLinkPayload,
   fetchTitle,
   importLinks,
   sendVerification,
@@ -804,20 +805,40 @@ async function handleBatchDelete() {
 
 /* ---------------- 游客短链认领 ---------------- */
 const GUEST_RECENT_KEY = 'dwz_recent_links'
-const guestUids = ref<string[]>([])
+const GUEST_CLAIM_TOKENS_KEY = 'dwz_claim_tokens'
+const guestLinks = ref<ClaimLinkPayload[]>([])
 const claiming = ref(false)
 
-function readGuestUids(): string[] {
+function guestUidOf(item: string): string {
+  return item.split('?')[0].replace(/\/$/, '').split('/').pop() || ''
+}
+
+function readClaimTokens(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(GUEST_CLAIM_TOKENS_KEY)
+    const map = raw ? JSON.parse(raw) : {}
+    return map && typeof map === 'object' && !Array.isArray(map) ? map : {}
+  } catch {
+    return {}
+  }
+}
+
+function readGuestLinks(): ClaimLinkPayload[] {
   try {
     const raw = localStorage.getItem(GUEST_RECENT_KEY)
     if (!raw) return []
     const arr = JSON.parse(raw)
     if (!Array.isArray(arr)) return []
-    const out: string[] = []
+    const tokens = readClaimTokens()
+    const out: ClaimLinkPayload[] = []
     for (const item of arr) {
       if (typeof item !== 'string') continue
-      const seg = item.split('?')[0].replace(/\/$/, '').split('/').pop() || ''
-      if (/^[a-z0-5]{6,8}$/.test(seg) && !out.includes(seg)) out.push(seg)
+      const uid = guestUidOf(item)
+      const token = tokens[uid]
+      // 旧版本创建的游客短链没有认领令牌，无法证明归属，不再展示认领入口。
+      if (/^[a-z0-5]{6,8}$/.test(uid) && typeof token === 'string' && /^[a-f0-9]{32,128}$/.test(token)) {
+        if (!out.some((x) => x.uid === uid)) out.push({ uid, claim_token: token })
+      }
     }
     return out
   } catch {
@@ -829,26 +850,29 @@ function clearGuestUids(uids: string[]) {
   try {
     const raw = localStorage.getItem(GUEST_RECENT_KEY)
     const arr: string[] = raw ? JSON.parse(raw) : []
-    if (!Array.isArray(arr)) return
-    const next = arr.filter((item) => {
-      if (typeof item !== 'string') return false
-      const seg = item.split('?')[0].replace(/\/$/, '').split('/').pop() || ''
-      return !uids.includes(seg)
-    })
-    localStorage.setItem(GUEST_RECENT_KEY, JSON.stringify(next))
+    if (Array.isArray(arr)) {
+      const next = arr.filter((item) => {
+        if (typeof item !== 'string') return false
+        return !uids.includes(guestUidOf(item))
+      })
+      localStorage.setItem(GUEST_RECENT_KEY, JSON.stringify(next))
+    }
+    const tokens = readClaimTokens()
+    for (const uid of uids) delete tokens[uid]
+    localStorage.setItem(GUEST_CLAIM_TOKENS_KEY, JSON.stringify(tokens))
   } catch {
     /* 忽略隐私模式错误 */
   }
 }
 
 async function handleClaimGuest() {
-  if (!guestUids.value.length) return
+  if (!guestLinks.value.length) return
   claiming.value = true
   try {
-    const res = await claimLinks(guestUids.value)
+    const res = await claimLinks(guestLinks.value)
     ElMessage.success(`已保存 ${res.claimed.length} 条游客短链到我的账号`)
     clearGuestUids([...res.claimed, ...res.skipped])
-    guestUids.value = []
+    guestLinks.value = []
     load()
     loadSummary()
   } catch (err) {
@@ -915,7 +939,7 @@ function retryFailedImport() {
 onMounted(async () => {
   const s = await fetchSession()
   member.value = s.member
-  guestUids.value = readGuestUids()
+  guestLinks.value = readGuestLinks()
   // 登录态就绪后再从地址栏还原筛选并加载列表
   list.hydrateFromUrl()
   void list.load()
@@ -953,8 +977,8 @@ onMounted(async () => {
       </div>
 
       <!-- 游客短链认领 -->
-      <div v-if="guestUids.length && activeTab === 'overview'" class="claim-banner" role="status">
-        <span>发现 <strong>{{ guestUids.length }}</strong> 条你在本机生成的游客短链，登录后可保存到账号统一管理。</span>
+      <div v-if="guestLinks.length && activeTab === 'overview'" class="claim-banner" role="status">
+        <span>发现 <strong>{{ guestLinks.length }}</strong> 条你在本机生成的游客短链，登录后可保存到账号统一管理。</span>
         <el-button size="small" type="primary" :loading="claiming" @click="handleClaimGuest">保存到我的短链</el-button>
       </div>
 

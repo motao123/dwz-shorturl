@@ -122,12 +122,21 @@ if ($owner_uid !== '' && ($custom === '' || $custom === $owner_uid)) {
 } else {
     $r = create_short_url($DB, $longurl, $custom, $expire, $domain_id, $password, $owner_member, $owner_hash);
 }
+$claim_token = '';
 if ($r['result'] == 1) {
     // 关联当前登录会员（未登录时为 0，sync 内部会转为 NULL），使单条生成的短链也能在会员中心“我的短链”看到
     $password_hash = $password !== '' ? password_hash($password, PASSWORD_DEFAULT) : null;
     // 仅在新建时回写 admin 表；复用已有短链时不做无意义的重复提交。
     if ($r['state'] === 'created') {
-        sync_short_url_to_admin($r['code'], $longurl, $expire > 0 ? date('Y-m-d H:i:s', time() + $expire * 86400) : null, $owner_member, $password_hash);
+        $claim_token_hash = null;
+        // 游客短链：签发一次性认领令牌，仅返回给创建它的浏览器。
+        // 服务端只存 SHA-256 哈希，会员认领时必须提交明文令牌；公开短码本身
+        // 不足以证明归属（否则任何知道短链的人都能认领并劫持它）。
+        if ($owner_member <= 0) {
+            $claim_token = bin2hex(random_bytes(24));
+            $claim_token_hash = hash('sha256', $claim_token);
+        }
+        sync_short_url_to_admin($r['code'], $longurl, $expire > 0 ? date('Y-m-d H:i:s', time() + $expire * 86400) : null, $owner_member, $password_hash, $claim_token_hash);
         // 新创建的短链派发 link.created 事件（与 Go 公开 API 行为对齐）
         dispatch_webhook_event('link.created', array(
             'id' => $r['code'],
@@ -144,10 +153,11 @@ api_result(
     $r['result'],
     $status,
     isset($r['short_url']) ? $r['short_url'] : '',
-    isset($r['state']) ? $r['state'] : ''
+    isset($r['state']) ? $r['state'] : '',
+    $claim_token
 );
 
-function api_result($code, $msg, $result, $status = 200, $short_url = '', $state = '') {
+function api_result($code, $msg, $result, $status = 200, $short_url = '', $state = '', $claim_token = '') {
     global $format, $DB;
     if (!headers_sent()) http_response_code($status);
     if ($format === 'txt') {
@@ -156,6 +166,7 @@ function api_result($code, $msg, $result, $status = 200, $short_url = '', $state
         $payload = array('code' => $code, 'msg' => $msg, 'result' => $result);
         if ($short_url !== '') $payload['short_url'] = $short_url;
         if ($state !== '') $payload['state'] = $state;
+        if ($claim_token !== '') $payload['claim_token'] = $claim_token;
         echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
     if (isset($DB)) $DB->close();
