@@ -441,7 +441,7 @@ func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview,
 	}
 	var dayRows []dayRow
 	if err := s.db.Model(&model.ClickLog{}).
-		Select("DATE(created_at) as date, COUNT(*) as clicks").
+		Select("DATE_FORMAT(created_at, '%Y-%m-%d') as date, COUNT(*) as clicks").
 		Where("short_url_id IN ? AND created_at >= ?", ids, since).
 		Group("date").Order("date ASC").
 		Scan(&dayRows).Error; err != nil {
@@ -1085,7 +1085,7 @@ func (s *memberApiService) GetLinkStats(memberID uint64, uid string) (*MemberLin
 	}
 	var trendRows []trendRow
 	if err := s.db.Model(&model.ClickLog{}).
-		Select("DATE(created_at) as date, COUNT(*) as clicks").
+		Select("DATE_FORMAT(created_at, '%Y-%m-%d') as date, COUNT(*) as clicks").
 		Where("short_url_id = ? AND created_at >= ?", record.ID, since).
 		Group("date").
 		Order("date ASC").

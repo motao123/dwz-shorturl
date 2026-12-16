@@ -342,6 +342,10 @@ func seedFixtures(db *gorm.DB, memberID uint64) {
 	db.Exec("DELETE FROM domains WHERE domain = 'verify-ssl.example.com'")
 	db.Exec("INSERT INTO domains (domain, scheme, name, status, priority, dns_status, ssl_status, ssl_expire_at, link_count, created_at, updated_at) VALUES ('verify-ssl.example.com','https','verify',1,1,'ok','expiring',?,0,NOW(),NOW())", now.Add(10*24*time.Hour))
 
+	// an unverified member for the todo workbench
+	db.Exec("DELETE FROM members WHERE username = 'verifyunverified'")
+	db.Exec("INSERT INTO members (username, email, password_hash, status, email_verified, token_version, created_at) VALUES ('verifyunverified', 'verify-unverified@example.com', 'x', 1, 0, 0, NOW())")
+
 	// pending violation reviews
 	db.Exec("DELETE FROM violation_reviews")
 	db.Exec("INSERT INTO violation_reviews (url, reason, ip, reviewed, created_at) VALUES ('https://bad.example/x','verify',  '127.0.0.1', 0, NOW()), ('https://bad.example/y','verify','127.0.0.1',0,NOW())")
