@@ -245,6 +245,8 @@ func (m *mockDomainRepo) DecrementLinkCount(id uint64) error {
 func (m *mockDomainRepo) UpdateDNSStatus(uint64, string) error { return nil }
 func (m *mockDomainRepo) UpdateSSLStatus(uint64, string) error { return nil }
 
+func (m *mockDomainRepo) UpdateSSLResult(uint64, string, *time.Time) error { return nil }
+
 // buildService wires a shortUrlService with mock repos and an unconnected redis.
 func buildService(sr *mockShortRepo, dr *mockDomainRepo) ShortUrlService {
 	sr.domains = dr

@@ -497,8 +497,8 @@ onMounted(() => {
   margin-left: 8px;
 }
 
-.lg--clicks { background: #0e6e75; margin-left: 0; }
-.lg--new { background: #f5a623; }
+.lg--clicks { background: #155eef; margin-left: 0; }
+.lg--new { background: #f0553d; }
 
 .chart-box {
   height: 320px;

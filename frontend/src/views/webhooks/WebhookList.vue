@@ -277,7 +277,7 @@ onMounted(() => loadData(false))
 .mini-btn:hover:not(:disabled) {
   color: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
-  box-shadow: 0 3px 8px rgba(14, 110, 117, 0.14);
+  box-shadow: 0 3px 8px rgba(21, 94, 239, 0.14);
 }
 
 .mini-btn--danger:hover {

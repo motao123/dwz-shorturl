@@ -43,6 +43,8 @@ func (s *memberRepoStub) FindByVerifyToken(string) (*model.Member, error) {
 	return nil, gorm.ErrRecordNotFound
 }
 func (s *memberRepoStub) MarkVerified(uint64) error { return nil }
+
+func (s *memberRepoStub) CountUnverified() (int64, error) { return 0, nil }
 func (s *memberRepoStub) List(int, int, string, *int8) ([]model.Member, int64, error) {
 	return nil, 0, nil
 }

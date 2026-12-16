@@ -2,7 +2,9 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"dwz-admin/internal/model"
@@ -145,4 +147,53 @@ func configChangeDetail(items []ConfigItem) string {
 		return ""
 	}
 	return string(encoded)
+}
+
+// ListHistory returns recent config changes for the change-log drawer. Sensitive
+// values are masked exactly like GetAll, so a secret never leaks through history.
+func (h *ConfigHandler) ListHistory(c *gin.Context) {
+	limit := 50
+	if raw := c.Query("limit"); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil && v > 0 {
+			limit = v
+		}
+	}
+	rows, err := h.svc.ListHistory(limit)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to list config history")
+		return
+	}
+	for i := range rows {
+		if isSensitiveConfigKey(rows[i].ConfigKey) {
+			if rows[i].OldValue != "" {
+				rows[i].OldValue = configValueMask
+			}
+			if rows[i].NewValue != "" {
+				rows[i].NewValue = configValueMask
+			}
+		}
+	}
+	pkg.Success(c, rows)
+}
+
+// RollbackHistory restores one config key to the old value of a history entry.
+func (h *ConfigHandler) RollbackHistory(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid history id")
+		return
+	}
+	userID := c.GetUint64("user_id")
+	cfg, err := h.svc.Rollback(id, userID)
+	if err != nil {
+		if errors.Is(err, service.ErrConfigHistoryNotFound) {
+			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "配置历史记录不存在")
+			return
+		}
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "rollback failed")
+		return
+	}
+	detail, _ := json.Marshal(map[string]any{"config_key": cfg.ConfigKey, "history_id": id})
+	auditLog(c, h.auditSvc, "config", "config_rollback", 0, string(detail))
+	pkg.Success(c, gin.H{"config_key": cfg.ConfigKey})
 }

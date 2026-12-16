@@ -1,0 +1,370 @@
+// Command verify seeds a disposable database and exercises the P0–P2 fixes
+// against a running server over real HTTP. It is used by the CNB verification
+// pipeline (and can be run locally against any test instance):
+//
+//	CONFIG_PATH=/tmp/config.yaml VERIFY_BASE_URL=http://127.0.0.1:8080 go run ./cmd/verify
+//
+// Every check prints PASS/FAIL with the fix it covers; the process exits 1 if
+// any check failed.
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"dwz-admin/internal/config"
+	"dwz-admin/internal/pkg"
+
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+var (
+	baseURL string
+	client  = &http.Client{Timeout: 10 * time.Second}
+	failed  int
+	passed  int
+)
+
+func check(name string, cond bool, detail string) {
+	if cond {
+		passed++
+		fmt.Printf("PASS  %s\n", name)
+		return
+	}
+	failed++
+	fmt.Printf("FAIL  %s — %s\n", name, detail)
+}
+
+func main() {
+	if err := config.Init(os.Getenv("CONFIG_PATH")); err != nil {
+		fmt.Fprintf(os.Stderr, "load config: %v\n", err)
+		os.Exit(1)
+	}
+	cfg := config.Get()
+	baseURL = strings.TrimRight(os.Getenv("VERIFY_BASE_URL"), "/")
+	if baseURL == "" {
+		baseURL = fmt.Sprintf("http://127.0.0.1:%d", cfg.Server.Port)
+	}
+
+	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?charset=%s&parseTime=True&loc=Local",
+		cfg.Database.User, cfg.Database.Password, cfg.Database.Host, cfg.Database.Port, cfg.Database.DBName, cfg.Database.Charset)
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "connect db: %v\n", err)
+		os.Exit(1)
+	}
+
+	waitHealthy(30 * time.Second)
+
+	adminID := seedAdmin(db)
+	adminToken, _, err := pkg.GenerateTokens(adminID, "verifyadmin", []string{"super_admin"})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "admin token: %v\n", err)
+		os.Exit(1)
+	}
+	memberID := seedMember(db)
+	memberToken, err := pkg.GenerateMemberToken(memberID, "verifymember")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "member token: %v\n", err)
+		os.Exit(1)
+	}
+	keyAll, keyLimited := seedAPIKeys(db, adminID)
+	seedFixtures(db, memberID)
+
+	// 1. Request ID middleware + health
+	status, hdr, _ := doJSON("GET", "/health", "", nil)
+	check("P2 request_id: /health 返回 X-Request-ID", status == 200 && hdr.Get("X-Request-ID") != "", fmt.Sprintf("status=%d id=%q", status, hdr.Get("X-Request-ID")))
+
+	// 2. Admin dashboard todo workbench
+	status, _, body := doJSON("GET", "/admin/api/todo", adminToken, nil)
+	var todo struct {
+		Data struct {
+			Total int64 `json:"total"`
+			Items []struct {
+				Key   string `json:"key"`
+				Count int64  `json:"count"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &todo)
+	counts := map[string]int64{}
+	for _, it := range todo.Data.Items {
+		counts[it.Key] = it.Count
+	}
+	check("P1 待办工作台: 违规/证书/Webhook/会员/过期短链全部聚合",
+		status == 200 && counts["violations"] >= 2 && counts["domain_ssl"] >= 1 && counts["webhooks"] >= 1 && counts["members"] >= 1 && counts["expired_links"] >= 1,
+		fmt.Sprintf("status=%d counts=%v", status, counts))
+
+	// 3. Domain SSL expiry exposed on list
+	status, _, body = doJSON("GET", "/admin/api/domains", adminToken, nil)
+	check("P1 域名证书到期: 列表返回 ssl_expire_at", status == 200 && strings.Contains(string(body), "ssl_expire_at") && strings.Contains(string(body), "verify-ssl.example.com"), fmt.Sprintf("status=%d body=%.200s", status, body))
+
+	// 4. Config history + rollback
+	status, _, body = doJSON("PUT", "/admin/api/configs", adminToken, map[string]any{
+		"configs": []map[string]any{{"config_key": "site.name", "config_value": "Changed Site"}},
+	})
+	check("P1 配置更新成功", status == 200, fmt.Sprintf("status=%d body=%.200s", status, body))
+	status, _, body = doJSON("GET", "/admin/api/configs/history?limit=10", adminToken, nil)
+	var hist struct {
+		Data []struct {
+			ID        uint64 `json:"id"`
+			ConfigKey string `json:"config_key"`
+			OldValue  string `json:"old_value"`
+			NewValue  string `json:"new_value"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &hist)
+	var histID uint64
+	for _, h := range hist.Data {
+		if h.ConfigKey == "site.name" && h.OldValue == "Verify Site" && h.NewValue == "Changed Site" {
+			histID = h.ID
+			break
+		}
+	}
+	check("P1 配置历史: 记录旧值→新值", status == 200 && histID > 0, fmt.Sprintf("status=%d hist=%+v", status, hist.Data))
+	if histID > 0 {
+		status, _, body = doJSON("POST", fmt.Sprintf("/admin/api/configs/history/%d/rollback", histID), adminToken, nil)
+		check("P1 配置回滚: 接口成功", status == 200, fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, body = doJSON("GET", "/admin/api/configs", adminToken, nil)
+		check("P1 配置回滚: 值恢复为旧值", status == 200 && strings.Contains(string(body), "Verify Site") && !strings.Contains(string(body), "Changed Site"), fmt.Sprintf("status=%d body=%.300s", status, body))
+	}
+
+	// 5. Audit anomalies
+	status, _, body = doJSON("GET", "/admin/api/audit-logs/anomalies", adminToken, nil)
+	var anomalies struct {
+		Data []struct {
+			Key   string `json:"key"`
+			Count int64  `json:"count"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &anomalies)
+	ac := map[string]int64{}
+	for _, a := range anomalies.Data {
+		ac[a.Key] = a.Count
+	}
+	check("P1 审计异常检测: 批量删除与非工作时间敏感操作被识别", status == 200 && ac["bulk_delete"] >= 1 && ac["off_hours"] >= 1, fmt.Sprintf("status=%d counts=%v", status, ac))
+
+	// 6. Audit export CSV (BOM + header)
+	req, _ := http.NewRequest("GET", baseURL+"/admin/api/audit-logs/export", nil)
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	resp, err := client.Do(req)
+	if err == nil {
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		check("P1 审计日志导出 CSV: 带 BOM 与表头", resp.StatusCode == 200 && bytes.HasPrefix(raw, []byte{0xEF, 0xBB, 0xBF}) && strings.Contains(string(raw), "操作"), fmt.Sprintf("status=%d head=%x", resp.StatusCode, raw[:min(8, len(raw))]))
+	} else {
+		check("P1 审计日志导出 CSV: 带 BOM 与表头", false, err.Error())
+	}
+
+	// 7. Violation batch review
+	status, _, body = doJSON("POST", "/admin/api/violations/batch-review", adminToken, map[string]any{"ids": []uint64{1, 2}, "note": "verify batch"})
+	check("P1 违规批量归档", status == 200 && strings.Contains(string(body), `"affected":2`), fmt.Sprintf("status=%d body=%.200s", status, body))
+
+	// 8. Member data center + expiry reminder
+	status, _, body = doJSON("GET", "/member/api/summary", memberToken, nil)
+	var summary struct {
+		Data struct {
+			TotalLinks   int64 `json:"total_links"`
+			ExpiringSoon int64 `json:"expiring_soon"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &summary)
+	check("P1 会员概览: expiring_soon 提醒", status == 200 && summary.Data.ExpiringSoon >= 1, fmt.Sprintf("status=%d summary=%+v", status, summary.Data))
+
+	status, _, body = doJSON("GET", "/member/api/overview?days=7", memberToken, nil)
+	var overview struct {
+		Data struct {
+			TotalLinks   int64 `json:"total_links"`
+			TotalClicks  int64 `json:"total_clicks"`
+			PeriodClicks int64 `json:"period_clicks"`
+			Trend        []any `json:"trend"`
+			Top          []any `json:"top"`
+			Countries    []any `json:"countries"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &overview)
+	check("P1 会员数据中心: 趋势/Top/地域聚合", status == 200 && overview.Data.TotalLinks >= 2 && overview.Data.TotalClicks >= 4 && overview.Data.PeriodClicks >= 3 && len(overview.Data.Trend) == 7 && len(overview.Data.Top) >= 1 && len(overview.Data.Countries) >= 1,
+		fmt.Sprintf("status=%d overview=%+v", status, overview.Data))
+
+	// 9. Member create with password + edit set/clear password
+	status, _, body = doJSON("POST", "/member/api/links", memberToken, map[string]any{"url": "https://example.com/verify-pass", "password": "pass1234"})
+	var created struct {
+		Data struct {
+			ID  uint64 `json:"id"`
+			UID string `json:"uid"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &created)
+	check("P1 会员创建带密码短链", status == 200 && created.Data.ID > 0, fmt.Sprintf("status=%d body=%.200s", status, body))
+	if created.Data.ID > 0 {
+		status, _, body = doJSON("PUT", fmt.Sprintf("/member/api/links/%d", created.Data.ID), memberToken, map[string]any{"password": "newpass99"})
+		check("P1 会员编辑设置新密码", status == 200, fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, body = doJSON("PUT", fmt.Sprintf("/member/api/links/%d", created.Data.ID), memberToken, map[string]any{"password": ""})
+		check("P1 会员编辑清除密码", status == 200, fmt.Sprintf("status=%d body=%.200s", status, body))
+	}
+
+	// 10. Public API CRUD + scopes
+	status, _, body = doJSONWithHeader("POST", "/public/api/short-urls", "X-API-Key", keyAll, map[string]any{"url": "https://example.com/verify-public-api"})
+	var pubCreated struct {
+		Data struct {
+			UID string `json:"uid"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &pubCreated)
+	check("P1 公共 API 创建并记录归属", status == 200 && pubCreated.Data.UID != "", fmt.Sprintf("status=%d body=%.200s", status, body))
+	uid := pubCreated.Data.UID
+	if uid != "" {
+		status, _, body = doJSONWithHeader("GET", "/public/api/short-urls?page=1&per_page=10", "X-API-Key", keyAll, nil)
+		check("P1 公共 API 列表仅返回本密钥短链", status == 200 && strings.Contains(string(body), uid), fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, body = doJSONWithHeader("GET", "/public/api/short-urls/"+uid, "X-API-Key", keyAll, nil)
+		check("P1 公共 API 查询单条", status == 200 && strings.Contains(string(body), uid), fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, body = doJSONWithHeader("POST", "/public/api/short-urls/"+uid+"/renew", "X-API-Key", keyAll, map[string]any{"expire_days": 30})
+		check("P1 公共 API 续期", status == 200 && strings.Contains(string(body), "expire_at"), fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, body = doJSONWithHeader("GET", "/public/api/short-urls", "X-API-Key", keyLimited, nil)
+		check("P1 公共 API scope 校验: 仅 create 权限的密钥读列表被拒绝", status == 403, fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, body = doJSONWithHeader("DELETE", "/public/api/short-urls/"+uid, "X-API-Key", keyAll, nil)
+		check("P1 公共 API 删除", status == 200, fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, _ = doJSONWithHeader("GET", "/public/api/short-urls/"+uid, "X-API-Key", keyAll, nil)
+		check("P1 公共 API 删除后不可见", status == 404, fmt.Sprintf("status=%d", status))
+	}
+
+	fmt.Printf("\nSUMMARY passed=%d failed=%d\n", passed, failed)
+	if failed > 0 {
+		os.Exit(1)
+	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func waitHealthy(d time.Duration) {
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		resp, err := client.Get(baseURL + "/health")
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == 200 {
+				return
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	fmt.Fprintln(os.Stderr, "server did not become healthy in time")
+	os.Exit(1)
+}
+
+func doJSON(method, path, token string, payload any) (int, http.Header, []byte) {
+	return doJSONWithHeader(method, path, "Authorization", "Bearer "+token, payload)
+}
+
+func doJSONWithHeader(method, path, headerKey, headerVal string, payload any) (int, http.Header, []byte) {
+	var rdr io.Reader
+	if payload != nil {
+		b, _ := json.Marshal(payload)
+		rdr = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, baseURL+path, rdr)
+	if err != nil {
+		return 0, http.Header{}, []byte(err.Error())
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if headerKey == "X-API-Key" {
+		req.Header.Set("X-API-Key", headerVal)
+	} else if headerKey == "Authorization" {
+		if strings.HasPrefix(path, "/member/api") {
+			req.Header.Set("X-Member-Token", strings.TrimPrefix(headerVal, "Bearer "))
+		} else if strings.TrimPrefix(headerVal, "Bearer ") != "" {
+			req.Header.Set("Authorization", headerVal)
+		}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, http.Header{}, []byte(err.Error())
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, resp.Header, body
+}
+
+func seedAdmin(db *gorm.DB) uint64 {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("Verify#Admin123"), bcrypt.DefaultCost)
+	db.Exec("DELETE FROM users WHERE username = 'verifyadmin'")
+	db.Exec("INSERT INTO users (username, email, password_hash, status, created_at, updated_at) VALUES ('verifyadmin', 'verifyadmin@example.com', ?, 1, NOW(), NOW())", string(hash))
+	var id uint64
+	db.Raw("SELECT id FROM users WHERE username = 'verifyadmin'").Scan(&id)
+	db.Exec("INSERT IGNORE INTO user_roles (user_id, role_id) VALUES (?, 1)", id)
+	return id
+}
+
+func seedMember(db *gorm.DB) uint64 {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("Verify#Member123"), bcrypt.DefaultCost)
+	db.Exec("DELETE FROM members WHERE username = 'verifymember'")
+	db.Exec("INSERT INTO members (username, email, password_hash, status, email_verified, token_version, created_at) VALUES ('verifymember', 'verify-member@example.com', ?, 1, 1, 0, NOW())", string(hash))
+	var id uint64
+	db.Raw("SELECT id FROM members WHERE username = 'verifymember'").Scan(&id)
+	return id
+}
+
+func seedAPIKeys(db *gorm.DB, adminID uint64) (string, string) {
+	all := "dwz_verify_all_key_0123456789"
+	limited := "dwz_verify_limited_key_0123456789"
+	insert := func(plain, perms string) {
+		sum := sha256.Sum256([]byte(plain))
+		db.Exec("DELETE FROM api_keys WHERE key_hash = ?", hex.EncodeToString(sum[:]))
+		db.Exec("INSERT INTO api_keys (user_id, name, key_prefix, key_hash, permissions, rate_limit, status, created_at) VALUES (?, 'verify', ?, ?, ?, 1000, 1, NOW())",
+			adminID, plain[:8], hex.EncodeToString(sum[:]), perms)
+	}
+	insert(all, `["*"]`)
+	insert(limited, `["short_urls.create"]`)
+	return all, limited
+}
+
+func seedFixtures(db *gorm.DB, memberID uint64) {
+	now := time.Now()
+	// domain with certificate expiring in 10 days
+	db.Exec("DELETE FROM domains WHERE domain = 'verify-ssl.example.com'")
+	db.Exec("INSERT INTO domains (domain, scheme, name, status, priority, dns_status, ssl_status, ssl_expire_at, link_count, created_at, updated_at) VALUES ('verify-ssl.example.com','https','verify',1,1,'ok','expiring',?,0,NOW(),NOW())", now.Add(10*24*time.Hour))
+
+	// pending violation reviews
+	db.Exec("DELETE FROM violation_reviews")
+	db.Exec("INSERT INTO violation_reviews (url, reason, ip, reviewed, created_at) VALUES ('https://bad.example/x','verify',  '127.0.0.1', 0, NOW()), ('https://bad.example/y','verify','127.0.0.1',0,NOW())")
+
+	// failed webhook delivery within 24h
+	db.Exec("DELETE FROM webhook_deliveries")
+	db.Exec("INSERT INTO webhook_deliveries (webhook_id, event, payload, response_status, response_body, attempt, success, created_at) VALUES (1,'link.clicked','{}',500,'fail',1,0,NOW())")
+
+	// config row for history/rollback
+	db.Exec("INSERT INTO system_configs (config_key, config_value, value_type, description, is_public) VALUES ('site.name','Verify Site','string','verify','0') ON DUPLICATE KEY UPDATE config_value='Verify Site'")
+
+	// audit logs: bulk delete now + off-hours sensitive op yesterday 03:00
+	db.Exec("DELETE FROM audit_logs")
+	db.Exec("INSERT INTO audit_logs (user_id, action, resource, ip, created_at) VALUES (1,'short_url_batch_delete','short_url','127.0.0.1',NOW())")
+	db.Exec("INSERT INTO audit_logs (user_id, action, resource, ip, created_at) VALUES (1,'config_batch_update','config','127.0.0.1',TIMESTAMP(CURDATE() - INTERVAL 1 DAY, '03:00:00'))")
+
+	// member links + click logs for overview/todo
+	db.Exec("DELETE FROM short_urls WHERE uid IN ('abc123','abc124','abc125')")
+	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, expire_at, member_id, source, ip, created_at, updated_at) VALUES ('abc123','https://example.com/one',MD5('verify-one'),'One',3,1,?,?,'web','127.0.0.1',NOW(),NOW())", now.Add(3*24*time.Hour), memberID)
+	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, expire_at, member_id, source, ip, created_at, updated_at) VALUES ('abc124','https://example.com/two',MD5('verify-two'),'Two',1,1,NULL,?,'web','127.0.0.1',NOW(),NOW())", memberID)
+	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, expire_at, member_id, source, ip, created_at, updated_at) VALUES ('abc125','https://example.com/old',MD5('verify-old'),'Old',0,1,?,?,'web','127.0.0.1',NOW(),NOW())", now.Add(-24*time.Hour), memberID)
+	var linkID uint64
+	db.Raw("SELECT id FROM short_urls WHERE uid='abc123'").Scan(&linkID)
+	db.Exec("DELETE FROM click_logs WHERE short_url_id = ?", linkID)
+	db.Exec("INSERT INTO click_logs (short_url_id, ip, user_agent, referer, country, created_at) VALUES (?, '127.0.0.1','Mozilla/5.0 (iPhone)','https://www.google.com/','CN',NOW()), (?, '127.0.0.1','Mozilla/5.0 (Windows)','','US',NOW()), (?, '127.0.0.1','Mozilla/5.0 (Windows)','https://t.co/','US',NOW())", linkID, linkID, linkID)
+}

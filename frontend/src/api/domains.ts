@@ -9,7 +9,9 @@ export interface Domain {
   status: number  // 1=启用 0=停用 2=异常
   priority: number
   dns_status: string  // pending/ok/fail
-  ssl_status: string  // pending/ok/fail
+  ssl_status: string  // pending/ok/fail/expiring/expired
+  ssl_expire_at?: string | null
+  last_checked_at?: string | null
   link_count: number
   created_at: string
   updated_at: string

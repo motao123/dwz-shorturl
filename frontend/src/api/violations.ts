@@ -34,3 +34,13 @@ export function markViolationReviewed(id: number, note: string): Promise<null> {
 export function removeViolation(id: number): Promise<null> {
   return request.delete<null>(`/violations/${id}`)
 }
+
+/** 批量标记已审 */
+export function batchMarkViolationsReviewed(ids: number[], note = ''): Promise<{ affected: number }> {
+  return request.post<{ affected: number }>('/violations/batch-review', { ids, note })
+}
+
+/** 批量删除违规记录 */
+export function batchRemoveViolations(ids: number[]): Promise<{ affected: number }> {
+  return request.post<{ affected: number }>('/violations/batch-delete', { ids })
+}

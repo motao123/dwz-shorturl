@@ -12,6 +12,11 @@ type ConfigRepo interface {
 	GetByKey(key string) (*model.SystemConfig, error)
 	Upsert(cfg *model.SystemConfig) error
 	BatchUpdate(configs []model.SystemConfig) error
+	// AddHistory records config changes and ListHistory returns the most
+	// recent entries (newest first) for the change log / rollback UI.
+	AddHistory(entries []model.SystemConfigHistory) error
+	ListHistory(limit int) ([]model.SystemConfigHistory, error)
+	FindHistoryByID(id uint64) (*model.SystemConfigHistory, error)
 }
 
 type configRepo struct {
@@ -56,4 +61,28 @@ func (r *configRepo) BatchUpdate(configs []model.SystemConfig) error {
 		}
 		return nil
 	})
+}
+
+func (r *configRepo) AddHistory(entries []model.SystemConfigHistory) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	return r.db.Create(&entries).Error
+}
+
+func (r *configRepo) ListHistory(limit int) ([]model.SystemConfigHistory, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	var rows []model.SystemConfigHistory
+	err := r.db.Order("id DESC").Limit(limit).Find(&rows).Error
+	return rows, err
+}
+
+func (r *configRepo) FindHistoryByID(id uint64) (*model.SystemConfigHistory, error) {
+	var row model.SystemConfigHistory
+	if err := r.db.First(&row, id).Error; err != nil {
+		return nil, err
+	}
+	return &row, nil
 }

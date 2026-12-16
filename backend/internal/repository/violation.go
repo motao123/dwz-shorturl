@@ -15,6 +15,8 @@ type ViolationRepo interface {
 	Create(v *model.ViolationReview) error
 	MarkReviewed(id uint64, note string) error
 	Delete(id uint64) error
+	MarkReviewedBatch(ids []uint64, note string) (int64, error)
+	DeleteBatch(ids []uint64) (int64, error)
 }
 
 type violationRepo struct {
@@ -83,4 +85,25 @@ func (r *violationRepo) MarkReviewed(id uint64, note string) error {
 
 func (r *violationRepo) Delete(id uint64) error {
 	return r.db.Delete(&model.ViolationReview{}, id).Error
+}
+
+func (r *violationRepo) MarkReviewedBatch(ids []uint64, note string) (int64, error) {
+	if r.db == nil || len(ids) == 0 {
+		return 0, nil
+	}
+	now := time.Now()
+	res := r.db.Model(&model.ViolationReview{}).Where("id IN ? AND reviewed = 0", ids).Updates(map[string]interface{}{
+		"reviewed":    1,
+		"reviewed_at": now,
+		"note":        note,
+	})
+	return res.RowsAffected, res.Error
+}
+
+func (r *violationRepo) DeleteBatch(ids []uint64) (int64, error) {
+	if r.db == nil || len(ids) == 0 {
+		return 0, nil
+	}
+	res := r.db.Where("id IN ?", ids).Delete(&model.ViolationReview{})
+	return res.RowsAffected, res.Error
 }

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -69,6 +70,43 @@ func (h *ViolationHandler) MarkReviewed(c *gin.Context) {
 
 	h.audit(c, "violation_review", id, fmt.Sprintf(`{"note":%s}`, strconv.Quote(req.Note)))
 	pkg.Success(c, nil)
+}
+
+type BatchViolationRequest struct {
+	IDs  []uint64 `json:"ids"`
+	Note string   `json:"note"`
+}
+
+func (h *ViolationHandler) BatchReview(c *gin.Context) {
+	var req BatchViolationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "invalid request body")
+		return
+	}
+	affected, err := h.svc.BatchMarkReviewed(req.IDs, req.Note)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
+		return
+	}
+	detail, _ := json.Marshal(gin.H{"ids": req.IDs, "note": req.Note, "affected": affected})
+	h.audit(c, "violation_batch_review", 0, string(detail))
+	pkg.Success(c, gin.H{"affected": affected})
+}
+
+func (h *ViolationHandler) BatchDelete(c *gin.Context) {
+	var req BatchViolationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "invalid request body")
+		return
+	}
+	affected, err := h.svc.BatchDelete(req.IDs)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
+		return
+	}
+	detail, _ := json.Marshal(gin.H{"ids": req.IDs, "affected": affected})
+	h.audit(c, "violation_batch_delete", 0, string(detail))
+	pkg.Success(c, gin.H{"affected": affected})
 }
 
 func (h *ViolationHandler) Delete(c *gin.Context) {

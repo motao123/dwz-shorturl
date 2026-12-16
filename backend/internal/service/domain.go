@@ -172,16 +172,30 @@ func (s *domainService) CheckDomain(id uint64) error {
 		_ = s.repo.UpdateDNSStatus(id, "ok")
 	}
 
-	// SSL check (port 443)
+	// SSL check (port 443). Capture the leaf certificate's NotAfter so the
+	// console can warn before a certificate expires instead of only reporting
+	// the handshake as ok/fail.
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
 	conn, dialErr := tls.DialWithDialer(dialer, "tcp", d.Domain+":443", &tls.Config{
 		ServerName: d.Domain,
 	})
 	if dialErr != nil {
-		_ = s.repo.UpdateSSLStatus(id, "fail")
+		_ = s.repo.UpdateSSLResult(id, "fail", nil)
 	} else {
+		var expireAt *time.Time
+		status := "ok"
+		if state := conn.ConnectionState(); len(state.PeerCertificates) > 0 {
+			notAfter := state.PeerCertificates[0].NotAfter
+			expireAt = &notAfter
+			switch {
+			case notAfter.Before(time.Now()):
+				status = "expired"
+			case notAfter.Before(time.Now().Add(30 * 24 * time.Hour)):
+				status = "expiring"
+			}
+		}
 		_ = conn.Close()
-		_ = s.repo.UpdateSSLStatus(id, "ok")
+		_ = s.repo.UpdateSSLResult(id, status, expireAt)
 	}
 
 	return nil

@@ -525,7 +525,7 @@ onMounted(() => {
       <div v-loading="totpSubmitting" class="totp-body">
         <template v-if="totpEnabled">
           <div class="totp-enabled">
-            <el-icon :size="40" color="#2aa3ab"><Lock /></el-icon>
+            <el-icon :size="40" color="#6ea0ff"><Lock /></el-icon>
             <p>该账号已开启两步验证（TOTP）。</p>
             <p class="totp-hint">登录时需同时输入动态验证码。关闭后账号将回到仅密码验证。</p>
             <el-button type="danger" plain :loading="totpSubmitting" @click="handleDisableTotp">关闭两步验证</el-button>
@@ -568,7 +568,7 @@ onMounted(() => {
   display: grid;
   place-items: center;
   border-radius: 9px;
-  background: linear-gradient(135deg, #0e6e75, #0a4a50);
+  background: linear-gradient(135deg, #155eef, #0a4a50);
   color: #fff;
   font-weight: 800;
   font-size: 14px;
@@ -596,8 +596,8 @@ onMounted(() => {
 
 .role-tag--super {
   color: var(--dwz-amber-deep);
-  border-color: rgba(245, 166, 35, 0.4);
-  background: rgba(245, 166, 35, 0.08);
+  border-color: rgba(240, 85, 61, 0.4);
+  background: rgba(240, 85, 61, 0.08);
 }
 
 .mini-btn {
@@ -617,7 +617,7 @@ onMounted(() => {
   color: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
   transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(14, 110, 117, 0.15);
+  box-shadow: 0 3px 8px rgba(21, 94, 239, 0.15);
 }
 
 .mini-btn--danger:hover {

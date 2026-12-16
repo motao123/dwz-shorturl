@@ -144,10 +144,13 @@ type ShortUrl struct {
 	// guessed on the client: the admin UI used to fall back to a hard-coded
 	// third-party host, which made every copied link point at someone else's
 	// domain (#30).
-	ShortURL       string         `gorm:"-" json:"short_url"`
-	CreatedBy      *uint64        `json:"created_by"`
-	MemberID       *uint64        `gorm:"index" json:"member_id"`
-	Source         string         `gorm:"size:16;default:web;not null" json:"source"`
+	ShortURL  string  `gorm:"-" json:"short_url"`
+	CreatedBy *uint64 `json:"created_by"`
+	MemberID  *uint64 `gorm:"index" json:"member_id"`
+	Source    string  `gorm:"size:16;default:web;not null" json:"source"`
+	// APIKeyID records which API key created the link, so the public API can
+	// scope list/read/delete/renew to the key that owns the record.
+	APIKeyID       *uint64        `gorm:"index" json:"api_key_id"`
 	IP             string         `gorm:"size:45" json:"ip"`
 	ReminderSentAt *time.Time     `json:"reminder_sent_at"`
 	CreatedAt      time.Time      `json:"created_at"`
@@ -216,6 +219,19 @@ type SystemConfig struct {
 }
 
 func (SystemConfig) TableName() string { return "system_configs" }
+
+// SystemConfigHistory is one changed key of a config save, used to show a
+// change log and to roll a single key back to its previous value.
+type SystemConfigHistory struct {
+	ID        uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	ConfigKey string    `gorm:"size:64;not null" json:"config_key"`
+	OldValue  string    `gorm:"type:text;not null" json:"old_value"`
+	NewValue  string    `gorm:"type:text;not null" json:"new_value"`
+	UpdatedBy *uint64   `json:"updated_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (SystemConfigHistory) TableName() string { return "system_config_histories" }
 
 // ApiKey represents an API key for external access.
 type ApiKey struct {

@@ -308,7 +308,7 @@ onMounted(() => loadData(false))
   display: grid;
   place-items: center;
   border-radius: 9px;
-  background: linear-gradient(135deg, #0e6e75, #0a4a50);
+  background: linear-gradient(135deg, #155eef, #0a4a50);
   color: #fff;
   font-weight: 800;
   font-size: 14px;
@@ -347,7 +347,7 @@ onMounted(() => loadData(false))
   color: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
   transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(14, 110, 117, 0.15);
+  box-shadow: 0 3px 8px rgba(21, 94, 239, 0.15);
 }
 
 .mini-btn--danger:hover {

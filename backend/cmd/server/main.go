@@ -160,7 +160,7 @@ func main() {
 	roleSvc := service.NewRoleService(roleRepo)
 	statsSvc := service.NewStatsService(shortUrlRepo, db)
 	configSvc := service.NewConfigService(configRepo).WithRuntimeConfig(runtimeCfg)
-	auditSvc := service.NewAuditService(auditRepo).WithLogger(zapLogger)
+	auditSvc := service.NewAuditService(auditRepo).WithLogger(zapLogger).WithDB(db)
 	// #40: the API-key service needs the super_admin resolver so its ownership
 	// guard can let a super_admin manage any key while still refusing everybody
 	// else. Without it the guard stays strict (owner-only), which is safe.
@@ -172,6 +172,7 @@ func main() {
 	monitorSvc := service.NewMonitorService(db, rdb, clickQueue, cronSvc, zapLogger)
 	webhookSvc := service.NewWebhookService(webhookRepo, zapLogger)
 	memberApiSvc := service.NewMemberApiService(shortUrlRepo, wjoyLogRepo, memberRepo, db, emailSvc, shortUrlSvc)
+	todoSvc := service.NewTodoService(db, violationRepo, domainRepo, memberRepo)
 
 	// Dispatch link.clicked webhooks when clicks are recorded.
 	clickQueue.SetOnClick(func(uid string) {
@@ -237,6 +238,7 @@ func main() {
 		Webhook:   handler.NewWebhookHandler(webhookSvc, auditSvc),
 		MemberApi: handler.NewMemberApiHandler(memberApiSvc),
 		Metrics:   handler.NewMetricsHandler(db, publicDB, rdb, cfg.Redis.Addr != "", clickQueue),
+		Todo:      handler.NewTodoHandler(todoSvc),
 	}
 
 	// Permission loader function for RBAC middleware

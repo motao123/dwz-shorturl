@@ -70,7 +70,16 @@ func (e *PublicSyncError) Unwrap() error { return e.Err }
 type ShortUrlService interface {
 	Create(longURL, custom string, expireDays int, domainID *uint64, createdBy *uint64, source, ip, password string) (*model.ShortUrl, error)
 	CreatePublicAPI(longURL, custom string, expireDays int, domainID *uint64, ip, password string) (*model.ShortUrl, error)
+	// CreatePublicAPIForKey / BatchCreatePublicAPIForKey tag the created rows with
+	// the owning API key so list/read/renew/delete stay scoped to that key.
+	CreatePublicAPIForKey(apiKeyID uint64, longURL, custom string, expireDays int, domainID *uint64, ip, password string) (*model.ShortUrl, error)
+	BatchCreatePublicAPIForKey(apiKeyID uint64, urls []string, domainID *uint64, ip string) []BatchOutcome
 	BatchCreatePublicAPI(urls []string, domainID *uint64, ip string) []BatchOutcome
+	// Public API management scoped to the calling key's own links.
+	ListPublicAPI(apiKeyID uint64, page, perPage int) ([]model.ShortUrl, int64, error)
+	GetPublicAPI(apiKeyID uint64, uid string) (*model.ShortUrl, error)
+	RenewPublicAPI(apiKeyID uint64, uid string, expireDays int) (*model.ShortUrl, error)
+	DeletePublicAPI(apiKeyID uint64, uid string) error
 	BatchCreate(urls []string, domainID *uint64, createdBy *uint64, ip string) []BatchOutcome
 	BatchImport(items []ImportItem, domainID *uint64, createdBy *uint64, ip string) []BatchOutcome
 	GetByID(id uint64) (*model.ShortUrl, error)
@@ -369,6 +378,110 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 // via both the primary PHP do.php path and the Go /r/{uid} path.
 func (s *shortUrlService) CreatePublicAPI(longURL, custom string, expireDays int, domainID *uint64, ip, password string) (*model.ShortUrl, error) {
 	return s.Create(longURL, custom, expireDays, domainID, nil, "api", ip, password)
+}
+
+var ErrPublicAPINotFound = errors.New("short url not found")
+
+// CreatePublicAPIForKey creates a link via the public API and records the
+// owning API key on the row.
+func (s *shortUrlService) CreatePublicAPIForKey(apiKeyID uint64, longURL, custom string, expireDays int, domainID *uint64, ip, password string) (*model.ShortUrl, error) {
+	record, err := s.Create(longURL, custom, expireDays, domainID, nil, "api", ip, password)
+	if err != nil || record == nil {
+		return record, err
+	}
+	if record.APIKeyID == nil {
+		if uerr := s.repo.UpdatesByID(record.ID, map[string]interface{}{"api_key_id": apiKeyID}); uerr == nil {
+			id := apiKeyID
+			record.APIKeyID = &id
+		}
+	}
+	return record, nil
+}
+
+func (s *shortUrlService) BatchCreatePublicAPIForKey(apiKeyID uint64, urls []string, domainID *uint64, ip string) []BatchOutcome {
+	outcomes := make([]BatchOutcome, len(urls))
+	seen := make(map[string]*model.ShortUrl, len(urls))
+	seenErr := make(map[string]error, len(urls))
+	for i, u := range urls {
+		outcomes[i].Index = i
+		u = strings.TrimSpace(u)
+		if u == "" {
+			continue
+		}
+		if rec, ok := seen[u]; ok {
+			outcomes[i].Record = rec
+			continue
+		}
+		if e, ok := seenErr[u]; ok {
+			outcomes[i].Err = e
+			continue
+		}
+		record, err := s.CreatePublicAPIForKey(apiKeyID, u, "", 0, domainID, ip, "")
+		if err != nil {
+			outcomes[i].Err = err
+			seenErr[u] = err
+		} else {
+			outcomes[i].Record = record
+			seen[u] = record
+		}
+	}
+	s.FillShortURLOutcomes(outcomes)
+	return outcomes
+}
+
+// findOwnedByKey resolves a uid and enforces that the link belongs to apiKeyID.
+func (s *shortUrlService) findOwnedByKey(apiKeyID uint64, uid string) (*model.ShortUrl, error) {
+	record, err := s.repo.FindByUID(uid)
+	if err != nil || record == nil {
+		return nil, ErrPublicAPINotFound
+	}
+	if record.APIKeyID == nil || *record.APIKeyID != apiKeyID {
+		return nil, ErrPublicAPINotFound
+	}
+	return record, nil
+}
+
+func (s *shortUrlService) ListPublicAPI(apiKeyID uint64, page, perPage int) ([]model.ShortUrl, int64, error) {
+	list, total, err := s.repo.List(page, perPage, repository.ShortUrlFilters{APIKeyID: &apiKeyID})
+	if err != nil {
+		return nil, 0, err
+	}
+	s.FillShortURLs(list)
+	return list, total, nil
+}
+
+func (s *shortUrlService) GetPublicAPI(apiKeyID uint64, uid string) (*model.ShortUrl, error) {
+	record, err := s.findOwnedByKey(apiKeyID, uid)
+	if err != nil {
+		return nil, err
+	}
+	s.FillShortURL(record)
+	return record, nil
+}
+
+func (s *shortUrlService) RenewPublicAPI(apiKeyID uint64, uid string, expireDays int) (*model.ShortUrl, error) {
+	if expireDays <= 0 {
+		return nil, errors.New("expire_days must be positive")
+	}
+	record, err := s.findOwnedByKey(apiKeyID, uid)
+	if err != nil {
+		return nil, err
+	}
+	active := int8(1)
+	updated, err := s.Update(record.ID, "", "", &expireDays, &active, nil, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	s.FillShortURL(updated)
+	return updated, nil
+}
+
+func (s *shortUrlService) DeletePublicAPI(apiKeyID uint64, uid string) error {
+	record, err := s.findOwnedByKey(apiKeyID, uid)
+	if err != nil {
+		return err
+	}
+	return s.Delete(record.ID)
 }
 
 // resurrectDeleted revives a soft-deleted row with the same scoped url_hash so

@@ -12,7 +12,7 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 <style>
 body {
   margin: 0;
-  background: #f6f8f9;
-  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+  background: #f6f7f9;
+  font-family: "MiSans", "HarmonyOS Sans SC", -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 </style>

@@ -41,7 +41,10 @@ const form = reactive({
 
 /* 可选权限范围。与后端 ApiKeyScope 一一对应（见 middleware/apikey.go）。 */
 const scopeOptions = [
-  { value: 'short_urls.create', label: '创建短链', hint: '调用 POST /public/api/short-urls / batch' },
+  { value: 'short_urls.create', label: '创建短链', hint: 'POST /public/api/short-urls 与 batch' },
+  { value: 'short_urls.read', label: '查询短链', hint: 'GET /public/api/short-urls 与 /:uid' },
+  { value: 'short_urls.update', label: '续期短链', hint: 'POST /public/api/short-urls/:uid/renew' },
+  { value: 'short_urls.delete', label: '删除短链', hint: 'DELETE /public/api/short-urls/:uid' },
   { value: '*', label: '全部权限', hint: '通配：等价于勾选所有当前与将来的范围' }
 ]
 
@@ -384,7 +387,7 @@ onMounted(loadData)
 .key-prefix {
   font-size: 12.5px;
   color: var(--dwz-petrol-strong);
-  background: rgba(14, 110, 117, 0.07);
+  background: rgba(21, 94, 239, 0.07);
   padding: 2px 8px;
   border-radius: 6px;
 }
@@ -431,7 +434,7 @@ onMounted(loadData)
   gap: 12px;
   padding: 13px 15px;
   border-radius: 10px;
-  background: var(--dwz-ink);
+  background: var(--dwz-ink-bg);
 }
 
 .key-result__box code {
@@ -498,7 +501,7 @@ onMounted(loadData)
 .bar-fill {
   height: 100%;
   border-radius: 5px;
-  background: linear-gradient(90deg, #0e6e75, #2fa3a8);
+  background: linear-gradient(90deg, #155eef, #2fa3a8);
   transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
   min-width: 2px;
 }
@@ -529,7 +532,7 @@ onMounted(loadData)
   color: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
   transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(14, 110, 117, 0.15);
+  box-shadow: 0 3px 8px rgba(21, 94, 239, 0.15);
 }
 
 .mini-btn--danger:hover:not(:disabled) {

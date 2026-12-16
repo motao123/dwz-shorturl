@@ -31,10 +31,12 @@ type Handlers struct {
 	Webhook   *handler.WebhookHandler
 	MemberApi *handler.MemberApiHandler
 	Metrics   *handler.MetricsHandler
+	Todo      *handler.TodoHandler
 }
 
 func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig) {
 	// Global middleware
+	engine.Use(middleware.RequestID())
 	engine.Use(middleware.CORS(cfg))
 	engine.Use(middleware.Logger(logger))
 	engine.Use(middleware.Recovery(logger))
@@ -64,6 +66,22 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
 			middleware.ScopeApiKey(middleware.ScopeShortURLsBatch),
 			h.ShortUrl.BatchCreatePublic)
+		public.GET("/short-urls",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeShortURLsRead),
+			h.ShortUrl.ListPublic)
+		public.GET("/short-urls/:uid",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeShortURLsRead),
+			h.ShortUrl.GetPublic)
+		public.POST("/short-urls/:uid/renew",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeShortURLsUpdate),
+			h.ShortUrl.RenewPublic)
+		public.DELETE("/short-urls/:uid",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeShortURLsDelete),
+			h.ShortUrl.DeletePublic)
 	}
 
 	// Member API (public registered users, authenticated by member JWT)
@@ -98,6 +116,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 	{
 		member.GET("/me", h.MemberApi.Me)
 		member.GET("/summary", h.MemberApi.Summary)
+		member.GET("/overview", h.MemberApi.Overview)
 		member.GET("/links", h.MemberApi.ListLinks)
 		member.GET("/links/export", h.MemberApi.ExportLinks)
 		member.POST("/links", h.MemberApi.CreateLink)
@@ -180,6 +199,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// System monitoring
+			auth.GET("/todo", middleware.RequirePermission("stats", "read"), h.Todo.Summary)
 			auth.GET("/monitor", middleware.RequirePermission("monitor", "read"), h.Monitor.Status)
 			auth.POST("/monitor/run-task", middleware.RequirePermission("monitor", "update"), h.Monitor.RunTask)
 			auth.POST("/monitor/ensure-partitions", middleware.RequirePermission("monitor", "update"), h.Monitor.EnsurePartitions)
@@ -217,6 +237,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			violations := auth.Group("/violations")
 			{
 				violations.GET("", middleware.RequirePermission("violations", "read"), h.Violation.List)
+				violations.POST("/batch-review", middleware.RequirePermission("violations", "update"), h.Violation.BatchReview)
+				violations.POST("/batch-delete", middleware.RequirePermission("violations", "delete"), h.Violation.BatchDelete)
 				violations.PUT("/:id/review", middleware.RequirePermission("violations", "update"), h.Violation.MarkReviewed)
 				violations.DELETE("/:id", middleware.RequirePermission("violations", "delete"), h.Violation.Delete)
 			}
@@ -239,6 +261,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			configs := auth.Group("/configs")
 			{
 				configs.GET("", middleware.RequirePermission("configs", "read"), h.Config.GetAll)
+				configs.GET("/history", middleware.RequirePermission("configs", "read"), h.Config.ListHistory)
+				configs.POST("/history/:id/rollback", middleware.RequirePermission("configs", "update"), h.Config.RollbackHistory)
 				configs.PUT("", middleware.RequirePermission("configs", "update"), h.Config.BatchUpdate)
 			}
 
@@ -246,6 +270,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			auditLogs := auth.Group("/audit-logs")
 			{
 				auditLogs.GET("", middleware.RequirePermission("audit", "read"), h.Audit.List)
+				auditLogs.GET("/anomalies", middleware.RequirePermission("audit", "read"), h.Audit.Anomalies)
+				auditLogs.GET("/export", middleware.RequirePermission("audit", "read"), h.Audit.Export)
 				auditLogs.GET("/:id", middleware.RequirePermission("audit", "read"), h.Audit.GetByID)
 			}
 

@@ -783,7 +783,7 @@ function formatExpire(row: ShortUrl): string {
   color: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
   transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(14, 110, 117, 0.15);
+  box-shadow: 0 3px 8px rgba(21, 94, 239, 0.15);
 }
 
 .mini-btn--danger:hover {

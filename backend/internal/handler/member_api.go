@@ -61,6 +61,24 @@ func (h *MemberApiHandler) Summary(c *gin.Context) {
 	pkg.Success(c, summary)
 }
 
+// Overview returns the member's data center analytics (trend, top links,
+// referrer/device/country breakdowns) scoped to their own links.
+func (h *MemberApiHandler) Overview(c *gin.Context) {
+	memberID := c.GetUint64("member_id")
+	days := 7
+	if raw := c.Query("days"); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil && v == 30 {
+			days = 30
+		}
+	}
+	overview, err := h.svc.Overview(memberID, days)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
+		return
+	}
+	pkg.Success(c, overview)
+}
+
 func (h *MemberApiHandler) ListLinks(c *gin.Context) {
 	memberID := c.GetUint64("member_id")
 	page, perPage := pkg.ParsePagination(c)

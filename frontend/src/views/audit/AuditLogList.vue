@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Search } from '@element-plus/icons-vue'
+import { computed, onMounted, ref } from 'vue'
+import { Search, Download } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
-import { listAuditLogs, type AuditLog, type AuditLogQuery } from '@/api/audit'
+import { listAuditLogs, exportAuditLogs, getAuditAnomalies, type AuditLog, type AuditLogQuery, type AuditAnomaly } from '@/api/audit'
+import { useExportCsv } from '@/composables/useExportCsv'
 import { useListPage } from '@/composables/useListPage'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
@@ -142,11 +143,35 @@ const actionFilter = page.filterRef<string>('action')
 const dateStart = page.filterRef<string>('date_start')
 const dateEnd = page.filterRef<string>('date_end')
 
+const { exporting, exportCsv } = useExportCsv({
+  fetcher: () =>
+    exportAuditLogs({
+      user_id: userIdFilter.value || undefined,
+      action: actionFilter.value || undefined,
+      date_from: dateStart.value ? dayjs(String(dateStart.value)).format('YYYY-MM-DD') : undefined,
+      date_to: dateEnd.value ? dayjs(String(dateEnd.value)).format('YYYY-MM-DD') : undefined
+    }),
+  filename: 'audit-logs',
+  successMessage: '审计日志已导出'
+})
+
 /**
  * 从地址栏还原筛选与日期范围。
  * 必须在 useListPage 的 onMounted 加载之前执行，否则首次请求会丢掉 URL 里的条件。
  */
 page.hydrateFromUrl()
+
+const anomalies = ref<AuditAnomaly[]>([])
+const triggeredAnomalies = computed(() => anomalies.value.filter((a) => a.count > 0 && a.severity !== 'ok'))
+
+async function loadAnomalies() {
+  try {
+    anomalies.value = await getAuditAnomalies()
+  } catch {
+    anomalies.value = []
+  }
+}
+onMounted(loadAnomalies)
 </script>
 
 
@@ -160,6 +185,15 @@ page.hydrateFromUrl()
         </h1>
         <p class="app-page__desc">共 {{ total.toLocaleString() }} 条操作记录</p>
       </div>
+      <el-button :icon="Download" :loading="exporting" @click="exportCsv">导出 CSV</el-button>
+    </div>
+
+    <!-- 异常行为提醒：批量删除 / 非工作时间敏感操作 / 批量导入 -->
+    <div v-if="triggeredAnomalies.length" class="anomaly-banner" role="alert">
+      <strong>发现可疑操作：</strong>
+      <span v-for="a in triggeredAnomalies" :key="a.key" class="anomaly-item" :class="`anomaly-item--${a.severity}`">
+        {{ a.label }}（{{ a.window }}）<b class="mono">{{ a.count }}</b> 次
+      </span>
     </div>
 
     <section class="app-card">
@@ -286,7 +320,7 @@ page.hydrateFromUrl()
 .detail__json {
   margin: 0 0 10px;
   padding: 12px 14px;
-  background: var(--dwz-ink);
+  background: var(--dwz-ink-bg);
   color: #b9e4dd;
   border-radius: 8px;
   font-size: 12px;
@@ -325,4 +359,22 @@ page.hydrateFromUrl()
   font-size: 12px;
   color: var(--dwz-text-dim);
 }
+
+.anomaly-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid #f5d9a8;
+  border-radius: 10px;
+  background: #fffaeb;
+  color: #b54708;
+  font-size: 12.5px;
+}
+html.dark .anomaly-banner { background: #261b0c; border-color: #5c4420; color: #f5a524; }
+.anomaly-item { display: inline-flex; align-items: center; gap: 4px; }
+.anomaly-item--bad { color: #d92d20; }
+html.dark .anomaly-item--bad { color: #f97066; }
 </style>

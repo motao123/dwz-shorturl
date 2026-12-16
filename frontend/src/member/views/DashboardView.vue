@@ -23,6 +23,7 @@ import {
   updateLink,
   batchCreateLinks,
   getSummary,
+  getOverview,
   exportLinksCsv,
   renewExpiring,
   fetchTitle,
@@ -34,10 +35,42 @@ import {
   type MemberLink,
   type LinkStat,
   type MemberBatchResult,
-  type MemberSummary
+  type MemberSummary,
+  type MemberOverview
 } from '../api'
 
 const themeStore = useThemeStore()
+const activeTab = ref<'overview' | 'links' | 'data' | 'account'>('overview')
+
+const overview = ref<MemberOverview | null>(null)
+const overviewLoading = ref(false)
+const overviewDays = ref<7 | 30>(7)
+
+async function loadOverview() {
+  overviewLoading.value = true
+  try {
+    overview.value = await getOverview(overviewDays.value)
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '加载数据失败')
+  } finally {
+    overviewLoading.value = false
+  }
+}
+
+function switchOverviewDays(days: 7 | 30) {
+  if (overviewDays.value === days) return
+  overviewDays.value = days
+  loadOverview()
+}
+
+/** 趋势柱状图：以周期内最大值归一化高度 */
+const trendMax = computed(() => {
+  const t = overview.value?.trend ?? []
+  return Math.max(1, ...t.map((p) => p.clicks))
+})
+function trendHeight(clicks: number): string {
+  return `${Math.max(4, Math.round((clicks / trendMax.value) * 100))}%`
+}
 
 const router = useRouter()
 const member = ref<any>(null)
@@ -636,6 +669,8 @@ async function handleExport() {
   }
 }
 
+const renewing = ref(false)
+
 async function handleRenewExpiring() {
   const pick = await ElMessageBox.confirm('将已过期 / 即将到期（7 天内）的短链统一续期，请选择续期时长。', '一键续期', {
     confirmButtonText: '续期 30 天',
@@ -643,6 +678,7 @@ async function handleRenewExpiring() {
     type: 'warning'
   }).catch(() => null)
   if (pick !== 'confirm') return
+  renewing.value = true
   try {
     const r = await renewExpiring(30)
     if (r.public_sync_failed) {
@@ -657,6 +693,8 @@ async function handleRenewExpiring() {
     loadSummary()
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '续期失败')
+  } finally {
+    renewing.value = false
   }
 }
 
@@ -678,15 +716,18 @@ onMounted(async () => {
     <header class="topbar">
       <a class="brand" href="/">
         <span class="brand-mark">↗</span>
-        <span>短网址</span>
+        <span class="brand-text">短网址<span class="brand-sub mono">MEMBER CENTER</span></span>
       </a>
+      <nav class="member-nav" aria-label="会员中心导航">
+        <button type="button" class="member-tab" :class="{ on: activeTab === 'overview' }" @click="activeTab = 'overview'">概览</button>
+        <button type="button" class="member-tab" :class="{ on: activeTab === 'links' }" @click="activeTab = 'links'">我的短链</button>
+        <button type="button" class="member-tab" :class="{ on: activeTab === 'data' }" @click="activeTab = 'data'; loadOverview()">数据中心</button>
+        <button type="button" class="member-tab" :class="{ on: activeTab === 'account' }" @click="activeTab = 'account'">账户设置</button>
+      </nav>
       <div class="user">
         <el-button text :icon="themeStore.dark ? Sunny : Moon" :aria-label="themeStore.dark ? '切换到浅色' : '切换到深色'" :title="themeStore.dark ? '切换到浅色' : '切换到深色'" @click="themeStore.toggle()" />
         <span class="user-name">{{ member?.username }}</span>
         <a class="home-link" href="/">返回首页</a>
-        <el-button text aria-label="修改密码" title="修改密码" @click="openPassword">改密码</el-button>
-        <el-button text aria-label="修改邮箱" title="修改邮箱" @click="openEmail">改邮箱</el-button>
-        <el-button text aria-label="注销账号" title="注销账号" @click="openClose">注销</el-button>
         <el-button text @click="handleLogout">退出</el-button>
       </div>
     </header>
@@ -699,7 +740,7 @@ onMounted(async () => {
       </div>
 
       <!-- 概览 -->
-      <div class="summary-grid">
+      <div v-if="activeTab === 'overview'" class="summary-grid">
         <div class="summary-card">
           <span class="summary-num">{{ summary.total_links.toLocaleString() }}</span>
           <span class="summary-label">短链总数</span>
@@ -714,8 +755,14 @@ onMounted(async () => {
         </div>
       </div>
 
+      <!-- 到期提醒 -->
+      <div v-if="activeTab === 'overview' && (summary.expiring_soon ?? 0) > 0" class="expire-banner" role="status">
+        <span>有 <strong>{{ summary.expiring_soon }}</strong> 条短链将在 7 天内到期，建议及时续期或导出备份。</span>
+        <el-button size="small" type="warning" plain :loading="renewing" @click="handleRenewExpiring">一键续期</el-button>
+      </div>
+
       <!-- 创建 -->
-      <section class="card">
+      <section v-if="activeTab === 'overview'" class="card">
         <h2>创建短链</h2>
         <!-- 两行布局：第一行 URL + 标题，第二行短码 / 有效期 / 域名 + 操作。
              原先 6 个控件挤一行，窄屏（<720px）才折行，中间尺寸体验很差。 -->
@@ -761,7 +808,7 @@ onMounted(async () => {
       </section>
 
       <!-- 我的短链 -->
-      <section class="card">
+      <section v-if="activeTab === 'links'" class="card">
         <div class="card-head">
           <h2>我的短链</h2>
           <div class="card-actions">
@@ -786,7 +833,7 @@ onMounted(async () => {
             <el-button :icon="Refresh" circle aria-label="刷新列表" @click="load" />
           </div>
         </div>
-        <el-table v-loading="loading" :data="rows" stripe>
+        <el-table v-loading="loading" :data="rows" stripe class="desktop-table">
           <el-table-column label="短链" min-width="200">
             <template #default="{ row }">
               <a :href="row.short_url" target="_blank" rel="noopener" class="short-link">{{ row.short_url }}</a>
@@ -846,6 +893,31 @@ onMounted(async () => {
             <el-empty description="还没有短链，先在上方创建一个" />
           </template>
         </el-table>
+
+        <!-- 移动端卡片列表：表格在窄屏下转卡片，操作不拥挤 -->
+        <div class="link-cards" aria-label="短链卡片列表">
+          <div v-for="row in rows" :key="row.id" class="link-card">
+            <div class="link-card__head">
+              <a :href="row.short_url" target="_blank" rel="noopener" class="short-link">{{ row.short_url }}</a>
+              <el-tag v-if="isExpired(row.expire_at)" size="small" type="danger" effect="plain">已过期</el-tag>
+              <el-tag v-else-if="row.expire_at" size="small" :type="expiryDaysLeft(row.expire_at) <= 7 ? 'danger' : 'warning'" effect="plain">{{ expiryLabel(row.expire_at) }}</el-tag>
+              <el-tag v-else size="small" type="info" effect="plain">永久</el-tag>
+            </div>
+            <div class="link-card__title">{{ row.title || '未命名短链' }}</div>
+            <div class="link-card__url">{{ row.long_url }}</div>
+            <div class="link-card__meta">
+              <span>点击 <b class="mono">{{ row.clicks }}</b></span>
+              <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD') }}</span>
+            </div>
+            <div class="link-card__ops">
+              <el-button size="small" :icon="CopyDocument" @click="copy(row.short_url || '')">复制</el-button>
+              <el-button size="small" @click="openEdit(row as MemberLink)">编辑</el-button>
+              <el-button size="small" @click="openStats(row.uid)">统计</el-button>
+              <el-button size="small" type="danger" plain :icon="Delete" @click="handleDelete(row as MemberLink)">删除</el-button>
+            </div>
+          </div>
+          <el-empty v-if="!loading && !rows.length" description="还没有短链，先在上方创建一个" />
+        </div>
         <div class="pager">
           <el-pagination
             :current-page="list.page.value"
@@ -857,6 +929,124 @@ onMounted(async () => {
             @current-change="handlePageChange"
             @size-change="handleSizeChange"
           />
+        </div>
+      </section>
+
+      <!-- 数据中心 -->
+      <section v-if="activeTab === 'data'" class="card data-card">
+        <div class="card-head">
+          <div>
+            <h2>数据中心</h2>
+            <p class="card-desc">本人全部短链的点击趋势、来源与地域分布</p>
+          </div>
+          <div class="data-range" role="tablist" aria-label="统计周期">
+            <button type="button" class="range-btn" :class="{ on: overviewDays === 7 }" @click="switchOverviewDays(7)">近 7 天</button>
+            <button type="button" class="range-btn" :class="{ on: overviewDays === 30 }" @click="switchOverviewDays(30)">近 30 天</button>
+          </div>
+        </div>
+        <div v-if="overviewLoading && !overview" class="data-loading">加载中…</div>
+        <template v-else-if="overview">
+          <div class="data-kpis">
+            <div class="data-kpi"><b class="mono">{{ overview.total_clicks.toLocaleString() }}</b><span>累计点击</span></div>
+            <div class="data-kpi"><b class="mono">{{ overview.period_clicks.toLocaleString() }}</b><span>周期内点击</span></div>
+            <div class="data-kpi"><b class="mono">{{ overview.total_links.toLocaleString() }}</b><span>短链总数</span></div>
+          </div>
+
+          <div class="data-block">
+            <h3>点击趋势</h3>
+            <div v-if="overview.period_clicks > 0" class="trend-bars" role="img" :aria-label="`近 ${overviewDays} 天点击趋势`">
+              <div v-for="p in overview.trend" :key="p.date" class="trend-col" :title="`${p.date}：${p.clicks} 次点击`">
+                <div class="trend-bar" :style="{ height: trendHeight(p.clicks) }"></div>
+                <span class="trend-label mono">{{ p.date.slice(5) }}</span>
+              </div>
+            </div>
+            <el-empty v-else description="该周期内还没有点击数据" :image-size="60" />
+          </div>
+
+          <div class="data-grid">
+            <div class="data-block">
+              <h3>Top 短链</h3>
+              <ul v-if="overview.top.length" class="rank-list">
+                <li v-for="item in overview.top" :key="item.uid">
+                  <a :href="item.short_url" target="_blank" rel="noopener" class="short-link">{{ item.short_url || item.uid }}</a>
+                  <span class="rank-count mono">{{ item.clicks.toLocaleString() }}</span>
+                </li>
+              </ul>
+              <el-empty v-else description="暂无数据" :image-size="54" />
+            </div>
+            <div class="data-block">
+              <h3>来源类型</h3>
+              <ul v-if="overview.referrer_types.length" class="rank-list">
+                <li v-for="item in overview.referrer_types" :key="item.device">
+                  <span>{{ item.device }}</span><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
+                </li>
+              </ul>
+              <el-empty v-else description="暂无数据" :image-size="54" />
+            </div>
+            <div class="data-block">
+              <h3>访问设备</h3>
+              <ul v-if="overview.devices.length" class="rank-list">
+                <li v-for="item in overview.devices" :key="item.device">
+                  <span>{{ item.device }}</span><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
+                </li>
+              </ul>
+              <el-empty v-else description="暂无数据" :image-size="54" />
+            </div>
+            <div class="data-block">
+              <h3>国家 / 地区</h3>
+              <ul v-if="overview.countries.length" class="rank-list">
+                <li v-for="item in overview.countries" :key="item.device">
+                  <span>{{ item.device === 'UNKNOWN' ? '未知' : item.device }}</span><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
+                </li>
+              </ul>
+              <el-empty v-else description="暂无数据" :image-size="54" />
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <!-- 账户设置 -->
+      <section v-if="activeTab === 'account'" class="card account-card">
+        <div class="card-head">
+          <div>
+            <h2>账户设置</h2>
+            <p class="card-desc">管理个人资料、邮箱验证与登录安全</p>
+          </div>
+          <span class="status-pill" :class="member?.email_verified === 1 ? 'ok' : 'warn'">
+            {{ member?.email_verified === 1 ? '邮箱已验证' : '邮箱未验证' }}
+          </span>
+        </div>
+        <div class="account-grid">
+          <div class="account-item">
+            <div class="account-icon">@</div>
+            <div class="account-body">
+              <b>登录邮箱</b>
+              <span>{{ member?.email || '—' }}</span>
+              <small>{{ member?.email_verified === 1 ? '已验证，可接收到期提醒与找回密码邮件' : '验证后可解锁批量生成并提升账号安全' }}</small>
+            </div>
+            <div class="account-ops">
+              <el-button v-if="member?.email_verified === 0" size="small" type="primary" plain :loading="verifying" @click="handleSendVerification">发送验证邮件</el-button>
+              <el-button size="small" @click="openEmail">修改邮箱</el-button>
+            </div>
+          </div>
+          <div class="account-item">
+            <div class="account-icon">***</div>
+            <div class="account-body">
+              <b>登录密码</b>
+              <span>已设置</span>
+              <small>建议定期更换密码，修改后所有设备需重新登录</small>
+            </div>
+            <div class="account-ops"><el-button size="small" @click="openPassword">修改密码</el-button></div>
+          </div>
+          <div class="account-item account-item--danger">
+            <div class="account-icon">!</div>
+            <div class="account-body">
+              <b>注销账号</b>
+              <span>停用账号并停止名下短链</span>
+              <small>注销后无法登录，点击明细与审计记录保留</small>
+            </div>
+            <div class="account-ops"><el-button size="small" type="danger" plain @click="openClose">注销账号</el-button></div>
+          </div>
         </div>
       </section>
     </main>
@@ -1064,343 +1254,264 @@ onMounted(async () => {
 <style scoped>
 .pw-hint { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.6; }
 .shell {
-  max-width: 1080px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 20px;
+  padding: 0 24px 44px;
 }
+.member-shell { min-height: 100vh; }
 
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 14px 0;
-  border-bottom: 1px solid #e4e7ea;
-  margin-bottom: 20px;
+  gap: 18px;
+  height: 60px;
+  margin-bottom: 22px;
+  padding: 0 4px;
+  background: color-mix(in srgb, var(--dwz-paper) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--dwz-line);
 }
-
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-weight: 700;
-  color: var(--dwz-petrol);
+  color: var(--dwz-ink);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  flex: none;
 }
-
 .brand-mark {
   display: grid;
   width: 30px;
   height: 30px;
   place-items: center;
-  background: var(--dwz-petrol);
-  color: #fff;
+  background: var(--dwz-ink-bg);
+  color: var(--dwz-surface);
   border-radius: 8px;
+  font-family: var(--dwz-font-mono);
+  font-size: 15px;
 }
+html.dark .brand-mark { background: #e6edf3; color: #0b1017; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+.brand-sub { font-size: 8px; letter-spacing: 0.14em; color: var(--dwz-text-dim); font-weight: 600; }
 
-.user {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.user-name {
-  font-weight: 600;
-}
-
-.home-link {
+.member-nav { display: flex; align-items: center; gap: 2px; margin-left: 8px; }
+.member-tab {
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dwz-text-dim);
   font-size: 13px;
-  color: var(--dwz-petrol);
-  text-decoration: none;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
 }
+.member-tab:hover { background: var(--dwz-surface); color: var(--dwz-ink); }
+.member-tab.on { background: var(--dwz-brand-soft); color: var(--dwz-petrol); }
 
-.home-link:hover {
-  text-decoration: underline;
-}
+.user { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.user-name { font-weight: 650; color: var(--dwz-ink); font-size: 13px; }
+.home-link { font-size: 12.5px; color: var(--dwz-petrol); text-decoration: none; font-weight: 600; }
+.home-link:hover { text-decoration: underline; }
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
+.summary-card {
+  padding: 18px 20px;
+  background: var(--dwz-surface);
+  border: 1px solid var(--dwz-line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.summary-num {
+  display: block;
+  font-family: var(--dwz-font-mono);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--dwz-ink);
+  font-variant-numeric: tabular-nums;
+}
+.summary-label { display: block; margin-top: 4px; font-size: 12px; color: var(--dwz-text-dim); }
 
 .verify-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 11px 14px;
   margin-bottom: 16px;
-  background: #fff7e6;
-  border: 1px solid #ffd591;
+  background: #fffaeb;
+  border: 1px solid #f5d9a8;
   border-radius: 10px;
-  color: #874d00;
-  font-size: 13px;
+  color: #b54708;
+  font-size: 12.5px;
   flex-wrap: wrap;
 }
-
-.summary-card {
-  background: #fff;
-  border: 1px solid #e4e7ea;
-  border-radius: 12px;
-  padding: 18px;
-  text-align: center;
-}
-
-.summary-num {
-  display: block;
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--dwz-petrol);
-  font-variant-numeric: tabular-nums;
-}
-
-.summary-label {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--dwz-text-dim);
-}
+html.dark .verify-banner { background: #261b0c; border-color: #5c4420; color: #f5a524; }
 
 .card {
-  background: #fff;
-  border: 1px solid #e4e7ea;
-  border-radius: 12px;
-  padding: 20px;
+  padding: 22px;
   margin-bottom: 16px;
+  background: var(--dwz-surface);
+  border: 1px solid var(--dwz-line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
+.card h2 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.02em; color: var(--dwz-ink); }
+.card-desc { margin: 4px 0 0; color: var(--dwz-text-dim); font-size: 12px; }
 
-.card h2 {
-  margin: 0 0 16px;
-  font-size: 16px;
-  color: #111;
-}
-
-.create-row {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.create-row + .create-row {
-  margin-top: 10px;
-}
-
+.create-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.create-row + .create-row { margin-top: 10px; }
 .create-row-options .domain-select,
-.create-row-options .expire-select {
-  width: 170px;
-}
+.create-row-options .expire-select { width: 170px; }
+.url-input { flex: 1; min-width: 240px; }
+.title-input { width: 180px; }
+.custom-input, .password-input { width: 170px; }
+.expire-select { width: 130px; }
+.domain-hint { display: inline-flex; align-items: center; padding: 0 10px; color: var(--dwz-text-dim); font-size: 12px; }
 
-.qr-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  justify-content: center;
-  margin-top: 12px;
-}
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.search-input { width: 200px; }
+.status-select { width: 130px; }
 
-.domain-hint {
+.short-link { color: var(--dwz-petrol); font-weight: 600; text-decoration: none; font-family: var(--dwz-font-mono); font-size: 12px; }
+.short-link:hover { text-decoration: underline; }
+.title-cell { display: flex; flex-direction: column; gap: 2px; }
+.title { font-weight: 600; color: var(--dwz-ink); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.long { color: var(--dwz-text-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; display: inline-block; }
+.mono { font-family: var(--dwz-font-mono); font-size: 12px; color: var(--dwz-text-dim); }
+.ops { display: inline-flex; align-items: center; gap: 5px; }
+.pager { margin-top: 14px; display: flex; justify-content: flex-end; }
+
+/* 账户设置 */
+.account-card .card-head { margin-bottom: 16px; }
+.status-pill {
   display: inline-flex;
   align-items: center;
-  padding: 0 10px;
-  color: #94a3b8;
-  font-size: 12.5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.status-pill.ok { background: #ecfdf5; color: #12805c; }
+.status-pill.warn { background: #fffaeb; color: #b54708; }
+html.dark .status-pill.ok { background: #10241c; color: #3ccb97; }
+html.dark .status-pill.warn { background: #261b0c; color: #f5a524; }
+.account-grid { display: grid; gap: 0; }
+.account-item { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--dwz-line); }
+.account-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.account-icon {
+  width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+  border-radius: 9px; background: var(--dwz-brand-soft); color: var(--dwz-petrol);
+  font-family: var(--dwz-font-mono); font-size: 11px; font-weight: 700;
+}
+.account-item--danger .account-icon { background: #fef3f2; color: #d92d20; }
+html.dark .account-item--danger .account-icon { background: #2a1616; color: #f97066; }
+.account-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.account-body b { font-size: 13px; color: var(--dwz-ink); font-weight: 700; }
+.account-body span { font-size: 12.5px; color: var(--dwz-text); overflow-wrap: anywhere; }
+.account-body small { font-size: 11.5px; color: var(--dwz-text-dim); }
+.account-ops { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+
+@media (max-width: 900px) {
+  .topbar { height: auto; min-height: 58px; padding: 10px 2px; flex-wrap: wrap; gap: 8px; }
+  .member-nav { order: 3; width: 100%; margin-left: 0; overflow-x: auto; padding-bottom: 2px; }
+  .user-name, .home-link { display: none; }
+  .summary-grid { grid-template-columns: 1fr; }
+  .card { padding: 16px; }
+}
+@media (max-width: 640px) {
+  .shell { padding: 0 14px 32px; }
+  .create-row { flex-direction: column; }
+  .custom-input, .password-input, .expire-select, .domain-select, .title-input, .url-input, .search-input, .status-select { width: 100%; }
+  .fetch-title-btn { width: 100%; }
+  .account-item { flex-wrap: wrap; align-items: flex-start; }
+  .account-ops { width: 100%; justify-content: flex-start; }
 }
 
-.ops {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.create-result { text-align: center; padding: 14px; }
+.create-result .result-link {
+  display: inline-block; padding: 10px 14px; background: var(--dwz-surface-2);
+  border: 1px solid var(--dwz-line); border-radius: 8px; color: var(--dwz-petrol);
+  font-weight: 600; text-decoration: none; word-break: break-all;
 }
+.qr-box { text-align: center; }
+.qr-canvas { display: inline-block; padding: 10px; background: #fff; border: 1px solid var(--dwz-line); border-radius: 10px; }
+.qr-hint { margin-top: 12px; font-size: 12px; color: var(--dwz-text-dim); word-break: break-all; }
+.batch-results { margin-top: 14px; max-height: 260px; overflow-y: auto; border: 1px solid var(--dwz-line); border-radius: 8px; padding: 8px; }
+.batch-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--dwz-line); }
+.batch-row:last-child { border-bottom: none; }
+.batch-url { flex: 1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-out { font-size: 12px; color: var(--dwz-petrol); text-decoration: none; }
+.batch-err { font-size: 12px; color: var(--dwz-bad); }
 
-.url-input {
-  flex: 1;
-}
-
-.title-input {
-  width: 150px;
-}
-
-.custom-input {
-  width: 170px;
-}
-
-.password-input {
-  width: 170px;
-}
-
-.expire-select {
-  width: 130px;
-}
-
-.card-head {
+/* 到期提醒 */
+.expire-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-}
-
-.card-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.search-input {
-  width: 200px;
-}
-
-.status-select {
-  width: 130px;
-}
-
-.short-link {
-  color: var(--dwz-petrol);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.title-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.title {
-  font-weight: 600;
-  color: var(--dwz-text);
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 260px;
-}
-
-.long {
-  color: var(--dwz-text-dim);
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 260px;
-  display: inline-block;
-}
-
-.mono {
-  font-family: monospace;
-  font-size: 12px;
-  color: #666;
-}
-
-.pager {
-  margin-top: 14px;
-  display: flex;
-  justify-content: flex-end;
-}
-
-@media (max-width: 1024px) {
-  .create-row {
-    flex-wrap: wrap;
-  }
-  .create-row-options > * {
-    flex: 1 1 160px;
-  }
-}
-
-@media (max-width: 720px) {
-  .create-row {
-    flex-direction: column;
-  }
-  .custom-input,
-  .password-input,
-  .expire-select,
-  .domain-select,
-  .title-input,
-  .url-input {
-    width: 100%;
-  }
-  .fetch-title-btn {
-    width: 100%;
-  }
-  .summary-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-
-.create-result {
-  text-align: center;
-  padding: 14px;
-}
-
-.create-result .result-link {
-  display: inline-block;
-  padding: 10px 14px;
-  background: #f4f8f9;
-  border: 1px solid var(--dwz-line, #e4e7ea);
-  border-radius: 8px;
-  color: var(--dwz-petrol);
-  font-weight: 600;
-  text-decoration: none;
-  word-break: break-all;
-}
-
-.qr-box {
-  text-align: center;
-}
-
-.qr-canvas {
-  display: inline-block;
-  padding: 10px;
-  background: #fff;
-  border: 1px solid var(--dwz-line, #e4e7ea);
+  margin-bottom: 14px;
+  padding: 11px 14px;
   border-radius: 10px;
+  background: #fffaeb;
+  border: 1px solid #f5d9a8;
+  color: #b54708;
+  font-size: 12.5px;
 }
+html.dark .expire-banner { background: #261b0c; border-color: #5c4420; color: #f5a524; }
 
-.qr-hint {
-  margin-top: 12px;
-  font-size: 12px;
-  color: var(--dwz-text-dim);
-  word-break: break-all;
-}
+/* 数据中心 */
+.data-range { display: inline-flex; padding: 3px; gap: 2px; background: var(--dwz-surface-2); border: 1px solid var(--dwz-line); border-radius: 9px; }
+.range-btn { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--dwz-text-dim); font-size: 12px; font-weight: 650; cursor: pointer; }
+.range-btn.on { background: var(--dwz-surface); color: var(--dwz-petrol); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08); }
+.data-loading { padding: 36px 0; text-align: center; color: var(--dwz-text-dim); font-size: 13px; }
+.data-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.data-kpi { padding: 14px 16px; border: 1px solid var(--dwz-line); border-radius: 11px; background: var(--dwz-surface-2); display: flex; flex-direction: column; gap: 2px; }
+.data-kpi b { font-size: 22px; font-weight: 700; color: var(--dwz-ink); letter-spacing: -0.02em; }
+.data-kpi span { font-size: 12px; color: var(--dwz-text-dim); }
+.data-block { margin-top: 18px; }
+.data-block h3 { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: var(--dwz-ink); }
+.trend-bars { display: flex; align-items: flex-end; gap: 6px; height: 150px; padding: 12px 14px 8px; border: 1px solid var(--dwz-line); border-radius: 11px; background: var(--dwz-surface-2); }
+.trend-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
+.trend-bar { width: 100%; max-width: 34px; border-radius: 5px 5px 2px 2px; background: var(--dwz-petrol); opacity: 0.85; transition: height 0.2s ease; }
+.trend-col:hover .trend-bar { opacity: 1; }
+.trend-label { font-size: 10px; color: var(--dwz-text-dim); white-space: nowrap; }
+.data-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; }
+.rank-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.rank-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--dwz-line); border-radius: 9px; background: var(--dwz-surface-2); font-size: 12.5px; }
+.rank-list li .short-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-count { font-weight: 700; color: var(--dwz-ink); flex: none; }
 
-.batch-results {
-  margin-top: 14px;
-  max-height: 260px;
-  overflow-y: auto;
-  border: 1px solid var(--dwz-line, #e4e7ea);
-  border-radius: 8px;
-  padding: 8px;
-}
-
-.batch-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 4px;
-  border-bottom: 1px solid #f0f2f3;
-}
-
-.batch-row:last-child {
-  border-bottom: none;
-}
-
-.batch-url {
-  flex: 1;
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.batch-out {
-  font-size: 12px;
-  color: var(--dwz-petrol);
-  text-decoration: none;
-}
-
-.batch-err {
-  font-size: 12px;
-  color: #dc2626;
+/* 移动端卡片列表 */
+.link-cards { display: none; }
+.link-card { padding: 14px; border: 1px solid var(--dwz-line); border-radius: 12px; background: var(--dwz-surface); display: grid; gap: 8px; }
+.link-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.link-card__head .short-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-card__title { font-weight: 650; font-size: 13px; color: var(--dwz-ink); }
+.link-card__url { font-size: 12px; color: var(--dwz-text-dim); word-break: break-all; line-height: 1.5; }
+.link-card__meta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--dwz-text-dim); }
+.link-card__ops { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; border-top: 1px solid var(--dwz-line); }
+.link-card__ops .el-button { margin-left: 0; }
+@media (max-width: 640px) {
+  .data-kpis { grid-template-columns: 1fr; }
+  .data-grid { grid-template-columns: 1fr; }
+  .desktop-table { display: none; }
+  .link-cards { display: grid; gap: 10px; margin-top: 12px; }
 }
 </style>

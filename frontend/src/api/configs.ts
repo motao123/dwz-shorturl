@@ -28,3 +28,22 @@ export function getAllConfigs(): Promise<ConfigItem[]> {
 export function batchUpdateConfigs(items: ConfigUpdateItem[]): Promise<{ updated: number }> {
   return request.put<{ updated: number }>('/configs', { configs: items })
 }
+
+export interface ConfigHistoryItem {
+  id: number
+  config_key: string
+  old_value: string
+  new_value: string
+  updated_by: number | null
+  created_at: string
+}
+
+/** 配置变更历史（敏感值已由后端掩码） */
+export function getConfigHistory(limit = 50): Promise<ConfigHistoryItem[]> {
+  return request.get<ConfigHistoryItem[]>('/configs/history', { params: { limit } })
+}
+
+/** 将某个配置项回滚到指定历史记录的旧值 */
+export function rollbackConfig(historyId: number): Promise<{ config_key: string }> {
+  return request.post<{ config_key: string }>(`/configs/history/${historyId}/rollback`)
+}

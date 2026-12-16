@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Refresh, Check, Operation } from '@element-plus/icons-vue'
-import { getAllConfigs, batchUpdateConfigs, type ConfigItem } from '@/api/configs'
+import { Refresh, Check, Operation, Clock } from '@element-plus/icons-vue'
+import { getAllConfigs, batchUpdateConfigs, getConfigHistory, rollbackConfig, type ConfigItem, type ConfigHistoryItem } from '@/api/configs'
 import { runTask } from '@/api/monitor'
 import CardSkeleton from '@/components/CardSkeleton.vue'
 
@@ -199,7 +200,49 @@ function resetAll() {
   ElMessage.info('已还原未保存的修改')
 }
 
-onMounted(loadConfigs)
+/* ---------------- 变更历史与回滚 ---------------- */
+const history = ref<ConfigHistoryItem[]>([])
+const historyLoading = ref(false)
+const rollingBack = ref<number | null>(null)
+
+async function loadHistory() {
+  historyLoading.value = true
+  try {
+    history.value = await getConfigHistory(50)
+  } catch (err) {
+    history.value = []
+    ElMessage.error(err instanceof Error ? err.message : '加载变更历史失败')
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+async function handleRollback(row: ConfigHistoryItem) {
+  try {
+    await ElMessageBox.confirm(
+      `确定将「${row.config_key}」回滚到 ${dayjs(row.created_at).format('YYYY-MM-DD HH:mm')} 修改前的值吗？回滚会立即生效并记录一条新的变更历史。`,
+      '配置回滚确认',
+      { type: 'warning', confirmButtonText: '确认回滚', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  rollingBack.value = row.id
+  try {
+    await rollbackConfig(row.id)
+    ElMessage.success(`「${row.config_key}」已回滚`)
+    await Promise.all([loadConfigs(), loadHistory()])
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '回滚失败')
+  } finally {
+    rollingBack.value = null
+  }
+}
+
+onMounted(() => {
+  loadConfigs()
+  loadHistory()
+})
 </script>
 
 <template>
@@ -302,6 +345,48 @@ onMounted(loadConfigs)
               </div>
             </div>
           </section>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="变更历史">
+        <div class="app-card history-card">
+          <div class="history-head">
+            <div>
+              <strong>最近 50 条配置变更</strong>
+              <p class="history-sub">记录每次保存中被修改的键、旧值与新值；敏感配置的值已掩码，回滚仍会恢复真实旧值。</p>
+            </div>
+            <el-button :icon="Clock" :loading="historyLoading" @click="loadHistory">刷新历史</el-button>
+          </div>
+          <el-table v-loading="historyLoading" :data="history" row-key="id" stripe>
+            <el-table-column label="时间" width="170">
+              <template #default="{ row }">
+                <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm:ss') }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="配置项" min-width="200">
+              <template #default="{ row }">
+                <code class="mono history-key">{{ row.config_key }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column label="修改前" min-width="160">
+              <template #default="{ row }">
+                <span class="mono history-val">{{ row.old_value || '（空）' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="修改后" min-width="160">
+              <template #default="{ row }">
+                <span class="mono history-val">{{ row.new_value || '（空）' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110" align="center">
+              <template #default="{ row }">
+                <el-button size="small" plain :loading="rollingBack === row.id" @click="handleRollback(row as ConfigHistoryItem)">回滚到此</el-button>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <el-empty description="暂无配置变更记录" :image-size="70" />
+            </template>
+          </el-table>
         </div>
       </el-tab-pane>
 
@@ -519,4 +604,11 @@ onMounted(loadConfigs)
   line-height: 1.5;
   color: var(--dwz-text-dim);
 }
+
+.history-card { padding: 18px 20px; }
+.history-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.history-head strong { font-size: 14px; color: var(--dwz-ink); }
+.history-sub { margin: 4px 0 0; font-size: 12px; color: var(--dwz-text-dim); }
+.history-key { font-size: 12px; color: var(--dwz-petrol); }
+.history-val { font-size: 12px; color: var(--dwz-text-dim); word-break: break-all; }
 </style>

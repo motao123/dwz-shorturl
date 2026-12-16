@@ -15,6 +15,22 @@ define('IN_CRONLITE', true);
 date_default_timezone_set('Asia/Shanghai');
 $date = date('Y-m-d H:i:s');
 
+// 请求追踪 ID：沿用调用方传入的合法 X-Request-ID，否则生成 16 位十六进制，
+// 并在响应头回写，便于把 PHP 入口的错误日志与网关 / Go 服务串联起来。
+if (!headers_sent()) {
+    $__req_id = isset($_SERVER['HTTP_X_REQUEST_ID']) ? trim((string)$_SERVER['HTTP_X_REQUEST_ID']) : '';
+    if (!preg_match('/^[A-Za-z0-9_-]{8,64}$/', $__req_id)) {
+        try {
+            $__req_id = bin2hex(random_bytes(8));
+        } catch (Throwable $e) {
+            $__req_id = 'req-' . substr(md5((string)microtime(true)), 0, 12);
+        }
+    }
+    header('X-Request-ID: ' . $__req_id);
+    $GLOBALS['request_id'] = $__req_id;
+    unset($__req_id);
+}
+
 require ROOT . 'config.php';
 if (!isset($port)) $port = 3306;
 if (!isset($public_base_url)) $public_base_url = '';

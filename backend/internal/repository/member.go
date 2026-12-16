@@ -23,6 +23,8 @@ type MemberRepo interface {
 	UpdateStatus(id uint64, status int8) error
 	ResetPassword(id uint64, hash string) error
 	Delete(id uint64) error
+	// CountUnverified counts active members whose email is still unverified.
+	CountUnverified() (int64, error)
 }
 
 type memberRepo struct {
@@ -151,4 +153,13 @@ func (r *memberRepo) ResetPassword(id uint64, hash string) error {
 
 func (r *memberRepo) Delete(id uint64) error {
 	return r.db.Delete(&model.Member{}, id).Error
+}
+
+func (r *memberRepo) CountUnverified() (int64, error) {
+	if r.db == nil {
+		return 0, nil
+	}
+	var n int64
+	err := r.db.Model(&model.Member{}).Where("status = 1 AND email_verified = 0").Count(&n).Error
+	return n, err
 }

@@ -1051,3 +1051,136 @@ master:
             npm ci --no-audit --no-fund
             npm test
             npm run build
+
+# ============================================================
+# 独立验证环境：推送 verify/p1p2 分支时触发。
+# 在一个全新的构建容器里真实搭建并运行项目（MySQL + Go 后端 + 前端构建），
+# 运行 cmd/verify 对 P0–P2 修复项逐项做 HTTP 断言；全部通过后再合入 master。
+# ============================================================
+"verify/p1p2":
+  push:
+    - name: deploy-verify
+      runner:
+        cpus: 4
+      docker:
+        build:
+          dockerfile: deploy/docker/drill/Dockerfile
+      stages:
+        - name: 构建后端与验证程序
+          image: golang:1.26
+          script: |
+            set -e
+            cd backend
+            mkdir -p ../verify-bin
+            CGO_ENABLED=0 go build -o ../verify-bin/server ./cmd/server
+            CGO_ENABLED=0 go build -o ../verify-bin/verify ./cmd/verify
+            ls -lh ../verify-bin
+        - name: 构建前端
+          image: node:24
+          script: |
+            set -e
+            cd frontend
+            npm ci --no-audit --no-fund
+            npm run build
+            test -f dist/index.html
+            test -f dist/member.html
+            echo "前端构建产物："
+            ls dist | head -20
+        - name: 启动 MySQL 与后端并逐项验证
+          script: |
+            set -e
+            DB_PASS="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+            export DB_PASS
+            mkdir -p /run/mysqld /var/lib/mysql /tmp/mysql-logs
+            chown -R mysql:mysql /run/mysqld /var/lib/mysql /tmp/mysql-logs
+            if [ ! -d /var/lib/mysql/mysql ]; then
+              if mysqld --version 2>&1 | grep -qi 'mariadb'; then
+                timeout 90 mariadb-install-db --user=mysql --datadir=/var/lib/mysql --skip-test-db >/dev/null || true
+              else
+                timeout 90 mysqld --initialize-insecure --user=mysql --datadir=/var/lib/mysql || true
+              fi
+            fi
+            test -d /var/lib/mysql/mysql
+            nohup mysqld --skip-networking=0 --user=mysql --datadir=/var/lib/mysql \
+              --socket=/run/mysqld/mysqld.sock --pid-file=/run/mysqld/mysqld.pid \
+              --port=3306 --bind-address=127.0.0.1 \
+              --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci \
+              >/tmp/mysql-logs/mysqld.log 2>&1 &
+            READY=0
+            for i in $(seq 1 60); do
+              if mysqladmin --socket=/run/mysqld/mysqld.sock -uroot ping >/dev/null 2>&1; then READY=1; break; fi
+              sleep 2
+            done
+            if [ "$READY" -ne 1 ]; then echo "MySQL 未就绪"; tail -n 50 /tmp/mysql-logs/mysqld.log; exit 1; fi
+            mysql --socket=/run/mysqld/mysqld.sock -uroot -e "
+              CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY '${DB_PASS}';
+              GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;
+              ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('${DB_PASS}');
+              CREATE DATABASE dwz_admin CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+              FLUSH PRIVILEGES;"
+            export MYSQL_PWD="$DB_PASS"
+            MYSQL="mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP dwz_admin"
+            $MYSQL < backend/migrations/schema.sql
+            $MYSQL < backend/migrations/add_webhooks.sql
+            $MYSQL < backend/migrations/php/add_members.sql
+            $MYSQL < backend/migrations/php/add_violation_reviews.sql
+            $MYSQL < backend/migrations/add_p1_p2_enhancements.sql
+            $MYSQL -e "CREATE TABLE IF NOT EXISTS wjoy_log (
+              id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+              uid VARCHAR(16) NOT NULL,
+              longurl TEXT NOT NULL,
+              url_hash CHAR(32) NOT NULL DEFAULT '',
+              clicks INT UNSIGNED NOT NULL DEFAULT 0,
+              created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              expire_at DATETIME NULL,
+              status TINYINT NOT NULL DEFAULT 1,
+              password_hash VARCHAR(255) NULL,
+              UNIQUE KEY uk_uid (uid)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+
+            JWT_SECRET="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+            MEMBER_SECRET="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+            cat > /tmp/verify-config.yaml <<CONF
+            server:
+              port: 18080
+              mode: release
+            database:
+              host: 127.0.0.1
+              port: 3306
+              user: root
+              password: "${DB_PASS}"
+              dbname: dwz_admin
+              charset: utf8mb4
+            public_db:
+              host: 127.0.0.1
+              port: 3306
+              user: root
+              password: "${DB_PASS}"
+              dbname: dwz_admin
+              charset: utf8mb4
+            redis:
+              addr: ""
+            jwt:
+              secret: "${JWT_SECRET}"
+              member_secret: "${MEMBER_SECRET}"
+              access_expiry: 2h
+              refresh_expiry: 168h
+            public:
+              base_url: "http://127.0.0.1:18080"
+              trusted_proxies: ["127.0.0.1"]
+            log:
+              level: info
+              format: console
+            CONF
+
+            CONFIG_PATH=/tmp/verify-config.yaml ./verify-bin/server >/tmp/server.log 2>&1 &
+            SERVER_PID=$!
+            echo "后端已启动 pid=$SERVER_PID"
+            if ! CONFIG_PATH=/tmp/verify-config.yaml VERIFY_BASE_URL=http://127.0.0.1:18080 ./verify-bin/verify; then
+              echo "=== 验证失败，服务端日志 ==="
+              tail -n 80 /tmp/server.log
+              kill "$SERVER_PID" 2>/dev/null || true
+              exit 1
+            fi
+            kill "$SERVER_PID" 2>/dev/null || true
+            echo "=== 全部验证项通过 ==="

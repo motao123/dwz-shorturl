@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"time"
+
 	"dwz-admin/internal/model"
 
 	"gorm.io/gorm"
@@ -18,6 +20,9 @@ type DomainRepo interface {
 	DecrementLinkCount(id uint64) error
 	UpdateDNSStatus(id uint64, status string) error
 	UpdateSSLStatus(id uint64, status string) error
+	// UpdateSSLResult persists the TLS check outcome together with the
+	// certificate NotAfter and the check timestamp.
+	UpdateSSLResult(id uint64, status string, expireAt *time.Time) error
 }
 
 type domainRepo struct {
@@ -86,4 +91,13 @@ func (r *domainRepo) UpdateDNSStatus(id uint64, status string) error {
 func (r *domainRepo) UpdateSSLStatus(id uint64, status string) error {
 	return r.db.Model(&model.Domain{}).Where("id = ?", id).
 		UpdateColumn("ssl_status", status).Error
+}
+
+func (r *domainRepo) UpdateSSLResult(id uint64, status string, expireAt *time.Time) error {
+	now := time.Now()
+	return r.db.Model(&model.Domain{}).Where("id = ?", id).Updates(map[string]interface{}{
+		"ssl_status":      status,
+		"ssl_expire_at":   expireAt,
+		"last_checked_at": now,
+	}).Error
 }

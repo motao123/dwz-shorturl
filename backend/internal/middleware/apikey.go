@@ -28,6 +28,12 @@ const (
 	ScopeShortURLsCreate ApiKeyScope = "short_urls.create"
 	// ScopeShortURLsBatch is required to create short URLs in bulk.
 	ScopeShortURLsBatch ApiKeyScope = "short_urls.batch"
+	// ScopeShortURLsRead allows listing/reading links created by the key.
+	ScopeShortURLsRead ApiKeyScope = "short_urls.read"
+	// ScopeShortURLsUpdate allows renewing links created by the key.
+	ScopeShortURLsUpdate ApiKeyScope = "short_urls.update"
+	// ScopeShortURLsDelete allows deleting links created by the key.
+	ScopeShortURLsDelete ApiKeyScope = "short_urls.delete"
 )
 
 // wildcardScope grants every scope, mirroring the RBAC middleware's "*".

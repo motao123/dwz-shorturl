@@ -382,16 +382,16 @@ onMounted(() => {
 .role-cell__badge {
   padding: 3px 9px;
   border-radius: 6px;
-  background: rgba(14, 110, 117, 0.08);
-  border: 1px solid rgba(14, 110, 117, 0.18);
+  background: rgba(21, 94, 239, 0.08);
+  border: 1px solid rgba(21, 94, 239, 0.18);
   color: var(--dwz-petrol-strong);
   font-size: 12px;
   font-weight: 600;
 }
 
 .role-cell__sys {
-  background: var(--dwz-ink);
-  border-color: var(--dwz-ink);
+  background: var(--dwz-ink-bg);
+  border-color: var(--dwz-ink-bg);
 }
 
 .role-name {
@@ -422,8 +422,8 @@ onMounted(() => {
   margin-bottom: 14px;
   padding: 9px 12px;
   border-radius: 8px;
-  background: rgba(245, 166, 35, 0.1);
-  border: 1px solid rgba(245, 166, 35, 0.3);
+  background: rgba(240, 85, 61, 0.1);
+  border: 1px solid rgba(240, 85, 61, 0.3);
   color: var(--dwz-amber-deep);
   font-size: 12.5px;
 }
@@ -450,7 +450,7 @@ onMounted(() => {
   color: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
   transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(14, 110, 117, 0.15);
+  box-shadow: 0 3px 8px rgba(21, 94, 239, 0.15);
 }
 
 .mini-btn--danger:hover:not(:disabled) {

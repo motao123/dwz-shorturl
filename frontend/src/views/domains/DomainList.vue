@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import type { FormRules, FormInstance } from 'element-plus'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
@@ -222,6 +223,11 @@ async function handleBatchStatus(status: number) {
 }
 
 onMounted(loadData)
+
+/** 证书剩余天数：负数表示已过期 */
+function sslDaysLeft(expireAt: string): number {
+  return Math.ceil((new Date(expireAt).getTime() - Date.now()) / 86400000)
+}
 </script>
 
 <template>
@@ -341,6 +347,17 @@ onMounted(loadData)
                   SSL {{ CHECK_MAP[row.ssl_status]?.label ?? '-' }}
                 </el-tag>
               </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="证书到期" width="130" align="center">
+            <template #default="{ row }">
+              <template v-if="row.ssl_expire_at">
+                <span class="mono ssl-date">{{ dayjs(row.ssl_expire_at).format('YYYY-MM-DD') }}</span>
+                <span v-if="sslDaysLeft(row.ssl_expire_at) <= 30" class="ssl-warn" :class="{ 'ssl-warn--expired': sslDaysLeft(row.ssl_expire_at) < 0 }">
+                  {{ sslDaysLeft(row.ssl_expire_at) < 0 ? '已过期' : `${sslDaysLeft(row.ssl_expire_at)} 天后到期` }}
+                </span>
+              </template>
+              <span v-else class="mono ssl-none">—</span>
             </template>
           </el-table-column>
           <el-table-column label="链接数" width="80" align="right">
@@ -502,7 +519,7 @@ onMounted(loadData)
   color: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
   transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(14, 110, 117, 0.15);
+  box-shadow: 0 3px 8px rgba(21, 94, 239, 0.15);
 }
 
 .mini-btn--danger:hover {
@@ -521,4 +538,9 @@ onMounted(loadData)
   font-weight: 700;
   color: var(--dwz-ink);
 }
+
+.ssl-date { display: block; font-size: 11.5px; color: var(--dwz-text); }
+.ssl-warn { display: inline-block; margin-top: 2px; font-size: 10.5px; font-weight: 650; color: var(--dwz-warn); }
+.ssl-warn--expired { color: var(--dwz-bad); }
+.ssl-none { color: var(--dwz-text-dim); }
 </style>

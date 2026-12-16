@@ -33,13 +33,13 @@ export function useChartTheme(): ComputedRef<ChartTheme> {
     // 依赖 themeStore.dark，切换主题时重新计算，图表 option 随之重绘。
     void themeStore.dark
     return {
-      axis: readVar('--dwz-chart-axis', '#6b7f86'),
+      axis: readVar('--dwz-chart-axis', '#667085'),
       grid: readVar('--dwz-chart-grid', '#e8eef0'),
-      label: readVar('--dwz-chart-label', '#1f3238'),
-      primary: readVar('--dwz-chart-primary', '#0e6e75'),
+      label: readVar('--dwz-chart-label', '#101828'),
+      primary: readVar('--dwz-chart-primary', '#155eef'),
       primary2: readVar('--dwz-chart-primary-2', '#2fa3a8'),
-      accent: readVar('--dwz-chart-accent', '#f5a623'),
-      tooltipBg: readVar('--dwz-chart-tooltip-bg', 'rgba(12, 42, 48, 0.92)'),
+      accent: readVar('--dwz-chart-accent', '#f0553d'),
+      tooltipBg: readVar('--dwz-chart-tooltip-bg', 'rgba(16, 24, 40, 0.92)'),
       tooltipFg: readVar('--dwz-chart-tooltip-fg', '#e8f4f2'),
       fontMono: readVar('--dwz-font-mono', 'JetBrains Mono, monospace')
     }

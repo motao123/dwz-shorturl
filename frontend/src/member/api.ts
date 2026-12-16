@@ -195,10 +195,35 @@ export interface MemberSummary {
   month_new: number
   /** 单次批量上限（后台 batch.max_urls，默认 100，上限 1000） */
   batch_max_urls?: number
+  /** 7 天内到期的有效短链数 */
+  expiring_soon?: number
 }
 
 export async function getSummary(): Promise<MemberSummary> {
   return go('/member/api/summary')
+}
+
+export interface MemberBreakdownItem {
+  device: string
+  count: number
+}
+
+export interface MemberOverview {
+  days: number
+  total_links: number
+  total_clicks: number
+  period_clicks: number
+  trend: { date: string; clicks: number }[]
+  top: { uid: string; title: string; short_url: string; clicks: number }[]
+  referrer_types: MemberBreakdownItem[]
+  devices: MemberBreakdownItem[]
+  browsers: MemberBreakdownItem[]
+  countries: MemberBreakdownItem[]
+}
+
+/** 会员数据中心：本人全部短链的聚合统计 */
+export async function getOverview(days: 7 | 30): Promise<MemberOverview> {
+  return go(`/member/api/overview?days=${days}`)
 }
 
 /** 导出我的短链为 CSV（直接触发浏览器下载） */

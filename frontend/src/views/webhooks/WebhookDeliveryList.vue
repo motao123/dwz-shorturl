@@ -235,7 +235,7 @@ onMounted(() => loadData(false))
 .detail__json {
   margin: 0;
   padding: 12px 14px;
-  background: var(--dwz-ink);
+  background: var(--dwz-ink-bg);
   color: #b9e4dd;
   border-radius: 8px;
   font-size: 12px;
@@ -293,6 +293,6 @@ onMounted(() => loadData(false))
 .mini-btn:hover:not(:disabled) {
   color: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
-  box-shadow: 0 3px 8px rgba(14, 110, 117, 0.14);
+  box-shadow: 0 3px 8px rgba(21, 94, 239, 0.14);
 }
 </style>

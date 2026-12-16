@@ -168,7 +168,7 @@ func (h *ShortUrlHandler) CreatePublic(c *gin.Context) {
 		return
 	}
 
-	record, err := h.svc.CreatePublicAPI(req.URL, req.Custom, req.ExpireDays, req.DomainID, c.ClientIP(), req.Password)
+	record, err := h.svc.CreatePublicAPIForKey(c.GetUint64("api_key_id"), req.URL, req.Custom, req.ExpireDays, req.DomainID, c.ClientIP(), req.Password)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -206,7 +206,7 @@ func (h *ShortUrlHandler) BatchCreatePublic(c *gin.Context) {
 		return
 	}
 
-	outcomes := h.svc.BatchCreatePublicAPI(req.URLs, req.DomainID, c.ClientIP())
+	outcomes := h.svc.BatchCreatePublicAPIForKey(c.GetUint64("api_key_id"), req.URLs, req.DomainID, c.ClientIP())
 
 	out := make([]gin.H, 0, len(outcomes))
 	errItems := make([]gin.H, 0)
@@ -631,4 +631,65 @@ func (h *ShortUrlHandler) Export(c *gin.Context) {
 	c.Header("Content-Type", "text/csv; charset=utf-8")
 	c.Header("Content-Disposition", "attachment; filename=short_urls_export.csv")
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", data)
+}
+
+// ListPublic lists links created by the calling API key.
+func (h *ShortUrlHandler) ListPublic(c *gin.Context) {
+	page, perPage := pkg.ParsePagination(c)
+	list, total, err := h.svc.ListPublicAPI(c.GetUint64("api_key_id"), page, perPage)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
+		return
+	}
+	pkg.Paginated(c, list, total, page, perPage)
+}
+
+// GetPublic returns one link created by the calling API key.
+func (h *ShortUrlHandler) GetPublic(c *gin.Context) {
+	record, err := h.svc.GetPublicAPI(c.GetUint64("api_key_id"), c.Param("uid"))
+	if err != nil {
+		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
+		return
+	}
+	pkg.Success(c, record)
+}
+
+type PublicRenewRequest struct {
+	ExpireDays int `json:"expire_days" binding:"required,min=1"`
+}
+
+// RenewPublic extends the expiry of a link owned by the calling API key.
+func (h *ShortUrlHandler) RenewPublic(c *gin.Context) {
+	var req PublicRenewRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "expire_days 必须为正整数")
+		return
+	}
+	record, err := h.svc.RenewPublicAPI(c.GetUint64("api_key_id"), c.Param("uid"), req.ExpireDays)
+	if err != nil {
+		if errors.Is(err, service.ErrPublicAPINotFound) {
+			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
+			return
+		}
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
+		return
+	}
+	pkg.Success(c, gin.H{
+		"uid":       record.UID,
+		"short_url": record.ShortURL,
+		"expire_at": record.ExpireAt,
+	})
+}
+
+// DeletePublic soft-deletes a link owned by the calling API key.
+func (h *ShortUrlHandler) DeletePublic(c *gin.Context) {
+	if err := h.svc.DeletePublicAPI(c.GetUint64("api_key_id"), c.Param("uid")); err != nil {
+		if errors.Is(err, service.ErrPublicAPINotFound) {
+			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
+			return
+		}
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "delete failed")
+		return
+	}
+	pkg.Success(c, gin.H{"deleted": true})
 }

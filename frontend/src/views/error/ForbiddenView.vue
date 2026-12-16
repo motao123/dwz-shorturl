@@ -23,7 +23,7 @@ const router = useRouter()
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: var(--dwz-paper, #f2f5f7);
+  background: var(--dwz-paper, #f6f7f9);
   text-align: center;
   padding: 24px;
 }
@@ -51,6 +51,6 @@ const router = useRouter()
 .forbidden__hint {
   font-size: 13px;
   margin: 0 0 20px;
-  color: var(--dwz-text-dim, #6b7f86);
+  color: var(--dwz-text-dim, #667085);
 }
 </style>

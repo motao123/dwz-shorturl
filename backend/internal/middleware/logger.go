@@ -20,6 +20,7 @@ func Logger(logger *zap.Logger) gin.HandlerFunc {
 		status := c.Writer.Status()
 
 		fields := []zap.Field{
+			zap.String("request_id", c.GetString(RequestIDContextKey)),
 			zap.Int("status", status),
 			zap.String("method", c.Request.Method),
 			zap.String("path", path),

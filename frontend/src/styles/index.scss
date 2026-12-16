@@ -1,54 +1,59 @@
 /* ============================================================
-   DWZ 短网址管理后台 — 全局设计基线
-   配色：深 petrol 墨青 + 琥珀信号色 + 蓝灰纸面
-   字体：Manrope (正文/西文) · JetBrains Mono (短码/数字)
+   DWZ 短网址后台 — 全局设计基线（纸感工作台 / Editorial Utility）
+   暖白纸面 + 深墨文字 + 钴蓝主操作 + 珊瑚橙信号色
+   字体：MiSans/苹方（正文）· JetBrains Mono（短码/数字）
    ============================================================ */
 
 :root {
   /* 品牌色板 */
-  --dwz-ink: #0c2a30;          // 深墨青（侧栏底）
-  --dwz-ink-2: #10363e;        // 墨青浮层
-  --dwz-petrol: #0e6e75;       // 主操作色
-  --dwz-petrol-strong: #0a565c;
-  --dwz-amber: #f5a623;        // 信号强调色
-  --dwz-amber-deep: #d18a10;
-  --dwz-paper: #f2f5f7;        // 内容底
-  --dwz-line: #dfe7ea;
-  --dwz-text: #1f3238;
-  --dwz-text-dim: #6b7f86;
-  --dwz-good: #16a34a;
-  --dwz-warn: #d97706;
-  --dwz-bad: #dc2626;
+  --dwz-ink: #101828;          // 主文字
+  --dwz-ink-2: #1f2937;
+  --dwz-ink-bg: #0b1220;       // 深色块 / 代码块底
+  --dwz-petrol: #155eef;       // 主操作色（兼容旧命名）
+  --dwz-petrol-strong: #0b44c4;
+  --dwz-amber: #f0553d;        // 信号强调色（兼容旧命名）
+  --dwz-amber-deep: #d13a23;
+  --dwz-paper: #f6f7f9;        // 内容底
+  --dwz-surface: #ffffff;
+  --dwz-surface-2: #f8fafc;
+  --dwz-brand-soft: #eef4ff;
+  --dwz-coral-soft: #fff1ee;
+  --dwz-line: #e4e7ec;
+  --dwz-text: #101828;
+  --dwz-text-dim: #667085;
+  --dwz-good: #12805c;
+  --dwz-warn: #b54708;
+  --dwz-bad: #d92d20;
 
   /* ECharts 图表 token（暗色模式在 html.dark 中覆写，图表据此重绘） */
-  --dwz-chart-axis: #6b7f86;
-  --dwz-chart-grid: #e8eef0;
-  --dwz-chart-label: #1f3238;
-  --dwz-chart-primary: #0e6e75;
-  --dwz-chart-primary-2: #2fa3a8;
-  --dwz-chart-accent: #f5a623;
-  --dwz-chart-tooltip-bg: rgba(12, 42, 48, 0.92);
-  --dwz-chart-tooltip-fg: #e8f4f2;
+  --dwz-chart-axis: #667085;
+  --dwz-chart-grid: #e4e7ec;
+  --dwz-chart-label: #101828;
+  --dwz-chart-primary: #155eef;
+  --dwz-chart-primary-2: #6ea0ff;
+  --dwz-chart-accent: #f0553d;
+  --dwz-chart-tooltip-bg: rgba(11, 18, 32, 0.94);
+  --dwz-chart-tooltip-fg: #e6edf3;
 
   /* 骨架屏 token（亮色：浅灰；暗色在 html.dark 中覆写） */
-  --dwz-skeleton-bg: #e3eaed;
-  --dwz-skeleton-bg-strong: #d5e0e4;
-  --dwz-skeleton-shine: rgba(255, 255, 255, 0.65);
-  --dwz-skeleton-alt: #fafcfc;
+  --dwz-skeleton-bg: #e8ecf1;
+  --dwz-skeleton-bg-strong: #dde3ea;
+  --dwz-skeleton-shine: rgba(255, 255, 255, 0.7);
+  --dwz-skeleton-alt: #fbfcfd;
 
   /* 字体栈 */
-  --dwz-font-body: 'Manrope', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei',
+  --dwz-font-body: 'MiSans', 'HarmonyOS Sans SC', 'Manrope', 'PingFang SC', 'Microsoft YaHei',
     'Helvetica Neue', Arial, sans-serif;
   --dwz-font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
 
   /* Element Plus 主题覆盖 */
   --el-color-primary: var(--dwz-petrol);
   --el-color-primary-dark-2: var(--dwz-petrol-strong);
-  --el-color-primary-light-3: #3d8d92;
-  --el-color-primary-light-5: #7fb4b7;
-  --el-color-primary-light-7: #b7d5d6;
-  --el-color-primary-light-8: #d3e6e7;
-  --el-color-primary-light-9: #ebf4f4;
+  --el-color-primary-light-3: #4c83f4;
+  --el-color-primary-light-5: #7aa1f7;
+  --el-color-primary-light-7: #a8c0fa;
+  --el-color-primary-light-8: #c0d2fc;
+  --el-color-primary-light-9: #e8effe;
   --el-font-family: var(--dwz-font-body);
   --el-border-radius-base: 8px;
 }
@@ -125,7 +130,7 @@ body {
   background: #ffffff;
   border: 1px solid var(--dwz-line);
   border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(12, 42, 48, 0.04);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 
 /* 筛选工具条 */
@@ -211,7 +216,7 @@ body {
 }
 
 .el-button--primary {
-  box-shadow: 0 2px 6px rgba(14, 110, 117, 0.25);
+  box-shadow: 0 2px 6px rgba(21, 94, 239, 0.25);
 }
 
 /* ---------- 卡片 ---------- */
@@ -219,7 +224,7 @@ body {
 .el-card {
   border: 1px solid var(--dwz-line);
   border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(12, 42, 48, 0.04);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 
 /* ---------- 弹窗 ---------- */
@@ -280,7 +285,7 @@ body {
 #nprogress .bar {
   background: var(--dwz-amber) !important;
   height: 3px !important;
-  box-shadow: 0 0 8px rgba(245, 166, 35, 0.6);
+  box-shadow: 0 0 8px rgba(240, 85, 61, 0.6);
 }
 
 #nprogress .peg {
@@ -453,50 +458,55 @@ body {
    暗色模式（html.dark 时覆盖）
    ============================================================ */
 html.dark {
-  --dwz-skeleton-bg: #1d2d34;
-  --dwz-skeleton-bg-strong: #24363d;
+  --dwz-skeleton-bg: #1b2430;
+  --dwz-skeleton-bg-strong: #243041;
   --dwz-skeleton-shine: rgba(255, 255, 255, 0.07);
-  --dwz-skeleton-alt: #16262d;
-  --dwz-chart-axis: #7d9299;
-  --dwz-chart-grid: #24333a;
-  --dwz-chart-label: #d6e2e5;
-  --dwz-chart-primary: #2aa3ab;
-  --dwz-chart-primary-2: #45c2ca;
-  --dwz-chart-accent: #f5a623;
-  --dwz-chart-tooltip-bg: rgba(9, 24, 29, 0.94);
-  --dwz-chart-tooltip-fg: #e8f4f2;
+  --dwz-skeleton-alt: #121922;
+  --dwz-chart-axis: #98a2b3;
+  --dwz-chart-grid: #223041;
+  --dwz-chart-label: #e6edf3;
+  --dwz-chart-primary: #6ea0ff;
+  --dwz-chart-primary-2: #9cbeff;
+  --dwz-chart-accent: #ff7a66;
+  --dwz-chart-tooltip-bg: rgba(11, 16, 23, 0.96);
+  --dwz-chart-tooltip-fg: #e6edf3;
 
-  --dwz-paper: #0d171c;
-  --dwz-line: #24333a;
-  --dwz-text: #d6e2e5;
-  --dwz-text-dim: #7d9299;
-  --dwz-ink: #0a1f25;
-  --dwz-ink-2: #10262c;
-  --dwz-petrol: #2aa3ab;
-  --dwz-petrol-strong: #1f8a92;
-  --dwz-amber: #f5a623;
-  --dwz-amber-deep: #ffb94d;
+  --dwz-paper: #0b1017;
+  --dwz-surface: #121922;
+  --dwz-surface-2: #0f151d;
+  --dwz-brand-soft: #172544;
+  --dwz-coral-soft: #2a1a17;
+  --dwz-line: #223041;
+  --dwz-text: #e6edf3;
+  --dwz-text-dim: #98a2b3;
+  --dwz-ink: #e6edf3;
+  --dwz-ink-2: #f4f8fb;
+  --dwz-ink-bg: #1b2430;
+  --dwz-petrol: #6ea0ff;
+  --dwz-petrol-strong: #9cbeff;
+  --dwz-amber: #ff7a66;
+  --dwz-amber-deep: #ff9a8a;
 
   --el-color-primary: var(--dwz-petrol);
   --el-color-primary-dark-2: var(--dwz-petrol-strong);
-  --el-color-primary-light-3: #1f6a70;
-  --el-color-primary-light-5: #1c545a;
-  --el-color-primary-light-7: #183f44;
-  --el-color-primary-light-8: #14363a;
-  --el-color-primary-light-9: #102d31;
+  --el-color-primary-light-3: #3f6fc9;
+  --el-color-primary-light-5: #31599f;
+  --el-color-primary-light-7: #243f70;
+  --el-color-primary-light-8: #1d335b;
+  --el-color-primary-light-9: #172544;
 
-  --el-bg-color: #0d171c;
-  --el-bg-color-overlay: #142127;
-  --el-fill-color-blank: #0d171c;
-  --el-fill-color-light: #142127;
-  --el-fill-color-lighter: #1a282e;
-  --el-border-color: #24333a;
-  --el-border-color-light: #24333a;
-  --el-border-color-lighter: #24333a;
-  --el-text-color-primary: #d6e2e5;
-  --el-text-color-regular: #c4d2d6;
-  --el-text-color-secondary: #7d9299;
-  --el-mask-color: rgba(0, 0, 0, 0.6);
+  --el-bg-color: #121922;
+  --el-bg-color-overlay: #18212d;
+  --el-fill-color-blank: #121922;
+  --el-fill-color-light: #1a2430;
+  --el-fill-color-lighter: #202c3a;
+  --el-border-color: #223041;
+  --el-border-color-light: #223041;
+  --el-border-color-lighter: #223041;
+  --el-text-color-primary: #e6edf3;
+  --el-text-color-regular: #cbd5e1;
+  --el-text-color-secondary: #98a2b3;
+  --el-mask-color: rgba(0, 0, 0, 0.65);
 }
 
 html.dark body {
@@ -505,7 +515,7 @@ html.dark body {
 }
 
 html.dark .app-card {
-  background: #122027;
+  background: #121922;
   border-color: var(--dwz-line);
 }
 
@@ -514,9 +524,9 @@ html.dark .app-page__title {
 }
 
 html.dark .el-table {
-  --el-table-bg-color: #122027;
-  --el-table-tr-bg-color: #122027;
-  --el-table-header-bg-color: #16262d;
+  --el-table-bg-color: #121922;
+  --el-table-tr-bg-color: #121922;
+  --el-table-header-bg-color: #121922;
   --el-table-border-color: var(--dwz-line);
   --el-table-header-text-color: #c4d2d6;
   --el-table-text-color: #d6e2e5;
@@ -524,7 +534,7 @@ html.dark .el-table {
 
 /* ─── 会员中心暗色覆盖 ─── */
 html.dark body {
-  background: #0d171c;
+  background: #0b1017;
 }
 
 html.dark .member-shell .topbar {
@@ -532,7 +542,7 @@ html.dark .member-shell .topbar {
 }
 
 html.dark .member-shell .card {
-  background: #122027;
+  background: #121922;
   border-color: var(--dwz-line);
 }
 
@@ -545,7 +555,7 @@ html.dark .member-shell .user-name {
 }
 
 html.dark .member-login .login-card {
-  background: #122027;
+  background: #121922;
   border-color: var(--dwz-line);
 }
 
@@ -568,7 +578,7 @@ html.dark .member-shell .stats-total-num {
 }
 
 html.dark .member-shell .summary-card {
-  background: #122027;
+  background: #121922;
   border-color: var(--dwz-line);
 }
 
@@ -642,7 +652,7 @@ html.dark .app-toolbar,
 html.dark .head-actions,
 html.dark .user-cell,
 html.dark .empty-box {
-  background: #122027;
+  background: #121922;
   border-color: var(--dwz-line);
   color: var(--dwz-text);
 }

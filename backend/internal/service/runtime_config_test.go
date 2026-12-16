@@ -21,6 +21,13 @@ func (c *cfgRepoStub) GetAll() ([]model.SystemConfig, error) {
 func (c *cfgRepoStub) GetByKey(string) (*model.SystemConfig, error) { return nil, errors.New("nf") }
 func (c *cfgRepoStub) Upsert(*model.SystemConfig) error             { return nil }
 func (c *cfgRepoStub) BatchUpdate([]model.SystemConfig) error       { return nil }
+func (c *cfgRepoStub) AddHistory([]model.SystemConfigHistory) error { return nil }
+func (c *cfgRepoStub) ListHistory(int) ([]model.SystemConfigHistory, error) {
+	return nil, nil
+}
+func (c *cfgRepoStub) FindHistoryByID(uint64) (*model.SystemConfigHistory, error) {
+	return nil, errors.New("nf")
+}
 
 func row(key, value string) model.SystemConfig {
 	return model.SystemConfig{ConfigKey: key, ConfigValue: value}

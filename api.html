@@ -14,7 +14,7 @@
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="./assets/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="./assets/tokens.min.css?v=3366f25a">
+  <link rel="stylesheet" href="./assets/tokens.min.css?v=4f924174">
   <link rel="stylesheet" href="./assets/api.min.css?v=80d5eec5">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"/"},{"@type":"ListItem","position":2,"name":"API 文档","item":"/api.html"}]}
@@ -196,6 +196,22 @@ https://example.com/c"</code></pre>
     "error_items": [ { "index": 1, "message": "url host not allowed" } ]
   }
 }</code></pre>
+
+  <h3>管理本密钥创建的短链</h3>
+  <p>以下接口仅能操作<strong>同一 API 密钥创建</strong>的短链，需在密钥权限中勾选对应范围：</p>
+  <table>
+    <thead><tr><th>接口</th><th>所需范围</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /public/api/short-urls?page=1&amp;per_page=20</code></td><td><code>short_urls.read</code></td><td>分页列出本密钥创建的短链</td></tr>
+      <tr><td><code>GET /public/api/short-urls/{uid}</code></td><td><code>short_urls.read</code></td><td>查看单条短链详情</td></tr>
+      <tr><td><code>POST /public/api/short-urls/{uid}/renew</code></td><td><code>short_urls.update</code></td><td>续期，请求体 <code>{"expire_days":30}</code></td></tr>
+      <tr><td><code>DELETE /public/api/short-urls/{uid}</code></td><td><code>short_urls.delete</code></td><td>软删除本密钥创建的短链</td></tr>
+    </tbody>
+  </table>
+  <pre><code>curl -X POST https://your-domain.com/public/api/short-urls/mylink/renew \
+  -H "X-API-Key: dwz_xxxxxxxxxxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{"expire_days":30}'</code></pre>
 
   <h3>错误码对照</h3>
   <table>

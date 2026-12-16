@@ -8,6 +8,8 @@ import {
   listViolations,
   markViolationReviewed,
   removeViolation,
+  batchMarkViolationsReviewed,
+  batchRemoveViolations,
   type ViolationReview,
   type Reviewed
 } from '@/api/violations'
@@ -21,11 +23,13 @@ const refreshing = ref(false)
 const initialized = ref(false)
 const rows = ref<ViolationReview[]>([])
 const total = ref(0)
+const selectedRows = ref<ViolationReview[]>([])
+const selectedIds = computed(() => selectedRows.value.map((r) => r.id))
 
 /** 骨架行数取 page-size，尺寸与真实表格一致，避免 CLS */
 const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 /** 骨架列宽与真实列（目标地址 / 命中原因 / 来源 / IP / 状态 / 备注 / 时间 / 操作）对齐 */
-const skeletonWidths = ['minmax(260px, 1fr)', 'minmax(130px, 1fr)', '70px', '110px', '70px', '100px', '140px', '110px']
+const skeletonWidths = ['44px', 'minmax(260px, 1fr)', 'minmax(130px, 1fr)', '70px', '110px', '70px', '100px', '140px', '110px']
 
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
@@ -51,6 +55,7 @@ async function loadData(silent = initialized.value) {
       rows.value = res?.list ?? []
       total.value = res?.total ?? 0
     }
+    selectedRows.value = []
     initialized.value = true
   } catch (err) {
     if (!silent) {
@@ -105,6 +110,56 @@ async function handleRemove(row: ViolationReview) {
   }
 }
 
+function handleSelectionChange(selection: ViolationReview[]) {
+  selectedRows.value = selection
+}
+
+async function handleBatchReview() {
+  if (!selectedIds.value.length) return
+  let note: string
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `将选中的 ${selectedIds.value.length} 条记录批量归档，可填写统一备注`,
+      '批量归档',
+      {
+        confirmButtonText: '确认归档',
+        cancelButtonText: '取消',
+        inputPlaceholder: '备注（可选）'
+      }
+    )
+    note = value
+  } catch {
+    return
+  }
+  try {
+    const res = await batchMarkViolationsReviewed(selectedIds.value, note)
+    ElMessage.success(`已归档 ${res.affected} 条`)
+    loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '批量归档失败')
+  }
+}
+
+async function handleBatchRemove() {
+  if (!selectedIds.value.length) return
+  try {
+    await ElMessageBox.confirm(
+      `确定删除选中的 ${selectedIds.value.length} 条违规记录吗？该操作不可撤销。`,
+      '批量删除确认',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await batchRemoveViolations(selectedIds.value)
+    ElMessage.success(`已删除 ${res.affected} 条`)
+    loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '批量删除失败')
+  }
+}
+
 onMounted(() => loadData(false))
 </script>
 
@@ -142,6 +197,14 @@ onMounted(() => loadData(false))
           <el-option label="已归档" :value="1" />
         </el-select>
         <el-button type="primary" :icon="Search" @click="query.page = 1; loadData()">查询</el-button>
+        <template v-if="selectedIds.length">
+          <el-button type="primary" plain :icon="CircleCheck" @click="handleBatchReview">
+            批量归档 ({{ selectedIds.length }})
+          </el-button>
+          <el-button type="danger" plain :icon="Delete" @click="handleBatchRemove">
+            批量删除
+          </el-button>
+        </template>
       </div>
 
       <div class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
@@ -149,7 +212,8 @@ onMounted(() => loadData(false))
         <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
         <!-- 静默刷新指示：翻页/筛选不再整表遮罩 -->
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
-        <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
+        <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe @selection-change="handleSelectionChange">
+          <el-table-column type="selection" width="44" />
           <el-table-column label="目标地址" min-width="320">
             <template #default="{ row }">
               <span class="v-url">{{ row.url }}</span>
@@ -262,7 +326,7 @@ onMounted(() => loadData(false))
   color: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
   transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(14, 110, 117, 0.15);
+  box-shadow: 0 3px 8px rgba(21, 94, 239, 0.15);
 }
 
 .mini-btn:disabled {

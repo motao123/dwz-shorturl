@@ -212,7 +212,7 @@ function refTypeIcon(type: string): string {
   width: 100%;
   max-width: 34px;
   min-height: 2px;
-  background: linear-gradient(180deg, #2aa3ab, #0e6e75);
+  background: linear-gradient(180deg, #6ea0ff, #155eef);
   border-radius: 4px 4px 0 0;
   position: relative;
 }

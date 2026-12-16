@@ -86,7 +86,7 @@ async function handleLogin() {
         <div class="brand-head__mark">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
             <path d="M10.5 13.5a3.5 3.5 0 0 1 0-5l2-2a3.54 3.54 0 0 1 5 5l-1.2 1.2"
-              stroke="#f5a623" stroke-width="2.2" fill="none" stroke-linecap="round" />
+              stroke="#f0553d" stroke-width="2.2" fill="none" stroke-linecap="round" />
             <path d="M13.5 10.5a3.5 3.5 0 0 1 0 5l-2 2a3.54 3.54 0 0 1-5-5l1.2-1.2"
               stroke="#e8f4f2" stroke-width="2.2" fill="none" stroke-linecap="round" />
           </svg>
@@ -206,7 +206,7 @@ async function handleLogin() {
   color: #dcebe9;
   background:
     radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px) 0 0 / 26px 26px,
-    linear-gradient(160deg, #10363e 0%, #0a2227 55%, #071a1e 100%);
+    linear-gradient(160deg, #10363e 0%, #0b1220 55%, #071a1e 100%);
 }
 
 .login__glow {
@@ -221,7 +221,7 @@ async function handleLogin() {
   height: 420px;
   left: -140px;
   top: -120px;
-  background: rgba(14, 110, 117, 0.5);
+  background: rgba(21, 94, 239, 0.5);
   animation: drift 12s ease-in-out infinite alternate;
 }
 
@@ -230,7 +230,7 @@ async function handleLogin() {
   height: 380px;
   right: -160px;
   bottom: -140px;
-  background: rgba(245, 166, 35, 0.16);
+  background: rgba(240, 85, 61, 0.16);
   animation: drift 14s ease-in-out infinite alternate-reverse;
 }
 
@@ -252,8 +252,8 @@ async function handleLogin() {
   display: grid;
   place-items: center;
   border-radius: 11px;
-  background: rgba(245, 166, 35, 0.12);
-  border: 1px solid rgba(245, 166, 35, 0.3);
+  background: rgba(240, 85, 61, 0.12);
+  border: 1px solid rgba(240, 85, 61, 0.3);
 }
 
 .brand-head__name {
@@ -294,7 +294,7 @@ async function handleLogin() {
   right: 0;
   bottom: 4px;
   height: 8px;
-  background: rgba(245, 166, 35, 0.22);
+  background: rgba(240, 85, 61, 0.22);
   z-index: -1;
   border-radius: 2px;
 }
@@ -424,7 +424,7 @@ async function handleLogin() {
 }
 
 .panel-form :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 2px var(--dwz-petrol) inset, 0 4px 12px rgba(14, 110, 117, 0.14);
+  box-shadow: 0 0 0 2px var(--dwz-petrol) inset, 0 4px 12px rgba(21, 94, 239, 0.14);
 }
 
 .panel-form :deep(.el-form-item) {

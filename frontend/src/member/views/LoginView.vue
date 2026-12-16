@@ -174,7 +174,7 @@ async function handleForgot() {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--dwz-petrol, #0e6e75) 10%, transparent), transparent 70%),
+    radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--dwz-petrol, #155eef) 10%, transparent), transparent 70%),
     var(--el-bg-color-page, #f5f7f8);
   padding: 20px;
 }
@@ -210,7 +210,7 @@ async function handleForgot() {
 .brand {
   margin: 0 0 20px;
   font-size: 22px;
-  color: #0e6e75;
+  color: #155eef;
   text-align: center;
 }
 
@@ -232,7 +232,7 @@ async function handleForgot() {
 }
 
 .foot a {
-  color: #0e6e75;
+  color: #155eef;
   text-decoration: none;
 }
 </style>

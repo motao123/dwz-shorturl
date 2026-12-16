@@ -1,10 +1,12 @@
 package handler
 
 import (
+	"encoding/csv"
 	"net/http"
 	"strconv"
 	"time"
 
+	"dwz-admin/internal/model"
 	"dwz-admin/internal/pkg"
 	"dwz-admin/internal/repository"
 	"dwz-admin/internal/service"
@@ -20,9 +22,7 @@ func NewAuditHandler(svc service.AuditService) *AuditHandler {
 	return &AuditHandler{svc: svc}
 }
 
-func (h *AuditHandler) List(c *gin.Context) {
-	page, perPage := pkg.ParsePagination(c)
-
+func parseAuditFilters(c *gin.Context) repository.AuditFilters {
 	filters := repository.AuditFilters{
 		Action: c.Query("action"),
 	}
@@ -49,6 +49,13 @@ func (h *AuditHandler) List(c *gin.Context) {
 		}
 	}
 
+	return filters
+}
+
+func (h *AuditHandler) List(c *gin.Context) {
+	page, perPage := pkg.ParsePagination(c)
+	filters := parseAuditFilters(c)
+
 	list, total, err := h.svc.List(page, perPage, filters)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
@@ -56,6 +63,70 @@ func (h *AuditHandler) List(c *gin.Context) {
 	}
 
 	pkg.Paginated(c, list, total, page, perPage)
+}
+
+// Anomalies returns suspicious-activity heuristics shown as a banner on the
+// audit log page.
+func (h *AuditHandler) Anomalies(c *gin.Context) {
+	rows, err := h.svc.Anomalies()
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "anomaly query failed")
+		return
+	}
+	pkg.Success(c, rows)
+}
+
+// Export streams the currently filtered audit logs as CSV (UTF-8 with BOM so
+// Excel opens Chinese headers correctly). Capped at 10000 rows to keep a single
+// export from monopolising the DB connection.
+func (h *AuditHandler) Export(c *gin.Context) {
+	filters := parseAuditFilters(c)
+	const pageSize = 500
+	const maxRows = 10000
+
+	var all []model.AuditLog
+	for page := 1; len(all) < maxRows; page++ {
+		list, total, err := h.svc.List(page, pageSize, filters)
+		if err != nil {
+			pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
+			return
+		}
+		all = append(all, list...)
+		if len(list) < pageSize || int64(len(all)) >= total {
+			break
+		}
+	}
+	if len(all) > maxRows {
+		all = all[:maxRows]
+	}
+
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", `attachment; filename="audit-logs.csv"`)
+	_, _ = c.Writer.Write([]byte{0xEF, 0xBB, 0xBF})
+	w := csv.NewWriter(c.Writer)
+	_ = w.Write([]string{"ID", "时间", "用户ID", "操作", "资源", "资源ID", "IP", "User-Agent", "详情"})
+	for _, log := range all {
+		uid := ""
+		if log.UserID != nil {
+			uid = strconv.FormatUint(*log.UserID, 10)
+		}
+		detail := ""
+		if log.Detail != nil {
+			detail = string(*log.Detail)
+		}
+		_ = w.Write([]string{
+			strconv.FormatUint(log.ID, 10),
+			log.CreatedAt.Format("2006-01-02 15:04:05"),
+			uid,
+			log.Action,
+			log.Resource,
+			log.ResourceID,
+			log.IP,
+			log.UserAgent,
+			detail,
+		})
+	}
+	w.Flush()
 }
 
 func (h *AuditHandler) GetByID(c *gin.Context) {

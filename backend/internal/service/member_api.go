@@ -51,6 +51,29 @@ type MemberDevice struct {
 	Count  int64  `json:"count"`
 }
 
+// MemberTopLink is one row of the member data center's top-links ranking.
+type MemberTopLink struct {
+	UID      string `json:"uid"`
+	Title    string `json:"title"`
+	ShortURL string `json:"short_url"`
+	Clicks   int64  `json:"clicks"`
+}
+
+// MemberOverview aggregates the member's own click analytics across all of
+// their links: daily trend, top links, referrer types, devices and countries.
+type MemberOverview struct {
+	Days          int                `json:"days"`
+	TotalLinks    int64              `json:"total_links"`
+	TotalClicks   int64              `json:"total_clicks"`
+	PeriodClicks  int64              `json:"period_clicks"`
+	Trend         []MemberTrendPoint `json:"trend"`
+	Top           []MemberTopLink    `json:"top"`
+	ReferrerTypes []MemberDevice     `json:"referrer_types"`
+	Devices       []MemberDevice     `json:"devices"`
+	Browsers      []MemberDevice     `json:"browsers"`
+	Countries     []MemberDevice     `json:"countries"`
+}
+
 type MemberApiService interface {
 	ListLinks(memberID uint64, page, perPage int, keyword, status string) ([]model.ShortUrl, int64, error)
 	CreateLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64) (*model.ShortUrl, error)
@@ -61,6 +84,7 @@ type MemberApiService interface {
 	UpdateLinkExpiry(memberID, linkID uint64, expireDays int) (*model.ShortUrl, error)
 	UpdateLink(memberID, linkID uint64, longURL string, title *string, expireDays *int, password *string) (*model.ShortUrl, error)
 	Summary(memberID uint64) (*MemberSummary, error)
+	Overview(memberID uint64, days int) (*MemberOverview, error)
 	ExportLinks(memberID uint64) ([]byte, error)
 	RenewExpiring(memberID uint64, expireDays int) (int64, *PublicSyncError, error)
 	FetchTitle(url string) (string, error)
@@ -83,6 +107,9 @@ type MemberSummary struct {
 	// BatchMaxUrls is the effective per-request batch cap (batch.max_urls), so
 	// the console stops hard-coding 100 in its own validation (#50/#63).
 	BatchMaxUrls int `json:"batch_max_urls"`
+	// ExpiringSoon counts active links expiring within 7 days, surfaced as a
+	// renewal reminder on the overview.
+	ExpiringSoon int64 `json:"expiring_soon"`
 }
 
 // MemberBatchResult is one row of a batch create result.
@@ -360,7 +387,149 @@ func (s *memberApiService) Summary(memberID uint64) (*MemberSummary, error) {
 	res.MonthNew = monthNew
 	res.BatchMaxUrls = s.BatchMaxURLs()
 
+	now := time.Now()
+	var expiringSoon int64
+	if err := s.db.Model(&model.ShortUrl{}).
+		Where("member_id = ? AND deleted_at IS NULL AND status = 1 AND expire_at IS NOT NULL AND expire_at >= ? AND expire_at <= ?",
+			memberID, now, now.AddDate(0, 0, 7)).
+		Count(&expiringSoon).Error; err == nil {
+		res.ExpiringSoon = expiringSoon
+	}
+
 	return res, nil
+}
+
+// Overview builds the member data center: click trend over the last `days`
+// days, top links, referrer types, devices, browsers and countries. Every
+// query is scoped to the member's own short_url ids.
+func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview, error) {
+	if days != 30 {
+		days = 7
+	}
+	res := &MemberOverview{Days: days}
+	if s.db == nil {
+		return res, nil
+	}
+
+	var links []model.ShortUrl
+	if err := s.db.Model(&model.ShortUrl{}).
+		Select("id, uid, title, clicks, domain_id").
+		Where("member_id = ? AND deleted_at IS NULL", memberID).
+		Find(&links).Error; err != nil {
+		return nil, err
+	}
+	res.TotalLinks = int64(len(links))
+	ids := make([]uint64, 0, len(links))
+	byID := make(map[uint64]model.ShortUrl, len(links))
+	var totalClicks int64
+	for _, l := range links {
+		ids = append(ids, l.ID)
+		byID[l.ID] = l
+		totalClicks += int64(l.Clicks)
+	}
+	res.TotalClicks = totalClicks
+	if len(ids) == 0 {
+		return res, nil
+	}
+
+	since := time.Now().AddDate(0, 0, -(days - 1)).Truncate(24 * time.Hour)
+
+	// Daily trend over the window.
+	type dayRow struct {
+		Date   string
+		Clicks int64
+	}
+	var dayRows []dayRow
+	if err := s.db.Model(&model.ClickLog{}).
+		Select("DATE(created_at) as date, COUNT(*) as clicks").
+		Where("short_url_id IN ? AND created_at >= ?", ids, since).
+		Group("date").Order("date ASC").
+		Scan(&dayRows).Error; err != nil {
+		return nil, err
+	}
+	byDate := make(map[string]int64, len(dayRows))
+	for _, r := range dayRows {
+		byDate[r.Date] = r.Clicks
+	}
+	for i := days - 1; i >= 0; i-- {
+		d := time.Now().AddDate(0, 0, -i).Format("2006-01-02")
+		c := byDate[d]
+		res.Trend = append(res.Trend, MemberTrendPoint{Date: d, Clicks: c})
+		res.PeriodClicks += c
+	}
+
+	// Top links by clicks in the window.
+	type topRow struct {
+		ShortURLID uint64
+		Clicks     int64
+	}
+	var topRows []topRow
+	if err := s.db.Model(&model.ClickLog{}).
+		Select("short_url_id, COUNT(*) as clicks").
+		Where("short_url_id IN ? AND created_at >= ?", ids, since).
+		Group("short_url_id").Order("clicks DESC").Limit(10).
+		Scan(&topRows).Error; err != nil {
+		return nil, err
+	}
+	records := make([]model.ShortUrl, 0, len(topRows))
+	clickByID := make(map[uint64]int64, len(topRows))
+	for _, r := range topRows {
+		if l, ok := byID[r.ShortURLID]; ok {
+			records = append(records, l)
+			clickByID[r.ShortURLID] = r.Clicks
+		}
+	}
+	if len(records) > 0 {
+		s.shortUrlSvc.FillShortURLs(records)
+		for _, l := range records {
+			res.Top = append(res.Top, MemberTopLink{
+				UID: l.UID, Title: l.Title, ShortURL: l.ShortURL, Clicks: clickByID[l.ID],
+			})
+		}
+	}
+
+	// Breakdowns over the window.
+	type clickRow struct {
+		Referer   string
+		Country   string
+		UserAgent string
+	}
+	var rows []clickRow
+	if err := s.db.Model(&model.ClickLog{}).
+		Select("referer, country, user_agent").
+		Where("short_url_id IN ? AND created_at >= ?", ids, since).
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	refTypes := map[string]int64{}
+	devices := map[string]int64{}
+	browsers := map[string]int64{}
+	countries := map[string]int64{}
+	for _, r := range rows {
+		refTypes[pkg.ClassifyReferer(r.Referer)]++
+		devices[classifyDevice(r.UserAgent)]++
+		browsers[classifyBrowser(r.UserAgent)]++
+		cc := strings.ToUpper(strings.TrimSpace(r.Country))
+		if cc == "" {
+			cc = "UNKNOWN"
+		}
+		countries[cc]++
+	}
+	res.ReferrerTypes = sortedDevices(refTypes)
+	res.Devices = sortedDevices(devices)
+	res.Browsers = sortedDevices(browsers)
+	res.Countries = sortedDevices(countries)
+
+	return res, nil
+}
+
+func sortedDevices(m map[string]int64) []MemberDevice {
+	out := make([]MemberDevice, 0, len(m))
+	for k, v := range m {
+		out = append(out, MemberDevice{Device: k, Count: v})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Count > out[j].Count })
+	return out
 }
 
 // RenewExpiring renews (extend by expireDays) all of the member's links that
