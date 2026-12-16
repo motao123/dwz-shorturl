@@ -138,7 +138,7 @@ DWZ 短网址平台是一套 **PHP 前台 + Go 核心 + Vue3 管理台** 的三�
 
 ```bash
 # 生产部署请固定到发布标签（见下方「版本与升级」），不要直接跑 master
-git clone --branch v1.0.0 https://github.com/motao123/dwz-shorturl.git
+git clone --branch v1.1.0 https://github.com/motao123/dwz-shorturl.git
 cd dwz-shorturl
 cp .env.example .env      # 填 MYSQL_ROOT_PASSWORD / DB_PASSWORD / ADMIN_PASSWORD / REDIS_PASSWORD
 docker compose up -d
@@ -199,7 +199,7 @@ SMTP_SSL=true
 ### Docker Compose 分库部署
 
 ```bash
-git clone --branch v1.0.0 https://github.com/motao123/dwz-shorturl.git
+git clone --branch v1.1.0 https://github.com/motao123/dwz-shorturl.git
 cd dwz-shorturl
 cp deploy/.env.example deploy/.env   # 填写数据库/Redis/JWT 配置
 docker compose -f deploy/docker-compose.yml up -d
@@ -455,7 +455,7 @@ BASE_URL=http://localhost:8088 ADMIN_PASSWORD='你的密码' bash deploy/smoke_t
 升级三步（顺序不能颠倒，迁移必须先于重启）：
 
 ```bash
-git fetch --tags && git checkout v1.0.0
+git fetch --tags && git checkout v1.1.0
 bash ops/one_click_migrate.sh --dry-run   # 先看会执行什么，不落库
 bash ops/one_click_migrate.sh             # 迁移自带 GET_LOCK 串行保护，可与在线服务共存
 ```
@@ -467,7 +467,7 @@ cd backend && go build -o migrate ./cmd/migrate && ./migrate -status
 ```
 
 - 迁移是**幂等且只向前**的：升级不需要 dump/restore，但**降级不被支持** —— 打了新迁移的库不要退回旧 tag 运行。
-- 本轮升级注意（Unreleased）：先运行 `backend/cmd/migrate` 落新增的权限/配置迁移，再重启 Go 服务；源码部署必须配置 `jwt.member_secret`（空值会拒绝启动）；管理台登录改为 Cookie 会话，升级后需重新登录一次。
+- 本轮升级注意（v1.1.0）：先运行 `backend/cmd/migrate` 落新增的权限/配置迁移，再重启 Go 服务；源码部署必须配置 `jwt.member_secret`（空值会拒绝启动）；管理台登录改为 Cookie 会话，升级后需重新登录一次。
 - 备份请在升级前单独做一次：`bash deploy/backup.sh`，恢复演练脚本 `deploy/restore.sh`。
 - 安全修复**只随 tag 发布**。如果你在用旧版本而无法升级，请通过 [SECURITY.md](SECURITY.md) 的渠道联系，说明你受影响的版本号。
 

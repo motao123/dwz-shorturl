@@ -623,7 +623,6 @@ func (s *shortUrlService) GetByID(id uint64) (*model.ShortUrl, error) {
 	if err != nil {
 		return nil, err
 	}
-	rec.HasPassword = rec.PasswordHash != ""
 	s.FillShortURL(rec)
 	return rec, nil
 }
@@ -646,7 +645,6 @@ func (s *shortUrlService) Restore(id uint64) (*model.ShortUrl, error) {
 		_ = s.wjoyLog.SetStatus(record.UID, 1)
 	}
 	s.invalidateCache(record.UID)
-	record.HasPassword = record.PasswordHash != ""
 	s.FillShortURL(record)
 	return record, nil
 }
@@ -845,9 +843,6 @@ func (s *shortUrlService) List(page, perPage int, filters repository.ShortUrlFil
 	urls, total, err := s.repo.List(page, perPage, filters)
 	if err != nil {
 		return nil, 0, err
-	}
-	for i := range urls {
-		urls[i].HasPassword = urls[i].PasswordHash != ""
 	}
 	s.FillShortURLs(urls)
 	return urls, total, nil
@@ -1470,8 +1465,22 @@ func domainsFromList(list []model.Domain) map[uint64]model.Domain {
 // applyShortURLs fills the absolute address of every row in place.
 func applyShortURLs(urls []model.ShortUrl, domains map[uint64]model.Domain, base string) {
 	for i := range urls {
+		markHasPassword(&urls[i])
 		urls[i].ShortURL = absoluteShortURL(urls[i].UID, urls[i].DomainID, domains, base)
 	}
+}
+
+// markHasPassword derives the serialised has_password flag from the (never
+// serialised) hash. Every response that carries a ShortUrl goes through the
+// Fill* helpers, so deriving it there keeps the flag from coming back false on
+// whichever path forgot to set it — the create/edit responses used to report
+// has_password=false for a link that did have a password, which the edit form
+// reads to decide whether "保留现有密码" is offered.
+func markHasPassword(record *model.ShortUrl) {
+	if record == nil {
+		return
+	}
+	record.HasPassword = record.PasswordHash != ""
 }
 
 // FillShortURLs populates the absolute short_url of each row in place. Callers
@@ -1491,6 +1500,7 @@ func (s *shortUrlService) FillShortURL(record *model.ShortUrl) {
 	if record == nil {
 		return
 	}
+	markHasPassword(record)
 	record.ShortURL = absoluteShortURL(record.UID, record.DomainID, s.domainsByID(), config.Get().Public.BaseURL)
 }
 
@@ -1502,6 +1512,7 @@ func (s *shortUrlService) FillShortURLOutcomes(outcomes []BatchOutcome) {
 		if o.Record == nil {
 			continue
 		}
+		markHasPassword(o.Record)
 		o.Record.ShortURL = absoluteShortURL(o.Record.UID, o.Record.DomainID, domains, base)
 	}
 }
