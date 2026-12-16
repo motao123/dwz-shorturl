@@ -328,7 +328,7 @@
             set -e
             # CI 演练用的一次性 MySQL 口令。仅在本 stage 的临时数据库内使用，
             # 不对应任何真实环境；以变量形式出现，避免被敏感信息扫描当成硬编码凭据。
-            DRILL_DB_PASS="ci-drill-only-not-a-secret"
+            DRILL_DB_PASS="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
             export DRILL_DB_PASS
             # 运行期预检：镜像里必须同时有 mysqld 与 mysqldump。CNB 以 dockerfile 声明
             # 构建环境时按内容缓存镜像，缓存命中就沿用旧层 —— 依赖包改了、镜像没跟着
@@ -832,7 +832,7 @@ master:
             set -e
             # CI 演练用的一次性 MySQL 口令。仅在本 stage 的临时数据库内使用，
             # 不对应任何真实环境；以变量形式出现，避免被敏感信息扫描当成硬编码凭据。
-            DRILL_DB_PASS="ci-drill-only-not-a-secret"
+            DRILL_DB_PASS="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
             export DRILL_DB_PASS
             # 运行期预检：镜像里必须同时有 mysqld 与 mysqldump。CNB 以 dockerfile 声明
             # 构建环境时按内容缓存镜像，缓存命中就沿用旧层 —— 依赖包改了、镜像没跟着

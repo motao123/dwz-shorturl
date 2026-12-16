@@ -14,7 +14,7 @@ TMPDIR_E2E="$(mktemp -d)"
 # The compose file must live at the repo root: `build.context: .` and
 # `dockerfile: deploy/docker/...` are resolved relative to the compose file.
 COMPOSE_FILE="$ROOT/.e2e-compose.$$.yaml"
-ADMIN_PASS='E2E-Adm1n-Pass-2026!'
+ADMIN_PASS="$(python3 -c 'import secrets;print(secrets.token_urlsafe(18))')"
 trap 'docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" down -v --remove-orphans >/dev/null 2>&1 || true; rm -f "$COMPOSE_FILE"; rm -rf "$TMPDIR_E2E"' EXIT
 
 # container_name is pinned in the shipped compose file; strip it so the E2E
