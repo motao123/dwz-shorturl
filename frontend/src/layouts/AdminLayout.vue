@@ -84,17 +84,17 @@ const menuGroups: MenuGroup[] = [
     title: '用户与权限',
     entries: [
       { path: '/users', title: '用户管理', icon: User, perm: 'users.read' },
-      { path: '/members', title: '注册用户', icon: UserFilled, perm: 'users.read' },
+      { path: '/members', title: '注册用户', icon: UserFilled, perm: 'members.read' },
       { path: '/roles', title: '角色管理', icon: Stamp, perm: 'roles.read' }
     ]
   },
   {
     title: '系统运维',
     entries: [
-      { path: '/monitor', title: '系统监控', icon: Monitor, perm: 'stats.read' },
+      { path: '/monitor', title: '系统监控', icon: Monitor, perm: 'monitor.read' },
       { path: '/configs', title: '系统配置', icon: Setting, perm: 'configs.read' },
       { path: '/audit-logs', title: '审计日志', icon: Document, perm: 'audit.read' },
-      { path: '/violations', title: '违规审核', icon: WarningFilled, perm: 'audit.read' }
+      { path: '/violations', title: '违规审核', icon: WarningFilled, perm: 'violations.read' }
     ]
   },
   {
@@ -102,7 +102,7 @@ const menuGroups: MenuGroup[] = [
     entries: [
       { path: '/api-keys', title: 'API 密钥', icon: Key, perm: 'api_keys.read' },
       { path: '/api-docs', title: 'API 文档', icon: Document, perm: 'api_keys.read' },
-      { path: '/webhooks', title: 'Webhook 推送', icon: BellFilled, perm: 'api_keys.read' }
+      { path: '/webhooks', title: 'Webhook 推送', icon: BellFilled, perm: 'webhooks.read' }
     ]
   }
 ]

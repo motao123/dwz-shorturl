@@ -280,6 +280,9 @@ type MemberUpdateLinkRequest struct {
 	// it and any other value replaces it.
 	Title      *string `json:"title"`
 	ExpireDays *int    `json:"expire_days"`
+	// Password follows the same three-state convention: nil keeps the current
+	// protection, "" clears it, non-empty sets a new access password.
+	Password *string `json:"password"`
 }
 
 func (h *MemberApiHandler) UpdateLink(c *gin.Context) {
@@ -294,7 +297,7 @@ func (h *MemberApiHandler) UpdateLink(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "invalid request")
 		return
 	}
-	record, err := h.svc.UpdateLink(memberID, id, req.LongURL, req.Title, req.ExpireDays)
+	record, err := h.svc.UpdateLink(memberID, id, req.LongURL, req.Title, req.ExpireDays, req.Password)
 	if err != nil {
 		if errors.Is(err, service.ErrMemberLinkNotFound) {
 			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "link not found")

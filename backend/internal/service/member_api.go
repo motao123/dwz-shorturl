@@ -59,7 +59,7 @@ type MemberApiService interface {
 	Me(memberID uint64) (*model.Member, error)
 	GetLinkStats(memberID uint64, uid string) (*MemberLinkStat, error)
 	UpdateLinkExpiry(memberID, linkID uint64, expireDays int) (*model.ShortUrl, error)
-	UpdateLink(memberID, linkID uint64, longURL string, title *string, expireDays *int) (*model.ShortUrl, error)
+	UpdateLink(memberID, linkID uint64, longURL string, title *string, expireDays *int, password *string) (*model.ShortUrl, error)
 	Summary(memberID uint64) (*MemberSummary, error)
 	ExportLinks(memberID uint64) ([]byte, error)
 	RenewExpiring(memberID uint64, expireDays int) (int64, *PublicSyncError, error)
@@ -430,7 +430,7 @@ func (s *memberApiService) RenewExpiring(memberID uint64, expireDays int) (int64
 // UpdateLink edits one of the member's own short links (target URL, title and
 // optionally expiry). Ownership is enforced and the public wjoy_log row is kept
 // in sync so the primary PHP path serves the updated target.
-func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, title *string, expireDays *int) (*model.ShortUrl, error) {
+func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, title *string, expireDays *int, password *string) (*model.ShortUrl, error) {
 	record, err := s.shortUrlRepo.FindByID(linkID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -470,6 +470,15 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 		record.LongURL = longURL
 		record.URLHash = urlHash(longURL, urlScopeKey(record.MemberID, record.CreatedBy))
 	}
+	// password is a three-state pointer: nil keeps the current protection, ""
+	// clears it and any other value replaces it with a fresh bcrypt hash.
+	if password != nil {
+		ph, err := hashPassword(*password)
+		if err != nil {
+			return nil, err
+		}
+		record.PasswordHash = ph
+	}
 	// title is a three-state pointer: nil keeps the current title, an empty
 	// string clears it and any other value replaces it.
 	if title != nil {
@@ -495,6 +504,9 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 		"url_hash": record.URLHash,
 		"title":    record.Title,
 	}
+	if password != nil {
+		updates["password_hash"] = record.PasswordHash
+	}
 	if expireDays != nil {
 		updates["expire_at"] = record.ExpireAt
 		updates["status"] = record.Status
@@ -510,7 +522,11 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 		return nil, err
 	}
 	if s.wjoyLog != nil {
-		if err := s.wjoyLog.Update(record.UID, record.LongURL, record.URLHash, record.ExpireAt, nil); err != nil {
+		var passwordHash *string
+		if password != nil {
+			passwordHash = &record.PasswordHash
+		}
+		if err := s.wjoyLog.Update(record.UID, record.LongURL, record.URLHash, record.ExpireAt, passwordHash); err != nil {
 			return record, &PublicSyncError{Op: "member_update", UIDs: []string{record.UID}, Err: err}
 		}
 		if expireDays != nil && record.Status == 1 {

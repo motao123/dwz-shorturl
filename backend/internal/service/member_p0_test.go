@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"dwz-admin/internal/model"
+	"dwz-admin/internal/pkg"
 )
 
 // #63: the member console writes (delete / edit / expire / renew) live outside
@@ -72,11 +73,39 @@ func TestMemberDeleteLink_InvalidatesRedirectCache(t *testing.T) {
 func TestMemberUpdateLink_InvalidatesRedirectCache(t *testing.T) {
 	link := memberLink()
 	svc, rec, _ := newMemberFixture(t, link, nil)
-	if _, err := svc.UpdateLink(7, link.ID, "https://example.com/b", nil, nil); err != nil {
+	if _, err := svc.UpdateLink(7, link.ID, "https://example.com/b", nil, nil, nil); err != nil {
 		t.Fatalf("UpdateLink failed: %v", err)
 	}
 	if len(rec.invalidated) == 0 || rec.invalidated[0] != "abc123" {
 		t.Fatalf("expected cache invalidation for abc123, got %v", rec.invalidated)
+	}
+}
+
+func TestMemberUpdateLink_CanSetAndClearPassword(t *testing.T) {
+	link := memberLink()
+	svc, _, sr := newMemberFixture(t, link, nil)
+	pw := "s3cret-pass"
+	if _, err := svc.UpdateLink(7, link.ID, "", nil, nil, &pw); err != nil {
+		t.Fatalf("set password: %v", err)
+	}
+	got, ok := sr.lastUpdates["password_hash"].(string)
+	if !ok || got == "" || got == pw || !pkg.CheckPassword(got, pw) {
+		t.Fatalf("expected bcrypt hash persisted for new password, got %#v", sr.lastUpdates["password_hash"])
+	}
+	empty := ""
+	if _, err := svc.UpdateLink(7, link.ID, "", nil, nil, &empty); err != nil {
+		t.Fatalf("clear password: %v", err)
+	}
+	if got, ok := sr.lastUpdates["password_hash"].(string); !ok || got != "" {
+		t.Fatalf("expected password_hash cleared to empty string, got %#v", sr.lastUpdates["password_hash"])
+	}
+	// nil keeps the current protection: password_hash must not be written.
+	sr.lastUpdates = nil
+	if _, err := svc.UpdateLink(7, link.ID, "", nil, nil, nil); err != nil {
+		t.Fatalf("keep password: %v", err)
+	}
+	if _, exists := sr.lastUpdates["password_hash"]; exists {
+		t.Fatalf("nil password must not touch password_hash, got %#v", sr.lastUpdates["password_hash"])
 	}
 }
 
@@ -167,7 +196,7 @@ func TestMemberUpdateLink_HonoursGovernanceSwitches(t *testing.T) {
 	t.Run("blocked destination", func(t *testing.T) {
 		link := memberLink()
 		svc, _, _ := newMemberFixture(t, link, nil)
-		_, err := svc.UpdateLink(7, link.ID, "https://www.bet365.com/x", nil, nil)
+		_, err := svc.UpdateLink(7, link.ID, "https://www.bet365.com/x", nil, nil, nil)
 		if err == nil || !strings.Contains(err.Error(), "blocked") {
 			t.Fatalf("expected a violation error, got %v", err)
 		}
@@ -178,7 +207,7 @@ func TestMemberUpdateLink_HonoursGovernanceSwitches(t *testing.T) {
 		link := memberLink()
 		svc, _, _ := newMemberFixture(t, link, rc)
 		days := 999
-		_, err := svc.UpdateLink(7, link.ID, "", nil, &days)
+		_, err := svc.UpdateLink(7, link.ID, "", nil, &days, nil)
 		if !errors.Is(err, ErrExpireDaysNotAllowed) {
 			t.Fatalf("expected ErrExpireDaysNotAllowed, got %v", err)
 		}
@@ -194,7 +223,7 @@ func TestMemberUpdateLink_HonoursGovernanceSwitches(t *testing.T) {
 		link.ExpireAt = &old
 		svc, _, _ := newMemberFixture(t, link, rc)
 		title := "新标题"
-		if _, err := svc.UpdateLink(7, link.ID, link.LongURL, &title, nil); err != nil {
+		if _, err := svc.UpdateLink(7, link.ID, link.LongURL, &title, nil, nil); err != nil {
 			t.Fatalf("title-only edit should pass, got %v", err)
 		}
 	})

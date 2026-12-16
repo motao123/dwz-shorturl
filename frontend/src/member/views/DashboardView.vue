@@ -77,7 +77,7 @@ const statusFilter = list.filterRef<string>('status')
 const handleSearch = list.search
 const handlePageChange = list.handlePageChange
 
-const createForm = reactive({ url: '', title: '', custom: '', expire_days: 0, domain_id: null as number | null })
+const createForm = reactive({ url: '', title: '', custom: '', expire_days: 0, domain_id: null as number | null, password: '' })
 // P1-9：管理端配好的域名池，会员端也能选到；加载失败时提示「仅主域名」
 const domains = ref<ActiveDomain[]>([])
 const domainsLoaded = ref(false)
@@ -118,7 +118,8 @@ async function handleCreate() {
       createForm.custom.trim(),
       createForm.expire_days,
       createForm.title.trim(),
-      createForm.domain_id
+      createForm.domain_id,
+      createForm.password.trim()
     )
     ElMessage.success('短链创建成功')
     createForm.url = ''
@@ -126,6 +127,7 @@ async function handleCreate() {
     createForm.custom = ''
     createForm.expire_days = 0
     createForm.domain_id = null
+    createForm.password = ''
     createdResult.value = created.short_url || buildShortUrl(created.uid)
     createdVisible.value = true
     load()
@@ -301,7 +303,7 @@ const expirySaving = ref(false)
 const editVisible = ref(false)
 const editLink = ref<MemberLink | null>(null)
 // expire_days 的 -1 表示「保持原有效期不变」，避免用户仅改标题时把有效期清空
-const editForm = reactive({ long_url: '', title: '', expire_days: -1 })
+const editForm = reactive({ long_url: '', title: '', expire_days: -1, password_mode: 'keep' as 'keep' | 'set' | 'clear', password: '' })
 const editSaving = ref(false)
 
 /** 把链接当前的 expire_at 换算成可选的有效期天数，无法精确匹配时返回 null */
@@ -319,6 +321,8 @@ async function openEdit(row: MemberLink) {
   editForm.title = row.title || ''
   // 回填当前有效期，而不是硬编码 0（否则保存会静默清空原有效期）
   editForm.expire_days = daysFromExpireAt(row.expire_at) ?? -1
+  editForm.password_mode = 'keep'
+  editForm.password = ''
   editVisible.value = true
 }
 
@@ -328,13 +332,20 @@ async function saveEdit() {
     ElMessage.warning('请输入目标地址')
     return
   }
+  if (editForm.password_mode === 'set' && !editForm.password.trim()) {
+    ElMessage.warning('请输入新的访问密码')
+    return
+  }
   editSaving.value = true
   try {
-    await updateLink(editLink.value.id, {
+    const payload: { long_url: string; title: string; expire_days?: number; password?: string } = {
       long_url: editForm.long_url.trim(),
       title: editForm.title.trim(),
       expire_days: editForm.expire_days < 0 ? undefined : editForm.expire_days
-    })
+    }
+    if (editForm.password_mode === 'set') payload.password = editForm.password.trim()
+    else if (editForm.password_mode === 'clear') payload.password = ''
+    await updateLink(editLink.value.id, payload)
     ElMessage.success('已更新')
     editVisible.value = false
     load()
@@ -715,6 +726,15 @@ onMounted(async () => {
         </div>
         <div class="create-row create-row-options">
           <el-input v-model="createForm.custom" placeholder="自定义短码（可选）" class="custom-input" />
+          <el-input
+            v-model="createForm.password"
+            type="password"
+            show-password
+            maxlength="72"
+            placeholder="访问密码（可选）"
+            class="password-input"
+            aria-label="访问密码"
+          />
           <el-select v-model="createForm.expire_days" class="expire-select" aria-label="有效期">
             <el-option v-for="o in expireOptions" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
@@ -1003,6 +1023,25 @@ onMounted(async () => {
         <el-form-item label="标题（可选）">
           <el-input v-model="editForm.title" placeholder="给这条短链起个名字" maxlength="64" />
         </el-form-item>
+        <el-form-item label="访问密码">
+          <el-select v-model="editForm.password_mode" style="width: 100%">
+            <el-option
+              :label="editLink?.has_password ? '保持当前密码' : '不设置访问密码'"
+              value="keep"
+            />
+            <el-option :label="editLink?.has_password ? '设置新密码' : '设置访问密码'" value="set" />
+            <el-option v-if="editLink?.has_password" label="清除访问密码" value="clear" />
+          </el-select>
+          <el-input
+            v-if="editForm.password_mode === 'set'"
+            v-model="editForm.password"
+            type="password"
+            show-password
+            maxlength="72"
+            placeholder="输入新的访问密码（最多 72 字节）"
+            style="margin-top: 8px"
+          />
+        </el-form-item>
         <el-form-item label="有效期">
           <el-select v-model="editForm.expire_days" style="width: 100%">
             <el-option label="保持原有效期不变" :value="-1" />
@@ -1185,6 +1224,10 @@ onMounted(async () => {
   width: 170px;
 }
 
+.password-input {
+  width: 170px;
+}
+
 .expire-select {
   width: 130px;
 }
@@ -1269,6 +1312,7 @@ onMounted(async () => {
     flex-direction: column;
   }
   .custom-input,
+  .password-input,
   .expire-select,
   .domain-select,
   .title-input,

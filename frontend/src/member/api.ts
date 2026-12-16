@@ -182,6 +182,7 @@ export interface MemberLink {
   expire_at: string | null
   created_at: string
   short_url?: string
+  has_password?: boolean
 }
 
 export function buildShortUrl(uid: string): string {
@@ -248,11 +249,19 @@ export async function createLink(
   custom = '',
   expireDays = 0,
   title = '',
-  domainId?: number | null
+  domainId?: number | null,
+  password = ''
 ): Promise<MemberLink> {
   return go('/member/api/links', {
     method: 'POST',
-    body: JSON.stringify({ url, title, custom, expire_days: expireDays, domain_id: domainId ?? null })
+    body: JSON.stringify({
+      url,
+      title,
+      custom,
+      expire_days: expireDays,
+      domain_id: domainId ?? null,
+      password
+    })
   })
 }
 
@@ -354,7 +363,7 @@ export async function updateLinkExpiry(
 
 export async function updateLink(
   id: number,
-  data: { long_url?: string; title?: string; expire_days?: number }
+  data: { long_url?: string; title?: string; expire_days?: number; password?: string }
 ): Promise<MemberLink> {
   return go(`/member/api/links/${id}`, {
     method: 'PUT',

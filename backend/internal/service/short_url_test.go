@@ -26,6 +26,8 @@ type mockShortRepo struct {
 	memberCount int64
 	// listFn lets a test script the List result (the default is empty).
 	listFn func(repository.ShortUrlFilters) []model.ShortUrl
+	// lastUpdates records the most recent UpdatesByID payload for assertions.
+	lastUpdates map[string]interface{}
 }
 
 func newMockShortRepo() *mockShortRepo {
@@ -183,13 +185,21 @@ func (m *mockShortRepo) List(page, perPage int, f repository.ShortUrlFilters) ([
 	}
 	return nil, 0, nil
 }
-func (m *mockShortRepo) Count() (int64, error)                            { return int64(len(m.records)), nil }
-func (m *mockShortRepo) CountByStatus(int8) (int64, error)                { return 0, nil }
-func (m *mockShortRepo) CountByMember(uint64) (int64, error)              { return m.memberCount, nil }
-func (m *mockShortRepo) CountToday() (int64, error)                       { return 0, nil }
-func (m *mockShortRepo) BatchCreate(urls []model.ShortUrl) error          { return nil }
-func (m *mockShortRepo) IncrementClicks(uint64) error                     { return nil }
-func (m *mockShortRepo) UpdatesByID(uint64, map[string]interface{}) error { return nil }
+func (m *mockShortRepo) Count() (int64, error)                   { return int64(len(m.records)), nil }
+func (m *mockShortRepo) CountByStatus(int8) (int64, error)       { return 0, nil }
+func (m *mockShortRepo) CountByMember(uint64) (int64, error)     { return m.memberCount, nil }
+func (m *mockShortRepo) CountToday() (int64, error)              { return 0, nil }
+func (m *mockShortRepo) BatchCreate(urls []model.ShortUrl) error { return nil }
+func (m *mockShortRepo) IncrementClicks(uint64) error            { return nil }
+func (m *mockShortRepo) UpdatesByID(_ uint64, updates map[string]interface{}) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lastUpdates = make(map[string]interface{}, len(updates))
+	for k, v := range updates {
+		m.lastUpdates[k] = v
+	}
+	return nil
+}
 func (m *mockShortRepo) FindTopN(int, *time.Time, *time.Time) ([]model.ShortUrl, error) {
 	return nil, nil
 }
