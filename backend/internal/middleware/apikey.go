@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -76,6 +77,11 @@ func RequireApiKey(apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimite
 		}
 		if record.ExpiresAt != nil && record.ExpiresAt.Before(time.Now()) {
 			pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "API Key 已过期")
+			c.Abort()
+			return
+		}
+		if !IPAllowed(c.ClientIP(), record.AllowedIPs) {
+			pkg.Fail(c, http.StatusForbidden, pkg.CodeForbidden, "当前 IP 不在该 API Key 的白名单内")
 			c.Abort()
 			return
 		}
@@ -196,6 +202,35 @@ func apiKeyHasScope(perms []string, scope ApiKeyScope) bool {
 			if scope == ScopeShortURLsBatch {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// IPAllowed reports whether ip matches a comma-separated allow-list of exact
+// IPs and CIDR ranges. An empty list allows every address.
+func IPAllowed(ip string, allowed string) bool {
+	allowed = strings.TrimSpace(allowed)
+	if allowed == "" {
+		return true
+	}
+	parsed := net.ParseIP(strings.TrimSpace(ip))
+	if parsed == nil {
+		return false
+	}
+	for _, entry := range strings.Split(allowed, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if strings.Contains(entry, "/") {
+			if _, network, err := net.ParseCIDR(entry); err == nil && network.Contains(parsed) {
+				return true
+			}
+			continue
+		}
+		if other := net.ParseIP(entry); other != nil && other.Equal(parsed) {
+			return true
 		}
 	}
 	return false

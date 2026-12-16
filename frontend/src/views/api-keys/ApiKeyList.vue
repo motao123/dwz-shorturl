@@ -2,12 +2,14 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Plus, DocumentCopy, CircleClose, DataLine, WarningFilled } from '@element-plus/icons-vue'
+import { Plus, DocumentCopy, CircleClose, DataLine, WarningFilled, Location, Refresh} from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
   listApiKeys,
   createApiKey,
   revokeApiKey,
+  rotateApiKey,
+  updateApiKeyIPs,
   getApiKeyStats,
   type ApiKey,
   type ApiKeyStats
@@ -36,7 +38,8 @@ const form = reactive({
   expires_days: null as number | null,
   // #42：密钥权限范围。此前表单根本不发这个字段，而后端也从不校验，
   // 于是"权限"这一栏在 UI 上不存在、在库里恒为空 —— 现在两端一起补齐。
-  permissions: ['short_urls.create'] as string[]
+  permissions: ['short_urls.create'] as string[],
+  allowed_ips: ''
 })
 
 /* 可选权限范围。与后端 ApiKeyScope 一一对应（见 middleware/apikey.go）。 */
@@ -98,7 +101,7 @@ async function loadData() {
 }
 
 function openCreate() {
-  Object.assign(form, { name: '', rate_limit: 100, expires_days: null, permissions: ['short_urls.create'] })
+  Object.assign(form, { name: '', rate_limit: 100, expires_days: null, permissions: ['short_urls.create'], allowed_ips: '' })
   createVisible.value = true
 }
 
@@ -115,7 +118,8 @@ async function handleCreate() {
       name: form.name.trim(),
       rate_limit: Number(form.rate_limit),
       expires_days: form.expires_days,
-      permissions: form.permissions
+      permissions: form.permissions,
+      allowed_ips: form.allowed_ips.trim()
     })
     // 契约已统一到扁平结构（api_key/name）；兼容旧的 key/plain_text 嵌套返回，
     // 避免后端版本不一致时弹窗渲染 undefined、用户永远拿不到明文密钥。
@@ -182,6 +186,61 @@ async function openStats(row: ApiKey) {
 const statsMax = () =>
   Math.max(1, ...(statsData.value?.recent?.map((r) => r.count) ?? [1]))
 
+/** 轮换密钥：确认后旧密钥立即失效，新明文仅展示一次 */
+async function handleRotate(row: ApiKey) {
+  try {
+    await ElMessageBox.confirm(
+      `确定轮换密钥「${row.name}」吗？旧密钥将立即失效，所有使用旧密钥的调用会返回 401，请准备好更新调用方。`,
+      '轮换密钥确认',
+      { confirmButtonText: '确认轮换', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await rotateApiKey(row.id)
+    const legacy = res as unknown as { plain_text?: string }
+    const plain = res.api_key || legacy.plain_text || ''
+    if (!plain) {
+      ElMessage.error('服务未返回新密钥明文，请重试')
+      return
+    }
+    createdKey.value = plain
+    createdName.value = res.name || row.name
+    resultVisible.value = true
+    loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '轮换失败')
+  }
+}
+
+/** 编辑 IP 白名单 */
+async function handleEditIPs(row: ApiKey) {
+  let value: string
+  try {
+    const res = await ElMessageBox.prompt(
+      '每行或用逗号分隔 IP / CIDR，例如 203.0.113.10, 10.0.0.0/24；留空表示不限制来源 IP。',
+      `IP 白名单 · ${row.name}`,
+      {
+        confirmButtonText: '保存',
+        cancelButtonText: '取消',
+        inputPlaceholder: '留空 = 不限制',
+        inputValue: row.allowed_ips || ''
+      }
+    )
+    value = (res.value || '').trim()
+  } catch {
+    return
+  }
+  try {
+    await updateApiKeyIPs(row.id, value)
+    ElMessage.success('IP 白名单已更新')
+    loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '更新失败（请检查 IP / CIDR 格式）')
+  }
+}
+
 onMounted(loadData)
 </script>
 
@@ -213,6 +272,12 @@ onMounted(loadData)
               <span class="mono key-prefix">{{ row.key_prefix }}••••••••</span>
             </template>
           </el-table-column>
+          <el-table-column label="IP 白名单" min-width="160">
+            <template #default="{ row }">
+              <span v-if="row.allowed_ips" class="mono cell-dim ip-list">{{ row.allowed_ips }}</span>
+              <span v-else class="cell-dim">不限制</span>
+            </template>
+          </el-table-column>
           <el-table-column label="限流（次/分）" width="130" align="right">
             <template #default="{ row }">
               <span class="mono key-rate">{{ row.rate_limit }}</span>
@@ -240,9 +305,19 @@ onMounted(loadData)
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="130" fixed="right" align="center">
+          <el-table-column label="操作" width="160" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
+                <el-tooltip content="编辑 IP 白名单" placement="top">
+                  <button class="mini-btn" aria-label="编辑 IP 白名单" @click="handleEditIPs(row as ApiKey)">
+                    <el-icon :size="13"><Location /></el-icon>
+                  </button>
+                </el-tooltip>
+                <el-tooltip content="轮换密钥" placement="top">
+                  <button class="mini-btn" aria-label="轮换密钥" :disabled="row.status === 0" @click="handleRotate(row as ApiKey)">
+                    <el-icon :size="13"><Refresh /></el-icon>
+                  </button>
+                </el-tooltip>
                 <el-tooltip content="调用统计" placement="top">
                   <button class="mini-btn" aria-label="查看用量统计" @click="openStats(row as ApiKey)">
                     <el-icon :size="13"><DataLine /></el-icon>
@@ -296,6 +371,9 @@ onMounted(loadData)
               <span style="color: var(--el-text-color-secondary); font-size: 12px; margin-left: 8px">{{ opt.hint }}</span>
             </el-option>
           </el-select>
+        </el-form-item>
+        <el-form-item label="IP 白名单（可选）">
+          <el-input v-model="form.allowed_ips" placeholder="如 203.0.113.10, 10.0.0.0/24；留空不限制" class="mono" />
         </el-form-item>
         <el-row :gutter="16">
           <el-col :span="12">
@@ -556,4 +634,6 @@ onMounted(loadData)
   font-weight: 700;
   color: var(--dwz-ink);
 }
+
+.ip-list { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 </style>

@@ -24,6 +24,7 @@ func NewApiKeyHandler(svc service.ApiKeyService, auditSvc service.AuditService) 
 type CreateApiKeyRequest struct {
 	Name        string `json:"name" binding:"required"`
 	Permissions string `json:"permissions"`
+	AllowedIPs  string `json:"allowed_ips"`
 	RateLimit   int    `json:"rate_limit"`
 	ExpiresAt   string `json:"expires_at"`
 }
@@ -47,9 +48,9 @@ func (h *ApiKeyHandler) Create(c *gin.Context) {
 		expiresAt = &t
 	}
 
-	result, err := h.svc.Create(userID, req.Name, req.Permissions, req.RateLimit, expiresAt)
+	result, err := h.svc.Create(userID, req.Name, req.Permissions, req.RateLimit, expiresAt, req.AllowedIPs)
 	if err != nil {
-		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to create api key")
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
 	}
 
@@ -136,4 +137,48 @@ func apiKeyFail(c *gin.Context, err error) {
 	default:
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 	}
+}
+
+// Rotate replaces the key material; the new plaintext is returned once.
+func (h *ApiKeyHandler) Rotate(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
+		return
+	}
+	actorID := c.GetUint64("user_id")
+	result, err := h.svc.RotateAs(actorID, id)
+	if err != nil {
+		apiKeyFail(c, err)
+		return
+	}
+	auditLog(c, h.auditSvc, "api_key", "api_key_rotate", result.ID,
+		`{"name":`+strconv.Quote(result.Name)+`,"key_prefix":`+strconv.Quote(result.KeyPrefix)+`}`)
+	pkg.Success(c, result)
+}
+
+type UpdateApiKeyIPsRequest struct {
+	AllowedIPs string `json:"allowed_ips"`
+}
+
+// UpdateIPs edits the key's IP / CIDR allow-list (empty clears it).
+func (h *ApiKeyHandler) UpdateIPs(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
+		return
+	}
+	var req UpdateApiKeyIPsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "invalid request body")
+		return
+	}
+	actorID := c.GetUint64("user_id")
+	key, err := h.svc.UpdateAllowedIPsAs(actorID, id, req.AllowedIPs)
+	if err != nil {
+		apiKeyFail(c, err)
+		return
+	}
+	auditLog(c, h.auditSvc, "api_key", "api_key_update_ips", key.ID, `{"allowed_ips":`+strconv.Quote(key.AllowedIPs)+`}`)
+	pkg.Success(c, gin.H{"id": key.ID, "allowed_ips": key.AllowedIPs})
 }

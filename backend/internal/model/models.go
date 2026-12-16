@@ -127,8 +127,10 @@ type ShortUrl struct {
 	// instead of globally unique, so the same URL can back one link per member
 	// (each with its own expiry/password) while dedup no longer depends on a
 	// bare MD5 of the URL.
-	URLHash    string     `gorm:"size:32;uniqueIndex:uk_url_hash;not null" json:"url_hash"`
-	Title      string     `gorm:"size:255" json:"title"`
+	URLHash string `gorm:"size:32;uniqueIndex:uk_url_hash;not null" json:"url_hash"`
+	Title   string `gorm:"size:255" json:"title"`
+	// GroupName is the optional member-side group/tag used to organise links.
+	GroupName  string     `gorm:"size:64" json:"group_name"`
 	CategoryID *uint64    `json:"category_id"`
 	DomainID   *uint64    `gorm:"index" json:"domain_id"`
 	Clicks     uint32     `gorm:"default:0;not null" json:"clicks"`
@@ -235,34 +237,38 @@ func (SystemConfigHistory) TableName() string { return "system_config_histories"
 
 // ApiKey represents an API key for external access.
 type ApiKey struct {
-	ID          uint64         `gorm:"primaryKey;autoIncrement" json:"id"`
-	UserID      uint64         `gorm:"not null" json:"user_id"`
-	Name        string         `gorm:"size:64;not null" json:"name"`
-	KeyPrefix   string         `gorm:"size:8;not null" json:"key_prefix"`
-	KeyHash     string         `gorm:"size:64;uniqueIndex:uk_key_hash;not null" json:"-"`
-	Permissions string         `gorm:"type:json" json:"permissions"`
-	RateLimit   int            `gorm:"default:100;not null" json:"rate_limit"`
-	LastUsedAt  *time.Time     `json:"last_used_at"`
-	ExpiresAt   *time.Time     `json:"expires_at"`
-	Status      int8           `gorm:"default:1;not null" json:"status"`
-	CreatedAt   time.Time      `json:"created_at"`
-	DeletedAt   gorm.DeletedAt `gorm:"index" json:"-"`
+	ID          uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID      uint64 `gorm:"not null" json:"user_id"`
+	Name        string `gorm:"size:64;not null" json:"name"`
+	KeyPrefix   string `gorm:"size:8;not null" json:"key_prefix"`
+	KeyHash     string `gorm:"size:64;uniqueIndex:uk_key_hash;not null" json:"-"`
+	Permissions string `gorm:"type:json" json:"permissions"`
+	// AllowedIPs is an optional comma-separated IP / CIDR allow-list. Empty
+	// means the key may be used from any address.
+	AllowedIPs string         `gorm:"type:text" json:"allowed_ips"`
+	RateLimit  int            `gorm:"default:100;not null" json:"rate_limit"`
+	LastUsedAt *time.Time     `json:"last_used_at"`
+	ExpiresAt  *time.Time     `json:"expires_at"`
+	Status     int8           `gorm:"default:1;not null" json:"status"`
+	CreatedAt  time.Time      `json:"created_at"`
+	DeletedAt  gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (ApiKey) TableName() string { return "api_keys" }
 
 // WebhookSub is a webhook subscription for outbound event notifications.
 type WebhookSub struct {
-	ID        uint64         `gorm:"primaryKey;autoIncrement" json:"id"`
-	Name      string         `gorm:"size:64;not null" json:"name"`
-	URL       string         `gorm:"size:512;not null" json:"url"`
-	Events    string         `gorm:"type:json;not null" json:"events"` // JSON array of event names
-	Secret    string         `gorm:"size:64" json:"-"`
-	Status    int8           `gorm:"default:1;not null" json:"status"`
-	CreatedBy *uint64        `json:"created_by"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
-	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+	ID              uint64         `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name            string         `gorm:"size:64;not null" json:"name"`
+	URL             string         `gorm:"size:512;not null" json:"url"`
+	Events          string         `gorm:"type:json;not null" json:"events"` // JSON array of event names
+	Secret          string         `gorm:"size:64" json:"-"`
+	SecretRotatedAt *time.Time     `json:"secret_rotated_at"`
+	Status          int8           `gorm:"default:1;not null" json:"status"`
+	CreatedBy       *uint64        `json:"created_by"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+	DeletedAt       gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (WebhookSub) TableName() string { return "webhooks" }

@@ -26,6 +26,8 @@ import {
   getOverview,
   exportLinksCsv,
   renewExpiring,
+  batchOperateLinks,
+  claimLinks,
   fetchTitle,
   importLinks,
   sendVerification,
@@ -86,13 +88,14 @@ const batchMax = computed(() => summary.value.batch_max_urls || 100)
 const list = useListPage<MemberLink>({
   immediate: false,
   perPage: 20,
-  filters: { keyword: '', status: '' },
+  filters: { keyword: '', status: '', group: '' },
   fetcher: (params) =>
     getMyLinks(
       Number(params.page),
       Number(params.per_page),
       String(params.keyword ?? '').trim(),
-      String(params.status ?? '')
+      String(params.status ?? ''),
+      String(params.group ?? '').trim()
     ).then((res) => {
       // 后端已按各行绑定的域名下发 short_url（#30）。这里只在缺失时退回同源拼接，
       // 不再无条件覆盖：覆盖会把绑定自有域名的短链显示成站点默认域名。
@@ -107,10 +110,11 @@ const list = useListPage<MemberLink>({
 const { rows, total, loading, pagerLayoutFull, handleSizeChange } = list
 const keyword = list.filterRef<string>('keyword')
 const statusFilter = list.filterRef<string>('status')
+const groupFilter = list.filterRef<string>('group')
 const handleSearch = list.search
 const handlePageChange = list.handlePageChange
 
-const createForm = reactive({ url: '', title: '', custom: '', expire_days: 0, domain_id: null as number | null, password: '' })
+const createForm = reactive({ url: '', title: '', group_name: '', custom: '', expire_days: 0, domain_id: null as number | null, password: '' })
 // P1-9：管理端配好的域名池，会员端也能选到；加载失败时提示「仅主域名」
 const domains = ref<ActiveDomain[]>([])
 const domainsLoaded = ref(false)
@@ -152,7 +156,8 @@ async function handleCreate() {
       createForm.expire_days,
       createForm.title.trim(),
       createForm.domain_id,
-      createForm.password.trim()
+      createForm.password.trim(),
+      createForm.group_name.trim()
     )
     ElMessage.success('短链创建成功')
     createForm.url = ''
@@ -161,6 +166,7 @@ async function handleCreate() {
     createForm.expire_days = 0
     createForm.domain_id = null
     createForm.password = ''
+    createForm.group_name = ''
     createdResult.value = created.short_url || buildShortUrl(created.uid)
     createdVisible.value = true
     load()
@@ -336,7 +342,7 @@ const expirySaving = ref(false)
 const editVisible = ref(false)
 const editLink = ref<MemberLink | null>(null)
 // expire_days 的 -1 表示「保持原有效期不变」，避免用户仅改标题时把有效期清空
-const editForm = reactive({ long_url: '', title: '', expire_days: -1, password_mode: 'keep' as 'keep' | 'set' | 'clear', password: '' })
+const editForm = reactive({ long_url: '', title: '', group_name: '', expire_days: -1, password_mode: 'keep' as 'keep' | 'set' | 'clear', password: '' })
 const editSaving = ref(false)
 
 /** 把链接当前的 expire_at 换算成可选的有效期天数，无法精确匹配时返回 null */
@@ -352,6 +358,7 @@ async function openEdit(row: MemberLink) {
   editLink.value = row
   editForm.long_url = row.long_url
   editForm.title = row.title || ''
+  editForm.group_name = row.group_name || ''
   // 回填当前有效期，而不是硬编码 0（否则保存会静默清空原有效期）
   editForm.expire_days = daysFromExpireAt(row.expire_at) ?? -1
   editForm.password_mode = 'keep'
@@ -379,6 +386,9 @@ async function saveEdit() {
     if (editForm.password_mode === 'set') payload.password = editForm.password.trim()
     else if (editForm.password_mode === 'clear') payload.password = ''
     await updateLink(editLink.value.id, payload)
+    if ((editLink.value.group_name || '') !== editForm.group_name.trim()) {
+      await batchOperateLinks([editLink.value.id], 'group', { group_name: editForm.group_name.trim() })
+    }
     ElMessage.success('已更新')
     editVisible.value = false
     load()
@@ -698,11 +708,214 @@ async function handleRenewExpiring() {
   }
 }
 
+/* ---------------- 分组 / 批量操作 ---------------- */
+const selectedIds = ref<number[]>([])
+const batchBusy = ref(false)
+
+function handleSelectionChange(selection: MemberLink[]) {
+  selectedIds.value = selection.map((r) => r.id)
+}
+
+function toggleCardSelect(id: number, checked: boolean) {
+  const set = new Set(selectedIds.value)
+  if (checked) set.add(id)
+  else set.delete(id)
+  selectedIds.value = [...set]
+}
+
+function clearSelection() {
+  selectedIds.value = []
+}
+
+async function handleBatchGroup() {
+  if (!selectedIds.value.length) return
+  let groupName: string
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `为选中的 ${selectedIds.value.length} 条短链设置分组（留空表示清除分组）`,
+      '批量设置分组',
+      { confirmButtonText: '保存', cancelButtonText: '取消', inputPlaceholder: '例如：活动 / 社媒 / 产品', inputValue: '' }
+    )
+    groupName = (value || '').trim()
+  } catch {
+    return
+  }
+  batchBusy.value = true
+  try {
+    const res = await batchOperateLinks(selectedIds.value, 'group', { group_name: groupName })
+    ElMessage.success(`已更新 ${res.affected} 条短链的分组`)
+    clearSelection()
+    load()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '批量分组失败')
+  } finally {
+    batchBusy.value = false
+  }
+}
+
+async function handleBatchRenew() {
+  if (!selectedIds.value.length) return
+  try {
+    await ElMessageBox.confirm(`确定将选中的 ${selectedIds.value.length} 条短链续期 30 天吗？`, '批量续期', {
+      confirmButtonText: '续期 30 天',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
+  batchBusy.value = true
+  try {
+    const res = await batchOperateLinks(selectedIds.value, 'renew', { expire_days: 30 })
+    ElMessage.success(`已续期 ${res.affected} 条短链`)
+    clearSelection()
+    load()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '批量续期失败')
+  } finally {
+    batchBusy.value = false
+  }
+}
+
+async function handleBatchDelete() {
+  if (!selectedIds.value.length) return
+  try {
+    await ElMessageBox.confirm(`确定删除选中的 ${selectedIds.value.length} 条短链吗？该操作不可撤销。`, '批量删除确认', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
+  batchBusy.value = true
+  try {
+    const res = await batchOperateLinks(selectedIds.value, 'delete')
+    ElMessage.success(`已删除 ${res.affected} 条短链`)
+    clearSelection()
+    load()
+    loadSummary()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '批量删除失败')
+  } finally {
+    batchBusy.value = false
+  }
+}
+
+/* ---------------- 游客短链认领 ---------------- */
+const GUEST_RECENT_KEY = 'dwz_recent_links'
+const guestUids = ref<string[]>([])
+const claiming = ref(false)
+
+function readGuestUids(): string[] {
+  try {
+    const raw = localStorage.getItem(GUEST_RECENT_KEY)
+    if (!raw) return []
+    const arr = JSON.parse(raw)
+    if (!Array.isArray(arr)) return []
+    const out: string[] = []
+    for (const item of arr) {
+      if (typeof item !== 'string') continue
+      const seg = item.split('?')[0].replace(/\/$/, '').split('/').pop() || ''
+      if (/^[a-z0-5]{6,8}$/.test(seg) && !out.includes(seg)) out.push(seg)
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+function clearGuestUids(uids: string[]) {
+  try {
+    const raw = localStorage.getItem(GUEST_RECENT_KEY)
+    const arr: string[] = raw ? JSON.parse(raw) : []
+    if (!Array.isArray(arr)) return
+    const next = arr.filter((item) => {
+      if (typeof item !== 'string') return false
+      const seg = item.split('?')[0].replace(/\/$/, '').split('/').pop() || ''
+      return !uids.includes(seg)
+    })
+    localStorage.setItem(GUEST_RECENT_KEY, JSON.stringify(next))
+  } catch {
+    /* 忽略隐私模式错误 */
+  }
+}
+
+async function handleClaimGuest() {
+  if (!guestUids.value.length) return
+  claiming.value = true
+  try {
+    const res = await claimLinks(guestUids.value)
+    ElMessage.success(`已保存 ${res.claimed.length} 条游客短链到我的账号`)
+    clearGuestUids([...res.claimed, ...res.skipped])
+    guestUids.value = []
+    load()
+    loadSummary()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '认领失败')
+  } finally {
+    claiming.value = false
+  }
+}
+
+/* ---------------- 导入：拖拽 / 模板 / 仅重试失败行 ---------------- */
+const importFileInput = ref<HTMLInputElement | null>(null)
+const importDragging = ref(false)
+
+function loadImportFile(file: File) {
+  if (file.size > 1024 * 1024) {
+    ElMessage.warning('文件过大（最多 1MB）')
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    importText.value = String(reader.result || '')
+    ElMessage.success(`已读取 ${file.name}`)
+  }
+  reader.onerror = () => ElMessage.error('读取文件失败')
+  reader.readAsText(file)
+}
+
+function handleImportDrop(e: DragEvent) {
+  importDragging.value = false
+  const file = e.dataTransfer?.files?.[0]
+  if (file) loadImportFile(file)
+}
+
+function handleImportFileChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file) loadImportFile(file)
+  input.value = ''
+}
+
+function downloadImportTemplate() {
+  const csv = 'url,title,custom,expire_days\nhttps://example.com/a,示例标题,,7\n'
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = 'dwz-import-template.csv'
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
+function retryFailedImport() {
+  const failed = importResults.value.filter((r) => r.error && r.url)
+  if (!failed.length) {
+    ElMessage.info('没有失败行需要重试')
+    return
+  }
+  importText.value = failed.map((r) => r.url).join('\n')
+  importResults.value = []
+  ElMessage.info(`已填入 ${failed.length} 条失败网址，可修改后重新导入`)
+}
+
 // 会员端登录态是在挂载后异步确认的：登录态就绪前不发列表请求，
 // 否则首次请求会因缺少 token 直接 401（useListPage 的自动加载已关闭）。
 onMounted(async () => {
   const s = await fetchSession()
   member.value = s.member
+  guestUids.value = readGuestUids()
   // 登录态就绪后再从地址栏还原筛选并加载列表
   list.hydrateFromUrl()
   void list.load()
@@ -739,6 +952,12 @@ onMounted(async () => {
         <el-button size="small" type="primary" plain :loading="verifying" @click="handleSendVerification">发送验证邮件</el-button>
       </div>
 
+      <!-- 游客短链认领 -->
+      <div v-if="guestUids.length && activeTab === 'overview'" class="claim-banner" role="status">
+        <span>发现 <strong>{{ guestUids.length }}</strong> 条你在本机生成的游客短链，登录后可保存到账号统一管理。</span>
+        <el-button size="small" type="primary" :loading="claiming" @click="handleClaimGuest">保存到我的短链</el-button>
+      </div>
+
       <!-- 概览 -->
       <div v-if="activeTab === 'overview'" class="summary-grid">
         <div class="summary-card">
@@ -772,6 +991,7 @@ onMounted(async () => {
           <el-button class="fetch-title-btn" :loading="fetchingTitle" @click="handleFetchTitle">获取标题</el-button>
         </div>
         <div class="create-row create-row-options">
+          <el-input v-model="createForm.group_name" placeholder="分组（可选）" maxlength="32" class="group-input" />
           <el-input v-model="createForm.custom" placeholder="自定义短码（可选）" class="custom-input" />
           <el-input
             v-model="createForm.password"
@@ -826,6 +1046,7 @@ onMounted(async () => {
               <el-option label="已过期" value="expired" />
               <el-option label="已禁用" value="disabled" />
             </el-select>
+            <el-input v-model="groupFilter" placeholder="分组筛选" clearable class="group-filter-input" @keyup.enter="handleSearch" @clear="handleSearch" />
             <el-button type="primary" @click="handleSearch">搜索</el-button>
             <el-button type="warning" plain @click="handleRenewExpiring">一键续期</el-button>
             <el-button @click="handleExport">导出 CSV</el-button>
@@ -833,7 +1054,15 @@ onMounted(async () => {
             <el-button :icon="Refresh" circle aria-label="刷新列表" @click="load" />
           </div>
         </div>
-        <el-table v-loading="loading" :data="rows" stripe class="desktop-table">
+        <div v-if="selectedIds.length" class="batch-bar" role="region" aria-label="批量操作">
+          <span class="batch-bar__count">已选 <b class="mono">{{ selectedIds.length }}</b> 条</span>
+          <el-button size="small" :loading="batchBusy" @click="handleBatchGroup">批量改分组</el-button>
+          <el-button size="small" :loading="batchBusy" @click="handleBatchRenew">批量续期 30 天</el-button>
+          <el-button size="small" type="danger" plain :loading="batchBusy" @click="handleBatchDelete">批量删除</el-button>
+          <el-button size="small" text @click="clearSelection">取消选择</el-button>
+        </div>
+        <el-table v-loading="loading" :data="rows" stripe class="desktop-table" @selection-change="handleSelectionChange">
+          <el-table-column type="selection" width="44" />
           <el-table-column label="短链" min-width="200">
             <template #default="{ row }">
               <a :href="row.short_url" target="_blank" rel="noopener" class="short-link">{{ row.short_url }}</a>
@@ -846,6 +1075,12 @@ onMounted(async () => {
                 <span class="long">{{ row.long_url }}</span>
               </div>
               <span v-else class="long">{{ row.long_url }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="分组" width="110">
+            <template #default="{ row }">
+              <el-tag v-if="row.group_name" size="small" effect="plain" round>{{ row.group_name }}</el-tag>
+              <span v-else class="group-empty">—</span>
             </template>
           </el-table-column>
           <el-table-column prop="clicks" label="点击" width="80" align="center" />
@@ -898,12 +1133,20 @@ onMounted(async () => {
         <div class="link-cards" aria-label="短链卡片列表">
           <div v-for="row in rows" :key="row.id" class="link-card">
             <div class="link-card__head">
+              <el-checkbox
+                :model-value="selectedIds.includes(row.id)"
+                aria-label="选择短链"
+                @change="(v: string | number | boolean) => toggleCardSelect(row.id, Boolean(v))"
+              />
               <a :href="row.short_url" target="_blank" rel="noopener" class="short-link">{{ row.short_url }}</a>
               <el-tag v-if="isExpired(row.expire_at)" size="small" type="danger" effect="plain">已过期</el-tag>
               <el-tag v-else-if="row.expire_at" size="small" :type="expiryDaysLeft(row.expire_at) <= 7 ? 'danger' : 'warning'" effect="plain">{{ expiryLabel(row.expire_at) }}</el-tag>
               <el-tag v-else size="small" type="info" effect="plain">永久</el-tag>
             </div>
-            <div class="link-card__title">{{ row.title || '未命名短链' }}</div>
+            <div class="link-card__title">
+              {{ row.title || '未命名短链' }}
+              <el-tag v-if="row.group_name" size="small" effect="plain" round>{{ row.group_name }}</el-tag>
+            </div>
             <div class="link-card__url">{{ row.long_url }}</div>
             <div class="link-card__meta">
               <span>点击 <b class="mono">{{ row.clicks }}</b></span>
@@ -1181,6 +1424,24 @@ onMounted(async () => {
 
     <el-dialog v-model="importVisible" title="导入短链 (CSV)" width="560px" :close-on-click-modal="false">
       <p class="field-meta">每行一条：<code class="mono">url,标题,自定义短码,有效期天数</code></p>
+      <div
+        class="import-drop"
+        :class="{ 'is-dragging': importDragging }"
+        role="button"
+        tabindex="0"
+        @click="importFileInput?.click()"
+        @keyup.enter="importFileInput?.click()"
+        @dragover.prevent="importDragging = true"
+        @dragleave.prevent="importDragging = false"
+        @drop.prevent="handleImportDrop"
+      >
+        <span>拖拽 CSV / TXT 文件到这里，或点击选择文件</span>
+        <input ref="importFileInput" type="file" accept=".csv,.txt,text/csv,text/plain" hidden @change="handleImportFileChange" />
+      </div>
+      <div class="import-tools">
+        <el-button size="small" text @click="downloadImportTemplate">下载 CSV 模板</el-button>
+        <span class="import-tools__hint">UTF-8 编码，最多按后台批量上限处理</span>
+      </div>
       <el-input
         v-model="importText"
         type="textarea"
@@ -1198,6 +1459,7 @@ onMounted(async () => {
       </div>
       <template #footer>
         <el-button @click="importVisible = false">关闭</el-button>
+        <el-button v-if="importResults.some((r) => r.error)" :disabled="importing" @click="retryFailedImport">仅重试失败行</el-button>
         <el-button type="primary" :loading="importing" @click="submitImport">开始导入</el-button>
       </template>
     </el-dialog>
@@ -1212,6 +1474,9 @@ onMounted(async () => {
         </el-form-item>
         <el-form-item label="标题（可选）">
           <el-input v-model="editForm.title" placeholder="给这条短链起个名字" maxlength="64" />
+        </el-form-item>
+        <el-form-item label="分组（可选）">
+          <el-input v-model="editForm.group_name" placeholder="例如：活动 / 社媒 / 产品" maxlength="32" />
         </el-form-item>
         <el-form-item label="访问密码">
           <el-select v-model="editForm.password_mode" style="width: 100%">
@@ -1513,5 +1778,64 @@ html.dark .expire-banner { background: #261b0c; border-color: #5c4420; color: #f
   .data-grid { grid-template-columns: 1fr; }
   .desktop-table { display: none; }
   .link-cards { display: grid; gap: 10px; margin-top: 12px; }
+}
+
+/* 游客认领 */
+.claim-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--dwz-brand-soft);
+  border: 1px solid color-mix(in srgb, var(--dwz-petrol) 25%, var(--dwz-line));
+  color: var(--dwz-petrol);
+  font-size: 12.5px;
+}
+
+/* 分组与批量操作 */
+.group-input { width: 150px; }
+.group-filter-input { width: 130px; }
+.group-empty { color: var(--dwz-text-dim); }
+.batch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--dwz-petrol) 25%, var(--dwz-line));
+  border-radius: 10px;
+  background: var(--dwz-brand-soft);
+}
+.batch-bar__count { font-size: 12.5px; color: var(--dwz-petrol); font-weight: 650; margin-right: 4px; }
+.batch-bar .el-button { margin-left: 0; }
+.link-card__title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* 导入拖拽 */
+.import-drop {
+  margin: 10px 0 6px;
+  padding: 18px 14px;
+  border: 1px dashed color-mix(in srgb, var(--dwz-petrol) 40%, var(--dwz-line));
+  border-radius: 10px;
+  background: var(--dwz-surface-2);
+  color: var(--dwz-text-dim);
+  font-size: 12.5px;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.import-drop:hover, .import-drop.is-dragging {
+  border-color: var(--dwz-petrol);
+  background: var(--dwz-brand-soft);
+  color: var(--dwz-petrol);
+}
+.import-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.import-tools__hint { font-size: 11px; color: var(--dwz-text-dim); }
+@media (max-width: 640px) {
+  .group-input, .group-filter-input { width: 100%; }
 }
 </style>

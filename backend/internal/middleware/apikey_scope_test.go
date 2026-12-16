@@ -31,10 +31,11 @@ func (f *fakeApiKeyRepo) FindByHash(string) (*model.ApiKey, error) {
 	}
 	return f.record, nil
 }
-func (f *fakeApiKeyRepo) FindByPrefix(string) ([]model.ApiKey, error) { return nil, nil }
-func (f *fakeApiKeyRepo) FindByID(uint64) (*model.ApiKey, error)      { return nil, nil }
-func (f *fakeApiKeyRepo) ListByUser(uint64) ([]model.ApiKey, error)   { return nil, nil }
-func (f *fakeApiKeyRepo) Revoke(uint64) error                         { return nil }
+func (f *fakeApiKeyRepo) FindByPrefix(string) ([]model.ApiKey, error)       { return nil, nil }
+func (f *fakeApiKeyRepo) FindByID(uint64) (*model.ApiKey, error)            { return nil, nil }
+func (f *fakeApiKeyRepo) ListByUser(uint64) ([]model.ApiKey, error)         { return nil, nil }
+func (f *fakeApiKeyRepo) Revoke(uint64) error                               { return nil }
+func (f *fakeApiKeyRepo) UpdateFields(uint64, map[string]interface{}) error { return nil }
 func (f *fakeApiKeyRepo) UpdateLastUsed(uint64) error {
 	f.lastUsedCalls++
 	return nil

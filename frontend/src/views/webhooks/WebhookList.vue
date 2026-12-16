@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Plus, Delete, Refresh, Promotion } from '@element-plus/icons-vue'
+import { Plus, Delete, Refresh, Promotion, Key } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import WebhookDeliveryList from './WebhookDeliveryList.vue'
 import {
@@ -10,6 +10,7 @@ import {
   createWebhook,
   removeWebhook,
   pingWebhook,
+  rotateWebhookSecret,
   WEBHOOK_EVENTS,
   type WebhookSub
 } from '@/api/webhooks'
@@ -120,6 +121,29 @@ async function handlePing(row: WebhookSub) {
   }
 }
 
+async function handleRotateSecret(row: WebhookSub) {
+  try {
+    await ElMessageBox.confirm(
+      `确定轮换 Webhook「${row.name}」的签名密钥吗？轮换后旧密钥立即失效，接收端需要同步更新为新密钥。`,
+      '轮换签名密钥',
+      { confirmButtonText: '确认轮换', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await rotateWebhookSecret(row.id)
+    await ElMessageBox.alert(
+      `新签名密钥（仅展示一次，请立即保存）：\n${res.secret}`,
+      '签名密钥已轮换',
+      { confirmButtonText: '我已保存', type: 'success' }
+    )
+    loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '轮换失败')
+  }
+}
+
 async function handleRemove(row: WebhookSub) {
   try {
     await ElMessageBox.confirm(
@@ -187,11 +211,14 @@ onMounted(() => loadData(false))
               <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="140" fixed="right" align="center">
+          <el-table-column label="操作" width="170" fixed="right" align="center">
             <template #default="{ row }">
               <div class="op-row">
                 <button class="mini-btn" aria-label="测试 Ping" :disabled="pinging" title="测试 Ping" @click="handlePing(row as WebhookSub)">
                   <el-icon :size="13"><Promotion /></el-icon>
+                </button>
+                <button class="mini-btn" aria-label="轮换签名密钥" title="轮换签名密钥" @click="handleRotateSecret(row as WebhookSub)">
+                  <el-icon :size="13"><Key /></el-icon>
                 </button>
                 <button class="mini-btn mini-btn--danger" aria-label="删除订阅" @click="handleRemove(row as WebhookSub)">
                   <el-icon :size="13"><Delete /></el-icon>

@@ -146,3 +146,24 @@ func (h *WebhookHandler) Delete(c *gin.Context) {
 	auditLog(c, h.auditSvc, "webhook", "webhook_delete", id, "")
 	pkg.Success(c, nil)
 }
+
+// RotateSecret replaces the webhook signing secret and returns the new secret
+// once so the operator can update the receiver.
+func (h *WebhookHandler) RotateSecret(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
+		return
+	}
+	sub, err := h.svc.RotateSecret(id)
+	if err != nil {
+		if errors.Is(err, service.ErrWebhookNotFound) {
+			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "webhook not found")
+			return
+		}
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "rotate secret failed")
+		return
+	}
+	auditLog(c, h.auditSvc, "webhook", "webhook_rotate_secret", sub.ID, "")
+	pkg.Success(c, gin.H{"id": sub.ID, "secret": sub.Secret, "secret_rotated_at": sub.SecretRotatedAt})
+}

@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"net"
 	"strings"
 	"time"
 
@@ -35,8 +37,14 @@ type ApiKeyCreateResult struct {
 }
 
 type ApiKeyService interface {
-	Create(userID uint64, name string, permissions string, rateLimit int, expiresAt *time.Time) (*ApiKeyCreateResult, error)
+	// Create mints a key; the optional trailing argument is an IP / CIDR
+	// allow-list (comma separated, empty = unrestricted).
+	Create(userID uint64, name string, permissions string, rateLimit int, expiresAt *time.Time, allowedIPs ...string) (*ApiKeyCreateResult, error)
 	List(userID uint64) ([]model.ApiKey, error)
+	// RotateAs replaces the key material and returns the new plaintext once.
+	RotateAs(actorID, id uint64) (*ApiKeyCreateResult, error)
+	// UpdateAllowedIPsAs edits the key's IP allow-list (empty clears it).
+	UpdateAllowedIPsAs(actorID, id uint64, allowedIPs string) (*model.ApiKey, error)
 
 	// Revoke and GetByID are the original, ownership-blind operations. They are
 	// kept for internal/background callers; HTTP handlers must use the *As
@@ -113,20 +121,65 @@ func (s *apiKeyService) assertCanTouch(actorID uint64, key *model.ApiKey) error 
 	return ErrApiKeyForbidden
 }
 
-func (s *apiKeyService) Create(userID uint64, name string, permissions string, rateLimit int, expiresAt *time.Time) (*ApiKeyCreateResult, error) {
-	// Generate a random key: dwz_ prefix + 32 random hex chars
+// generateAPIKey returns a fresh plaintext key and its hash/prefix.
+func generateAPIKey() (plain, hash, prefix string, err error) {
 	randomBytes := make([]byte, 16)
-	if _, err := rand.Read(randomBytes); err != nil {
+	if _, err = rand.Read(randomBytes); err != nil {
+		return "", "", "", err
+	}
+	plain = "dwz_" + hex.EncodeToString(randomBytes)
+	sum := sha256.Sum256([]byte(plain))
+	return plain, hex.EncodeToString(sum[:]), plain[:8], nil
+}
+
+// NormalizeAllowedIPs validates a comma/space separated IP or CIDR list and
+// returns its canonical comma-separated form. Empty input yields "".
+func NormalizeAllowedIPs(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	fields := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\n' || r == '\t' || r == ';'
+	})
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		if strings.Contains(f, "/") {
+			ip, _, err := net.ParseCIDR(f)
+			if err != nil {
+				return "", fmt.Errorf("invalid CIDR %q", f)
+			}
+			out = append(out, ip.String()+"/"+strings.SplitN(f, "/", 2)[1])
+		} else {
+			ip := net.ParseIP(f)
+			if ip == nil {
+				return "", fmt.Errorf("invalid IP %q", f)
+			}
+			out = append(out, ip.String())
+		}
+	}
+	if len(out) > 50 {
+		return "", errors.New("too many allowed IP entries (max 50)")
+	}
+	return strings.Join(out, ","), nil
+}
+
+func (s *apiKeyService) Create(userID uint64, name string, permissions string, rateLimit int, expiresAt *time.Time, allowedIPs ...string) (*ApiKeyCreateResult, error) {
+	plainText, keyHash, prefix, err := generateAPIKey()
+	if err != nil {
 		return nil, err
 	}
-	plainText := "dwz_" + hex.EncodeToString(randomBytes)
-
-	// Hash the full key with SHA-256
-	hash := sha256.Sum256([]byte(plainText))
-	keyHash := hex.EncodeToString(hash[:])
-
-	// Prefix is first 8 chars for display
-	prefix := plainText[:8]
+	var normalizedIPs string
+	if len(allowedIPs) > 0 && strings.TrimSpace(allowedIPs[0]) != "" {
+		normalizedIPs, err = NormalizeAllowedIPs(allowedIPs[0])
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	if rateLimit <= 0 {
 		rateLimit = 100
@@ -142,6 +195,7 @@ func (s *apiKeyService) Create(userID uint64, name string, permissions string, r
 		KeyPrefix:   prefix,
 		KeyHash:     keyHash,
 		Permissions: permissions,
+		AllowedIPs:  normalizedIPs,
 		RateLimit:   rateLimit,
 		ExpiresAt:   expiresAt,
 		Status:      1,
@@ -176,6 +230,62 @@ func (s *apiKeyService) Revoke(id uint64) error {
 
 func (s *apiKeyService) GetByID(id uint64) (*model.ApiKey, error) {
 	return s.repo.FindByID(id)
+}
+
+// RotateAs replaces the key material for an existing key. The old plaintext
+// stops working immediately; the new one is returned once.
+func (s *apiKeyService) RotateAs(actorID, id uint64) (*ApiKeyCreateResult, error) {
+	key, err := s.repo.FindByID(id)
+	if err != nil {
+		return nil, ErrApiKeyNotFound
+	}
+	if err := s.assertCanTouch(actorID, key); err != nil {
+		return nil, err
+	}
+	if key.Status != 1 {
+		return nil, errors.New("api key is revoked")
+	}
+	plain, hash, prefix, err := generateAPIKey()
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateFields(id, map[string]interface{}{
+		"key_hash":   hash,
+		"key_prefix": prefix,
+	}); err != nil {
+		return nil, err
+	}
+	key.KeyHash = hash
+	key.KeyPrefix = prefix
+	return &ApiKeyCreateResult{
+		ID:        key.ID,
+		Name:      key.Name,
+		ApiKey:    plain,
+		KeyPrefix: prefix,
+		ExpiresAt: key.ExpiresAt,
+		RateLimit: key.RateLimit,
+		Key:       key,
+		PlainText: plain,
+	}, nil
+}
+
+func (s *apiKeyService) UpdateAllowedIPsAs(actorID, id uint64, allowedIPs string) (*model.ApiKey, error) {
+	key, err := s.repo.FindByID(id)
+	if err != nil {
+		return nil, ErrApiKeyNotFound
+	}
+	if err := s.assertCanTouch(actorID, key); err != nil {
+		return nil, err
+	}
+	normalized, err := NormalizeAllowedIPs(allowedIPs)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateFields(id, map[string]interface{}{"allowed_ips": normalized}); err != nil {
+		return nil, err
+	}
+	key.AllowedIPs = normalized
+	return key, nil
 }
 
 // RevokeAs revokes a key only when the acting administrator owns it (or is a

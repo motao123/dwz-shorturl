@@ -16,6 +16,9 @@ type ApiKeyRepo interface {
 	ListByUser(userID uint64) ([]model.ApiKey, error)
 	Revoke(id uint64) error
 	UpdateLastUsed(id uint64) error
+	// UpdateFields applies a partial column update (used for key rotation and
+	// IP allow-list edits).
+	UpdateFields(id uint64, updates map[string]interface{}) error
 }
 
 type apiKeyRepo struct {
@@ -67,4 +70,8 @@ func (r *apiKeyRepo) Revoke(id uint64) error {
 func (r *apiKeyRepo) UpdateLastUsed(id uint64) error {
 	now := time.Now()
 	return r.db.Model(&model.ApiKey{}).Where("id = ?", id).Update("last_used_at", now).Error
+}
+
+func (r *apiKeyRepo) UpdateFields(id uint64, updates map[string]interface{}) error {
+	return r.db.Model(&model.ApiKey{}).Where("id = ?", id).Updates(updates).Error
 }

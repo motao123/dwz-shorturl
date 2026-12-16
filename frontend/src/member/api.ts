@@ -183,6 +183,7 @@ export interface MemberLink {
   created_at: string
   short_url?: string
   has_password?: boolean
+  group_name?: string | null
 }
 
 export function buildShortUrl(uid: string): string {
@@ -253,11 +254,38 @@ export async function exportLinksCsv(): Promise<void> {
   URL.revokeObjectURL(url)
 }
 
-export async function getMyLinks(page = 1, perPage = 20, keyword = '', status = ''): Promise<{ list: MemberLink[]; total: number }> {
+export async function getMyLinks(
+  page = 1,
+  perPage = 20,
+  keyword = '',
+  status = '',
+  group = ''
+): Promise<{ list: MemberLink[]; total: number }> {
   const q = new URLSearchParams({ page: String(page), per_page: String(perPage) })
   if (keyword) q.set('keyword', keyword)
   if (status) q.set('status', status)
+  if (group) q.set('group', group)
   return go(`/member/api/links?${q.toString()}`)
+}
+
+/** 批量操作（改分组 / 续期 / 删除） */
+export async function batchOperateLinks(
+  ids: number[],
+  action: 'group' | 'renew' | 'delete',
+  opts: { group_name?: string; expire_days?: number } = {}
+): Promise<{ affected: number }> {
+  return go('/member/api/links/batch-action', {
+    method: 'POST',
+    body: JSON.stringify({ ids, action, ...opts })
+  })
+}
+
+/** 认领游客在本机生成的短链 */
+export async function claimLinks(uids: string[]): Promise<{ claimed: string[]; skipped: string[]; failed: string[] }> {
+  return go('/member/api/links/claim', {
+    method: 'POST',
+    body: JSON.stringify({ uids })
+  })
 }
 
 /** 获取目标网页标题 */
@@ -275,13 +303,15 @@ export async function createLink(
   expireDays = 0,
   title = '',
   domainId?: number | null,
-  password = ''
+  password = '',
+  groupName = ''
 ): Promise<MemberLink> {
   return go('/member/api/links', {
     method: 'POST',
     body: JSON.stringify({
       url,
       title,
+      group_name: groupName,
       custom,
       expire_days: expireDays,
       domain_id: domainId ?? null,

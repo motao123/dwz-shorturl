@@ -22,6 +22,7 @@ func NewMemberApiHandler(svc service.MemberApiService) *MemberApiHandler {
 type MemberCreateLinkRequest struct {
 	URL        string `json:"url" binding:"required"`
 	Title      string `json:"title"`
+	GroupName  string `json:"group_name"`
 	Custom     string `json:"custom"`
 	ExpireDays int    `json:"expire_days"`
 	Password   string `json:"password"`
@@ -82,7 +83,7 @@ func (h *MemberApiHandler) Overview(c *gin.Context) {
 func (h *MemberApiHandler) ListLinks(c *gin.Context) {
 	memberID := c.GetUint64("member_id")
 	page, perPage := pkg.ParsePagination(c)
-	list, total, err := h.svc.ListLinks(memberID, page, perPage, c.Query("keyword"), c.Query("status"))
+	list, total, err := h.svc.ListLinks(memberID, page, perPage, c.Query("keyword"), c.Query("status"), c.Query("group"))
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
 		return
@@ -97,7 +98,7 @@ func (h *MemberApiHandler) CreateLink(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "url 不能为空")
 		return
 	}
-	record, err := h.svc.CreateLink(memberID, req.URL, req.Title, req.Custom, req.ExpireDays, c.ClientIP(), req.Password, req.DomainID)
+	record, err := h.svc.CreateLink(memberID, req.URL, req.Title, req.Custom, req.ExpireDays, c.ClientIP(), req.Password, req.DomainID, req.GroupName)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -402,4 +403,47 @@ func (h *MemberApiHandler) DeleteLink(c *gin.Context) {
 		return
 	}
 	pkg.Success(c, gin.H{"deleted": true, "public_sync": true})
+}
+
+type MemberBatchRequest struct {
+	IDs        []uint64 `json:"ids" binding:"required"`
+	Action     string   `json:"action" binding:"required"`
+	GroupName  string   `json:"group_name"`
+	ExpireDays int      `json:"expire_days"`
+}
+
+// BatchLinks applies group / delete / renew to selected links owned by the member.
+func (h *MemberApiHandler) BatchLinks(c *gin.Context) {
+	memberID := c.GetUint64("member_id")
+	var req MemberBatchRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "ids 与 action 不能为空")
+		return
+	}
+	affected, err := h.svc.BatchOperate(memberID, req.IDs, req.Action, req.GroupName, req.ExpireDays)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
+		return
+	}
+	pkg.Success(c, gin.H{"affected": affected})
+}
+
+type MemberClaimRequest struct {
+	UIDs []string `json:"uids" binding:"required"`
+}
+
+// ClaimLinks saves guest-created short links to the member's account.
+func (h *MemberApiHandler) ClaimLinks(c *gin.Context) {
+	memberID := c.GetUint64("member_id")
+	var req MemberClaimRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "uids 不能为空")
+		return
+	}
+	result, err := h.svc.ClaimLinks(memberID, req.UIDs)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
+		return
+	}
+	pkg.Success(c, result)
 }

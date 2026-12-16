@@ -17,6 +17,7 @@ type ShortUrlFilters struct {
 	CreatedBy  *uint64
 	MemberID   *uint64
 	APIKeyID   *uint64
+	GroupName  string
 	DateFrom   *time.Time
 	DateTo     *time.Time
 	Sort       string
@@ -310,6 +311,9 @@ func (r *shortUrlRepo) List(page, perPage int, filters ShortUrlFilters) ([]model
 	}
 	if filters.APIKeyID != nil {
 		query = query.Where("api_key_id = ?", *filters.APIKeyID)
+	}
+	if filters.GroupName != "" {
+		query = query.Where("group_name = ?", filters.GroupName)
 	}
 	if filters.DateFrom != nil {
 		query = query.Where("created_at >= ?", *filters.DateFrom)

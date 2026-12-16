@@ -68,3 +68,8 @@ export const WEBHOOK_EVENTS = [
   { value: 'link.created', label: '短链创建 (link.created)' },
   { value: 'link.clicked', label: '短链点击 (link.clicked)' }
 ]
+
+/** 轮换签名密钥：返回新的 secret（仅此一次） */
+export function rotateWebhookSecret(id: number): Promise<{ id: number; secret: string; secret_rotated_at: string }> {
+  return request.post<{ id: number; secret: string; secret_rotated_at: string }>(`/webhooks/${id}/rotate-secret`)
+}

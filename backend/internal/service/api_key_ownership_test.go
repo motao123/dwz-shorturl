@@ -31,7 +31,8 @@ func (r *ownerStubRepo) Revoke(id uint64) error {
 	r.revokedID = id
 	return r.revokeErr
 }
-func (r *ownerStubRepo) UpdateLastUsed(uint64) error { return nil }
+func (r *ownerStubRepo) UpdateLastUsed(uint64) error                       { return nil }
+func (r *ownerStubRepo) UpdateFields(uint64, map[string]interface{}) error { return nil }
 
 func newOwnerSvc(repo *ownerStubRepo, superAdmins ...uint64) *apiKeyService {
 	svc := NewApiKeyService(repo)

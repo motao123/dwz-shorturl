@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -31,6 +32,9 @@ type WebhookService interface {
 	Dispatch(event string, payload map[string]interface{})
 	TestPing(webhookID uint64) (*model.WebhookDelivery, error)
 	RetryDelivery(deliveryID uint64) (*model.WebhookDelivery, error)
+	// RotateSecret generates a new HMAC signing secret and returns the updated
+	// subscription (the caller surfaces sub.Secret once).
+	RotateSecret(webhookID uint64) (*model.WebhookSub, error)
 	ListDeliveries(page, perPage int, filters repository.WebhookDeliveryFilters) ([]model.WebhookDelivery, int64, error)
 }
 
@@ -267,4 +271,27 @@ func subscribed(eventsJSON, event string) bool {
 		}
 	}
 	return false
+}
+
+// RotateSecret replaces the signing secret with 32 random bytes (hex, 64 chars).
+func (s *webhookService) RotateSecret(webhookID uint64) (*model.WebhookSub, error) {
+	sub, err := s.repo.FindByID(webhookID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrWebhookNotFound
+		}
+		return nil, err
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return nil, err
+	}
+	secret := hex.EncodeToString(buf)
+	if err := s.repo.UpdateSecret(webhookID, secret); err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	sub.Secret = secret
+	sub.SecretRotatedAt = &now
+	return sub, nil
 }

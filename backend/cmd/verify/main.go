@@ -214,6 +214,38 @@ func main() {
 		check("P1 会员编辑清除密码", status == 200, fmt.Sprintf("status=%d body=%.200s", status, body))
 	}
 
+	// 9b. Member group / batch operations / guest claim
+	if created.Data.ID > 0 {
+		status, _, body = doJSON("PUT", fmt.Sprintf("/member/api/links/%d", created.Data.ID), memberToken, map[string]any{})
+		_ = body
+		status, _, body = doJSON("POST", "/member/api/links/batch-action", memberToken, map[string]any{
+			"ids": []uint64{created.Data.ID}, "action": "group", "group_name": "活动",
+		})
+		check("P2 会员分组: 批量设置分组", status == 200 && strings.Contains(string(body), `"affected":1`), fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, body = doJSON("GET", "/member/api/links?group=%E6%B4%BB%E5%8A%A8", memberToken, nil)
+		check("P2 会员分组: 按分组筛选命中", status == 200 && strings.Contains(string(body), created.Data.UID), fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, body = doJSON("POST", "/member/api/links/batch-action", memberToken, map[string]any{
+			"ids": []uint64{created.Data.ID}, "action": "renew", "expire_days": 30,
+		})
+		check("P2 会员批量操作: 批量续期", status == 200 && strings.Contains(string(body), `"affected":1`), fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, body = doJSON("POST", "/member/api/links/batch-action", memberToken, map[string]any{
+			"ids": []uint64{created.Data.ID}, "action": "delete",
+		})
+		check("P2 会员批量操作: 批量删除", status == 200 && strings.Contains(string(body), `"affected":1`), fmt.Sprintf("status=%d body=%.200s", status, body))
+	}
+	status, _, body = doJSON("POST", "/member/api/links/claim", memberToken, map[string]any{"uids": []string{"abc126", "zzzzzz"}})
+	var claim struct {
+		Data struct {
+			Claimed []string `json:"claimed"`
+			Failed  []string `json:"failed"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &claim)
+	check("P2 游客短链认领: 游客链接转入当前会员", status == 200 && len(claim.Data.Claimed) == 1 && claim.Data.Claimed[0] == "abc126" && len(claim.Data.Failed) == 1,
+		fmt.Sprintf("status=%d body=%.200s", status, body))
+	status, _, body = doJSON("GET", "/member/api/links?keyword=abc126", memberToken, nil)
+	check("P2 游客短链认领: 认领后出现在我的短链", status == 200 && strings.Contains(string(body), "abc126"), fmt.Sprintf("status=%d body=%.200s", status, body))
+
 	// 10. Public API CRUD + scopes
 	status, _, body = doJSONWithHeader("POST", "/public/api/short-urls", "X-API-Key", keyAll, map[string]any{"url": "https://example.com/verify-public-api"})
 	var pubCreated struct {
@@ -237,6 +269,54 @@ func main() {
 		check("P1 公共 API 删除", status == 200, fmt.Sprintf("status=%d body=%.200s", status, body))
 		status, _, _ = doJSONWithHeader("GET", "/public/api/short-urls/"+uid, "X-API-Key", keyAll, nil)
 		check("P1 公共 API 删除后不可见", status == 404, fmt.Sprintf("status=%d", status))
+	}
+
+	// 11. Webhook secret rotation
+	status, _, body = doJSON("POST", "/admin/api/webhooks/1/rotate-secret", adminToken, nil)
+	var rotated struct {
+		Data struct {
+			Secret string `json:"secret"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &rotated)
+	check("P2 Webhook 签名密钥轮换: 返回新密钥且旧密钥失效", status == 200 && len(rotated.Data.Secret) == 64 && rotated.Data.Secret != "old-secret-value", fmt.Sprintf("status=%d body=%.200s", status, body))
+
+	// 12. API Key IP allow-list + rotation
+	status, _, body = doJSON("POST", "/admin/api/api-keys", adminToken, map[string]any{
+		"name": "verify-ip-key", "permissions": `["*"]`, "rate_limit": 1000, "allowed_ips": "127.0.0.1",
+	})
+	var keyCreated struct {
+		Data struct {
+			ID     uint64 `json:"id"`
+			ApiKey string `json:"api_key"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(body, &keyCreated)
+	check("P2 API Key IP 白名单: 创建带白名单密钥", status == 200 && keyCreated.Data.ID > 0 && keyCreated.Data.ApiKey != "", fmt.Sprintf("status=%d body=%.200s", status, body))
+	if keyCreated.Data.ID > 0 && keyCreated.Data.ApiKey != "" {
+		oldKey := keyCreated.Data.ApiKey
+		status, _, _ = doJSONWithHeader("GET", "/public/api/short-urls", "X-API-Key", oldKey, nil)
+		check("P2 API Key IP 白名单: 命中白名单放行", status == 200, fmt.Sprintf("status=%d", status))
+		status, _, body = doJSON("PUT", fmt.Sprintf("/admin/api/api-keys/%d/ips", keyCreated.Data.ID), adminToken, map[string]any{"allowed_ips": "10.0.0.0/8"})
+		check("P2 API Key IP 白名单: 更新白名单", status == 200 && strings.Contains(string(body), "10.0.0.0/8"), fmt.Sprintf("status=%d body=%.200s", status, body))
+		status, _, _ = doJSONWithHeader("GET", "/public/api/short-urls", "X-API-Key", oldKey, nil)
+		check("P2 API Key IP 白名单: 不在白名单拒绝 403", status == 403, fmt.Sprintf("status=%d", status))
+		status, _, body = doJSON("PUT", fmt.Sprintf("/admin/api/api-keys/%d/ips", keyCreated.Data.ID), adminToken, map[string]any{"allowed_ips": "127.0.0.1"})
+		_ = body
+		status, _, body = doJSON("POST", fmt.Sprintf("/admin/api/api-keys/%d/rotate", keyCreated.Data.ID), adminToken, nil)
+		var keyRotated struct {
+			Data struct {
+				ApiKey string `json:"api_key"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(body, &keyRotated)
+		check("P2 API Key 轮换: 返回新明文", status == 200 && keyRotated.Data.ApiKey != "" && keyRotated.Data.ApiKey != oldKey, fmt.Sprintf("status=%d body=%.200s", status, body))
+		if keyRotated.Data.ApiKey != "" {
+			status, _, _ = doJSONWithHeader("GET", "/public/api/short-urls", "X-API-Key", oldKey, nil)
+			check("P2 API Key 轮换: 旧密钥立即失效", status == 401, fmt.Sprintf("status=%d", status))
+			status, _, _ = doJSONWithHeader("GET", "/public/api/short-urls", "X-API-Key", keyRotated.Data.ApiKey, nil)
+			check("P2 API Key 轮换: 新密钥可用", status == 200, fmt.Sprintf("status=%d", status))
+		}
 	}
 
 	fmt.Printf("\nSUMMARY passed=%d failed=%d\n", passed, failed)
@@ -350,6 +430,10 @@ func seedFixtures(db *gorm.DB, memberID uint64) {
 	db.Exec("DELETE FROM violation_reviews")
 	db.Exec("INSERT INTO violation_reviews (url, reason, ip, reviewed, created_at) VALUES ('https://bad.example/x','verify',  '127.0.0.1', 0, NOW()), ('https://bad.example/y','verify','127.0.0.1',0,NOW())")
 
+	// webhook subscription for secret rotation
+	db.Exec("DELETE FROM webhooks WHERE id = 1")
+	db.Exec("INSERT INTO webhooks (id, name, url, events, secret, status, created_at, updated_at) VALUES (1, 'verify-hook', 'https://example.com/hook', '[\"link.created\"]', 'old-secret-value', 1, NOW(), NOW())")
+
 	// failed webhook delivery within 24h
 	db.Exec("DELETE FROM webhook_deliveries")
 	db.Exec("INSERT INTO webhook_deliveries (webhook_id, event, payload, response_status, response_body, attempt, success, created_at) VALUES (1,'link.clicked','{}',500,'fail',1,0,NOW())")
@@ -363,10 +447,12 @@ func seedFixtures(db *gorm.DB, memberID uint64) {
 	db.Exec("INSERT INTO audit_logs (user_id, action, resource, ip, created_at) VALUES (1,'config_batch_update','config','127.0.0.1',TIMESTAMP(CURDATE() - INTERVAL 1 DAY, '03:00:00'))")
 
 	// member links + click logs for overview/todo
-	db.Exec("DELETE FROM short_urls WHERE uid IN ('abc123','abc124','abc125')")
+	db.Exec("DELETE FROM short_urls WHERE uid IN ('abc123','abc124','abc125','abc126')")
 	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, expire_at, member_id, source, ip, created_at, updated_at) VALUES ('abc123','https://example.com/one',MD5('verify-one'),'One',3,1,?,?,'web','127.0.0.1',NOW(),NOW())", now.Add(3*24*time.Hour), memberID)
 	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, expire_at, member_id, source, ip, created_at, updated_at) VALUES ('abc124','https://example.com/two',MD5('verify-two'),'Two',1,1,NULL,?,'web','127.0.0.1',NOW(),NOW())", memberID)
 	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, expire_at, member_id, source, ip, created_at, updated_at) VALUES ('abc125','https://example.com/old',MD5('verify-old'),'Old',0,1,?,?,'web','127.0.0.1',NOW(),NOW())", now.Add(-24*time.Hour), memberID)
+	// guest-created link (member_id NULL) for the claim flow
+	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, member_id, source, ip, created_at, updated_at) VALUES ('abc126','https://example.com/guest',MD5('verify-guest'),'Guest',0,1,NULL,'web','127.0.0.1',NOW(),NOW())")
 	var linkID uint64
 	db.Raw("SELECT id FROM short_urls WHERE uid='abc123'").Scan(&linkID)
 	db.Exec("DELETE FROM click_logs WHERE short_url_id = ?", linkID)

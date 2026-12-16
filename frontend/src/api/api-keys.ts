@@ -9,6 +9,8 @@ export interface ApiKey {
   name: string
   key_prefix: string
   permissions: string[] | null
+  /** 可选 IP / CIDR 白名单（逗号分隔）；空表示不限制来源 IP */
+  allowed_ips?: string
   rate_limit: number
   last_used_at: string | null
   expires_at: string | null
@@ -21,6 +23,7 @@ export interface ApiKeyCreatePayload {
   rate_limit?: number
   expires_days?: number | null
   permissions?: string[]
+  allowed_ips?: string
 }
 
 export interface ApiKeyCreateResult {
@@ -54,6 +57,7 @@ export function buildApiKeyCreatePayload(data: ApiKeyCreatePayload) {
     name: data.name,
     rate_limit: data.rate_limit,
     permissions: JSON.stringify(data.permissions ?? []),
+    allowed_ips: (data.allowed_ips ?? '').trim(),
     expires_at: data.expires_days
       ? new Date(Date.now() + data.expires_days * 86400000).toISOString()
       : ''
@@ -73,4 +77,14 @@ export function revokeApiKey(id: number): Promise<null> {
 /** 密钥调用统计 */
 export function getApiKeyStats(id: number): Promise<ApiKeyStats> {
   return request.get<ApiKeyStats>(`/api-keys/${id}/stats`)
+}
+
+/** 轮换密钥：旧密钥立即失效，返回新的明文（仅此一次） */
+export function rotateApiKey(id: number): Promise<ApiKeyCreateResult> {
+  return request.post<ApiKeyCreateResult>(`/api-keys/${id}/rotate`)
+}
+
+/** 修改密钥的 IP / CIDR 白名单（空字符串表示不限制） */
+export function updateApiKeyIPs(id: number, allowedIps: string): Promise<{ id: number; allowed_ips: string }> {
+  return request.put<{ id: number; allowed_ips: string }>(`/api-keys/${id}/ips`, { allowed_ips: allowedIps })
 }

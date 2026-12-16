@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"time"
+
 	"dwz-admin/internal/model"
 
 	"gorm.io/gorm"
@@ -21,6 +23,8 @@ type WebhookRepo interface {
 	Delete(id uint64) error
 	CreateDelivery(d *model.WebhookDelivery) error
 	FindDeliveryByID(id uint64) (*model.WebhookDelivery, error)
+	// UpdateSecret replaces the signing secret and stamps secret_rotated_at.
+	UpdateSecret(id uint64, secret string) error
 	ListDeliveries(page, perPage int, filters WebhookDeliveryFilters) ([]model.WebhookDelivery, int64, error)
 }
 
@@ -92,4 +96,12 @@ func (r *webhookRepo) ListDeliveries(page, perPage int, filters WebhookDeliveryF
 		return nil, 0, err
 	}
 	return list, total, nil
+}
+
+func (r *webhookRepo) UpdateSecret(id uint64, secret string) error {
+	now := time.Now()
+	return r.db.Model(&model.WebhookSub{}).Where("id = ?", id).Updates(map[string]interface{}{
+		"secret":            secret,
+		"secret_rotated_at": now,
+	}).Error
 }

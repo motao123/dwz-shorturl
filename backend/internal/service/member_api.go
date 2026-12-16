@@ -75,8 +75,14 @@ type MemberOverview struct {
 }
 
 type MemberApiService interface {
-	ListLinks(memberID uint64, page, perPage int, keyword, status string) ([]model.ShortUrl, int64, error)
-	CreateLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64) (*model.ShortUrl, error)
+	ListLinks(memberID uint64, page, perPage int, keyword, status string, group ...string) ([]model.ShortUrl, int64, error)
+	CreateLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, group ...string) (*model.ShortUrl, error)
+	// BatchOperate applies group / delete / renew to a set of the member's own
+	// links (action = "group" | "delete" | "renew").
+	BatchOperate(memberID uint64, ids []uint64, action, groupName string, expireDays int) (int64, error)
+	// ClaimLinks transfers ownership of guest-created links (member_id IS NULL)
+	// to the logged-in member.
+	ClaimLinks(memberID uint64, uids []string) (*MemberClaimResult, error)
 	BatchCreateLinks(memberID uint64, urls []string, ip string) ([]MemberBatchResult, error)
 	DeleteLink(memberID, linkID uint64) error
 	Me(memberID uint64) (*model.Member, error)
@@ -127,6 +133,13 @@ type MemberBatchResult struct {
 // can warn the user instead of silently assuming everything was imported.
 const MemberImportMaxRows = 100
 
+// MemberClaimResult reports the outcome of claiming guest-created short links.
+type MemberClaimResult struct {
+	Claimed []string `json:"claimed"`
+	Skipped []string `json:"skipped"`
+	Failed  []string `json:"failed"`
+}
+
 type MemberImportResult struct {
 	Items     []MemberBatchResult `json:"items"`
 	TotalRows int                 `json:"total_rows"`
@@ -169,8 +182,11 @@ func (s *memberApiService) invalidateCache(uid string) {
 	}
 }
 
-func (s *memberApiService) ListLinks(memberID uint64, page, perPage int, keyword, status string) ([]model.ShortUrl, int64, error) {
+func (s *memberApiService) ListLinks(memberID uint64, page, perPage int, keyword, status string, group ...string) ([]model.ShortUrl, int64, error) {
 	filters := repository.ShortUrlFilters{MemberID: &memberID, Keyword: strings.TrimSpace(keyword)}
+	if len(group) > 0 {
+		filters.GroupName = strings.TrimSpace(group[0])
+	}
 	now := time.Now()
 
 	switch status {
@@ -179,9 +195,9 @@ func (s *memberApiService) ListLinks(memberID uint64, page, perPage int, keyword
 		filters.Status = &one
 	case "expired":
 		// status=2 (cron) OR expire_at already passed but not yet marked.
-		return s.listByStatus(memberID, page, perPage, keyword, "expired", now)
+		return s.listByStatus(memberID, page, perPage, keyword, "expired", now, filters.GroupName)
 	case "expiring":
-		return s.listByStatus(memberID, page, perPage, keyword, "expiring", now)
+		return s.listByStatus(memberID, page, perPage, keyword, "expiring", now, filters.GroupName)
 	case "disabled":
 		zero := int8(0)
 		filters.Status = &zero
@@ -196,11 +212,14 @@ func (s *memberApiService) ListLinks(memberID uint64, page, perPage int, keyword
 
 // listByStatus runs a custom query for statuses that can't be expressed with the
 // simple status column filter (expired / expiring-soon).
-func (s *memberApiService) listByStatus(memberID uint64, page, perPage int, keyword, status string, now time.Time) ([]model.ShortUrl, int64, error) {
+func (s *memberApiService) listByStatus(memberID uint64, page, perPage int, keyword, status string, now time.Time, group ...string) ([]model.ShortUrl, int64, error) {
 	query := s.db.Model(&model.ShortUrl{}).Where("member_id = ? AND deleted_at IS NULL", memberID)
 	if kw := strings.TrimSpace(keyword); kw != "" {
 		like := "%" + kw + "%"
 		query = query.Where("(uid LIKE ? OR long_url LIKE ? OR title LIKE ?)", like, like, like)
+	}
+	if len(group) > 0 && strings.TrimSpace(group[0]) != "" {
+		query = query.Where("group_name = ?", strings.TrimSpace(group[0]))
 	}
 	switch status {
 	case "expired":
@@ -220,17 +239,34 @@ func (s *memberApiService) listByStatus(memberID uint64, page, perPage int, keyw
 	return list, total, err
 }
 
-func (s *memberApiService) CreateLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64) (*model.ShortUrl, error) {
-	record, err := s.createLink(memberID, url, title, custom, expireDays, ip, password, domainID)
+func (s *memberApiService) CreateLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, group ...string) (*model.ShortUrl, error) {
+	groupName := ""
+	if len(group) > 0 {
+		groupName = normalizeGroupName(group[0])
+	}
+	record, err := s.createLink(memberID, url, title, custom, expireDays, ip, password, domainID, groupName)
 	if record != nil {
 		s.shortUrlSvc.FillShortURL(record)
 	}
 	return record, err
 }
 
+// normalizeGroupName trims and caps a member group label (empty clears it).
+func normalizeGroupName(raw string) string {
+	g := strings.TrimSpace(raw)
+	if g == "" {
+		return ""
+	}
+	r := []rune(g)
+	if len(r) > 32 {
+		r = r[:32]
+	}
+	return string(r)
+}
+
 // createLink holds the creation logic. Callers use CreateLink, which additionally
 // fills short_url (#30).
-func (s *memberApiService) createLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64) (*model.ShortUrl, error) {
+func (s *memberApiService) createLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, groupName string) (*model.ShortUrl, error) {
 	url = trimSpace(url)
 	if err := validateURL(url); err != nil {
 		return nil, err
@@ -300,6 +336,7 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 			UID:          uid,
 			LongURL:      url,
 			Title:        strings.TrimSpace(title),
+			GroupName:    groupName,
 			URLHash:      hash,
 			MemberID:     &memberID,
 			DomainID:     domainID,
@@ -1209,4 +1246,80 @@ func trimSpace(s string) string {
 // steer the operator's users onto a third-party site (#20).
 func emailBaseURL() string {
 	return strings.TrimRight(strings.TrimSpace(config.Get().Public.BaseURL), "/")
+}
+
+// BatchOperate applies one bulk action to the member's own links.
+func (s *memberApiService) BatchOperate(memberID uint64, ids []uint64, action, groupName string, expireDays int) (int64, error) {
+	if len(ids) == 0 {
+		return 0, errors.New("请选择要操作的短链")
+	}
+	if len(ids) > 200 {
+		return 0, errors.New("一次最多操作 200 条短链")
+	}
+	var affected int64
+	for _, id := range ids {
+		rec, err := s.shortUrlRepo.FindByID(id)
+		if err != nil || rec == nil || rec.MemberID == nil || *rec.MemberID != memberID {
+			continue
+		}
+		switch action {
+		case "group":
+			if err := s.shortUrlRepo.UpdatesByID(id, map[string]interface{}{"group_name": normalizeGroupName(groupName)}); err == nil {
+				affected++
+			}
+		case "delete":
+			if err := s.DeleteLink(memberID, id); err == nil {
+				affected++
+			}
+		case "renew":
+			if expireDays <= 0 || expireDays > 3650 {
+				return 0, errors.New("续期天数不合法")
+			}
+			if _, err := s.UpdateLinkExpiry(memberID, id, expireDays); err == nil {
+				affected++
+			}
+		default:
+			return 0, errors.New("不支持的操作类型")
+		}
+	}
+	return affected, nil
+}
+
+// ClaimLinks transfers guest-created links (member_id IS NULL) to memberID.
+// Links owned by someone else are reported as failed rather than silently moved.
+func (s *memberApiService) ClaimLinks(memberID uint64, uids []string) (*MemberClaimResult, error) {
+	res := &MemberClaimResult{Claimed: []string{}, Skipped: []string{}, Failed: []string{}}
+	if len(uids) == 0 {
+		return res, nil
+	}
+	if len(uids) > 100 {
+		uids = uids[:100]
+	}
+	seen := map[string]bool{}
+	for _, raw := range uids {
+		uid := strings.TrimSpace(raw)
+		if uid == "" || seen[uid] {
+			continue
+		}
+		seen[uid] = true
+		rec, err := s.shortUrlRepo.FindByUID(uid)
+		if err != nil || rec == nil {
+			res.Failed = append(res.Failed, uid)
+			continue
+		}
+		if rec.MemberID != nil {
+			if *rec.MemberID == memberID {
+				res.Skipped = append(res.Skipped, uid)
+			} else {
+				res.Failed = append(res.Failed, uid)
+			}
+			continue
+		}
+		if err := s.shortUrlRepo.UpdatesByID(rec.ID, map[string]interface{}{"member_id": memberID}); err != nil {
+			res.Failed = append(res.Failed, uid)
+			continue
+		}
+		res.Claimed = append(res.Claimed, uid)
+	}
+	return res, nil
 }

@@ -123,6 +123,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		member.POST("/links/batch", h.MemberApi.BatchCreateLinks)
 		member.POST("/links/fetch-title", h.MemberApi.FetchTitle)
 		member.POST("/links/import", h.MemberApi.ImportLinks)
+		member.POST("/links/batch-action", h.MemberApi.BatchLinks)
+		member.POST("/links/claim", h.MemberApi.ClaimLinks)
 		member.POST("/links/renew-expiring", h.MemberApi.RenewExpiring)
 		member.PUT("/links/:id", h.MemberApi.UpdateLink)
 		member.DELETE("/links/:id", h.MemberApi.DeleteLink)
@@ -281,6 +283,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				apiKeys.GET("", middleware.RequirePermission("api_keys", "read"), h.ApiKey.List)
 				apiKeys.POST("", middleware.RequirePermission("api_keys", "create"), h.ApiKey.Create)
 				apiKeys.DELETE("/:id", middleware.RequirePermission("api_keys", "revoke"), h.ApiKey.Revoke)
+				apiKeys.POST("/:id/rotate", middleware.RequirePermission("api_keys", "create"), h.ApiKey.Rotate)
+				apiKeys.PUT("/:id/ips", middleware.RequirePermission("api_keys", "create"), h.ApiKey.UpdateIPs)
 				apiKeys.GET("/:id/stats", middleware.RequirePermission("api_keys", "read"), h.ApiKey.GetStats)
 			}
 
@@ -293,6 +297,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				webhooks.POST("/:id/ping", middleware.RequirePermission("webhooks", "create"), h.Webhook.TestPing)
 				webhooks.GET("/deliveries", middleware.RequirePermission("webhooks", "read"), h.Webhook.ListDeliveries)
 				webhooks.POST("/deliveries/:id/retry", middleware.RequirePermission("webhooks", "create"), h.Webhook.RetryDelivery)
+				webhooks.POST("/:id/rotate-secret", middleware.RequirePermission("webhooks", "create"), h.Webhook.RotateSecret)
 			}
 		}
 	}

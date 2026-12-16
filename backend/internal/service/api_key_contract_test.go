@@ -18,12 +18,13 @@ func (s *stubApiKeyRepo) Create(key *model.ApiKey) error {
 	s.last = key
 	return nil
 }
-func (s *stubApiKeyRepo) FindByHash(string) (*model.ApiKey, error)    { return nil, nil }
-func (s *stubApiKeyRepo) FindByPrefix(string) ([]model.ApiKey, error) { return nil, nil }
-func (s *stubApiKeyRepo) FindByID(uint64) (*model.ApiKey, error)      { return nil, nil }
-func (s *stubApiKeyRepo) ListByUser(uint64) ([]model.ApiKey, error)   { return nil, nil }
-func (s *stubApiKeyRepo) Revoke(uint64) error                         { return nil }
-func (s *stubApiKeyRepo) UpdateLastUsed(uint64) error                 { return nil }
+func (s *stubApiKeyRepo) FindByHash(string) (*model.ApiKey, error)          { return nil, nil }
+func (s *stubApiKeyRepo) FindByPrefix(string) ([]model.ApiKey, error)       { return nil, nil }
+func (s *stubApiKeyRepo) FindByID(uint64) (*model.ApiKey, error)            { return nil, nil }
+func (s *stubApiKeyRepo) ListByUser(uint64) ([]model.ApiKey, error)         { return nil, nil }
+func (s *stubApiKeyRepo) Revoke(uint64) error                               { return nil }
+func (s *stubApiKeyRepo) UpdateLastUsed(uint64) error                       { return nil }
+func (s *stubApiKeyRepo) UpdateFields(uint64, map[string]interface{}) error { return nil }
 
 // 管理台前端读取的是扁平结构 res.api_key / res.name。
 // 这个测试锁死该契约，防止字段名再次漂移导致用户拿不到明文密钥。
