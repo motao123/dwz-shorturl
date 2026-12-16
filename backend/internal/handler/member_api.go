@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"dwz-admin/internal/pkg"
 	"dwz-admin/internal/service"
@@ -429,18 +430,26 @@ func (h *MemberApiHandler) BatchLinks(c *gin.Context) {
 }
 
 type MemberClaimRequest struct {
-	UIDs []string `json:"uids" binding:"required"`
+	Links []service.MemberClaimItem `json:"links" binding:"required,min=1,max=100"`
 }
 
 // ClaimLinks saves guest-created short links to the member's account.
+// Each link must include the claim_token returned when it was created; a bare
+// uid is rejected so knowing a public short code cannot take over a link.
 func (h *MemberApiHandler) ClaimLinks(c *gin.Context) {
 	memberID := c.GetUint64("member_id")
 	var req MemberClaimRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "uids 不能为空")
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "links 不能为空，且每项需包含 uid 与 claim_token")
 		return
 	}
-	result, err := h.svc.ClaimLinks(memberID, req.UIDs)
+	for _, item := range req.Links {
+		if strings.TrimSpace(item.UID) == "" || strings.TrimSpace(item.ClaimToken) == "" {
+			pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "uid 与 claim_token 不能为空")
+			return
+		}
+	}
+	result, err := h.svc.ClaimLinks(memberID, req.Links)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return

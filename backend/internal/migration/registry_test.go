@@ -3,6 +3,7 @@ package migration
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -222,6 +223,17 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		// migrate_wjoy_log copies legacy rows into short_urls; scope_url_hash
 		// must run after so those copied rows also get scoped hashes.
 		{"php/migrate_wjoy_log.sql", "php/scope_url_hash.sql"},
+		// F3: add_p1_p2/add_p2 ALTER domains/webhooks/short_urls, so they must
+		// run after the base files that CREATE those tables (add_domains.sql,
+		// add_webhooks.sql). Before the fix they hung off drop_stats_hourly.sql
+		// and ran before add_webhooks.sql, silently skipping secret_rotated_at.
+		{"add_webhooks.sql", "add_p1_p2_enhancements.sql"},
+		{"add_webhooks.sql", "add_p2_enhancements.sql"},
+		// F1/F3 repair migrations must run after add_p2_enhancements.sql so they
+		// cover both fresh installs (column already added) and existing installs
+		// (where add_p2 was recorded as applied before the table existed).
+		{"add_p2_enhancements.sql", "fix_webhook_secret_column.sql"},
+		{"add_p2_enhancements.sql", "add_guest_claim_token.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]
@@ -310,5 +322,24 @@ func TestLegacyKeysCoverHistoricalNames(t *testing.T) {
 	}
 	if got := LegacyKeys("php/add_members.sql"); len(got) == 0 {
 		t.Error("LegacyKeys must not be empty")
+	}
+}
+
+// TestWebhookTableDDLIncludesRotatedAt guards F3 at the schema-source level:
+// a fresh database creates webhooks from add_webhooks.sql, so the table DDL
+// itself must contain secret_rotated_at even if an earlier migration skipped
+// its ALTER. The repair migration must also exist to upgrade older databases.
+func TestWebhookTableDDLIncludesRotatedAt(t *testing.T) {
+	ddl := readRepoFile(t, "backend", "migrations", "add_webhooks.sql")
+	if !strings.Contains(ddl, "secret_rotated_at") {
+		t.Fatal("add_webhooks.sql must create webhooks.secret_rotated_at for fresh installs")
+	}
+	repair := readRepoFile(t, "backend", "migrations", "fix_webhook_secret_column.sql")
+	if !strings.Contains(repair, "secret_rotated_at") || !strings.Contains(repair, "ALTER TABLE webhooks ADD COLUMN secret_rotated_at") {
+		t.Fatal("fix_webhook_secret_column.sql must idempotently add webhooks.secret_rotated_at")
+	}
+	claim := readRepoFile(t, "backend", "migrations", "add_guest_claim_token.sql")
+	if !strings.Contains(claim, "claim_token_hash") || !strings.Contains(claim, "ALTER TABLE short_urls ADD COLUMN claim_token_hash") {
+		t.Fatal("add_guest_claim_token.sql must add short_urls.claim_token_hash")
 	}
 }

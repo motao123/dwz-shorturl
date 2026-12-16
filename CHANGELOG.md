@@ -3,6 +3,23 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## 未发布（v1.1.1 待发布）
+
+审计发现的中/低危项收口（F5–F9）。
+
+### 安全 / 修复
+- 新建用户、改密后同一秒内的首次登录不再被会话吊销水位线误判为「会话已失效」：`iat`/`exp` 与水位线都改为毫秒精度，水位线的 +1s 余量收到 +1ms。升级前写下的秒级水位线会被识别并换算，存量会话不受影响。
+- 反向代理终止 TLS 的部署下，管理员会话 cookie 与密码解锁 cookie 的 `Secure` 判定统一走一处（`pkg.RequestIsHTTPS`），且只采信可信代理传来的 `X-Forwarded-Proto`；docker 内置 nginx 不再用 `$scheme` 覆盖外层传入的协议头（PHP 侧同步透传）。
+- 所有 CSV 导出的公式注入防护收敛为一份实现（`pkg.CSVSafeCell` / `pkg.CSVGuardPrefix`）：统计导出的标题与审计导出的 IP/User-Agent 此前未中和 `= + - @` 前缀。
+- API Key 的轮换 / IP 白名单与 Webhook 的 ping / 重放 / 密钥轮换不再复用 `create` 权限点：新增 `api_keys.update`、`webhooks.update` 两个权限点，内置 admin 角色按原有能力镜像授予（升级后行为不变），operator/viewer 仍拿不到。
+
+### 门禁 / 测试
+- test-gate 新增「真实迁移顺序门禁」（`deploy/ci_migrate_drill.sh`）：空库上跑真实的 `cmd/migrate`（顺序由迁移注册表决定，不再是写死的手工 import），再断言那批「顺序错了就会被静默跳过」的列与权限点真的存在，并验证二次执行幂等。
+- drill 镜像补 `php83` + `php83-mysqli`，门禁得以跑全量迁移（含 `php/*` 公共库脚本）。
+- `deploy/check_manifest.sh` 增加接线断言：两条流水线都调用迁移门禁、Go 阶段确实构建了 `verify-bin/migrate`、镜像里确实装了 php。
+- 新单测：JWT 毫秒精度与秒级旧 token 兼容、吊销水位线毫秒比较、`RequestIsHTTPS`、CSV 公式中和（含两个导出 handler 的行为断言）、API Key/Webhook 权限点绑定与种子授权。
+- `tests/integration/f1_f4_test.py` 扩充到 42 项，覆盖 F1–F8。
+
 ## v1.1.0 — 2026-12-16
 
 本轮按用户 / 管理员 / 开发三方视角收口，重点是与部署可用性和授权粒度有关的缺口。

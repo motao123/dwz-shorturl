@@ -377,6 +377,7 @@
       var shortUrl = extractShortUrl(payload);
       if (!shortUrl) throw new Error('服务未返回有效的短链接');
       rememberShortUrls([shortUrl]);
+      rememberClaimToken(shortUrl, payload && payload.claim_token);
       openDialog(shortUrl);
     } catch (error) {
       announce(error.message || '短链接生成失败，请稍后重试', true);
@@ -629,10 +630,33 @@
   // 最近生成（#52）：「复制前手滑把弹窗关了」此前没有任何找回手段——生成结果只存在
   // 于弹窗里，关掉即永久丢失。落在本机 localStorage，上限 5 条、新的在前。
   var RECENT_KEY = 'dwz_recent_links';
+  // 认领令牌：游客建链时服务端返回一次性 claim_token，只保存在创建它的浏览器里。
+  // 会员中心认领时必须随 uid 一起提交，公开短码本身不再足以认领（防短链劫持）。
+  var CLAIM_TOKENS_KEY = 'dwz_claim_tokens';
   var RECENT_MAX = 5;
   var recentPanel = document.getElementById('recentPanel');
   var recentList = document.getElementById('recentList');
   var clearRecentButton = document.getElementById('clearRecent');
+
+  function rememberClaimToken(shortUrl, token) {
+    if (typeof token !== 'string' || !/^[a-f0-9]{32,128}$/.test(token)) return;
+    try {
+      var pathname = new URL(shortUrl, document.baseURI).pathname.replace(/\/+$/, '');
+      var uid = pathname.split('/').pop() || '';
+      if (!/^[a-z0-5]{6,8}$/.test(uid)) return;
+      var raw = window.localStorage.getItem(CLAIM_TOKENS_KEY);
+      var map = raw ? JSON.parse(raw) : {};
+      if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};
+      map[uid] = token;
+      var keys = Object.keys(map);
+      if (keys.length > 20) {
+        keys.slice(0, keys.length - 20).forEach(function (k) { delete map[k]; });
+      }
+      window.localStorage.setItem(CLAIM_TOKENS_KEY, JSON.stringify(map));
+    } catch (e) {
+      // 隐私模式或配额满时静默降级；认领横幅不会出现，但建链主流程不受影响。
+    }
+  }
 
   function readRecent() {
     try {
@@ -690,7 +714,10 @@
 
   if (clearRecentButton) {
     clearRecentButton.addEventListener('click', function () {
-      try { window.localStorage.removeItem(RECENT_KEY); } catch (e) { /* 隐私模式忽略 */ }
+      try {
+        window.localStorage.removeItem(RECENT_KEY);
+        window.localStorage.removeItem(CLAIM_TOKENS_KEY);
+      } catch (e) { /* 隐私模式忽略 */ }
       renderRecent();
       announce('已清空本机最近生成记录');
     });

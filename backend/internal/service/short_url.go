@@ -983,19 +983,10 @@ func (s *shortUrlService) Export(filters repository.ShortUrlFilters) ([]byte, er
 	return buf.Bytes(), nil
 }
 
-// csvSafeCell neutralises CSV formula injection: cells beginning with =, +, -,
-// @ (or tab/CR) are prefixed with a single quote so spreadsheet apps treat them
-// as text instead of executing a formula.
+// csvSafeCell neutralises CSV formula injection; the rule lives in pkg so every
+// export (admin stats / audit / short links / member links) shares one copy.
 func csvSafeCell(v string) string {
-	v = strings.ReplaceAll(v, "\"", "\"\"")
-	if v == "" {
-		return v
-	}
-	switch v[0] {
-	case '=', '+', '-', '@', '\t', '\r':
-		return "'" + v
-	}
-	return v
+	return pkg.CSVSafeCell(v)
 }
 
 func (s *shortUrlService) ResolveByUID(uid string) (*model.ShortUrl, error) {

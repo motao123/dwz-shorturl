@@ -36,8 +36,8 @@ JOIN `permissions` p ON (
   OR (p.`resource` = 'configs'    AND p.`action` IN ('read'))
   OR (p.`resource` = 'audit'      AND p.`action` IN ('read'))
   OR (p.`resource` = 'violations' AND p.`action` IN ('read', 'update'))
-  OR (p.`resource` = 'api_keys'   AND p.`action` IN ('create', 'read', 'revoke'))
-  OR (p.`resource` = 'webhooks'   AND p.`action` IN ('create', 'read', 'revoke'))
+  OR (p.`resource` = 'api_keys'   AND p.`action` IN ('create', 'read', 'update', 'revoke'))
+  OR (p.`resource` = 'webhooks'   AND p.`action` IN ('create', 'read', 'update', 'revoke'))
   OR (p.`resource` = 'domains'    AND p.`action` IN ('read', 'create', 'update'))
 )
 WHERE r.`name` = 'admin'

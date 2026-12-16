@@ -280,11 +280,18 @@ export async function batchOperateLinks(
   })
 }
 
-/** 认领游客在本机生成的短链 */
-export async function claimLinks(uids: string[]): Promise<{ claimed: string[]; skipped: string[]; failed: string[] }> {
+export interface ClaimLinkPayload {
+  uid: string
+  claim_token: string
+}
+
+/** 认领游客在本机生成的短链（必须携带创建时下发的 claim_token） */
+export async function claimLinks(
+  links: ClaimLinkPayload[]
+): Promise<{ claimed: string[]; skipped: string[]; failed: string[] }> {
   return go('/member/api/links/claim', {
     method: 'POST',
-    body: JSON.stringify({ uids })
+    body: JSON.stringify({ links })
   })
 }
 

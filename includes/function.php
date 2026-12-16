@@ -546,13 +546,14 @@ function log_violation($DB, $url, $reason, $source = 'api') {
 // Dual-write a new short link into the admin short_urls table so short_urls
 // becomes the canonical data source. Best-effort: uses the optional $ADMIN_DB
 // connection and never aborts the request on failure.
-function sync_short_url_to_admin($uid, $longurl, $expire_at = null, $member_id = null, $password_hash = null) {
+function sync_short_url_to_admin($uid, $longurl, $expire_at = null, $member_id = null, $password_hash = null, $claim_token_hash = null) {
     global $ADMIN_DB;
     if (!$ADMIN_DB || empty($ADMIN_DB->link)) return;
     $hash = url_scope_hash($longurl, url_scope_key($member_id));
     $source = 'web';
     $member_id = $member_id > 0 ? (int)$member_id : null;
     $password_hash = $password_hash === null || $password_hash === '' ? null : (string)$password_hash;
+    $claim_token_hash = $claim_token_hash === null || $claim_token_hash === '' ? null : (string)$claim_token_hash;
     // A4：冲突时同步鉴权/可见性字段，避免 wjoy_log 与 short_urls 对同一条短链
     // 给出不同的鉴权结果（Go 路径 vs PHP 路径）。
     //   - long_url / password_hash：直接同步为本次提交的值。
@@ -563,9 +564,11 @@ function sync_short_url_to_admin($uid, $longurl, $expire_at = null, $member_id =
     // 「把密码清空」。原实现无条件 password_hash=VALUES(password_hash)，于是
     // 匿名重复提交同一长链会把管理库副本的密码抹成 NULL，Go 跳转路径随后免密。
     // 现在 null 走 IFNULL 保留旧值；只有真的提供了新密码才覆盖。
-    $stmt = $ADMIN_DB->prepare('INSERT INTO short_urls (uid, long_url, url_hash, expire_at, member_id, source, status, password_hash) VALUES (?,?,?,?,?,?,1,?) ON DUPLICATE KEY UPDATE long_url=VALUES(long_url), password_hash=IFNULL(VALUES(password_hash), short_urls.password_hash), status=IF(short_urls.status=2, VALUES(status), short_urls.status), expire_at=IFNULL(short_urls.expire_at, VALUES(expire_at))');
+    // claim_token_hash：仅在首次 INSERT 时写入；冲突更新时保持原值，避免后来者
+    // 通过重复提交同一 URL 替换已有游客短链的认领令牌。
+    $stmt = $ADMIN_DB->prepare('INSERT INTO short_urls (uid, long_url, url_hash, expire_at, member_id, source, status, password_hash, claim_token_hash) VALUES (?,?,?,?,?,?,1,?,?) ON DUPLICATE KEY UPDATE long_url=VALUES(long_url), password_hash=IFNULL(VALUES(password_hash), short_urls.password_hash), status=IF(short_urls.status=2, VALUES(status), short_urls.status), expire_at=IFNULL(short_urls.expire_at, VALUES(expire_at)), claim_token_hash=short_urls.claim_token_hash');
     if (!$stmt) return;
-    mysqli_stmt_bind_param($stmt, 'ssssiss', $uid, $longurl, $hash, $expire_at, $member_id, $source, $password_hash);
+    mysqli_stmt_bind_param($stmt, 'ssssisss', $uid, $longurl, $hash, $expire_at, $member_id, $source, $password_hash, $claim_token_hash);
     mysqli_stmt_execute($stmt);
     mysqli_stmt_close($stmt);
 }

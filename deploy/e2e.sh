@@ -68,3 +68,4 @@ for i in $(seq 1 60); do
 done
 
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" bash deploy/smoke_test.sh
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" python3 tests/integration/f1_f4_test.py

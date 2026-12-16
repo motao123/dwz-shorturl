@@ -1,4 +1,7 @@
--- migrate: after drop_stats_hourly.sql
+-- migrate: after add_webhooks.sql
+-- 注意：必须排在 add_webhooks.sql（以及 base 里的 add_domains.sql）之后。
+-- 之前挂在 drop_stats_hourly.sql 后面，导致整条 P1/P2 链被插到 base 文件之前，
+-- add_p2 执行时 webhooks 表还不存在，secret_rotated_at 被静默跳过（F3）。
 -- P1/P2 enhancements:
 --   1. domains.ssl_expire_at / last_checked_at  — TLS certificate expiry monitoring
 --   2. system_config_histories                  — config change history & rollback

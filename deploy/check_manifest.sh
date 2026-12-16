@@ -325,6 +325,42 @@ for f in "$DOCKERIGNORE" "$SCANIGNORE"; do
   fi
 done
 
+# ------------------------------------------------------------
+# 「真实迁移顺序」门禁的接线断言（F9）
+#
+# F3 之所以漏到生产，是因为旧验证流水线按写死的顺序 mysql < 各个文件 —— 顺序
+# 错了看不出来。新门禁把顺序交还给迁移注册表，但**接线本身也会被改掉**：
+# 只接一条流水线、或者 Go 阶段没编出 migrate 二进制，门禁就会退化成摆设。
+# 这里钉住三件事：两条流水线都调用、脚本本身存在、Go 阶段真的构建了它。
+# ------------------------------------------------------------
+MIGRATE_DRILL="deploy/ci_migrate_drill.sh"
+if [ ! -f "$ROOT/$MIGRATE_DRILL" ]; then
+  echo "缺少 $MIGRATE_DRILL（真实迁移顺序门禁）" >&2
+  fail=1
+elif [ -f "$CNB_YML" ]; then
+  calls=$(grep -cE '^[[:space:]]*bash[[:space:]]+deploy/ci_migrate_drill\.sh[[:space:]]*$' "$CNB_YML" || true)
+  if [ "$calls" -ne 2 ]; then
+    echo ".cnb.yml 中调用 $MIGRATE_DRILL 的 stage 应为 2 个（PR 与 master 都需覆盖），实际 $calls 个" >&2
+    fail=1
+  fi
+  if ! grep -qE '^[[:space:]]*CGO_ENABLED=0 go build -o \.\./verify-bin/migrate \./cmd/migrate[[:space:]]*$' "$CNB_YML"; then
+    echo ".cnb.yml 的 Go 阶段未构建 verify-bin/migrate：迁移门禁会因缺二进制而无法执行" >&2
+    fail=1
+  fi
+  # 门禁跑的是**全量** migrate（含 php/* 公共库脚本），所以 drill 镜像必须有
+  # php CLI 与 ext/mysqli；缺了 preflight 会直接报错，门禁根本走不完。
+  if [ -f "$DRILL_DOCKERFILE" ]; then
+    if ! grep -qE '^[[:space:]]*RUN[^#]*apk add[^#]*php83' "$DRILL_DOCKERFILE"; then
+      echo "$DRILL_DOCKERFILE 未安装 php83：$MIGRATE_DRILL 的全量 migrate 跑不完 php/* 迁移" >&2
+      fail=1
+    fi
+    if ! grep -qE '^[[:space:]]*RUN[^#]*apk add[^#]*php83-mysqli' "$DRILL_DOCKERFILE"; then
+      echo "$DRILL_DOCKERFILE 缺少 php83-mysqli：cmd/migrate 的 preflight 会拒绝执行" >&2
+      fail=1
+    fi
+  fi
+fi
+
 if [ "$fail" -ne 0 ]; then
   echo "部署门禁检查失败" >&2
   exit 1

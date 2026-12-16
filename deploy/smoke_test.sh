@@ -78,10 +78,13 @@ uid=$(json_get "['data']['uid']" < /tmp/dwz-create.json 2>/dev/null || true)
 if [ -z "$uid" ]; then uid=$(json_get "['data']['code']" < /tmp/dwz-create.json 2>/dev/null || true); fi
 if [ -n "$uid" ]; then
   ok "short URL created (uid=$uid)"
-  # nginx rewrites /<code> to the Go backend's /r/<code>; /r/<code> itself is
-  # not a public route in the Docker deployment.
+  # nginx rewrites /<code> to the Go backend's /r/<code> and also proxies
+  # /r/<code> directly (the backend redirects password-unlocked visitors back
+  # to /r/<code>, so that path must stay reachable through nginx).
   redirect=$(curl -sS -o /dev/null -D - "$BASE/$uid" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}' | head -1)
   check "$([ "$redirect" = "$target" ] && echo 1 || echo 0)" "GET /$uid redirects to target"
+  r_redirect=$(curl -sS -o /dev/null -D - "$BASE/r/$uid" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}' | head -1)
+  check "$([ "$r_redirect" = "$target" ] && echo 1 || echo 0)" "GET /r/$uid redirects to target"
   # PHP front-end path must also work (config.php has to be readable by php-fpm).
   php_redirect=$(curl -sS -o /dev/null -D - "$BASE/do.php?uid=$uid" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}' | head -1)
   check "$([ "$php_redirect" = "$target" ] && echo 1 || echo 0)" "GET /do.php?uid=$uid redirects to target"

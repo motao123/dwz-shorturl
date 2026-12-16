@@ -67,6 +67,18 @@ func main() {
 
 	waitHealthy(30 * time.Second)
 
+	// 0. Schema guard: the fresh database must have the columns added by the
+	// new migrations. These fail before any endpoint check if migration order
+	// or the migration list in the verify pipeline regresses (F1/F3).
+	for _, col := range []struct{ table, name, label string }{
+		{"webhooks", "secret_rotated_at", "F3 迁移: webhooks.secret_rotated_at 已创建"},
+		{"short_urls", "claim_token_hash", "F1 迁移: short_urls.claim_token_hash 已创建"},
+	} {
+		var n int64
+		db.Raw("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?", col.table, col.name).Scan(&n)
+		check(col.label, n == 1, fmt.Sprintf("%s.%s count=%d", col.table, col.name, n))
+	}
+
 	adminID := seedAdmin(db)
 	adminToken, _, err := pkg.GenerateTokens(adminID, "verifyadmin", []string{"super_admin"})
 	if err != nil {
@@ -233,18 +245,53 @@ func main() {
 		})
 		check("P2 会员批量操作: 批量删除", status == 200 && strings.Contains(string(body), `"affected":1`), fmt.Sprintf("status=%d body=%.200s", status, body))
 	}
-	status, _, body = doJSON("POST", "/member/api/links/claim", memberToken, map[string]any{"uids": []string{"abc126", "zzzzzz"}})
+	// F1 claim security: uid alone is not proof of ownership. Legacy uid-only
+	// payloads are rejected, wrong tokens fail, admin/API-key links are not
+	// claimable, and only the matching one-time token transfers ownership.
 	var claim struct {
 		Data struct {
 			Claimed []string `json:"claimed"`
+			Skipped []string `json:"skipped"`
 			Failed  []string `json:"failed"`
 		} `json:"data"`
 	}
+	status, _, body = doJSON("POST", "/member/api/links/claim", memberToken, map[string]any{"uids": []string{"abc126"}})
+	check("F1 游客短链认领: 仅 uid 的旧请求被拒绝 400", status == 400, fmt.Sprintf("status=%d body=%.200s", status, body))
+
+	status, _, body = doJSON("POST", "/member/api/links/claim", memberToken, map[string]any{"links": []map[string]any{
+		{"uid": "abc126", "claim_token": "wrong-token"},
+	}})
 	_ = json.Unmarshal(body, &claim)
-	check("P2 游客短链认领: 游客链接转入当前会员", status == 200 && len(claim.Data.Claimed) == 1 && claim.Data.Claimed[0] == "abc126" && len(claim.Data.Failed) == 1,
+	check("F1 游客短链认领: 错误令牌认领失败", status == 200 && len(claim.Data.Claimed) == 0 && len(claim.Data.Failed) == 1 && claim.Data.Failed[0] == "abc126",
 		fmt.Sprintf("status=%d body=%.200s", status, body))
+
+	status, _, body = doJSON("POST", "/member/api/links/claim", memberToken, map[string]any{"links": []map[string]any{
+		{"uid": "abc126", "claim_token": "verify-claim-token"},
+		{"uid": "zzzzzz", "claim_token": "whatever"},
+		{"uid": "abc127", "claim_token": "verify-claim-token"},
+		{"uid": "abc128", "claim_token": "verify-claim-token"},
+	}})
+	_ = json.Unmarshal(body, &claim)
+	claimedABC126 := false
+	for _, u := range claim.Data.Claimed {
+		if u == "abc126" {
+			claimedABC126 = true
+		}
+	}
+	failedAdmin, failedAPI := false, false
+	for _, u := range claim.Data.Failed {
+		if u == "abc127" {
+			failedAdmin = true
+		}
+		if u == "abc128" {
+			failedAPI = true
+		}
+	}
+	check("F1 游客短链认领: 正确令牌转入当前会员", status == 200 && len(claim.Data.Claimed) == 1 && claimedABC126 && len(claim.Data.Failed) == 3,
+		fmt.Sprintf("status=%d body=%.240s", status, body))
+	check("F1 游客短链认领: 管理员/API Key 创建的短链不可认领", failedAdmin && failedAPI, fmt.Sprintf("status=%d body=%.240s", status, body))
 	status, _, body = doJSON("GET", "/member/api/links?keyword=abc126", memberToken, nil)
-	check("P2 游客短链认领: 认领后出现在我的短链", status == 200 && strings.Contains(string(body), "abc126"), fmt.Sprintf("status=%d body=%.200s", status, body))
+	check("F1 游客短链认领: 认领后出现在我的短链", status == 200 && strings.Contains(string(body), "abc126"), fmt.Sprintf("status=%d body=%.200s", status, body))
 
 	// 10. Public API CRUD + scopes
 	status, _, body = doJSONWithHeader("POST", "/public/api/short-urls", "X-API-Key", keyAll, map[string]any{"url": "https://example.com/verify-public-api"})
@@ -271,7 +318,21 @@ func main() {
 		check("P1 公共 API 删除后不可见", status == 404, fmt.Sprintf("status=%d", status))
 	}
 
-	// 11. Webhook secret rotation
+	// 11. Webhook creation / secret rotation / SSRF guards
+	status, _, body = doJSON("POST", "/admin/api/webhooks", adminToken, map[string]any{
+		"name": "verify-create-hook", "url": "https://example.com/hook", "events": []string{"link.created"},
+	})
+	check("F3 Webhook 创建: 新库可创建订阅（secret_rotated_at 列存在）", status == 200 && strings.Contains(string(body), "verify-create-hook"), fmt.Sprintf("status=%d body=%.240s", status, body))
+
+	status, _, body = doJSON("POST", "/admin/api/webhooks", adminToken, map[string]any{
+		"name": "verify-private-hook", "url": "http://127.0.0.1:1/hook", "events": []string{"ping"},
+	})
+	check("F4 Webhook SSRF: 创建内网地址订阅被拒绝 400", status == 400, fmt.Sprintf("status=%d body=%.200s", status, body))
+
+	status, _, body = doJSON("POST", "/admin/api/webhooks/2/ping", adminToken, nil)
+	check("F4 Webhook SSRF: 已存内网地址投递被安全客户端在拨号层拦截", status == 200 && strings.Contains(string(body), `"response_status":0`) && strings.Contains(string(body), `"success":0`),
+		fmt.Sprintf("status=%d body=%.240s", status, body))
+
 	status, _, body = doJSON("POST", "/admin/api/webhooks/1/rotate-secret", adminToken, nil)
 	var rotated struct {
 		Data struct {
@@ -283,7 +344,9 @@ func main() {
 
 	// 12. API Key IP allow-list + rotation
 	status, _, body = doJSON("POST", "/admin/api/api-keys", adminToken, map[string]any{
-		"name": "verify-ip-key", "permissions": `["*"]`, "rate_limit": 1000, "allowed_ips": "127.0.0.1",
+		// Include the Docker bridge range so the same check also passes when
+		// verify runs against a compose stack through nginx (source is 172.x).
+		"name": "verify-ip-key", "permissions": `["*"]`, "rate_limit": 1000, "allowed_ips": "127.0.0.1,172.16.0.0/12",
 	})
 	var keyCreated struct {
 		Data struct {
@@ -301,7 +364,7 @@ func main() {
 		check("P2 API Key IP 白名单: 更新白名单", status == 200 && strings.Contains(string(body), "10.0.0.0/8"), fmt.Sprintf("status=%d body=%.200s", status, body))
 		status, _, _ = doJSONWithHeader("GET", "/public/api/short-urls", "X-API-Key", oldKey, nil)
 		check("P2 API Key IP 白名单: 不在白名单拒绝 403", status == 403, fmt.Sprintf("status=%d", status))
-		status, _, body = doJSON("PUT", fmt.Sprintf("/admin/api/api-keys/%d/ips", keyCreated.Data.ID), adminToken, map[string]any{"allowed_ips": "127.0.0.1"})
+		status, _, body = doJSON("PUT", fmt.Sprintf("/admin/api/api-keys/%d/ips", keyCreated.Data.ID), adminToken, map[string]any{"allowed_ips": "127.0.0.1,172.16.0.0/12"})
 		_ = body
 		status, _, body = doJSON("POST", fmt.Sprintf("/admin/api/api-keys/%d/rotate", keyCreated.Data.ID), adminToken, nil)
 		var keyRotated struct {
@@ -430,9 +493,12 @@ func seedFixtures(db *gorm.DB, memberID uint64) {
 	db.Exec("DELETE FROM violation_reviews")
 	db.Exec("INSERT INTO violation_reviews (url, reason, ip, reviewed, created_at) VALUES ('https://bad.example/x','verify',  '127.0.0.1', 0, NOW()), ('https://bad.example/y','verify','127.0.0.1',0,NOW())")
 
-	// webhook subscription for secret rotation
-	db.Exec("DELETE FROM webhooks WHERE id = 1")
+	// webhook subscriptions: #1 for secret rotation, #2 holds a private target
+	// that bypassed Create() validation (pre-existing row / DNS rebinding) so
+	// the delivery-time SSRF guard is exercised.
+	db.Exec("DELETE FROM webhooks WHERE id IN (1,2)")
 	db.Exec("INSERT INTO webhooks (id, name, url, events, secret, status, created_at, updated_at) VALUES (1, 'verify-hook', 'https://example.com/hook', '[\"link.created\"]', 'old-secret-value', 1, NOW(), NOW())")
+	db.Exec("INSERT INTO webhooks (id, name, url, events, secret, status, created_at, updated_at) VALUES (2, 'verify-private', 'http://127.0.0.1:1/hook', '[\"ping\"]', 'x', 1, NOW(), NOW())")
 
 	// failed webhook delivery within 24h
 	db.Exec("DELETE FROM webhook_deliveries")
@@ -447,12 +513,18 @@ func seedFixtures(db *gorm.DB, memberID uint64) {
 	db.Exec("INSERT INTO audit_logs (user_id, action, resource, ip, created_at) VALUES (1,'config_batch_update','config','127.0.0.1',TIMESTAMP(CURDATE() - INTERVAL 1 DAY, '03:00:00'))")
 
 	// member links + click logs for overview/todo
-	db.Exec("DELETE FROM short_urls WHERE uid IN ('abc123','abc124','abc125','abc126')")
+	claimSum := sha256.Sum256([]byte("verify-claim-token"))
+	claimHash := hex.EncodeToString(claimSum[:])
+	db.Exec("DELETE FROM short_urls WHERE uid IN ('abc123','abc124','abc125','abc126','abc127','abc128')")
 	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, expire_at, member_id, source, ip, created_at, updated_at) VALUES ('abc123','https://example.com/one',MD5('verify-one'),'One',3,1,?,?,'web','127.0.0.1',NOW(),NOW())", now.Add(3*24*time.Hour), memberID)
 	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, expire_at, member_id, source, ip, created_at, updated_at) VALUES ('abc124','https://example.com/two',MD5('verify-two'),'Two',1,1,NULL,?,'web','127.0.0.1',NOW(),NOW())", memberID)
 	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, expire_at, member_id, source, ip, created_at, updated_at) VALUES ('abc125','https://example.com/old',MD5('verify-old'),'Old',0,1,?,?,'web','127.0.0.1',NOW(),NOW())", now.Add(-24*time.Hour), memberID)
-	// guest-created link (member_id NULL) for the claim flow
-	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, member_id, source, ip, created_at, updated_at) VALUES ('abc126','https://example.com/guest',MD5('verify-guest'),'Guest',0,1,NULL,'web','127.0.0.1',NOW(),NOW())")
+	// guest-created link (member_id NULL) with a known claim token for the claim flow
+	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, member_id, source, ip, claim_token_hash, created_at, updated_at) VALUES ('abc126','https://example.com/guest',MD5('verify-guest'),'Guest',0,1,NULL,'web','127.0.0.1',?,NOW(),NOW())", claimHash)
+	// admin-created link (created_by set) and public-API link (api_key_id set):
+	// both must be unclaimable even with a matching token (F1).
+	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, source, ip, created_by, claim_token_hash, created_at, updated_at) VALUES ('abc127','https://example.com/admin',MD5('verify-admin'),'Admin',0,1,'admin','127.0.0.1',1,?,NOW(),NOW())", claimHash)
+	db.Exec("INSERT INTO short_urls (uid, long_url, url_hash, title, clicks, status, source, ip, api_key_id, claim_token_hash, created_at, updated_at) VALUES ('abc128','https://example.com/apikey',MD5('verify-apikey'),'ApiKey',0,1,'api','127.0.0.1',1,?,NOW(),NOW())", claimHash)
 	var linkID uint64
 	db.Raw("SELECT id FROM short_urls WHERE uid='abc123'").Scan(&linkID)
 	db.Exec("DELETE FROM click_logs WHERE short_url_id = ?", linkID)

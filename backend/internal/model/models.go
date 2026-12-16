@@ -152,7 +152,12 @@ type ShortUrl struct {
 	Source    string  `gorm:"size:16;default:web;not null" json:"source"`
 	// APIKeyID records which API key created the link, so the public API can
 	// scope list/read/delete/renew to the key that owns the record.
-	APIKeyID       *uint64        `gorm:"index" json:"api_key_id"`
+	APIKeyID *uint64 `gorm:"index" json:"api_key_id"`
+	// ClaimTokenHash is the SHA-256 of the one-time token issued when an
+	// anonymous visitor creates a guest link through the PHP frontend. It is the
+	// only proof accepted by the member claim endpoint (never the public uid),
+	// and is cleared once the link is claimed. Never serialised.
+	ClaimTokenHash string         `gorm:"size:64" json:"-"`
 	IP             string         `gorm:"size:45" json:"ip"`
 	ReminderSentAt *time.Time     `json:"reminder_sent_at"`
 	CreatedAt      time.Time      `json:"created_at"`

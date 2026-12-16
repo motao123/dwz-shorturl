@@ -435,8 +435,10 @@ func setPasswordUnlockCookie(c *gin.Context, uid string) {
 	mac := hmac.New(sha256.New, []byte(secret))
 	fmt.Fprintf(mac, "%s.%d", uid, expiry)
 	token := fmt.Sprintf("%d.%x", expiry, mac.Sum(nil))
+	// Secure 与管理员会话 cookie 走同一判定（F6）：只看 Request.TLS 会在
+	// 反向代理终止 TLS 时恒为 false，而这枚 cookie 本身就是「已解锁」凭据。
 	c.SetCookie(unlockCookieName(uid), token, int(unlockCookieTTL.Seconds()), "/",
-		"", c.Request.TLS != nil, true)
+		"", pkg.RequestIsHTTPS(c), true)
 }
 
 // passwordUnlocked reports whether the request carries a valid unlock cookie.

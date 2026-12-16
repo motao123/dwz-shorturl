@@ -418,7 +418,7 @@ bash deploy/e2e.sh
 BASE_URL=http://localhost:8088 ADMIN_PASSWORD='你的密码' bash deploy/smoke_test.sh
 ```
 
-冒烟覆盖：健康检查、登录与 HttpOnly Cookie、`/auth/me`、权限种子、建链、Go/PHP 双路径跳转、深度扫描与审计清理任务、统计 CSV 导出（含 BOM）、手动验证邮箱路由、首页。`deploy/e2e.sh` 使用独立项目名与端口（默认 18088），不影响正在运行的实例。
+冒烟覆盖：健康检查、登录与 HttpOnly Cookie、`/auth/me`、权限种子、建链、Go/PHP 双路径跳转（含 `/r/:code`）、深度扫描与审计清理任务、统计 CSV 导出（含 BOM）、手动验证邮箱路由、首页。`deploy/e2e.sh` 还会运行 `tests/integration/f1_f4_test.py`（42 项），经 nginx + PHP + Go 验证：游客短链认领令牌、密码短链解锁跳转、全新部署 Webhook 建表列与内网目标拦截、同秒登录不被会话水位线误杀、反代下 Cookie 的 Secure 判定、CSV 导出防公式注入、API Key/Webhook 更新类操作的权限粒度。test-gate 里另有一道 `deploy/ci_migrate_drill.sh`：起空库跑**真实的** `cmd/migrate`（顺序由迁移注册表决定，不是写死的手工 import），再断言那些「顺序错了就会被静默跳过」的列与权限点确实存在。`deploy/e2e.sh` 使用独立项目名与端口（默认 18088），不影响正在运行的实例。
 
 ---
 
