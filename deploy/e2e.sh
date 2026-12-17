@@ -63,7 +63,12 @@ done
 echo "== E2E: waiting for backend =="
 for i in $(seq 1 60); do
   if curl -fsS "http://localhost:$PORT/health" >/dev/null 2>&1; then break; fi
-  [ "$i" -eq 60 ] && { echo "backend timeout" >&2; exit 1; }
+  [ "$i" -eq 60 ] && {
+    echo "backend timeout" >&2
+    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" ps -a >&2 || true
+    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" logs --tail=60 >&2 || true
+    exit 1
+  }
   sleep 1
 done
 
