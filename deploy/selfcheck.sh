@@ -79,7 +79,16 @@ for svc in mysql redis backend frontend; do
     continue
   fi
   state=$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null || echo unknown)
+  # 容器刚起来时 Docker healthcheck 可能仍是 starting（首个探测周期未到）；
+  # 等待最多 60 秒让它收敛为 healthy/unhealthy，避免把「启动中」误判为故障。
   health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || echo unknown)
+  if [ "$state" = "running" ] && [ "$health" = "starting" ]; then
+    for _ in $(seq 1 60); do
+      sleep 1
+      health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || echo unknown)
+      [ "$health" = "starting" ] || break
+    done
+  fi
   if [ "$state" = "running" ] && { [ "$health" = "healthy" ] || [ "$health" = "none" ]; }; then
     pass "服务 $svc 运行中（health=$health）"
   else
