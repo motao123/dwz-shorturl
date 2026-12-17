@@ -74,7 +74,10 @@ def req(method, path, json_body=None, form=None, token=None, jar=None):
         headers["Authorization"] = "Bearer " + token
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with (jar and opener(jar) or opener()).open(request, timeout=25) as r:
+        # Note: do not use `jar and opener(jar)` — CookieJar implements __len__,
+        # so an empty jar is falsy and the first request would silently lose the
+        # cookie processor (session cookie never stored -> every POST 403 CSRF).
+        with opener(jar).open(request, timeout=25) as r:
             return Resp(r.status, dict(r.headers.items()), r.read())
     except urllib.error.HTTPError as e:
         return Resp(e.code, dict(e.headers.items()), e.read())
