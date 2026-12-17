@@ -351,6 +351,9 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	if err != nil {
 		msg := err.Error()
 		switch {
+		case contains(msg, "not started"):
+			renderErrorPage(c, http.StatusForbidden, errorPageNotStarted)
+			return
 		case contains(msg, "expired"):
 			renderErrorPage(c, http.StatusGone, errorPageExpired)
 			return
@@ -405,6 +408,26 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 		return
 	}
 
+	// Visit caps: enforce only for capped links. The conditional UPDATE is the
+	// atomic gate both redirect paths share (PHP do.php does the same against
+	// short_urls), so concurrent requests cannot exceed max_visits. A 0-row
+	// result can also mean the cap was cleared concurrently on a stale cache
+	// entry; re-read max_visits before declaring the link exhausted.
+	if record.MaxVisits != nil {
+		allowed, capErr := h.consumeVisit(c, code)
+		if capErr != nil {
+			if h.logger != nil {
+				h.logger.Error("visit cap check failed", zap.String("uid", code), zap.Error(capErr))
+			}
+			renderErrorPage(c, http.StatusServiceUnavailable, errorPageUnavailable)
+			return
+		}
+		if !allowed {
+			renderErrorPage(c, http.StatusGone, errorPageExhausted)
+			return
+		}
+	}
+
 	// Enqueue click event (non-blocking)
 	h.clickQueue.Enqueue(ClickEvent{
 		ShortUrlID: record.ID,
@@ -415,6 +438,51 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	})
 
 	c.Redirect(http.StatusFound, record.LongURL)
+}
+
+// consumeVisit atomically consumes one visit for a capped link. It returns
+// (false, nil) only when the cap is present and already reached.
+func (h *RedirectHandler) consumeVisit(c *gin.Context, code string) (bool, error) {
+	if h.db == nil {
+		return true, nil
+	}
+	ctx := c.Request.Context()
+	for attempt := 0; attempt < 2; attempt++ {
+		res := h.db.WithContext(ctx).Exec(
+			"UPDATE short_urls SET visit_count = visit_count + 1 WHERE uid = ? AND deleted_at IS NULL AND status = 1 AND max_visits IS NOT NULL AND visit_count < max_visits",
+			code,
+		)
+		if res.Error != nil {
+			return false, res.Error
+		}
+		if res.RowsAffected > 0 {
+			return true, nil
+		}
+		var row struct {
+			MaxVisits  *uint32
+			VisitCount uint32
+		}
+		query := h.db.WithContext(ctx).Raw(
+			"SELECT max_visits, visit_count FROM short_urls WHERE uid = ? AND deleted_at IS NULL LIMIT 1",
+			code,
+		).Scan(&row)
+		if query.Error != nil {
+			return false, query.Error
+		}
+		if query.RowsAffected == 0 {
+			return false, nil
+		}
+		if row.MaxVisits == nil {
+			// Cap removed after this request resolved a stale cache entry.
+			return true, nil
+		}
+		if row.VisitCount >= *row.MaxVisits {
+			return false, nil
+		}
+		// Lost a race with another UPDATE that may have released capacity;
+		// retry once, then treat as exhausted to avoid over-serving.
+	}
+	return false, nil
 }
 
 // unlockCookieName returns the per-link password-unlock cookie name.
@@ -516,6 +584,9 @@ const (
 	errorPageExpired
 	errorPageDisabled
 	errorPageInvalidTarget
+	errorPageNotStarted
+	errorPageExhausted
+	errorPageUnavailable
 )
 
 // errorPageContent maps a kind to the visitor-facing (title, description) pair.
@@ -529,6 +600,12 @@ func errorPageContent(kind errorPageKind) (string, string, string) {
 		return "这个短链已被停用", "分享者或平台已停用该链接。如有疑问请联系分享者。", "🚫"
 	case errorPageInvalidTarget:
 		return "这个短链暂时无法访问", "目标地址未通过安全检查（可能指向内网或非法站点）。如果这是你自己的链接，请重新创建。", "⚠️"
+	case errorPageNotStarted:
+		return "这个短链尚未生效", "短链尚未到生效时间，请稍后再访问。", "⏳"
+	case errorPageExhausted:
+		return "这个短链已达到访问次数上限", "该短链已达到分享者设置的访问次数上限。", "🚫"
+	case errorPageUnavailable:
+		return "服务暂时不可用", "服务器出了点问题，请稍后重试。", "🛠️"
 	default:
 		return "短链不存在", "这个短码没有对应的链接，可能输入有误或已被删除。", "🔍"
 	}

@@ -27,6 +27,28 @@ if (!empty($expire_at)) {
     if ($expires !== false && $expires <= time()) redirect_error(410, '短链已过期');
 }
 
+// 生效时间 / 访问次数上限（short_urls 为权威策略表；wjoy_log 无这些列）。
+// 在密码校验前检查生效时间，避免未生效链接先暴露密码页；次数扣减放在
+// 密码解锁与目标校验之后，密码页浏览不消耗额度。
+$limitStartAt = null;
+$limitMaxVisits = null;
+$adminDb = isset($GLOBALS['ADMIN_DB']) ? $GLOBALS['ADMIN_DB'] : null;
+if ($adminDb && !empty($adminDb->link)) {
+    $limitStmt = $adminDb->prepare('SELECT start_at, max_visits FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
+    if ($limitStmt) {
+        mysqli_stmt_bind_param($limitStmt, 's', $uid);
+        if (mysqli_stmt_execute($limitStmt)) {
+            mysqli_stmt_bind_result($limitStmt, $limitStartAt, $limitMaxVisits);
+            if (!mysqli_stmt_fetch($limitStmt)) { $limitStartAt = null; $limitMaxVisits = null; }
+        }
+        mysqli_stmt_close($limitStmt);
+    }
+}
+if (!empty($limitStartAt)) {
+    $startTs = strtotime($limitStartAt);
+    if ($startTs !== false && $startTs > time()) redirect_error(403, '短链尚未生效');
+}
+
 // 密码保护：未解锁前展示密码页，仅解锁成功才跳转/计数。
 if (!empty($password_hash)) {
     if (!password_unlock_ok($uid)) {
@@ -67,6 +89,19 @@ if (!empty($password_hash)) {
 // 但始终拒绝云元数据地址（isPrivateHost 内部已在 skip_dns 下保留该分支）。
 $validation = validate_long_url($t_url, true);
 if (!$validation[0]) redirect_error(410, '短链目标无效');
+
+// 访问次数上限：与 Go 侧 consumeVisit 使用同一条件 UPDATE，原子扣减；
+// 未达上限的链接完全不写库（普通短链零额外开销）。
+if ($limitMaxVisits !== null) {
+    $capStmt = $adminDb->prepare('UPDATE short_urls SET visit_count = visit_count + 1 WHERE uid=? AND deleted_at IS NULL AND max_visits IS NOT NULL AND visit_count < max_visits');
+    $capOk = false;
+    if ($capStmt) {
+        mysqli_stmt_bind_param($capStmt, 's', $uid);
+        if (mysqli_stmt_execute($capStmt) && mysqli_stmt_affected_rows($capStmt) > 0) $capOk = true;
+        mysqli_stmt_close($capStmt);
+    }
+    if (!$capOk) redirect_error(410, '短链访问次数已达上限');
+}
 
 // Send the redirect header first, then flush the response so the client gets
 // the 302 immediately. Click analytics and webhooks run afterwards in the
@@ -120,6 +155,7 @@ function redirect_error($status, $message) {
 
     // 按语义映射到访客可读的文案；「目标无效」面向站长，与「已过期」区分开。
     $map = array(
+        403 => array('⏳', '这个短链尚未生效', '短链尚未到生效时间，请稍后再访问。'),
         410 => array('⏳', '这个短链已过期', '链接的有效期已结束。请联系分享者重新生成一条。'),
         404 => array('🔍', '短链不存在', '这个短码没有对应的链接，可能输入有误或已被删除。'),
         500 => array('🛠️', '服务暂时不可用', '服务器出了点问题，请稍后重试。'),
@@ -130,6 +166,10 @@ function redirect_error($status, $message) {
         $page = array('🚫', '这个短链已被停用', '分享者或平台已停用该链接。如有疑问请联系分享者。');
     } elseif ($message === '短链目标无效') {
         $page = array('⚠️', '这个短链暂时无法访问', '目标地址未通过安全检查（可能指向内网或非法站点）。如果这是你自己的链接，请重新创建。');
+    } elseif ($message === '短链访问次数已达上限') {
+        $page = array('🚫', '这个短链已达到访问次数上限', '该短链已达到分享者设置的访问次数上限。');
+    } elseif ($message === '短链尚未生效') {
+        $page = array('⏳', '这个短链尚未生效', '短链尚未到生效时间，请稍后再访问。');
     }
     $title = htmlspecialchars($page[1], ENT_QUOTES, 'UTF-8');
     $desc = htmlspecialchars($page[2], ENT_QUOTES, 'UTF-8');

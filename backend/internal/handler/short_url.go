@@ -35,6 +35,10 @@ type CreateShortUrlRequest struct {
 	ExpireDays int     `json:"expire_days"`
 	DomainID   *uint64 `json:"domain_id"`
 	Password   string  `json:"password"`
+	// StartAt delays activation (empty = active immediately; YYYY-MM-DD HH:MM:SS
+	// or RFC3339). MaxVisits caps redirects (1 = one-time link; omitted = unlimited).
+	StartAt   string `json:"start_at"`
+	MaxVisits *int64 `json:"max_visits"`
 }
 
 type BatchCreateRequest struct {
@@ -65,6 +69,9 @@ type UpdateShortUrlRequest struct {
 	DomainID   *uint64 `json:"domain_id"`
 	// Password: 省略=不修改；"" = 清除密码；非空 = 设置新密码
 	Password *string `json:"password"`
+	// StartAt/MaxVisits: 省略=不修改；start_at="" 清除生效时间；max_visits=0 清除次数上限。
+	StartAt   *string `json:"start_at"`
+	MaxVisits *int64  `json:"max_visits"`
 }
 
 type BatchDeleteRequest struct {
@@ -111,6 +118,55 @@ func (h *ShortUrlHandler) CheckLink(c *gin.Context) {
 	pkg.Success(c, gin.H{"id": id, "url": record.LongURL, "ok": ok, "status": resp.StatusCode})
 }
 
+// parseCreateLinkOptions validates the optional scheduling/visit-cap fields
+// shared by admin create and the API-key public create endpoint.
+func parseCreateLinkOptions(startAt string, maxVisits *int64) (service.LinkOptions, error) {
+	var opt service.LinkOptions
+	t, err := pkg.ParseLinkStartAt(startAt)
+	if err != nil {
+		return opt, err
+	}
+	opt.StartAt = t
+	if maxVisits != nil {
+		if *maxVisits < 1 || *maxVisits > pkg.MaxVisitsLimit {
+			return opt, errors.New("最大访问次数需为 1-1000000 的整数")
+		}
+		v := uint32(*maxVisits)
+		opt.MaxVisits = &v
+	}
+	return opt, nil
+}
+
+// parseUpdateLinkOptions maps the three-state update fields (nil = unchanged,
+// zero/empty = clear, value = set) onto the service option type.
+func parseUpdateLinkOptions(startAt *string, maxVisits *int64) ([]service.LinkUpdateOptions, error) {
+	if startAt == nil && maxVisits == nil {
+		return nil, nil
+	}
+	var o service.LinkUpdateOptions
+	if startAt != nil {
+		o.StartAtSet = true
+		if strings.TrimSpace(*startAt) != "" {
+			t, err := pkg.ParseLinkStartAt(*startAt)
+			if err != nil {
+				return nil, err
+			}
+			o.StartAt = t
+		}
+	}
+	if maxVisits != nil {
+		o.MaxVisitsSet = true
+		if *maxVisits != 0 {
+			if *maxVisits < 1 || *maxVisits > pkg.MaxVisitsLimit {
+				return nil, errors.New("最大访问次数需为 1-1000000 的整数（0 表示清除上限）")
+			}
+			v := uint32(*maxVisits)
+			o.MaxVisits = &v
+		}
+	}
+	return []service.LinkUpdateOptions{o}, nil
+}
+
 func (h *ShortUrlHandler) Create(c *gin.Context) {
 	var req CreateShortUrlRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -134,7 +190,12 @@ func (h *ShortUrlHandler) Create(c *gin.Context) {
 		}
 	}
 
-	record, err := h.svc.Create(req.URL, req.Custom, req.ExpireDays, req.DomainID, &userID, "admin", c.ClientIP(), req.Password)
+	linkOpts, optErr := parseCreateLinkOptions(req.StartAt, req.MaxVisits)
+	if optErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
+		return
+	}
+	record, err := h.svc.Create(req.URL, req.Custom, req.ExpireDays, req.DomainID, &userID, "admin", c.ClientIP(), req.Password, linkOpts)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -168,7 +229,12 @@ func (h *ShortUrlHandler) CreatePublic(c *gin.Context) {
 		return
 	}
 
-	record, err := h.svc.CreatePublicAPIForKey(c.GetUint64("api_key_id"), req.URL, req.Custom, req.ExpireDays, req.DomainID, c.ClientIP(), req.Password)
+	linkOpts, optErr := parseCreateLinkOptions(req.StartAt, req.MaxVisits)
+	if optErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
+		return
+	}
+	record, err := h.svc.CreatePublicAPIForKey(c.GetUint64("api_key_id"), req.URL, req.Custom, req.ExpireDays, req.DomainID, c.ClientIP(), req.Password, linkOpts)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -448,7 +514,12 @@ func (h *ShortUrlHandler) Update(c *gin.Context) {
 		return
 	}
 
-	record, err := h.svc.Update(id, req.LongURL, req.Title, req.ExpireDays, req.Status, req.CategoryID, req.DomainID, req.Password)
+	updateOpts, optErr := parseUpdateLinkOptions(req.StartAt, req.MaxVisits)
+	if optErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
+		return
+	}
+	record, err := h.svc.Update(id, req.LongURL, req.Title, req.ExpireDays, req.Status, req.CategoryID, req.DomainID, req.Password, updateOpts...)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return

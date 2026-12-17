@@ -237,6 +237,8 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		{"add_p2_enhancements.sql", "add_guest_claim_token.sql"},
 		// report intake fields ALTER violation_reviews (created by the php base).
 		{"php/add_violation_reviews.sql", "add_violation_report_fields.sql"},
+		// link scheduling / visit caps ALTER short_urls, created by the base.
+		{"add_missing_columns.sql", "add_link_limits.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]

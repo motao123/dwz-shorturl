@@ -29,6 +29,9 @@ type MemberCreateLinkRequest struct {
 	Password   string `json:"password"`
 	// DomainID: 管理端配置的域名池域名。nil 表示使用主域名。
 	DomainID *uint64 `json:"domain_id"`
+	// StartAt/MaxVisits: optional activation time and redirect cap.
+	StartAt   string `json:"start_at"`
+	MaxVisits *int64 `json:"max_visits"`
 }
 
 func (h *MemberApiHandler) Me(c *gin.Context) {
@@ -99,7 +102,12 @@ func (h *MemberApiHandler) CreateLink(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "url 不能为空")
 		return
 	}
-	record, err := h.svc.CreateLink(memberID, req.URL, req.Title, req.Custom, req.ExpireDays, c.ClientIP(), req.Password, req.DomainID, req.GroupName)
+	linkOpts, optErr := parseCreateLinkOptions(req.StartAt, req.MaxVisits)
+	if optErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
+		return
+	}
+	record, err := h.svc.CreateLinkWithOptions(memberID, req.URL, req.Title, req.Custom, req.ExpireDays, c.ClientIP(), req.Password, req.DomainID, linkOpts, req.GroupName)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return

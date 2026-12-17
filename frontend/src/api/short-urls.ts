@@ -14,6 +14,12 @@ export interface ShortUrl {
   clicks: number
   status: ShortUrlStatus
   expire_at: string | null
+  /** 生效时间：NULL 立即生效；未来时间在到期前返回 403「尚未生效」 */
+  start_at?: string | null
+  /** 最大访问次数：NULL 不限；1 = 一次性链接 */
+  max_visits?: number | null
+  /** 已消耗访问次数（达到 max_visits 后双路径返回 410） */
+  visit_count?: number
   created_by: number | null
   creator_name?: string
   source: string
@@ -51,6 +57,10 @@ export interface ShortUrlPayload {
   category_id?: number | null
   expire_days?: number | null
   expire_at?: string | null
+  /** 生效时间 YYYY-MM-DD HH:MM:SS；编辑时省略=不修改，""=清除 */
+  start_at?: string
+  /** 最大访问次数；编辑时省略=不修改，0=清除上限 */
+  max_visits?: number
   status?: ShortUrlStatus
   domain_id?: number | null
   /** 访问密码；编辑时省略=不修改，空串=清除 */
@@ -79,7 +89,9 @@ export function buildAdminCreatePayload(data: ShortUrlPayload) {
     custom: data.uid?.trim(),
     expire_days: data.expire_days,
     domain_id: data.domain_id,
-    password: data.password
+    password: data.password,
+    start_at: data.start_at || undefined,
+    max_visits: data.max_visits || undefined
   }
 }
 

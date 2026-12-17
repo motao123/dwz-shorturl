@@ -534,9 +534,12 @@ function formatExpire(row: ShortUrl): string {
               </el-tooltip>
             </template>
           </el-table-column>
-          <el-table-column prop="clicks" label="点击数" width="110" sortable="custom" align="right">
+          <el-table-column prop="clicks" label="点击数" width="120" sortable="custom" align="right">
             <template #default="{ row }">
-              <span class="clicks mono">{{ row.clicks.toLocaleString() }}</span>
+              <div class="clicks-cell">
+                <span class="clicks mono">{{ row.clicks.toLocaleString() }}</span>
+                <span v-if="row.max_visits" class="limit-sub mono">访问 {{ row.visit_count ?? 0 }}/{{ row.max_visits }}</span>
+              </div>
             </template>
           </el-table-column>
           <el-table-column label="状态" width="92" align="center">
@@ -640,6 +643,7 @@ function formatExpire(row: ShortUrl): string {
               <span>点击 <b class="clicks mono">{{ row.clicks.toLocaleString() }}</b></span>
               <span>分组 {{ row.category_name || categoryName(row.category_id) || '未分组' }}</span>
               <span class="mono">{{ formatExpire(row as ShortUrl) }}</span>
+              <span v-if="row.max_visits" class="mono">访问 {{ row.visit_count ?? 0 }}/{{ row.max_visits }}</span>
             </div>
             <div class="mobile-card__ops">
               <el-button size="small" @click="handleCopy(row as ShortUrl)">复制</el-button>
@@ -889,5 +893,17 @@ function formatExpire(row: ShortUrl): string {
   min-width: 22px;
   color: var(--dwz-text-dim);
   font-variant-numeric: tabular-nums;
+}
+
+.clicks-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.limit-sub {
+  font-size: 11px;
+  color: var(--dwz-text-dim);
+  white-space: nowrap;
 }
 </style>

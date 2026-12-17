@@ -29,6 +29,7 @@ Usage:
 """
 import hashlib
 import http.cookiejar
+from datetime import datetime, timedelta
 import json
 import os
 import random
@@ -747,6 +748,43 @@ if owned_uid:
     if admin_token:
         row = admin_short_url(admin_token, owned_uid)
         check("管理端可见名下短链已被联动停用", row is not None and row.get("status") == 0, json.dumps(row or {}, ensure_ascii=False)[:160])
+
+# ---------------------------------------------------------------------------
+# 13. PHP 前台建链的生效时间 / 最大访问次数，与 Go 路径共享策略
+# ---------------------------------------------------------------------------
+# 非法输入被拒
+r = req("POST", "/api.php", form={"url": f"https://example.com/php-limit-bad-{SUFFIX}", "max_visits": "0"})
+check("api.php 非法 max_visits=0 -> 422", r.status == 422 and (r.json or {}).get("result") == 10008, f"{r.status} {r.text()[:140]}")
+r = req("POST", "/api.php", form={"url": f"https://example.com/php-limit-bad2-{SUFFIX}", "max_visits": "abc"})
+check("api.php 非数字 max_visits -> 422", r.status == 422 and (r.json or {}).get("result") == 10008, f"{r.status} {r.text()[:140]}")
+r = req("POST", "/api.php", form={"url": f"https://example.com/php-limit-bad3-{SUFFIX}", "start_at": "not-a-date"})
+check("api.php 非法 start_at -> 422", r.status == 422 and (r.json or {}).get("result") == 10008, f"{r.status} {r.text()[:140]}")
+r = req("POST", "/api.php", form={"url": f"https://example.com/php-limit-bad4-{SUFFIX}", "expire": "1", "start_at": "2099-01-01 00:00:00"})
+check("api.php start_at 晚于过期时间 -> 422", r.status == 422 and (r.json or {}).get("result") == 10008 and "生效时间必须早于过期时间" in r.text(), f"{r.status} {r.text()[:140]}")
+
+# PHP 匿名建链：未来生效 + 一次性；落库到管理表并由两条路径共享
+php_lim_url = f"https://example.com/php-limit-{SUFFIX}"
+future_local = (datetime.now() + timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+r = req("POST", "/api.php", form={"url": php_lim_url, "max_visits": "1", "start_at": future_local})
+pj = r.json if isinstance(r.json, dict) else {}
+php_lim_uid = pj.get("code") if pj.get("result") == 1 and isinstance(pj.get("code"), str) else ""
+check("api.php 创建带生效时间与最大访问次数的短链成功", r.status == 200 and pj.get("result") == 1 and len(php_lim_uid) >= 6, f"{r.status} {r.text()[:180]}")
+if php_lim_uid:
+    rp = req("GET", f"/do.php?uid={php_lim_uid}")
+    rg = req("GET", f"/{php_lim_uid}")
+    check("PHP 建的未生效短链双路径返回 403 尚未生效", rp.status == 403 and "尚未生效" in rp.text() and rg.status == 403 and "尚未生效" in rg.text(),
+          f"php={rp.status} go={rg.status}")
+    row = admin_short_url(admin_token, php_lim_uid) if admin_token else None
+    check("管理端可见 PHP 建链的 start_at 与 max_visits 已落库", row is not None and row.get("max_visits") == 1 and bool(row.get("start_at")),
+          json.dumps(row or {}, ensure_ascii=False)[:200])
+    if row is not None:
+        r = req("PUT", f"/admin/api/short-urls/{row['id']}", json_body={"start_at": ""}, token=admin_token)
+        check("管理端清除生效时间成功", r.status == 200, f"{r.status} {r.text()[:140]}")
+        r_first = req("GET", f"/do.php?uid={php_lim_uid}")
+        r_second = req("GET", f"/{php_lim_uid}")
+        check("清除生效时间后首次 PHP 跳转 302，随后 Go 路径因次数用尽 410",
+              r_first.status == 302 and r_first.h("Location") == php_lim_url and r_second.status == 410 and "达到访问次数上限" in r_second.text(),
+              f"first={r_first.status} second={r_second.status} {r_second.text()[:120]}")
 
 print("")
 print("== Result: %d passed, %d failed, %d skipped ==" % (PASS, FAIL, SKIP))

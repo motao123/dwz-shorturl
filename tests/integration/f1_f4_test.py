@@ -343,6 +343,78 @@ if f8_token:
         r = req("POST", f"/admin/api/webhooks/{hook_id}/rotate-secret", json_body={}, token=admin_token)
         check("F8 admin 仍可轮换 Webhook 密钥", r.status == 200, f"{r.status} {r.text()[:120]}")
 
+# ---- Link capabilities: max visits / one-time and activation window ----
+from datetime import datetime, timedelta, timezone
+
+# max_visits=2: two redirects allowed, third returns 410 ("达到访问次数上限")
+lim_target = f"https://example.com/f10-limit-{SUFFIX}"
+r = req("POST", "/admin/api/short-urls", json_body={"url": lim_target, "max_visits": 2}, token=admin_token)
+ld = ((r.json or {}).get("data") or {})
+lim_id, lim_uid = ld.get("id") or 0, ld.get("uid") or ""
+check("F10 创建带最大访问次数短链（max_visits=2）", r.status == 200 and lim_id > 0 and lim_uid and ld.get("max_visits") == 2 and ld.get("visit_count") == 0,
+      f"{r.status} {r.text()[:200]}")
+if lim_uid:
+    r1 = req("GET", f"/{lim_uid}")
+    r2 = req("GET", f"/{lim_uid}")
+    check("F10 上限内前两次访问正常 302", r1.status == 302 and r2.status == 302 and r1.h("Location") == lim_target and r2.h("Location") == lim_target,
+          f"1={r1.status} 2={r2.status}")
+    r3 = req("GET", f"/{lim_uid}")
+    check("F10 达到上限后第三次 410 且文案正确", r3.status == 410 and not r3.h("Location") and "达到访问次数上限" in r3.text(), f"{r3.status} {r3.text()[:160]}")
+    r_php = req("GET", f"/do.php?uid={lim_uid}")
+    check("F10 PHP 路径共享同一访问计数并返回 410", r_php.status == 410 and not r_php.h("Location") and "达到访问次数上限" in r_php.text(), f"{r_php.status} {r_php.text()[:160]}")
+    r = req("GET", f"/admin/api/short-urls/{lim_id}", token=admin_token)
+    row = ((r.json or {}).get("data") or {})
+    check("F10 管理端计数为 2/2", r.status == 200 and row.get("visit_count") == 2 and row.get("max_visits") == 2, f"{r.status} {r.text()[:180]}")
+    # lowering cap below consumed visits must be rejected
+    r = req("PUT", f"/admin/api/short-urls/{lim_id}", json_body={"max_visits": 1}, token=admin_token)
+    check("F10 上限不能低于已访问次数（400）", r.status == 400 and "不能小于已访问次数" in r.text(), f"{r.status} {r.text()[:160]}")
+    # clearing cap (0) restores unlimited redirects and keeps history count
+    r = req("PUT", f"/admin/api/short-urls/{lim_id}", json_body={"max_visits": 0}, token=admin_token)
+    rd = ((r.json or {}).get("data") or {})
+    check("F10 清除上限后 max_visits 为空且计数保留", r.status == 200 and rd.get("max_visits") is None and rd.get("visit_count") == 2, f"{r.status} {r.text()[:180]}")
+    r4 = req("GET", f"/{lim_uid}")
+    check("F10 清除上限后恢复 302 跳转", r4.status == 302 and r4.h("Location") == lim_target, f"{r4.status}")
+
+# one-time link (max_visits=1) consumed on PHP path, then Go path 410
+one_target = f"https://example.com/f10-once-{SUFFIX}"
+r = req("POST", "/admin/api/short-urls", json_body={"url": one_target, "max_visits": 1}, token=admin_token)
+od = ((r.json or {}).get("data") or {})
+one_id, one_uid = od.get("id") or 0, od.get("uid") or ""
+if one_uid:
+    rp = req("GET", f"/do.php?uid={one_uid}")
+    rg = req("GET", f"/{one_uid}")
+    check("F10 一次性链接首次 PHP 访问 302、随后 Go 访问 410", rp.status == 302 and rp.h("Location") == one_target and rg.status == 410 and "达到访问次数上限" in rg.text(),
+          f"php={rp.status} go={rg.status}")
+
+# invalid max_visits values
+for bad in [0, -1, 1000001]:
+    r = req("POST", "/admin/api/short-urls", json_body={"url": f"https://example.com/f10-bad-{bad}-{SUFFIX}", "max_visits": bad}, token=admin_token)
+    check(f"F10 非法 max_visits={bad} 被拒 400", r.status == 400, f"{r.status} {r.text()[:140]}")
+
+# start_at in the future -> 403 on both paths, then clear -> 302
+future = (datetime.now(timezone.utc) + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+st_target = f"https://example.com/f10-start-{SUFFIX}"
+r = req("POST", "/admin/api/short-urls", json_body={"url": st_target, "start_at": future}, token=admin_token)
+sd = ((r.json or {}).get("data") or {})
+st_id, st_uid = sd.get("id") or 0, sd.get("uid") or ""
+check("F10 创建未来生效短链成功并返回 start_at", r.status == 200 and st_id > 0 and bool(sd.get("start_at")), f"{r.status} {r.text()[:200]}")
+if st_uid:
+    rg = req("GET", f"/{st_uid}")
+    rp = req("GET", f"/do.php?uid={st_uid}")
+    check("F10 未到生效时间 Go 路径 403 且显示尚未生效", rg.status == 403 and not rg.h("Location") and "尚未生效" in rg.text(), f"{rg.status} {rg.text()[:140]}")
+    check("F10 未到生效时间 PHP 路径 403 且显示尚未生效", rp.status == 403 and not rp.h("Location") and "尚未生效" in rp.text(), f"{rp.status} {rp.text()[:140]}")
+    r = req("PUT", f"/admin/api/short-urls/{st_id}", json_body={"start_at": ""}, token=admin_token)
+    check("F10 清除生效时间成功", r.status == 200 and ((r.json or {}).get("data") or {}).get("start_at") is None, f"{r.status} {r.text()[:160]}")
+    rg2 = req("GET", f"/{st_uid}")
+    check("F10 清除生效时间后恢复 302", rg2.status == 302 and rg2.h("Location") == st_target, f"{rg2.status}")
+
+# start_at must be earlier than expiry; malformed values rejected
+bad_start = (datetime.now(timezone.utc) + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+r = req("POST", "/admin/api/short-urls", json_body={"url": f"https://example.com/f10-order-{SUFFIX}", "expire_days": 1, "start_at": bad_start}, token=admin_token)
+check("F10 生效时间晚于过期时间被拒 400", r.status == 400 and "生效时间必须早于过期时间" in r.text(), f"{r.status} {r.text()[:160]}")
+r = req("POST", "/admin/api/short-urls", json_body={"url": f"https://example.com/f10-fmt-{SUFFIX}", "start_at": "not-a-date"}, token=admin_token)
+check("F10 非法生效时间格式被拒 400", r.status == 400 and "生效时间格式不正确" in r.text(), f"{r.status} {r.text()[:160]}")
+
 print("")
 print("== Result: %d passed, %d failed ==" % (PASS, FAIL))
 sys.exit(1 if FAIL else 0)

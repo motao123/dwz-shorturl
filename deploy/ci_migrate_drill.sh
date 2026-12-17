@@ -127,6 +127,9 @@ assert_col webhooks secret_rotated_at
 assert_col webhooks secret
 # F1：游客认领令牌
 assert_col short_urls claim_token_hash
+assert_col short_urls start_at
+assert_col short_urls max_visits
+assert_col short_urls visit_count
 # P1/P2：域名证书监控、API Key 白名单、短链分组
 assert_col domains ssl_expire_at
 assert_col api_keys allowed_ips
@@ -179,13 +182,17 @@ echo "--- 存量库修复演练（模拟旧库缺列/缺权限后升级）"
 $MYSQL -e "
   ALTER TABLE webhooks DROP COLUMN secret_rotated_at;
   ALTER TABLE short_urls DROP COLUMN claim_token_hash;
+  ALTER TABLE short_urls DROP COLUMN start_at;
+  ALTER TABLE short_urls DROP COLUMN max_visits;
+  ALTER TABLE short_urls DROP COLUMN visit_count;
   DELETE rp FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
     WHERE p.resource IN ('api_keys','webhooks') AND p.action = 'update';
   DELETE FROM permissions WHERE resource IN ('api_keys','webhooks') AND action = 'update';
   DELETE FROM schema_migrations WHERE version IN (
     'fix_webhook_secret_column.sql',
     'add_guest_claim_token.sql',
-    'add_api_key_webhook_update_permissions.sql'
+    'add_api_key_webhook_update_permissions.sql',
+    'add_link_limits.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {

@@ -70,6 +70,28 @@ if (!validate_custom_code($custom)) api_result(0, '自定义短码格式错误�
 $expire = validate_expire_days($expire_raw);
 if ($expire === false) api_result(0, '有效期仅支持 0、1、7、30 或 365 天', 10008, 422);
 
+// 生效时间 / 最大访问次数（可选）：仅影响新建短链，重复提交同一 URL 复用已有
+// 短链时不改写其策略（与有效期/密码的既有语义一致）。
+// start_at 接受 YYYY-MM-DD HH:MM:SS 或 RFC3339，按站点本地时区存储。
+$max_visits = null;
+$max_visits_raw = isset($_POST['max_visits']) && is_string($_POST['max_visits']) ? trim($_POST['max_visits']) : '';
+if ($max_visits_raw !== '') {
+    if (!ctype_digit($max_visits_raw) || (int)$max_visits_raw < 1 || (int)$max_visits_raw > 1000000) {
+        api_result(0, '最大访问次数需为 1-1000000 的整数', 10008, 422);
+    }
+    $max_visits = (int)$max_visits_raw;
+}
+$start_at = null;
+$start_at_raw = isset($_POST['start_at']) && is_string($_POST['start_at']) ? trim($_POST['start_at']) : '';
+if ($start_at_raw !== '') {
+    $start_ts = strtotime($start_at_raw);
+    if ($start_ts === false) api_result(0, '生效时间格式不正确（如 2026-12-20 09:00:00）', 10008, 422);
+    if ($expire > 0 && $start_ts >= time() + $expire * 86400) {
+        api_result(0, '生效时间必须早于过期时间', 10008, 422);
+    }
+    $start_at = date('Y-m-d H:i:s', $start_ts);
+}
+
 // C 类改造：短链唯一性从「URL 全局唯一」改为「同一会员内唯一」。
 // 会员已登录时，其短链独立于匿名池与其他会员，可复用已有短码而不报冲突；
 // 匿名请求仍走全局池，语义与改造前一致（避免历史匿名短链被重复创建）。
@@ -136,7 +158,7 @@ if ($r['result'] == 1) {
             $claim_token = bin2hex(random_bytes(24));
             $claim_token_hash = hash('sha256', $claim_token);
         }
-        sync_short_url_to_admin($r['code'], $longurl, $expire > 0 ? date('Y-m-d H:i:s', time() + $expire * 86400) : null, $owner_member, $password_hash, $claim_token_hash);
+        sync_short_url_to_admin($r['code'], $longurl, $expire > 0 ? date('Y-m-d H:i:s', time() + $expire * 86400) : null, $owner_member, $password_hash, $claim_token_hash, $start_at, $max_visits);
         // 新创建的短链派发 link.created 事件（与 Go 公开 API 行为对齐）
         dispatch_webhook_event('link.created', array(
             'id' => $r['code'],

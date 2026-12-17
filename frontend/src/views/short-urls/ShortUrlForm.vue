@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import type { FormRules, FormInstance } from 'element-plus'
 import { Link } from '@element-plus/icons-vue'
+import dayjs from 'dayjs'
 import { createShortUrl, updateShortUrl, type ShortUrl, type ShortUrlPayload } from '@/api/short-urls'
 import { getActiveDomains, type ActiveDomain } from '@/api/domains'
 import { URL_CATEGORIES } from '@/utils/constants'
@@ -50,6 +51,10 @@ interface FormState {
   status: 0 | 1
   domain_id: number | null
   password: string
+  /** 生效时间（YYYY-MM-DD HH:MM:SS），空 = 立即生效 */
+  start_at: string
+  /** 最大访问次数原始输入（空 = 不限；1 = 一次性） */
+  max_visits: string
 }
 
 const form = reactive<FormState>({
@@ -60,8 +65,14 @@ const form = reactive<FormState>({
   expire_days: null,
   status: 1,
   domain_id: null,
-  password: ''
+  password: '',
+  start_at: '',
+  max_visits: ''
 })
+
+/** 编辑打开时的原始值，用于判断用户是否改动（实现三态更新） */
+const origStartAt = ref('')
+const origMaxVisits = ref('')
 
 /** 编辑模式的密码策略：keep=不修改 set=设置新密码 clear=清除密码 */
 const passwordMode = ref<'keep' | 'set' | 'clear'>('keep')
@@ -113,7 +124,20 @@ const rules: FormRules = {
       trigger: 'blur'
     }
   ],
-  title: [{ max: 255, message: '标题不能超过 255 个字符', trigger: 'blur' }]
+  title: [{ max: 255, message: '标题不能超过 255 个字符', trigger: 'blur' }],
+  max_visits: [
+    {
+      validator: (_rule: unknown, value: string, callback: (err?: Error) => void) => {
+        const v = String(value ?? '').trim()
+        if (v === '') return callback()
+        if (!/^\d+$/.test(v) || Number(v) < 1 || Number(v) > 1000000) {
+          return callback(new Error('最大访问次数需为 1-1000000 的整数'))
+        }
+        callback()
+      },
+      trigger: 'blur'
+    }
+  ]
 }
 
 function resetForm() {
@@ -125,6 +149,10 @@ function resetForm() {
   form.status = 1
   form.domain_id = null
   form.password = ''
+  form.start_at = ''
+  form.max_visits = ''
+  origStartAt.value = ''
+  origMaxVisits.value = ''
   passwordMode.value = 'keep'
   expireSel.value = -1
   expireChanged.value = false
@@ -159,6 +187,10 @@ watch(visible, (v) => {
     // 密码：默认「不修改」，仅当用户显式选择设置/清除时才随提交发送
     form.password = ''
     passwordMode.value = props.editing.has_password ? 'keep' : 'keep'
+    form.start_at = props.editing.start_at ? dayjs(props.editing.start_at).format('YYYY-MM-DD HH:mm:ss') : ''
+    form.max_visits = props.editing.max_visits ? String(props.editing.max_visits) : ''
+    origStartAt.value = form.start_at
+    origMaxVisits.value = form.max_visits
   } else {
     resetForm()
   }
@@ -182,6 +214,17 @@ async function handleSubmit() {
     // 编辑模式未改动有效期时省略 expire_days，后端保持原有效期不变
     if (!(isEdit.value && !expireChanged.value)) {
       payload.expire_days = form.expire_days
+    }
+    // 生效时间 / 最大访问次数：新建有值才带；编辑仅发送改动后的值，
+    // 清空分别发送 "" 与 0（后端按三态处理：省略=不修改）。
+    if (!isEdit.value) {
+      if (form.start_at) payload.start_at = form.start_at
+      if (form.max_visits.trim()) payload.max_visits = Number(form.max_visits.trim())
+    } else {
+      if (form.start_at !== origStartAt.value) payload.start_at = form.start_at
+      if (form.max_visits.trim() !== origMaxVisits.value) {
+        payload.max_visits = form.max_visits.trim() ? Number(form.max_visits.trim()) : 0
+      }
     }
     if (isEdit.value) {
       // 密码：仅当用户显式选择「设置/清除」时才发送，避免误清
@@ -261,6 +304,31 @@ async function handleSubmit() {
                 :value="opt.value"
               />
             </el-select>
+          </el-form-item>
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="16">
+        <el-col :xs="24" :sm="12">
+          <el-form-item label="生效时间">
+            <el-date-picker
+              v-model="form.start_at"
+              type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              placeholder="立即生效"
+              clearable
+              style="width: 100%"
+            />
+          </el-form-item>
+        </el-col>
+        <el-col :xs="24" :sm="12">
+          <el-form-item label="最大访问次数" prop="max_visits">
+            <el-input
+              v-model="form.max_visits"
+              placeholder="留空不限；填 1 即一次性链接"
+              clearable
+              inputmode="numeric"
+            />
           </el-form-item>
         </el-col>
       </el-row>

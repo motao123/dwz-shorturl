@@ -116,7 +116,7 @@ const groupFilter = list.filterRef<string>('group')
 const handleSearch = list.search
 const handlePageChange = list.handlePageChange
 
-const createForm = reactive({ url: '', title: '', group_name: '', custom: '', expire_days: 0, domain_id: null as number | null, password: '' })
+const createForm = reactive({ url: '', title: '', group_name: '', custom: '', expire_days: 0, domain_id: null as number | null, password: '', start_at: '', max_visits: '' })
 // P1-9：管理端配好的域名池，会员端也能选到；加载失败时提示「仅主域名」
 const domains = ref<ActiveDomain[]>([])
 const domainsLoaded = ref(false)
@@ -150,6 +150,11 @@ async function handleCreate() {
     ElMessage.warning('请输入目标网址')
     return
   }
+  const visitsRaw = createForm.max_visits.trim()
+  if (visitsRaw !== '' && (!/^\d+$/.test(visitsRaw) || Number(visitsRaw) < 1 || Number(visitsRaw) > 1000000)) {
+    ElMessage.warning('最大访问次数需为 1-1000000 的整数')
+    return
+  }
   creating.value = true
   try {
     const created = await createLink(
@@ -159,7 +164,8 @@ async function handleCreate() {
       createForm.title.trim(),
       createForm.domain_id,
       createForm.password.trim(),
-      createForm.group_name.trim()
+      createForm.group_name.trim(),
+      { startAt: createForm.start_at, maxVisits: visitsRaw ? Number(visitsRaw) : undefined }
     )
     ElMessage.success('短链创建成功')
     createForm.url = ''
@@ -169,6 +175,8 @@ async function handleCreate() {
     createForm.domain_id = null
     createForm.password = ''
     createForm.group_name = ''
+    createForm.start_at = ''
+    createForm.max_visits = ''
     createdResult.value = created.short_url || buildShortUrl(created.uid)
     createdVisible.value = true
     load()
@@ -1026,6 +1034,22 @@ onMounted(async () => {
           <el-select v-model="createForm.expire_days" class="expire-select" aria-label="有效期">
             <el-option v-for="o in expireOptions" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
+          <el-input
+            v-model="createForm.max_visits"
+            placeholder="最大访问次数（可选，1=一次性）"
+            inputmode="numeric"
+            maxlength="7"
+            class="visits-input"
+            aria-label="最大访问次数"
+          />
+          <el-date-picker
+            v-model="createForm.start_at"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            placeholder="生效时间（可选）"
+            class="startat-picker"
+            aria-label="生效时间"
+          />
           <!-- P1-9：管理端配好的域名池，会员端也要能选到 -->
           <el-select
             v-if="domains.length"

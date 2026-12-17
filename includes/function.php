@@ -546,7 +546,7 @@ function log_violation($DB, $url, $reason, $source = 'api') {
 // Dual-write a new short link into the admin short_urls table so short_urls
 // becomes the canonical data source. Best-effort: uses the optional $ADMIN_DB
 // connection and never aborts the request on failure.
-function sync_short_url_to_admin($uid, $longurl, $expire_at = null, $member_id = null, $password_hash = null, $claim_token_hash = null) {
+function sync_short_url_to_admin($uid, $longurl, $expire_at = null, $member_id = null, $password_hash = null, $claim_token_hash = null, $start_at = null, $max_visits = null) {
     global $ADMIN_DB;
     if (!$ADMIN_DB || empty($ADMIN_DB->link)) return;
     $hash = url_scope_hash($longurl, url_scope_key($member_id));
@@ -554,6 +554,10 @@ function sync_short_url_to_admin($uid, $longurl, $expire_at = null, $member_id =
     $member_id = $member_id > 0 ? (int)$member_id : null;
     $password_hash = $password_hash === null || $password_hash === '' ? null : (string)$password_hash;
     $claim_token_hash = $claim_token_hash === null || $claim_token_hash === '' ? null : (string)$claim_token_hash;
+    // 生效时间与最大访问次数：仅首次 INSERT 写入；冲突更新保持原值（与认领令牌
+    // 一致），避免重复提交同一 URL 改写已有策略。
+    $start_at = $start_at === null || $start_at === '' ? null : (string)$start_at;
+    $max_visits = $max_visits === null || $max_visits === '' ? null : (int)$max_visits;
     // A4：冲突时同步鉴权/可见性字段，避免 wjoy_log 与 short_urls 对同一条短链
     // 给出不同的鉴权结果（Go 路径 vs PHP 路径）。
     //   - long_url / password_hash：直接同步为本次提交的值。
@@ -566,9 +570,9 @@ function sync_short_url_to_admin($uid, $longurl, $expire_at = null, $member_id =
     // 现在 null 走 IFNULL 保留旧值；只有真的提供了新密码才覆盖。
     // claim_token_hash：仅在首次 INSERT 时写入；冲突更新时保持原值，避免后来者
     // 通过重复提交同一 URL 替换已有游客短链的认领令牌。
-    $stmt = $ADMIN_DB->prepare('INSERT INTO short_urls (uid, long_url, url_hash, expire_at, member_id, source, status, password_hash, claim_token_hash) VALUES (?,?,?,?,?,?,1,?,?) ON DUPLICATE KEY UPDATE long_url=VALUES(long_url), password_hash=IFNULL(VALUES(password_hash), short_urls.password_hash), status=IF(short_urls.status=2, VALUES(status), short_urls.status), expire_at=IFNULL(short_urls.expire_at, VALUES(expire_at)), claim_token_hash=short_urls.claim_token_hash');
+    $stmt = $ADMIN_DB->prepare('INSERT INTO short_urls (uid, long_url, url_hash, expire_at, member_id, source, status, password_hash, claim_token_hash, start_at, max_visits) VALUES (?,?,?,?,?,?,1,?,?,?,?) ON DUPLICATE KEY UPDATE long_url=VALUES(long_url), password_hash=IFNULL(VALUES(password_hash), short_urls.password_hash), status=IF(short_urls.status=2, VALUES(status), short_urls.status), expire_at=IFNULL(short_urls.expire_at, VALUES(expire_at)), claim_token_hash=short_urls.claim_token_hash');
     if (!$stmt) return;
-    mysqli_stmt_bind_param($stmt, 'ssssisss', $uid, $longurl, $hash, $expire_at, $member_id, $source, $password_hash, $claim_token_hash);
+    mysqli_stmt_bind_param($stmt, 'ssssissssi', $uid, $longurl, $hash, $expire_at, $member_id, $source, $password_hash, $claim_token_hash, $start_at, $max_visits);
     mysqli_stmt_execute($stmt);
     mysqli_stmt_close($stmt);
 }

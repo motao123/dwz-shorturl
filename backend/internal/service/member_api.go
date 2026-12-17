@@ -80,6 +80,7 @@ type MemberOverview struct {
 type MemberApiService interface {
 	ListLinks(memberID uint64, page, perPage int, keyword, status string, group ...string) ([]model.ShortUrl, int64, error)
 	CreateLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, group ...string) (*model.ShortUrl, error)
+	CreateLinkWithOptions(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, options LinkOptions, group ...string) (*model.ShortUrl, error)
 	// BatchOperate applies group / delete / renew to a set of the member's own
 	// links (action = "group" | "delete" | "renew").
 	BatchOperate(memberID uint64, ids []uint64, action, groupName string, expireDays int) (int64, error)
@@ -251,11 +252,18 @@ func (s *memberApiService) listByStatus(memberID uint64, page, perPage int, keyw
 }
 
 func (s *memberApiService) CreateLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, group ...string) (*model.ShortUrl, error) {
+	return s.CreateLinkWithOptions(memberID, url, title, custom, expireDays, ip, password, domainID, LinkOptions{}, group...)
+}
+
+// CreateLinkWithOptions is CreateLink with scheduling/visit-cap settings.
+// Kept separate so existing callers/tests of CreateLink stay source-compatible
+// while admin/public/member write paths share one option shape.
+func (s *memberApiService) CreateLinkWithOptions(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, options LinkOptions, group ...string) (*model.ShortUrl, error) {
 	groupName := ""
 	if len(group) > 0 {
 		groupName = normalizeGroupName(group[0])
 	}
-	record, err := s.createLink(memberID, url, title, custom, expireDays, ip, password, domainID, groupName)
+	record, err := s.createLink(memberID, url, title, custom, expireDays, ip, password, domainID, groupName, options)
 	if record != nil {
 		s.shortUrlSvc.FillShortURL(record)
 	}
@@ -277,7 +285,7 @@ func normalizeGroupName(raw string) string {
 
 // createLink holds the creation logic. Callers use CreateLink, which additionally
 // fills short_url (#30).
-func (s *memberApiService) createLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, groupName string) (*model.ShortUrl, error) {
+func (s *memberApiService) createLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, groupName string, options LinkOptions) (*model.ShortUrl, error) {
 	url = trimSpace(url)
 	if err := validateURL(url); err != nil {
 		return nil, err
@@ -327,6 +335,9 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 		exp := time.Now().Add(time.Duration(expireDays) * 24 * time.Hour)
 		expireAt = &exp
 	}
+	if err := pkg.ValidateLinkWindow(options.StartAt, expireAt); err != nil {
+		return nil, err
+	}
 
 	attempts := 12
 	if custom != "" {
@@ -353,6 +364,8 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 			DomainID:     domainID,
 			Status:       1,
 			ExpireAt:     expireAt,
+			StartAt:      options.StartAt,
+			MaxVisits:    options.MaxVisits,
 			PasswordHash: passwordHash,
 			Source:       "member",
 			IP:           ip,

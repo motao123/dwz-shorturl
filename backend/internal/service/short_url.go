@@ -67,12 +67,27 @@ func (e *PublicSyncError) Error() string {
 
 func (e *PublicSyncError) Unwrap() error { return e.Err }
 
+// LinkOptions carries optional scheduling/visit-cap settings for creation.
+type LinkOptions struct {
+	StartAt   *time.Time
+	MaxVisits *uint32
+}
+
+// LinkUpdateOptions uses explicit Set flags so an edit can distinguish
+// "leave unchanged" from "clear" (StartAt nil / MaxVisits nil).
+type LinkUpdateOptions struct {
+	StartAtSet   bool
+	StartAt      *time.Time
+	MaxVisitsSet bool
+	MaxVisits    *uint32
+}
+
 type ShortUrlService interface {
-	Create(longURL, custom string, expireDays int, domainID *uint64, createdBy *uint64, source, ip, password string) (*model.ShortUrl, error)
-	CreatePublicAPI(longURL, custom string, expireDays int, domainID *uint64, ip, password string) (*model.ShortUrl, error)
+	Create(longURL, custom string, expireDays int, domainID *uint64, createdBy *uint64, source, ip, password string, opts ...LinkOptions) (*model.ShortUrl, error)
+	CreatePublicAPI(longURL, custom string, expireDays int, domainID *uint64, ip, password string, opts ...LinkOptions) (*model.ShortUrl, error)
 	// CreatePublicAPIForKey / BatchCreatePublicAPIForKey tag the created rows with
 	// the owning API key so list/read/renew/delete stay scoped to that key.
-	CreatePublicAPIForKey(apiKeyID uint64, longURL, custom string, expireDays int, domainID *uint64, ip, password string) (*model.ShortUrl, error)
+	CreatePublicAPIForKey(apiKeyID uint64, longURL, custom string, expireDays int, domainID *uint64, ip, password string, opts ...LinkOptions) (*model.ShortUrl, error)
 	BatchCreatePublicAPIForKey(apiKeyID uint64, urls []string, domainID *uint64, ip string) []BatchOutcome
 	BatchCreatePublicAPI(urls []string, domainID *uint64, ip string) []BatchOutcome
 	// Public API management scoped to the calling key's own links.
@@ -85,7 +100,7 @@ type ShortUrlService interface {
 	GetByID(id uint64) (*model.ShortUrl, error)
 	// Restore undeletes a soft-deleted link (回收站恢复).
 	Restore(id uint64) (*model.ShortUrl, error)
-	Update(id uint64, longURL, title string, expireDays *int, status *int8, categoryID *uint64, domainID *uint64, password *string) (*model.ShortUrl, error)
+	Update(id uint64, longURL, title string, expireDays *int, status *int8, categoryID *uint64, domainID *uint64, password *string, opts ...LinkUpdateOptions) (*model.ShortUrl, error)
 	Delete(id uint64) error
 	BatchDelete(ids []uint64) error
 	BatchUpdate(ids []uint64, status *int8, expireDays *int) (int64, error)
@@ -256,8 +271,8 @@ func (s *shortUrlService) CheckMemberQuota(memberID uint64) error {
 	return nil
 }
 
-func (s *shortUrlService) Create(longURL, custom string, expireDays int, domainID *uint64, createdBy *uint64, source, ip, password string) (*model.ShortUrl, error) {
-	record, err := s.create(longURL, custom, expireDays, domainID, createdBy, source, ip, password)
+func (s *shortUrlService) Create(longURL, custom string, expireDays int, domainID *uint64, createdBy *uint64, source, ip, password string, opts ...LinkOptions) (*model.ShortUrl, error) {
+	record, err := s.create(longURL, custom, expireDays, domainID, createdBy, source, ip, password, opts...)
 	if record != nil {
 		s.FillShortURL(record)
 	}
@@ -266,7 +281,11 @@ func (s *shortUrlService) Create(longURL, custom string, expireDays int, domainI
 
 // create holds the creation logic. Use the exported Create, which additionally
 // fills short_url so no caller ever receives a record without an address (#30).
-func (s *shortUrlService) create(longURL, custom string, expireDays int, domainID *uint64, createdBy *uint64, source, ip, password string) (*model.ShortUrl, error) {
+func (s *shortUrlService) create(longURL, custom string, expireDays int, domainID *uint64, createdBy *uint64, source, ip, password string, opts ...LinkOptions) (*model.ShortUrl, error) {
+	var opt LinkOptions
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
 	longURL = strings.TrimSpace(longURL)
 	if err := validateURL(longURL); err != nil {
 		return nil, err
@@ -310,6 +329,9 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 		exp := time.Now().Add(time.Duration(expireDays) * 24 * time.Hour)
 		expireAt = &exp
 	}
+	if err := pkg.ValidateLinkWindow(opt.StartAt, expireAt); err != nil {
+		return nil, err
+	}
 
 	attempts := 12
 	if custom != "" {
@@ -339,6 +361,8 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 			Clicks:       0,
 			Status:       1,
 			ExpireAt:     expireAt,
+			StartAt:      opt.StartAt,
+			MaxVisits:    opt.MaxVisits,
 			PasswordHash: passwordHash,
 			CreatedBy:    createdBy,
 			Source:       source,
@@ -376,16 +400,16 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 // CreatePublicAPI creates a short URL through the API-key-authenticated public
 // endpoint. The base Create dual-writes to wjoy_log, so the link is redirectable
 // via both the primary PHP do.php path and the Go /r/{uid} path.
-func (s *shortUrlService) CreatePublicAPI(longURL, custom string, expireDays int, domainID *uint64, ip, password string) (*model.ShortUrl, error) {
-	return s.Create(longURL, custom, expireDays, domainID, nil, "api", ip, password)
+func (s *shortUrlService) CreatePublicAPI(longURL, custom string, expireDays int, domainID *uint64, ip, password string, opts ...LinkOptions) (*model.ShortUrl, error) {
+	return s.Create(longURL, custom, expireDays, domainID, nil, "api", ip, password, opts...)
 }
 
 var ErrPublicAPINotFound = errors.New("short url not found")
 
 // CreatePublicAPIForKey creates a link via the public API and records the
 // owning API key on the row.
-func (s *shortUrlService) CreatePublicAPIForKey(apiKeyID uint64, longURL, custom string, expireDays int, domainID *uint64, ip, password string) (*model.ShortUrl, error) {
-	record, err := s.Create(longURL, custom, expireDays, domainID, nil, "api", ip, password)
+func (s *shortUrlService) CreatePublicAPIForKey(apiKeyID uint64, longURL, custom string, expireDays int, domainID *uint64, ip, password string, opts ...LinkOptions) (*model.ShortUrl, error) {
+	record, err := s.Create(longURL, custom, expireDays, domainID, nil, "api", ip, password, opts...)
 	if err != nil || record == nil {
 		return record, err
 	}
@@ -762,7 +786,7 @@ func (s *shortUrlService) Restore(id uint64) (*model.ShortUrl, error) {
 	return record, nil
 }
 
-func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *int, status *int8, categoryID *uint64, domainID *uint64, password *string) (*model.ShortUrl, error) {
+func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *int, status *int8, categoryID *uint64, domainID *uint64, password *string, opts ...LinkUpdateOptions) (*model.ShortUrl, error) {
 	record, err := s.repo.FindByID(id)
 	if err != nil {
 		return nil, err
@@ -827,6 +851,23 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 
 	if status != nil {
 		record.Status = *status
+	}
+
+	var uopt LinkUpdateOptions
+	if len(opts) > 0 {
+		uopt = opts[0]
+	}
+	if uopt.StartAtSet {
+		record.StartAt = uopt.StartAt
+	}
+	if uopt.MaxVisitsSet {
+		if uopt.MaxVisits != nil && *uopt.MaxVisits < record.VisitCount {
+			return nil, fmt.Errorf("最大访问次数不能小于已访问次数（当前已访问 %d 次）", record.VisitCount)
+		}
+		record.MaxVisits = uopt.MaxVisits
+	}
+	if err := pkg.ValidateLinkWindow(record.StartAt, record.ExpireAt); err != nil {
+		return nil, err
 	}
 
 	if categoryID != nil {
@@ -995,6 +1036,9 @@ func (s *shortUrlService) ResolveByUID(uid string) (*model.ShortUrl, error) {
 	if cached, err := s.rdb.Get(s.rdb.Context(), cacheKey).Result(); err == nil && cached != "" {
 		var rec cachedShortURL
 		if json.Unmarshal([]byte(cached), &rec) == nil && rec.UID != "" && rec.Status == 1 && !rec.isExpired() {
+			if rec.isNotStarted() {
+				return nil, errors.New("short url not started")
+			}
 			return rec.toShortUrl(), nil
 		}
 		// Cache is stale (expired/disabled) — fall through to a fresh lookup.
@@ -1044,7 +1088,7 @@ func (s *shortUrlService) resolveAndCache(uid string) (*model.ShortUrl, error) {
 			ttl = until
 		}
 	}
-	rec := cachedShortURL{UID: record.UID, LongURL: record.LongURL, Status: record.Status, ExpireAt: record.ExpireAt, PasswordHash: record.PasswordHash}
+	rec := cachedShortURL{UID: record.UID, LongURL: record.LongURL, Status: record.Status, ExpireAt: record.ExpireAt, StartAt: record.StartAt, MaxVisits: record.MaxVisits, PasswordHash: record.PasswordHash}
 	if data, err := json.Marshal(&rec); err == nil {
 		s.rdb.Set(s.rdb.Context(), "shorturl:"+uid, data, ttl)
 	}
@@ -1054,6 +1098,9 @@ func (s *shortUrlService) resolveAndCache(uid string) (*model.ShortUrl, error) {
 // validateRecord checks expiry/status and returns nil if the record is
 // servable, or a typed error (expired/disabled) if not.
 func (s *shortUrlService) validateRecord(record *model.ShortUrl) error {
+	if record.StartAt != nil && record.StartAt.After(time.Now()) {
+		return errors.New("short url not started")
+	}
 	if record.ExpireAt != nil && record.ExpireAt.Before(time.Now()) {
 		return errors.New("short url expired")
 	}
@@ -1069,11 +1116,18 @@ type cachedShortURL struct {
 	LongURL      string     `json:"long_url"`
 	Status       int8       `json:"status"`
 	ExpireAt     *time.Time `json:"expire_at"`
+	StartAt      *time.Time `json:"start_at,omitempty"`
+	MaxVisits    *uint32    `json:"max_visits,omitempty"`
 	PasswordHash string     `json:"password_hash,omitempty"`
 }
 
 func (c cachedShortURL) isExpired() bool {
 	return c.ExpireAt != nil && c.ExpireAt.Before(time.Now())
+}
+
+// isNotStarted reports a delayed link whose activation time is still ahead.
+func (c cachedShortURL) isNotStarted() bool {
+	return c.StartAt != nil && c.StartAt.After(time.Now())
 }
 
 func (c cachedShortURL) toShortUrl() *model.ShortUrl {
@@ -1082,6 +1136,8 @@ func (c cachedShortURL) toShortUrl() *model.ShortUrl {
 		LongURL:      c.LongURL,
 		Status:       c.Status,
 		ExpireAt:     c.ExpireAt,
+		StartAt:      c.StartAt,
+		MaxVisits:    c.MaxVisits,
 		PasswordHash: c.PasswordHash,
 		HasPassword:  c.PasswordHash != "",
 	}

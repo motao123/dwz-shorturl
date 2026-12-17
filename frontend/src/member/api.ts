@@ -311,7 +311,8 @@ export async function createLink(
   title = '',
   domainId?: number | null,
   password = '',
-  groupName = ''
+  groupName = '',
+  limits: { startAt?: string; maxVisits?: number } = {}
 ): Promise<MemberLink> {
   return go('/member/api/links', {
     method: 'POST',
@@ -322,7 +323,9 @@ export async function createLink(
       custom,
       expire_days: expireDays,
       domain_id: domainId ?? null,
-      password
+      password,
+      start_at: limits.startAt || '',
+      ...(limits.maxVisits ? { max_visits: limits.maxVisits } : {})
     })
   })
 }

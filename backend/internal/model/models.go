@@ -143,6 +143,13 @@ type ShortUrl struct {
 	Clicks     uint32     `gorm:"default:0;not null" json:"clicks"`
 	Status     int8       `gorm:"default:1;not null" json:"status"`
 	ExpireAt   *time.Time `json:"expire_at"`
+	// StartAt delays activation: NULL means the link is live immediately; a
+	// future value answers 403 "尚未生效" on both redirect paths until reached.
+	StartAt *time.Time `gorm:"index" json:"start_at"`
+	// MaxVisits caps total redirects (NULL = unlimited; 1 = one-time link).
+	// VisitCount is incremented atomically on each successful redirect.
+	MaxVisits  *uint32 `json:"max_visits"`
+	VisitCount uint32  `gorm:"default:0;not null" json:"visit_count"`
 	// PasswordHash is the bcrypt hash of the optional access password; never
 	// serialised. HasPassword is computed for the UI (lock indicator).
 	PasswordHash string `gorm:"size:255" json:"-"`

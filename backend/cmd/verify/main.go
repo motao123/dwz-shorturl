@@ -73,6 +73,9 @@ func main() {
 	for _, col := range []struct{ table, name, label string }{
 		{"webhooks", "secret_rotated_at", "F3 迁移: webhooks.secret_rotated_at 已创建"},
 		{"short_urls", "claim_token_hash", "F1 迁移: short_urls.claim_token_hash 已创建"},
+		{"short_urls", "start_at", "链接能力迁移: short_urls.start_at 已创建"},
+		{"short_urls", "max_visits", "链接能力迁移: short_urls.max_visits 已创建"},
+		{"short_urls", "visit_count", "链接能力迁移: short_urls.visit_count 已创建"},
 	} {
 		var n int64
 		db.Raw("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?", col.table, col.name).Scan(&n)

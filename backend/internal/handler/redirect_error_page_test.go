@@ -25,6 +25,8 @@ func TestRenderErrorPageIsBrandedHTML(t *testing.T) {
 		{errorPageExpired, http.StatusGone, "这个短链已过期", "返回首页"},
 		{errorPageDisabled, http.StatusGone, "这个短链已被停用", "返回首页"},
 		{errorPageInvalidTarget, http.StatusGone, "这个短链暂时无法访问", "返回首页"},
+		{errorPageNotStarted, http.StatusForbidden, "这个短链尚未生效", "返回首页"},
+		{errorPageExhausted, http.StatusGone, "这个短链已达到访问次数上限", "返回首页"},
 	}
 
 	for _, tc := range cases {
@@ -56,7 +58,7 @@ func TestRenderErrorPageIsBrandedHTML(t *testing.T) {
 // 过期/停用/目标无效 必须是三种不同文案，避免恢复成笼统的「Not Found」。
 func TestErrorPageContentDistinguishesKinds(t *testing.T) {
 	seen := map[string]errorPageKind{}
-	for _, kind := range []errorPageKind{errorPageNotFound, errorPageExpired, errorPageDisabled, errorPageInvalidTarget} {
+	for _, kind := range []errorPageKind{errorPageNotFound, errorPageExpired, errorPageDisabled, errorPageInvalidTarget, errorPageNotStarted, errorPageExhausted, errorPageUnavailable} {
 		title, desc, _ := errorPageContent(kind)
 		if title == "" || desc == "" {
 			t.Fatalf("kind %d: empty title/description", kind)

@@ -164,17 +164,17 @@ if cid=$(dc ps -q mysql 2>/dev/null | head -1) && [ -n "$cid" ]; then
     dc exec -T -e DWZ_SQL="$1" mysql sh -c \
       'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --default-character-set=utf8mb4 -uroot -N -B "$MYSQL_DATABASE" -e "$DWZ_SQL"' 2>/dev/null | tr -d '\r' || true
   }
-  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql','add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_audit_log_retention.sql')")
-  if [ "$mig" = "8" ]; then
-    pass "关键迁移均已记录（8/8）"
+  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql',add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_audit_log_retention.sql','add_link_limits.sql')")
+  if [ "$mig" = "9" ]; then
+    pass "关键迁移均已记录（9/9）"
   else
-    fail "关键迁移缺失（$mig/8）：请运行 backend/cmd/migrate -config <backend config> -migrations backend/migrations"
+    fail "关键迁移缺失（$mig/9）：请运行 backend/cmd/migrate -config <backend config> -migrations backend/migrations"
   fi
-  cols=$(db_q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='webhooks' AND COLUMN_NAME='secret_rotated_at') OR (TABLE_NAME='short_urls' AND COLUMN_NAME='claim_token_hash') OR (TABLE_NAME='violation_reviews' AND COLUMN_NAME IN ('uid','detail','contact')))")
-  if [ "$cols" = "5" ]; then
-    pass "Webhook/游客认领/举报字段齐全（5/5）"
+  cols=$(db_q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='webhooks' AND COLUMN_NAME='secret_rotated_at') OR (TABLE_NAME='short_urls' AND COLUMN_NAME IN ('claim_token_hash','start_at','max_visits','visit_count')) OR (TABLE_NAME='violation_reviews' AND COLUMN_NAME IN ('uid','detail','contact')))")
+  if [ "$cols" = "8" ]; then
+    pass "Webhook/游客认领/举报/链接限制字段齐全（8/8）"
   else
-    fail "关键列缺失（$cols/5）：请执行迁移"
+    fail "关键列缺失（$cols/8）：请执行迁移"
   fi
 else
   warn "未找到 mysql 容器，跳过数据库迁移检查"
