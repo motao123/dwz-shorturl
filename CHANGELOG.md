@@ -3,17 +3,25 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
-## 未发布（v1.1.1 待发布）
+## v1.1.1 — 2026-12-17
 
-审计发现的中/低危项收口（F5–F9）。
+审计发现的高/中/低危项收口（F1–F9）：短链归属凭证、默认部署下的密码短链跳转、全新部署的 Webhook 迁移、Webhook 投递的 SSRF 防护，以及会话吊销精度、TLS 反代 Cookie、CSV 导出与权限点粒度。
 
 ### 安全 / 修复
+- **游客短链认领改为凭证校验**：匿名前台建链时服务端签发一次性 `claim_token`（仅存 SHA-256 哈希于 `short_urls.claim_token_hash`），只返回给创建它的浏览器；会员认领必须同时提交 `uid` 与 `claim_token`（`POST /member/api/links/claim` 请求体改为 `{"links":[{uid, claim_token}]}`）。仅 `source=web` 且无归属的游客短链可认领，管理员 / API Key 创建的短链一律不可认领，认领成功后立即清空令牌哈希。旧版仅凭公开短码认领的请求被拒绝（400）。**旧版本地已生成的游客短链没有令牌，不再支持认领。**
+- **密码保护短链在默认 Docker 部署下解锁后不再 404**：`/r/:code` 与 `/:code` 都经 nginx 代理到 Go 后端，解锁成功后的 302 目标在两种入口下都可正常跳转；同步更新 `deploy/smoke_test.sh` 断言双路径。
+- **全新部署 Webhook 功能可用**：`add_webhooks.sql` 建表直接包含 `secret_rotated_at`，`add_p1_p2_enhancements.sql` 改挂在 `add_webhooks.sql` 之后（此前 P1/P2 链被提前到基础建表之前，导致 ALTER 被静默跳过）；新增幂等修复迁移 `fix_webhook_secret_column.sql` 为既有库补列。
+- **Webhook 投递改为 SSRF-safe 客户端**：在拨号层拒绝私有/回环/链路本地地址（含 DNS 重绑定），并对重定向逐跳校验；创建、投递、重试与 ping 均受同一约束。
 - 新建用户、改密后同一秒内的首次登录不再被会话吊销水位线误判为「会话已失效」：`iat`/`exp` 与水位线都改为毫秒精度，水位线的 +1s 余量收到 +1ms。升级前写下的秒级水位线会被识别并换算，存量会话不受影响。
 - 反向代理终止 TLS 的部署下，管理员会话 cookie 与密码解锁 cookie 的 `Secure` 判定统一走一处（`pkg.RequestIsHTTPS`），且只采信可信代理传来的 `X-Forwarded-Proto`；docker 内置 nginx 不再用 `$scheme` 覆盖外层传入的协议头（PHP 侧同步透传）。
 - 所有 CSV 导出的公式注入防护收敛为一份实现（`pkg.CSVSafeCell` / `pkg.CSVGuardPrefix`）：统计导出的标题与审计导出的 IP/User-Agent 此前未中和 `= + - @` 前缀。
 - API Key 的轮换 / IP 白名单与 Webhook 的 ping / 重放 / 密钥轮换不再复用 `create` 权限点：新增 `api_keys.update`、`webhooks.update` 两个权限点，内置 admin 角色按原有能力镜像授予（升级后行为不变），operator/viewer 仍拿不到。
 
+### 迁移
+- 新增 `add_guest_claim_token.sql`（`short_urls.claim_token_hash`）、`fix_webhook_secret_column.sql`（`webhooks.secret_rotated_at`）、`add_api_key_webhook_update_permissions.sql`（`api_keys.update` / `webhooks.update` 权限点与 admin 授权）；升级需先执行 `cmd/migrate` 再重启 Go 服务。
+
 ### 门禁 / 测试
+- `tests/integration/f1_f4_test.py` 常驻集成套件经 nginx + PHP + Go 全栈验证：游客短链认领令牌（缺失/错误令牌拒绝、管理员与 API Key 短链不可认领）、密码短链解锁后跳转、全新部署 Webhook 建列与创建、内网地址订阅创建/投递拦截；`deploy/e2e.sh` 自动执行。
 - test-gate 新增「真实迁移顺序门禁」（`deploy/ci_migrate_drill.sh`）：空库上跑真实的 `cmd/migrate`（顺序由迁移注册表决定，不再是写死的手工 import），再断言那批「顺序错了就会被静默跳过」的列与权限点真的存在，并验证二次执行幂等。
 - drill 镜像补 `php83` + `php83-mysqli`，门禁得以跑全量迁移（含 `php/*` 公共库脚本）。
 - `deploy/check_manifest.sh` 增加接线断言：两条流水线都调用迁移门禁、Go 阶段确实构建了 `verify-bin/migrate`、镜像里确实装了 php。
