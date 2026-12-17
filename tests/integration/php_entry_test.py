@@ -518,8 +518,8 @@ if custom_code:
         check("管理端禁用短链成功", r.status == 200, f"{r.status} {r.text()[:140]}")
         r_php = req("GET", f"/do.php?uid={custom_code}")
         r_go = req("GET", f"/{custom_code}")
-        check("禁用后 PHP do.php 与 Go 路径都不再跳转", r_php.status == 404 and r_go.status in (404, 410) and not r_php.h("Location") and not r_go.h("Location"),
-              f"php={r_php.status} go={r_go.status}")
+        check("禁用后 PHP 与 Go 路径一致返回 410 并停止跳转", r_php.status == 410 and r_go.status == 410 and not r_php.h("Location") and not r_go.h("Location") and "这个短链已被停用" in r_php.text(),
+              f"php={r_php.status} go={r_go.status} body={r_php.text()[:80]}")
 
         r = req("PUT", f"/admin/api/short-urls/{link_id}", json_body={"status": 1}, token=admin_token)
         check("管理端重新启用短链成功", r.status == 200, f"{r.status} {r.text()[:140]}")
@@ -532,8 +532,8 @@ if custom_code:
         check("管理端软删除短链成功", r.status == 200, f"{r.status} {r.text()[:140]}")
         r_php = req("GET", f"/do.php?uid={custom_code}")
         r_go = req("GET", f"/{custom_code}")
-        check("软删除后 PHP 与 Go 双路径都不再跳转（PHP 404 / Go 404|410）", r_php.status == 404 and r_go.status in (404, 410) and not r_php.h("Location") and not r_go.h("Location"),
-              f"php={r_php.status} go={r_go.status}")
+        check("软删除后 PHP 与 Go 路径一致返回 410 并停止跳转", r_php.status == 410 and r_go.status == 410 and not r_php.h("Location") and not r_go.h("Location") and "这个短链已被停用" in r_php.text(),
+              f"php={r_php.status} go={r_go.status} body={r_php.text()[:80]}")
 
 # do.php 畸形短码
 for bad in ["", "abc", "../etc/passwd", "ABCDEF", "zzzzzzz", "abc12345"]:
@@ -578,6 +578,74 @@ if exp_uid and db_ready():
         check("过期短链不再返回跳转目标", not r_php.h("Location") and not r_go.h("Location"), f"{r_php.h('Location')} {r_go.h('Location')}")
 else:
     skip("过期短链双路径 410", "未提供 DWZ_E2E_* compose/DB 环境")
+
+# ---------------------------------------------------------------------------
+# 10b. report.php：举报闭环（校验、入库、去重、蜜罐、限流、管理端可见）
+# ---------------------------------------------------------------------------
+if guest_uid:
+    report_payload = {
+        "target": f"{BASE}/{guest_uid}",
+        "reason": "诈骗钓鱼",
+        "detail": "页面伪装成银行登录页，要求填写卡号",
+        "contact": "reporter@example.com",
+    }
+    r = req("POST", "/report.php", form=report_payload, extra={"Origin": "https://evil.example"})
+    check("举报：跨站 Origin 提交被拒 403", r.status == 403 and isinstance(r.json, dict) and r.json.get("result") == 10020, f"{r.status} {r.text()[:140]}")
+
+    r = req("POST", "/report.php", form={"target": "not-a-short-link", "reason": "诈骗钓鱼"}, extra={"Accept": "application/json"})
+    check("举报：非法短链格式 -> 400", r.status == 400 and isinstance(r.json, dict) and r.json.get("result") == 10002, f"{r.status} {r.text()[:140]}")
+
+    r = req("POST", "/report.php", form={"target": "zzzzzz", "reason": "诈骗钓鱼"}, extra={"Accept": "application/json"})
+    check("举报：不存在的短码 -> 404", r.status == 404 and isinstance(r.json, dict) and r.json.get("result") == 10026, f"{r.status} {r.text()[:140]}")
+
+    r = req("POST", "/report.php", form={"target": f"{BASE}/{guest_uid}", "reason": "不存在的类型"}, extra={"Accept": "application/json"})
+    check("举报：非法违规类型 -> 400", r.status == 400 and isinstance(r.json, dict) and r.json.get("result") == 10003, f"{r.status} {r.text()[:140]}")
+
+    r = req("POST", "/report.php", form={"target": guest_uid, "reason": "诈骗钓鱼", "detail": "x" * 501}, extra={"Accept": "application/json"})
+    check("举报：说明超长 -> 400", r.status == 400 and isinstance(r.json, dict) and r.json.get("result") == 10004, f"{r.status} {r.text()[:140]}")
+
+    r = req("POST", "/report.php", form=report_payload, extra={"Accept": "application/json"})
+    rj = r.json if isinstance(r.json, dict) else {}
+    report_id = ((rj.get("data") or {}).get("id") or 0) if rj.get("code") == 1 else 0
+    check("举报：合法提交成功并写入审核队列", r.status == 200 and rj.get("code") == 1 and rj.get("result") == 1 and report_id > 0 and (rj.get("data") or {}).get("duplicate") is False,
+          f"{r.status} {r.text()[:200]}")
+
+    if admin_token:
+        r = req("GET", "/admin/api/violations?keyword=" + urllib.parse.quote(guest_uid), token=admin_token)
+        rows = ((r.json or {}).get("data") or {}).get("list") or []
+        row = next((x for x in rows if x.get("source") == "report" and x.get("uid") == guest_uid), None)
+        check("举报：管理端违规审核列表可见来源/短码/详情/联系方式", r.status == 200 and row is not None and row.get("url") == guest_target and row.get("reason") == "诈骗钓鱼" and row.get("detail") == "页面伪装成银行登录页，要求填写卡号" and row.get("contact") == "reporter@example.com" and row.get("reviewed") == 0,
+              f"{r.status} {json.dumps(row or {}, ensure_ascii=False)[:240]}")
+
+    r = req("POST", "/report.php", form=report_payload, extra={"Accept": "application/json"})
+    rj2 = r.json if isinstance(r.json, dict) else {}
+    check("举报：同 IP 同短链 24 小时内重复提交去重", r.status == 200 and (rj2.get("data") or {}).get("duplicate") is True and (rj2.get("data") or {}).get("id") == report_id,
+          f"{r.status} {r.text()[:180]}")
+
+    r = req("POST", "/report.php", form=report_payload, extra={"Accept": "text/html"})
+    check("举报：浏览器表单提交返回品牌化 HTML 成功页", r.status == 200 and "text/html" in r.h("Content-Type").lower() and "举报已提交" in r.text() and "返回首页" in r.text(),
+          f"{r.status} {r.h('Content-Type')} {r.text()[:100]}")
+
+    r = req("POST", "/report.php", form={**report_payload, "target": f"{BASE}/{pw1_uid}" if pw1_uid else guest_uid, "reason": "其他违法", "contact": "", "website": "http://spam.example"}, extra={"Accept": "application/json"})
+    check("举报：蜜罐字段命中时假装成功但不入库", r.status == 200 and isinstance(r.json, dict) and r.json.get("code") == 1, f"{r.status} {r.text()[:140]}")
+
+    if db_ready():
+        out, err = db_query(f"SELECT COUNT(*) FROM violation_reviews WHERE source='report' AND uid='{guest_uid}'")
+        check("举报：重复/蜜罐提交未产生重复队列记录（库内仅 1 条）", out == "1", f"out={out} err={err[:120]}")
+        out, err = db_query(f"SELECT CONCAT_WS('|', source, uid, reason, detail, contact, url) FROM violation_reviews WHERE id={report_id}")
+        check("举报：库内字段落库完整且记录来源 report", out == f"report|{guest_uid}|诈骗钓鱼|页面伪装成银行登录页，要求填写卡号|reporter@example.com|{guest_target}", f"out={out[:200]} err={err[:120]}")
+    else:
+        skip("举报：库内记录数/字段落库断言", "未提供 DWZ_E2E_* compose/DB 环境")
+
+    # 限流：此前合法/非法/重复/蜜罐请求已消耗额度，补到 10 次后第 11 次必须 429。
+    # 已消耗 9 次（非法格式、未知短码、非法类型、说明超长、合法、重复 JSON、HTML、蜜罐 = 8，
+    # Origin 拒绝在限流之前不计入）；再发 2 次重复达到 10 次，下一次被拒。
+    for _ in range(2):
+        r = req("POST", "/report.php", form=report_payload, extra={"Accept": "application/json"})
+        check("举报：限流额度内重复提交仍返回成功", r.status == 200, f"{r.status} {r.text()[:120]}")
+    r = req("POST", "/report.php", form=report_payload, extra={"Accept": "application/json"})
+    check("举报：超过 10 次/小时后返回 429 并带 Retry-After", r.status == 429 and isinstance(r.json, dict) and r.json.get("result") == 10005 and r.h("Retry-After") == "3600",
+          f"{r.status} ra={r.h('Retry-After')} {r.text()[:140]}")
 
 # ---------------------------------------------------------------------------
 # 11. batch.php：门槛、逐条结果、去重、超限与密码保护
@@ -660,7 +728,7 @@ check("已注销账号无法再次登录（禁用提示）", r.status == 401 and
 if owned_uid:
     r_php = req("GET", f"/do.php?uid={owned_uid}")
     r_go = req("GET", f"/{owned_uid}")
-    check("注销账号后名下短链双路径停止跳转", r_php.status == 404 and r_go.status in (404, 410) and not r_php.h("Location") and not r_go.h("Location"),
+    check("注销账号后名下短链双路径一致 410 停止跳转", r_php.status == 410 and r_go.status == 410 and not r_php.h("Location") and not r_go.h("Location"),
           f"php={r_php.status} go={r_go.status}")
     if admin_token:
         row = admin_short_url(admin_token, owned_uid)

@@ -105,8 +105,15 @@ func (Member) TableName() string { return "members" }
 // ViolationReview records a blocked URL submission for manual review. Lives in
 // the public frontend DB alongside members.
 type ViolationReview struct {
-	ID         uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
-	URL        string     `gorm:"type:text;not null" json:"url"`
+	ID  uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	URL string `gorm:"type:text;not null" json:"url"`
+	// UID is the reported short code when the row comes from the public abuse
+	// report form (source=report); empty for automatic rule hits.
+	UID string `gorm:"size:16;index" json:"uid"`
+	// Detail and Contact carry the reporter's description and optional contact;
+	// only filled by report.php, never echoed back to the reporter.
+	Detail     string     `gorm:"size:500" json:"detail"`
+	Contact    string     `gorm:"size:128" json:"contact"`
 	Reason     string     `gorm:"size:64;default:''" json:"reason"`
 	IP         string     `gorm:"size:45" json:"ip"`
 	Source     string     `gorm:"size:16;default:api" json:"source"`

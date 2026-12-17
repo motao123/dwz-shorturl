@@ -17,7 +17,10 @@ if (!mysqli_stmt_fetch($stmt)) { mysqli_stmt_close($stmt); redirect_error(404, '
 mysqli_stmt_close($stmt);
 
 // Soft-deleted links (admin/member) are disabled and stop being served.
-if ((int)$status !== 1) redirect_error(404, 'Not Found');
+// 与 Go 跳转路径对齐：禁用/已删除统一 410 +「这个短链已被停用」文案，
+// 此前 PHP 返回 404「短链不存在」、Go 返回 410「已被停用」，同一短链两条
+// 路径的状态码与用户看到的解释不一致。
+if ((int)$status !== 1) redirect_error(410, '短链已禁用');
 
 if (!empty($expire_at)) {
     $expires = strtotime($expire_at);

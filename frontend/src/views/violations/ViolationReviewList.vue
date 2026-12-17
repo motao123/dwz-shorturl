@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useResponsive } from '@/composables/useResponsive'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Search, Delete, CircleCheck } from '@element-plus/icons-vue'
@@ -15,6 +16,8 @@ import {
 } from '@/api/violations'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
+const { isMobile } = useResponsive()
+
 /** 首屏加载：仅此时展示骨架屏 */
 const loading = ref(false)
 /** 静默刷新：翻页/筛选时不遮罩，仅顶部细进度条 */
@@ -29,7 +32,7 @@ const selectedIds = computed(() => selectedRows.value.map((r) => r.id))
 /** 骨架行数取 page-size，尺寸与真实表格一致，避免 CLS */
 const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 /** 骨架列宽与真实列（目标地址 / 命中原因 / 来源 / IP / 状态 / 备注 / 时间 / 操作）对齐 */
-const skeletonWidths = ['44px', 'minmax(260px, 1fr)', 'minmax(130px, 1fr)', '70px', '110px', '70px', '100px', '140px', '110px']
+const skeletonWidths = ['44px', 'minmax(240px, 1fr)', 'minmax(130px, 1fr)', 'minmax(150px, 1fr)', '70px', '110px', '70px', '100px', '140px', '110px']
 
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
@@ -112,6 +115,15 @@ async function handleRemove(row: ViolationReview) {
 
 function handleSelectionChange(selection: ViolationReview[]) {
   selectedRows.value = selection
+}
+
+/** 移动端卡片勾选与桌面表格共用 selectedRows */
+function toggleCardSelect(row: ViolationReview, checked: boolean) {
+  const map = new Map<number, ViolationReview>()
+  for (const item of selectedRows.value) map.set(item.id, item)
+  if (checked) map.set(row.id, row)
+  else map.delete(row.id)
+  selectedRows.value = [...map.values()]
 }
 
 async function handleBatchReview() {
@@ -207,19 +219,20 @@ onMounted(() => loadData(false))
         </template>
       </div>
 
-      <div class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
+      <div v-if="!isMobile" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
         <!-- 首屏骨架：行数取 page-size，尺寸与真实表格一致，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
         <!-- 静默刷新指示：翻页/筛选不再整表遮罩 -->
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="44" />
-          <el-table-column label="目标地址" min-width="320">
+          <el-table-column label="目标地址 / 被举报短码" min-width="300">
             <template #default="{ row }">
               <span class="v-url">{{ row.url }}</span>
+              <div v-if="row.uid" class="row-sub mono">短码 {{ row.uid }}</div>
             </template>
           </el-table-column>
-          <el-table-column prop="reason" label="命中原因" min-width="150">
+          <el-table-column prop="reason" label="原因 / 类型" min-width="140">
             <template #default="{ row }">
               <el-tag size="small" effect="plain" round>{{ row.reason || '—' }}</el-tag>
             </template>
@@ -230,10 +243,19 @@ onMounted(() => loadData(false))
                 size="small"
                 effect="plain"
                 round
-                :type="row.source === 'batch' ? 'success' : 'info'"
+                :type="row.source === 'batch' ? 'success' : row.source === 'report' ? 'warning' : 'info'"
               >
-                {{ row.source }}
+                {{ row.source === 'report' ? '举报' : row.source }}
               </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="举报详情" min-width="180">
+            <template #default="{ row }">
+              <div v-if="row.detail || row.contact" class="v-detail">
+                <div v-if="row.detail" class="v-detail__text">{{ row.detail }}</div>
+                <div v-if="row.contact" class="row-sub mono">联系：{{ row.contact }}</div>
+              </div>
+              <span v-else class="row-sub">—</span>
             </template>
           </el-table-column>
           <el-table-column prop="ip" label="IP" width="130">
@@ -280,6 +302,44 @@ onMounted(() => loadData(false))
         </el-table>
       </div>
 
+      <!-- 移动端卡片：审核/删除操作与桌面一致 -->
+      <div v-if="isMobile" class="mobile-cards violation-mobile" aria-label="违规记录卡片列表">
+        <TableSkeleton v-if="showSkeleton" :rows="3" :widths="['100%']" />
+        <template v-else>
+          <div v-for="row in rows" :key="row.id" class="mobile-card violation-card">
+            <div class="mobile-card__head">
+              <el-checkbox
+                :model-value="selectedRows.some((r) => r.id === row.id)"
+                aria-label="选择违规记录"
+                @change="(v: string | number | boolean) => toggleCardSelect(row as ViolationReview, Boolean(v))"
+              />
+              <el-tag size="small" effect="plain" round :type="row.source === 'batch' ? 'success' : row.source === 'report' ? 'warning' : 'info'">
+                {{ row.source === 'report' ? '举报' : row.source }}
+              </el-tag>
+              <el-tag size="small" effect="plain" round>{{ row.reason || '—' }}</el-tag>
+              <span class="spacer"></span>
+              <el-tag :type="row.reviewed === 1 ? 'success' : 'danger'" size="small" round>
+                {{ row.reviewed === 1 ? '已归档' : '待审核' }}
+              </el-tag>
+            </div>
+            <div v-if="row.uid" class="mobile-card__title mono">短码 {{ row.uid }}</div>
+            <div class="mobile-card__url">{{ row.url }}</div>
+            <div v-if="row.detail" class="row-sub">{{ row.detail }}</div>
+            <div v-if="row.contact" class="row-sub mono">联系：{{ row.contact }}</div>
+            <div class="mobile-card__meta">
+              <span class="mono">{{ row.ip || '—' }}</span>
+              <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
+              <span v-if="row.note">备注：{{ row.note }}</span>
+            </div>
+            <div class="mobile-card__ops">
+              <el-button size="small" type="primary" plain :disabled="row.reviewed === 1" @click="handleReview(row as ViolationReview)">标记已审</el-button>
+              <el-button size="small" type="danger" plain @click="handleRemove(row as ViolationReview)">删除</el-button>
+            </div>
+          </div>
+          <el-empty v-if="!isBusy && !rows.length" description="暂无违规记录" />
+        </template>
+      </div>
+
       <div class="app-pager">
         <el-pagination
           v-model:current-page="query.page"
@@ -307,6 +367,19 @@ onMounted(() => loadData(false))
 .row-sub {
   font-size: 12px;
   color: var(--dwz-text-dim);
+}
+
+.v-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.v-detail__text {
+  font-size: 12.5px;
+  color: var(--dwz-text);
+  line-height: 1.55;
+  word-break: break-word;
 }
 
 .mini-btn {

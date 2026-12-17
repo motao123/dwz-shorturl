@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { confirmDanger } from '@/utils/confirm'
 import type { FormRules, FormInstance } from 'element-plus'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Search, Plus, EditPen, Delete, Refresh, CircleCheck, CircleClose } from '@element-plus/icons-vue'
@@ -167,10 +168,10 @@ async function handleSubmit() {
 
 async function handleRemove(row: Domain) {
   try {
-    await ElMessageBox.confirm(
-      `确定删除域名「${row.domain}」吗？该操作不可撤销。`,
-      '删除确认',
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    await confirmDanger(
+      `确定删除域名「${row.domain}」吗？该操作不可撤销，使用该域名的短链将受影响。`,
+      '删除域名确认',
+      { confirmButtonText: '删除域名' }
     )
   } catch {
     return

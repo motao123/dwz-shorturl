@@ -25,13 +25,69 @@
   </div>
 
   <h1>违法信息举报</h1>
-  <p class="note">发现利用本站短链传播违法不良信息的，欢迎举报。我们承诺 <strong>48 小时内</strong> 完成复核：确认违规的链接将立即停止跳转并删除，同时向举报人反馈结果。</p>
+  <p class="note">发现利用本站短链传播违法不良信息的，欢迎通过下方<strong>在线表单</strong>举报（推荐，直接进入审核队列）。我们承诺 <strong>48 小时内</strong> 完成复核：确认违规的链接将立即停止跳转并删除，同时向举报人反馈结果。</p>
   <p class="note">说明：本承诺为人工处置时限，非自动审核。若你在 48 小时内未收到回复，可直接向国家举报中心（见下方「国家级通道」）反映。</p>
 
   <h2>举报范围</h2>
   <p>赌博博彩、色情低俗、暴恐、诈骗钓鱼、木马病毒、盗版侵权、以及其他违反法律法规的内容。</p>
 
-  <h2>举报方式</h2>
+  <h2>在线举报</h2>
+  <p class="note">填写下方表单即可直接提交到本站审核队列（无需登录，联系方式选填）。提交后会立即进入后台「违规审核」，核实违规的短链将停止跳转。请勿提交虚假举报。</p>
+  <form class="report-form" method="post" action="./report.php" accept-charset="UTF-8">
+    <div class="field">
+      <label for="report-target">被举报的短链或短码 <span class="req">*</span></label>
+      <input id="report-target" name="target" type="text" required maxlength="512" autocomplete="off" placeholder="例如 https://你的域名/abc123 或 abc123">
+      <span class="hint">支持完整短链地址、/r/短码 或 6-8 位短码。</span>
+    </div>
+    <div class="field">
+      <label for="report-reason">违规类型 <span class="req">*</span></label>
+      <select id="report-reason" name="reason" required>
+        <option value="">请选择违规类型</option>
+        <option value="赌博博彩">赌博博彩</option>
+        <option value="色情低俗">色情低俗</option>
+        <option value="暴恐内容">暴恐内容</option>
+        <option value="诈骗钓鱼">诈骗钓鱼</option>
+        <option value="木马病毒">木马病毒</option>
+        <option value="盗版侵权">盗版侵权</option>
+        <option value="其他违法">其他违法</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="report-detail">补充说明</label>
+      <textarea id="report-detail" name="detail" rows="4" maxlength="500" placeholder="请描述具体违规情况（最多 500 字，选填）"></textarea>
+    </div>
+    <div class="field">
+      <label for="report-contact">你的联系方式</label>
+      <input id="report-contact" name="contact" type="text" maxlength="128" autocomplete="off" placeholder="邮箱或其他联系方式（选填，用于反馈处理结果）">
+    </div>
+    <div class="hp" aria-hidden="true">
+      <label for="report-website">网站</label>
+      <input id="report-website" name="website" type="text" tabindex="-1" autocomplete="off">
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn-primary">提交举报</button>
+      <span class="hint">提交即表示同意我们按《隐私政策》处理必要的举报信息。</span>
+    </div>
+  </form>
+  <style>
+    .report-form{margin:20px 0 8px;padding:22px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);display:grid;gap:16px}
+    .report-form .field{display:flex;flex-direction:column;gap:7px}
+    .report-form label{font-size:13px;font-weight:650;color:var(--strong)}
+    .report-form .req{color:var(--danger)}
+    .report-form input,.report-form select,.report-form textarea{width:100%;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;line-height:1.5}
+    .report-form textarea{min-height:98px;resize:vertical}
+    .report-form input:focus,.report-form select:focus,.report-form textarea:focus{outline:2px solid var(--focus);outline-offset:1px;border-color:var(--brand)}
+    .report-form .hint{font-size:12px;color:var(--muted);line-height:1.6}
+    .report-form .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+    .report-form .form-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+    .report-form .btn-primary{padding:10px 22px;border:0;border-radius:8px;background:var(--brand-fill);color:#fff;font-size:14px;font-weight:700;cursor:pointer;transition:background-color .15s ease}
+    .report-form .btn-primary:hover{background:var(--brand-fill-hover)}
+    .report-form .btn-primary:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+    @media (prefers-color-scheme:dark){.report-form input,.report-form select,.report-form textarea{background:var(--surface-soft)}}
+    @media (max-width:640px){.report-form{padding:16px}.report-form .form-actions{align-items:flex-start;flex-direction:column}}
+  </style>
+
+  <h2>其他举报方式</h2>
   <table>
     <thead><tr><th>通道</th><th>说明</th></tr></thead>
     <tbody>

@@ -249,6 +249,12 @@
             go vet ./...
             go build ./...
             go test ./...
+            # openapi.json 与生成器输出必须一致：路由、PHP 入口或版本号改了却忘记
+            # 重新生成时直接红，避免机读规范与实际接口漂移。
+            go run ./cmd/openapi > /tmp/openapi.generated.json
+            diff -u ../openapi.json /tmp/openapi.generated.json
+            # 依赖漏洞门禁：Go 标准库或依赖命中已知 CVE 即阻断（当前需 >=1.26.12）。
+            go run golang.org/x/vuln/cmd/govulncheck@latest ./...
             # 「真实迁移顺序」门禁要用真的 cmd/migrate（顺序由迁移注册表决定），
             # 二进制放在仓库根的 verify-bin/（.gitignore 已忽略）。
             mkdir -p ../verify-bin
@@ -388,6 +394,8 @@
             npm ci --no-audit --no-fund
             npm test
             npm run build
+            # 生产与开发依赖的已知漏洞门禁（当前 0；新增高危依赖会在这里被拦住）。
+            npm audit
 
 # 直接推送到 master（含合入后的结果）也要跑测试门禁：
 # PR 门禁只覆盖「提 PR 的路径」，直接 push 或合并后的 master 需要一个兜底，
@@ -597,6 +605,12 @@ master:
             go vet ./...
             go build ./...
             go test ./...
+            # openapi.json 与生成器输出必须一致：路由、PHP 入口或版本号改了却忘记
+            # 重新生成时直接红，避免机读规范与实际接口漂移。
+            go run ./cmd/openapi > /tmp/openapi.generated.json
+            diff -u ../openapi.json /tmp/openapi.generated.json
+            # 依赖漏洞门禁：Go 标准库或依赖命中已知 CVE 即阻断（当前需 >=1.26.12）。
+            go run golang.org/x/vuln/cmd/govulncheck@latest ./...
             # 「真实迁移顺序」门禁要用真的 cmd/migrate（顺序由迁移注册表决定），
             # 二进制放在仓库根的 verify-bin/（.gitignore 已忽略）。
             mkdir -p ../verify-bin
@@ -733,6 +747,8 @@ master:
             npm ci --no-audit --no-fund
             npm test
             npm run build
+            # 生产与开发依赖的已知漏洞门禁（当前 0；新增高危依赖会在这里被拦住）。
+            npm audit
 
 # ============================================================
 # 独立验证环境：推送 verify/p1p2 分支时触发。

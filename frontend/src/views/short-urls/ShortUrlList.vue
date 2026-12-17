@@ -74,7 +74,7 @@ const page = useListPage<ShortUrl>({
 })
 
 // 暴露给模板与业务逻辑的列表状态（其余能力通过 `page` 命名空间访问）
-const { rows, total, loading, selected, pagerLayout, hasLoaded, refreshing, perPage } = page
+const { rows, total, loading, selected, pagerLayout, hasLoaded, refreshing, perPage, isMobile } = page
 const handleSearch = page.search
 const loadData = page.reload
 const { handlePageChange, handleSizeChange } = page
@@ -190,6 +190,15 @@ async function handleCopy(row: ShortUrl) {
   } catch {
     ElMessage.error('复制失败，请手动复制')
   }
+}
+
+/** 移动端卡片勾选：与桌面表格共用同一份 selected，批量按钮/计数保持一致 */
+function toggleCardSelect(row: ShortUrl, checked: boolean) {
+  const next = new Map<number, ShortUrl>()
+  for (const r of selected.value) next.set(r.id, r)
+  if (checked) next.set(row.id, row)
+  else next.delete(row.id)
+  page.setSelected([...next.values()])
 }
 
 function openCreate() {
@@ -488,8 +497,8 @@ function formatExpire(row: ShortUrl): string {
         <el-button @click="handleReset">重置</el-button>
       </div>
 
-      <!-- 表格 -->
-      <div class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
+      <!-- 表格（窄屏切换为下方卡片列表） -->
+      <div v-if="!isMobile" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
         <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
         <el-table
@@ -607,6 +616,44 @@ function formatExpire(row: ShortUrl): string {
             <el-empty description="暂无短链数据，点击右上角「新建」创建第一条短链" />
           </template>
         </el-table>
+      </div>
+
+      <!-- 移动端卡片列表：短链列表在窄屏保留关键信息与全部行操作，不再依赖横向滚动 -->
+      <div v-if="isMobile" class="mobile-cards shortlink-mobile" aria-label="短链卡片列表">
+        <TableSkeleton v-if="showSkeleton" :rows="4" :widths="['100%']" />
+        <template v-else>
+          <div v-for="row in rows" :key="row.id" class="mobile-card shortlink-card">
+            <div class="mobile-card__head">
+              <el-checkbox
+                :model-value="selected.some((r) => r.id === row.id)"
+                aria-label="选择短链"
+                @change="(v: string | number | boolean) => toggleCardSelect(row as ShortUrl, Boolean(v))"
+              />
+              <a :href="shortUrlOf(row)" target="_blank" rel="noopener" class="uid mono">{{ row.uid }}</a>
+              <span v-if="row.has_password" class="lock-badge" aria-label="已设置访问密码">🔒</span>
+              <span class="spacer"></span>
+              <el-tag :type="SHORT_URL_STATUS[row.status as 0 | 1 | 2]?.type ?? 'info'" size="small" effect="light" round>
+                {{ SHORT_URL_STATUS[row.status as 0 | 1 | 2]?.label ?? '未知' }}
+              </el-tag>
+            </div>
+            <div v-if="row.title" class="mobile-card__title">{{ row.title }}</div>
+            <div class="mobile-card__url">{{ row.long_url }}</div>
+            <div class="mobile-card__meta">
+              <span>点击 <b class="clicks mono">{{ row.clicks.toLocaleString() }}</b></span>
+              <span>分组 {{ row.category_name || categoryName(row.category_id) || '未分组' }}</span>
+              <span class="mono">{{ formatExpire(row as ShortUrl) }}</span>
+            </div>
+            <div class="mobile-card__ops">
+              <el-button size="small" @click="handleCopy(row as ShortUrl)">复制</el-button>
+              <el-button size="small" @click="handleStats(row as ShortUrl)">统计</el-button>
+              <el-button size="small" @click="handleCheck(row as ShortUrl)">检查</el-button>
+              <el-button size="small" @click="openEdit(row as ShortUrl)">编辑</el-button>
+              <el-button v-if="showTrash" size="small" type="primary" plain @click="handleRestore(row as ShortUrl)">恢复</el-button>
+              <el-button v-else size="small" type="danger" plain @click="handleRemove(row as ShortUrl)">删除</el-button>
+            </div>
+          </div>
+          <el-empty v-if="!loading && !rows.length" description="暂无短链数据，点击右上角「新建」创建第一条短链" />
+        </template>
       </div>
 
       <!-- 分页 -->

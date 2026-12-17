@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Search, Plus, EditPen, Delete, RefreshLeft, Lock } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
@@ -293,10 +294,10 @@ async function handleResetPassword(row: AdminUser) {
 
 async function handleRemove(row: AdminUser) {
   try {
-    await ElMessageBox.confirm(
-      `确定删除用户「${row.username}」吗？该用户将立即失去后台访问权限。`,
-      '删除确认',
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    await confirmDanger(
+      `确定删除用户「${row.username}」吗？该用户将立即失去后台访问权限，且此操作不可撤销。`,
+      '删除用户确认',
+      { confirmButtonText: '删除用户' }
     )
   } catch {
     return

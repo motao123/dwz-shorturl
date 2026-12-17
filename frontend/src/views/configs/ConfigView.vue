@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Refresh, Check, Operation, Clock } from '@element-plus/icons-vue'
 import { getAllConfigs, batchUpdateConfigs, getConfigHistory, rollbackConfig, type ConfigItem, type ConfigHistoryItem } from '@/api/configs'
@@ -219,10 +220,10 @@ async function loadHistory() {
 
 async function handleRollback(row: ConfigHistoryItem) {
   try {
-    await ElMessageBox.confirm(
+    await confirmDanger(
       `确定将「${row.config_key}」回滚到 ${dayjs(row.created_at).format('YYYY-MM-DD HH:mm')} 修改前的值吗？回滚会立即生效并记录一条新的变更历史。`,
       '配置回滚确认',
-      { type: 'warning', confirmButtonText: '确认回滚', cancelButtonText: '取消' }
+      { confirmButtonText: '确认回滚' }
     )
   } catch {
     return

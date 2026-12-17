@@ -135,6 +135,9 @@ assert_col short_urls group_name
 assert_col members token_version
 assert_col wjoy_log url_hash
 assert_col violation_reviews reviewed
+assert_col violation_reviews uid
+assert_col violation_reviews detail
+assert_col violation_reviews contact
 assert_col webhook_queue status
 
 echo "--- 断言：权限点与角色授权与 router 一致"

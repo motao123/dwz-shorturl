@@ -124,5 +124,12 @@ case "$ctype" in *application/json*) ok "PUT /members/:id/verify-email route exi
 code=$(curl -sS -o /dev/null -D "$HEADERS" "$BASE/" -w '%{http_code}')
 check "$([ "$code" = 200 ] && echo 1 || echo 0)" "GET / -> 200"
 
+# 11. SPA entry documents must not be heuristically cached (stale index would
+# reference deleted hashed chunks after a deploy); hashed assets stay cacheable.
+for entry in /admin/ /member/; do
+  cc=$(curl -sS -o /dev/null -D - "$BASE$entry" | tr -d '\r' | awk 'tolower($1)=="cache-control:"{print tolower($0)}' | head -1)
+  check "$(case "$cc" in *no-cache*|*no-store*) echo 1;; *) echo 0;; esac)" "GET $entry entry HTML no-cache"
+done
+
 printf '\n== Result: %d passed, %d failed ==\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

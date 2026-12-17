@@ -175,13 +175,14 @@ func TestRealRepoDiscoversEverything(t *testing.T) {
 		"php/scope_url_hash.sql", "php/add_webhook_queue.sql",
 		"php/add_violation_reviews.sql", "php/add_members.sql",
 		"php/legacy_schema.php", "php/migrate_wjoy_log.sql",
+		"add_violation_report_fields.sql",
 	} {
 		if !seen[want] {
 			t.Errorf("migration %s was not discovered (got %v)", want, keys(files))
 		}
 	}
-	if len(files) < 13 {
-		t.Errorf("expected at least 13 migrations, got %d: %v", len(files), keys(files))
+	if len(files) < 14 {
+		t.Errorf("expected at least 14 migrations, got %d: %v", len(files), keys(files))
 	}
 	// scope_url_hash must come after public_schema (it rewrites wjoy_log rows).
 	idx := map[string]int{}
@@ -234,6 +235,8 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		// (where add_p2 was recorded as applied before the table existed).
 		{"add_p2_enhancements.sql", "fix_webhook_secret_column.sql"},
 		{"add_p2_enhancements.sql", "add_guest_claim_token.sql"},
+		// report intake fields ALTER violation_reviews (created by the php base).
+		{"php/add_violation_reviews.sql", "add_violation_report_fields.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]

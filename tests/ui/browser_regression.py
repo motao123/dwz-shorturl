@@ -1,0 +1,621 @@
+"""Browser regression for the member center and admin console.
+
+Serves the built frontend (frontend/dist) and mocks the Go/PHP APIs so every
+new interaction can be exercised in a real browser. Run with:
+    python tests/ui/browser_regression.py
+"""
+import http.server
+import json
+import mimetypes
+import os
+import socketserver
+import threading
+import tempfile
+import time
+from urllib.parse import urlparse, parse_qs
+
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'frontend', 'dist')
+PORT = int(os.environ.get('UI_TEST_PORT', '8788'))
+BASE = f'http://127.0.0.1:{PORT}'
+# CI 由 `python -m playwright install chromium` 安装；本地可用 CHROME 指向已有浏览器。
+CHROME = os.environ.get('CHROME', '')
+SHOT_DIR = os.environ.get('UI_SHOT_DIR', tempfile.gettempdir())
+
+passed = 0
+failed = 0
+failures = []
+
+
+def check(name, cond, detail=''):
+    global passed, failed
+    if cond:
+        passed += 1
+        print(f'PASS  {name}')
+    else:
+        failed += 1
+        failures.append(f'{name} — {detail}')
+        print(f'FAIL  {name} — {detail}')
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, path, ctype):
+        if ctype == 'application/octet-stream':
+            ctype = mimetypes.guess_type(path)[0] or 'application/octet-stream'
+        try:
+            data = open(path, 'rb').read()
+        except Exception:
+            self.send_response(404)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        p = self.path.split('?')[0]
+        if p.startswith('/assets/'):
+            return self._send(os.path.join(ROOT, p.lstrip('/')), 'application/octet-stream')
+        if p.startswith('/admin/assets/'):
+            return self._send(os.path.join(ROOT, 'assets', p[len('/admin/assets/'):]), 'application/octet-stream')
+        if p.startswith('/member/assets/'):
+            return self._send(os.path.join(ROOT, 'assets', p[len('/member/assets/'):]), 'application/octet-stream')
+        if p.startswith('/admin'):
+            return self._send(os.path.join(ROOT, 'index.html'), 'text/html; charset=utf-8')
+        if p.startswith('/member'):
+            return self._send(os.path.join(ROOT, 'member.html'), 'text/html; charset=utf-8')
+        if p in ('/', '/index.html'):
+            return self._send(os.path.join(ROOT, 'index.html'), 'text/html; charset=utf-8')
+        if p == '/favicon.ico':
+            self.send_response(204)
+            self.end_headers()
+            return
+        self.send_response(404)
+        self.end_headers()
+
+
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+
+
+if not os.path.isfile(os.path.join(ROOT, 'index.html')):
+    raise SystemExit(f'前端构建产物不存在：{ROOT}/index.html（先运行 cd frontend && npm run build）')
+
+srv = Server(('127.0.0.1', PORT), Handler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
+def json_resp(route, data, code=0, msg='success'):
+    route.fulfill(status=200, content_type='application/json', body=json.dumps({'code': code, 'msg': msg, 'data': data}))
+
+
+def paginated(route, items, total=None):
+    json_resp(route, {'list': items, 'total': len(items) if total is None else total, 'page': 1, 'per_page': 20})
+
+
+# ---------------- shared mock state ----------------
+state = {
+    'config_value': 'Verify Site',
+    'history': [
+        {'id': 1, 'config_key': 'site.name', 'old_value': 'Verify Site', 'new_value': 'Changed Site', 'updated_by': 1, 'created_at': '2026-12-16T10:00:00Z'},
+    ],
+    'api_keys': [
+        {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
+    ],
+    'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
+    'member_links': [
+        {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
+        {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
+        {'id': 3, 'uid': 'abc125', 'long_url': 'https://example.com/promo', 'title': None, 'group_name': None, 'clicks': 908, 'expire_at': '2026-12-20T10:00:00Z', 'created_at': '2026-12-12T10:00:00Z', 'short_url': f'{BASE}/abc125', 'has_password': False},
+    ],
+    'claimed': False,
+    'last_create_body': None,
+    'last_batch_body': None,
+    'last_overview_days': None,
+    'last_import_body': None,
+    'tokens': ['dwz_old_key_plaintext_123456'],
+    'rotated': False,
+    'rollback_called': False,
+}
+
+ADMIN_ME = {'id': 1, 'username': 'admin', 'display_name': '管理员', 'roles': ['super_admin'], 'permissions': ['*']}
+TODO = {
+    'items': [
+        {'key': 'violations', 'label': '违规审核', 'description': '条链接等待人工复核', 'count': 2, 'severity': 'bad', 'link': '/violations'},
+        {'key': 'domain_ssl', 'label': '域名证书', 'description': '个域名证书已过期或 30 天内到期', 'count': 1, 'severity': 'warn', 'link': '/domains'},
+        {'key': 'webhooks', 'label': 'Webhook 投递失败', 'description': '条投递在近 24 小时内失败', 'count': 1, 'severity': 'warn', 'link': '/webhooks'},
+        {'key': 'members', 'label': '待验证会员', 'description': '位注册用户尚未验证邮箱', 'count': 1, 'severity': 'warn', 'link': '/members'},
+        {'key': 'expired_links', 'label': '已过期短链', 'description': '条短链已过有效期，可清理或续期', 'count': 1, 'severity': 'warn', 'link': '/short-urls'},
+    ],
+    'total': 6,
+    'generated_at': '2026-12-16T10:00:00Z',
+}
+CONFIGS = [
+    {'id': 1, 'config_key': 'site.name', 'config_value': 'Verify Site', 'value_type': 'string', 'description': '站点名称', 'is_public': 1, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+]
+DOMAINS = [
+    {'id': 1, 'domain': 'verify-ssl.example.com', 'scheme': 'https', 'name': 'verify', 'project': 'verify', 'status': 1, 'priority': 1, 'dns_status': 'ok', 'ssl_status': 'expiring', 'ssl_expire_at': '2026-12-26T10:00:00Z', 'last_checked_at': '2026-12-16T10:00:00Z', 'link_count': 3, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z'},
+]
+WEBHOOKS = [
+    {'id': 1, 'name': '通知服务', 'url': 'https://example.com/hook', 'events': ['link.created'], 'status': 1, 'created_at': '2026-12-01T10:00:00Z', 'secret_rotated_at': None},
+]
+AUDIT_LOGS = [
+    {'id': 1, 'user_id': 1, 'action': 'short_url_batch_delete', 'resource': 'short_url', 'resource_id': '1', 'detail': '{"ids":[1,2]}', 'ip': '127.0.0.1', 'user_agent': 'test', 'created_at': '2026-12-16T10:00:00Z'},
+]
+ANOMALIES = [
+    {'key': 'bulk_delete', 'label': '批量删除', 'description': '检测到批量删除操作', 'count': 1, 'window': '近 24 小时', 'severity': 'warn'},
+    {'key': 'off_hours', 'label': '非工作时间敏感操作', 'description': '凌晨敏感操作', 'count': 1, 'window': '近 7 天 00:00–06:00', 'severity': 'bad'},
+    {'key': 'bulk_import', 'label': '批量导入', 'description': '批量导入', 'count': 0, 'window': '近 24 小时', 'severity': 'ok'},
+]
+VIOLATIONS = [
+    {'id': 1, 'url': 'https://example.com/phishing', 'uid': 'abc123', 'reason': '诈骗钓鱼', 'detail': '伪装银行登录页', 'contact': 'reporter@example.com', 'ip': '203.0.113.10', 'source': 'report', 'reviewed': 0, 'reviewed_at': None, 'note': None, 'created_at': '2026-12-16T10:00:00Z'},
+    {'id': 2, 'url': 'https://bad.example/y', 'uid': '', 'reason': '垃圾广告', 'detail': '', 'contact': '', 'ip': '127.0.0.1', 'source': 'batch', 'reviewed': 0, 'reviewed_at': None, 'note': None, 'created_at': '2026-12-16T10:00:00Z'},
+]
+MEMBER = {'id': 7, 'username': 'motao', 'email': 'motao@example.com', 'email_verified': 1, 'status': 1}
+MEMBER_SUMMARY = {'total_links': 3, 'total_clicks': 16062, 'month_new': 2, 'batch_max_urls': 100, 'expiring_soon': 3}
+OVERVIEW = {
+    'days': 7,
+    'total_links': 3,
+    'total_clicks': 16062,
+    'period_clicks': 1200,
+    'trend': [{'date': f'2026-12-{d:02d}', 'clicks': 100 * (i + 1)} for i, d in enumerate(range(10, 17))],
+    'top': [{'uid': 'abc124', 'title': '产品发布页', 'short_url': f'{BASE}/abc124', 'clicks': 900}],
+    'referrer_types': [{'device': 'direct', 'count': 700}, {'device': 'search', 'count': 500}],
+    'devices': [{'device': 'desktop', 'count': 800}],
+    'browsers': [{'device': 'chrome', 'count': 800}],
+    'countries': [{'device': 'CN', 'count': 600}, {'device': 'US', 'count': 600}],
+}
+
+
+SHORT_URLS = [
+    {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'clicks': 2846, 'status': 1, 'category_id': 1, 'category_name': '活动', 'expire_at': None, 'domain_id': None, 'has_password': False, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc123'},
+    {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'clicks': 12308, 'status': 1, 'category_id': 2, 'category_name': '产品', 'expire_at': '2026-12-23T10:00:00Z', 'domain_id': None, 'has_password': True, 'created_at': '2026-12-10T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc124'},
+]
+
+
+def admin_route(route):
+    url = route.request.url
+    path = urlparse(url).path
+    method = route.request.method
+    if path.endswith('/admin/api/auth/me'):
+        return json_resp(route, ADMIN_ME)
+    if path.endswith('/admin/api/todo'):
+        return json_resp(route, TODO)
+    if path.endswith('/admin/api/stats/overview'):
+        return json_resp(route, {'total_urls': 12480, 'total_clicks': 86201, 'today_new': 36, 'today_clicks': 8620, 'active_rate': 72.4})
+    if path.endswith('/admin/api/stats/trend'):
+        return json_resp(route, [{'label': f'12-{d}', 'clicks': 800 + d * 20, 'new_urls': 3} for d in range(10, 17)])
+    if path.endswith('/admin/api/configs') and method == 'GET':
+        return json_resp(route, CONFIGS)
+    if path.endswith('/admin/api/configs') and method == 'PUT':
+        return json_resp(route, None)
+    if path.endswith('/admin/api/configs/history'):
+        return json_resp(route, state['history'])
+    if '/admin/api/configs/history/' in path and path.endswith('/rollback'):
+        state['rollback_called'] = True
+        return json_resp(route, {'config_key': 'site.name'})
+    if path.endswith('/admin/api/audit-logs/anomalies'):
+        return json_resp(route, ANOMALIES)
+    if path.endswith('/admin/api/audit-logs/export'):
+        body = '\ufeffID,时间,用户ID,操作,资源,资源ID,IP,User-Agent,详情\n1,2026-12-16,1,short_url_batch_delete,short_url,1,127.0.0.1,test,{}\n'
+        return route.fulfill(status=200, content_type='text/csv; charset=utf-8', body=body)
+    if path.endswith('/admin/api/audit-logs'):
+        return paginated(route, AUDIT_LOGS)
+    if path.endswith('/admin/api/domains'):
+        return json_resp(route, DOMAINS)
+    if path.endswith('/admin/api/violations'):
+        return paginated(route, VIOLATIONS)
+    if path.endswith('/admin/api/short-urls') and method == 'GET':
+        return paginated(route, SHORT_URLS)
+    if '/admin/api/short-urls/' in path and method == 'DELETE':
+        return json_resp(route, None)
+    if path.endswith('/admin/api/api-keys') and method == 'GET':
+        return paginated(route, state['api_keys'])
+    if path.endswith('/admin/api/api-keys') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        key = {'id': 2, 'user_id': 1, 'name': payload.get('name', '新密钥'), 'key_prefix': 'dwz_new2', 'permissions': ['short_urls.create'], 'allowed_ips': payload.get('allowed_ips', ''), 'rate_limit': payload.get('rate_limit', 100), 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-16T10:00:00Z'}
+        state['api_keys'].insert(0, key)
+        return json_resp(route, {'id': 2, 'name': key['name'], 'api_key': 'dwz_new_plaintext_key_987654321', 'key_prefix': 'dwz_new2', 'expires_at': None, 'rate_limit': 100})
+    if '/admin/api/api-keys/' in path and path.endswith('/rotate'):
+        state['rotated'] = True
+        return json_resp(route, {'id': 2, 'name': '新密钥', 'api_key': 'dwz_rotated_plaintext_key_55555', 'key_prefix': 'dwz_rot', 'expires_at': None, 'rate_limit': 100})
+    if '/admin/api/api-keys/' in path and path.endswith('/ips'):
+        payload = json.loads(route.request.post_data or '{}')
+        for k in state['api_keys']:
+            if k['id'] == 2:
+                k['allowed_ips'] = payload.get('allowed_ips', '')
+        return json_resp(route, {'id': 2, 'allowed_ips': payload.get('allowed_ips', '')})
+    if '/admin/api/api-keys/' in path and path.endswith('/stats'):
+        return json_resp(route, {'key_id': 1, 'total_requests': 10, 'today_requests': 2, 'recent': [{'label': '12-16', 'count': 2}]})
+    if path.endswith('/admin/api/webhooks'):
+        return json_resp(route, WEBHOOKS)
+    if '/admin/api/webhooks/' in path and path.endswith('/rotate-secret'):
+        return json_resp(route, {'id': 1, 'secret': state['webhook_secret'], 'secret_rotated_at': '2026-12-16T10:00:00Z'})
+    if path.endswith('/admin/api/monitor'):
+        return json_resp(route, {})
+    return json_resp(route, None)
+
+
+def member_route(route):
+    url = route.request.url
+    parsed = urlparse(url)
+    path = parsed.path
+    qs = parse_qs(parsed.query)
+    method = route.request.method
+    if path.endswith('/member.php'):
+        return route.fulfill(status=200, content_type='application/json', body=json.dumps({
+            'result': 1, 'msg': 'ok',
+            'data': {'csrf': 'test-csrf', 'token': 'test-member-token', 'batch_max': 100, 'member': MEMBER},
+        }))
+    if path.endswith('/member/api/summary'):
+        return json_resp(route, MEMBER_SUMMARY)
+    if path.endswith('/member/api/links') and method == 'GET':
+        group = (qs.get('group') or [''])[0]
+        items = state['member_links']
+        if group:
+            items = [x for x in items if (x.get('group_name') or '') == group]
+        return json_resp(route, {'list': items, 'total': len(items)})
+    if path.endswith('/member/api/links') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_create_body'] = payload
+        new = {'id': 99, 'uid': 'abc129', 'long_url': payload.get('url'), 'title': payload.get('title'), 'group_name': payload.get('group_name'), 'clicks': 0, 'expire_at': None, 'created_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc129', 'has_password': bool(payload.get('password'))}
+        state['member_links'].insert(0, new)
+        return json_resp(route, {'id': 99, 'uid': 'abc129', 'short_url': new['short_url'], 'long_url': new['long_url'], 'title': new['title']})
+    if '/member/api/links/' in path and path.endswith('/batch-action') is False and method == 'PUT':
+        return json_resp(route, {'id': 1})
+    if path.endswith('/member/api/links/batch-action'):
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_batch_body'] = payload
+        if payload.get('action') == 'group':
+            for l in state['member_links']:
+                if l['id'] in payload.get('ids', []):
+                    l['group_name'] = payload.get('group_name')
+        return json_resp(route, {'affected': len(payload.get('ids', []))})
+    if path.endswith('/member/api/links/claim'):
+        state['claimed'] = True
+        return json_resp(route, {'claimed': ['abc121'], 'skipped': [], 'failed': []})
+    if path.endswith('/member/api/links/import'):
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_import_body'] = payload
+        return json_resp(route, {
+            'items': [
+                {'url': 'https://example.com/ok', 'uid': 'ok1234', 'short_url': f'{BASE}/ok1234', 'error': ''},
+                {'url': 'https://example.com/bad', 'uid': '', 'short_url': '', 'error': 'url host not allowed'},
+            ],
+            'total_rows': 2, 'processed': 2, 'truncated': False,
+        })
+    if path.endswith('/member/api/links/export'):
+        return route.fulfill(status=200, content_type='text/csv; charset=utf-8', body='uid,short_url\nabc123,http://x/abc123\n')
+    if path.endswith('/member/api/links/fetch-title'):
+        return json_resp(route, {'title': '示例标题'})
+    if path.endswith('/member/api/overview'):
+        days = int((qs.get('days') or ['7'])[0])
+        state['last_overview_days'] = days
+        data = dict(OVERVIEW)
+        data['days'] = days
+        return json_resp(route, data)
+    if path.endswith('/admin/api/domains/active'):
+        return json_resp(route, [])
+    if path.endswith('/member/api/links/renew-expiring'):
+        return json_resp(route, {'renewed': 1})
+    return json_resp(route, {})
+
+
+errors = []
+with sync_playwright() as p:
+    launch_kwargs = {'headless': True, 'args': ['--no-sandbox']}
+    if CHROME:
+        launch_kwargs['executable_path'] = CHROME
+    browser = p.chromium.launch(**launch_kwargs)
+
+    # ============================================================
+    # Admin desktop
+    # ============================================================
+    ctx = browser.new_context(viewport={'width': 1440, 'height': 1000})
+    page = ctx.new_page()
+    page.on('console', lambda m: errors.append('admin console: ' + m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda e: errors.append('admin pageerror: ' + str(e)))
+    page.route('**/admin/api/**', admin_route)
+    page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-dashboard.png'))
+
+    check('管理台-仪表盘: 待办工作台渲染 5 项', page.locator('.todo-item').count() == 5, str(page.locator('.todo-item').count()))
+    check('管理台-仪表盘: 待办角标显示总数', '6 项待处理' in (page.locator('.todo-total').inner_text() or ''), page.locator('.todo-total').inner_text())
+    check('管理台-仪表盘: 侧栏分组菜单存在', page.locator('.layout__menu .el-menu-item').count() >= 10, str(page.locator('.layout__menu .el-menu-item').count()))
+    check('管理台-无障碍: 跳过导航链接与主内容地标存在', page.locator('.skip-link').get_attribute('href') == '#main-content' and page.locator('#main-content').count() == 1 and page.evaluate("document.documentElement.lang") == 'zh-CN')
+    unnamed = page.evaluate("() => [...document.querySelectorAll('button')].filter(b => !b.getAttribute('aria-label') && !b.getAttribute('title') && !b.getAttribute('aria-labelledby') && !b.innerText.trim()).length")
+    check('管理台-无障碍: 所有按钮都有可访问名称', unnamed == 0, f'unnamed={unnamed}')
+    check('管理台-版本: 侧栏页脚显示构建版本号', bool(page.locator('.aside-foot').inner_text().strip()) and 'v1.1.0' not in page.locator('.aside-foot').inner_text(), page.locator('.aside-foot').inner_text())
+
+    # click todo item navigates to violations
+    page.locator('.todo-item').first.click()
+    page.wait_for_timeout(800)
+    check('管理台-待办: 点击违规审核跳转', '/violations' in page.url, page.url)
+
+    # violations page + batch actions present
+    page.wait_for_timeout(500)
+    check('管理台-违规审核: 表格渲染', page.locator('.el-table__row').count() >= 2, str(page.locator('.el-table__row').count()))
+    vtext = page.locator('.el-table').inner_text()
+    check('管理台-违规审核: 展示举报来源/短码/详情/联系方式', '举报' in vtext and 'abc123' in vtext and '伪装银行登录页' in vtext and 'reporter@example.com' in vtext, vtext[:160])
+
+    # command palette
+    page.keyboard.press('Control+k')
+    page.wait_for_timeout(300)
+    check('管理台-命令面板: Ctrl+K 打开', page.locator('.palette').count() == 1)
+    page.fill('.palette__search input', '系统配置')
+    page.wait_for_timeout(200)
+    page.keyboard.press('Enter')
+    page.wait_for_timeout(1000)
+    check('管理台-命令面板: 搜索并跳转系统配置', '/configs' in page.url, page.url)
+
+    # config history + rollback
+    page.locator('.el-tabs__item', has_text='变更历史').click()
+    page.wait_for_timeout(700)
+    check('管理台-配置历史: 历史表格显示记录', page.locator('.history-card .el-table__row').count() >= 1, str(page.locator('.history-card .el-table__row').count()))
+    page.locator('.history-card .el-table__row button', has_text='回滚到此').first.click()
+    page.wait_for_timeout(300)
+    page.locator('.el-message-box__btns button', has_text='确认回滚').click()
+    page.wait_for_timeout(700)
+    check('管理台-配置回滚: 调用回滚接口并提示', state['rollback_called'] and page.locator('.el-message').count() > 0, f"called={state['rollback_called']}")
+
+    # audit logs anomalies + export
+    page.goto(BASE + '/admin/audit-logs', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    check('管理台-审计异常: 异常横幅展示', page.locator('.anomaly-banner').count() == 1 and '批量删除' in page.locator('.anomaly-banner').inner_text())
+    check('管理台-审计异常: 只展示触发的项（不含 0 次）', '批量导入' not in page.locator('.anomaly-banner').inner_text())
+    with page.expect_download() as dl:
+        page.locator('.app-page__head button', has_text='导出 CSV').click()
+    check('管理台-审计导出: 触发 CSV 下载', dl.value.suggested_filename.endswith('.csv'), dl.value.suggested_filename)
+
+    # domains ssl expiry column
+    page.goto(BASE + '/admin/domains', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    body_text = page.locator('.el-table').inner_text()
+    check('管理台-域名: 展示证书到期列与临期提示', '证书到期' in body_text and '天后到期' in body_text, body_text[:120])
+
+    # api keys: create with allowed_ips, rotate, edit ips
+    page.goto(BASE + '/admin/api-keys', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    check('管理台-API Key: 列表展示 IP 白名单列', 'IP 白名单' in page.locator('.el-table').inner_text() and '203.0.113.10' in page.locator('.el-table').inner_text())
+    page.locator('.app-page__head button', has_text='创建密钥').click()
+    page.wait_for_timeout(400)
+    page.locator('.el-dialog input[placeholder*="小程序"]').fill('回归测试密钥')
+    page.locator('.el-dialog input[placeholder*="203.0.113.10"]').fill('127.0.0.1')
+    page.locator('.el-dialog__footer button', has_text='创建密钥').click()
+    page.wait_for_timeout(800)
+    check('管理台-API Key: 创建后展示明文', page.locator('.key-result').count() == 1 and 'dwz_new_plaintext' in page.locator('.key-result').inner_text())
+    page.locator('.el-dialog__headerbtn').last.click()
+    page.wait_for_timeout(400)
+    # rotate (new key is first row)
+    page.locator('.el-table__row').first.locator('button[aria-label="轮换密钥"]').click()
+    page.wait_for_timeout(300)
+    page.locator('.el-message-box__btns button', has_text='确认轮换').click()
+    page.wait_for_timeout(800)
+    check('管理台-API Key: 轮换后展示新明文', state['rotated'] and 'dwz_rotated_plaintext' in page.locator('.key-result').inner_text())
+    page.locator('.el-dialog__headerbtn').last.click()
+    page.wait_for_timeout(400)
+    # edit IPs
+    page.locator('.el-table__row').first.locator('button[aria-label="编辑 IP 白名单"]').click()
+    page.wait_for_timeout(300)
+    page.locator('.el-message-box__input input').fill('10.0.0.0/8, 127.0.0.1')
+    page.locator('.el-message-box__btns button', has_text='保存').click()
+    page.wait_for_timeout(700)
+    check('管理台-API Key: 编辑 IP 白名单成功', page.locator('.el-message').count() > 0 and '10.0.0.0/8' in page.locator('.el-table').inner_text())
+
+    # webhook rotate secret
+    page.goto(BASE + '/admin/webhooks', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    page.locator('button[aria-label="轮换签名密钥"]').first.click()
+    page.wait_for_timeout(300)
+    page.locator('.el-message-box__btns button', has_text='确认轮换').click()
+    page.wait_for_timeout(800)
+    alert_text = page.locator('.el-message-box').inner_text() if page.locator('.el-message-box').count() else ''
+    check('管理台-Webhook: 轮换密钥后展示新密钥', state['webhook_secret'] in alert_text, alert_text[:120])
+    if page.locator('.el-message-box__btns button').count():
+        page.locator('.el-message-box__btns button').last.click()
+
+    # dark mode toggle
+    page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
+    page.wait_for_timeout(600)
+    page.locator('button[aria-label="切换主题"]').click()
+    page.wait_for_timeout(300)
+    check('管理台-主题: 暗色切换生效', page.evaluate("document.documentElement.classList.contains('dark')"))
+    page.locator('button[aria-label="切换主题"]').click()
+    ctx.close()
+
+    # Admin mobile overflow + cards + drawer nav
+    ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True)
+    m = ctx.new_page()
+    m.route('**/admin/api/**', admin_route)
+    m.goto(BASE + '/admin/dashboard', wait_until='networkidle')
+    m.wait_for_timeout(800)
+    check('管理台-移动端: 无横向溢出', not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    # drawer sidebar: default closed (off-canvas), toggle opens overlay, scrim closes
+    check('管理台-移动端: 侧栏默认收起为抽屉', not m.locator('.layout--sidebar-open').count())
+    m.locator('button[aria-label="切换侧栏"]').click()
+    m.wait_for_timeout(350)
+    check('管理台-移动端: 切换按钮展开抽屉侧栏', m.locator('.layout--sidebar-open').count() == 1 and m.locator('.layout__scrim').is_visible())
+    m.locator('.layout__scrim').click(position={'x': 350, 'y': 400})
+    m.wait_for_timeout(350)
+    check('管理台-移动端: 点击遮罩收起抽屉侧栏', not m.locator('.layout--sidebar-open').count())
+    # short-url list switches to cards with working selection
+    m.goto(BASE + '/admin/short-urls', wait_until='networkidle')
+    m.wait_for_timeout(800)
+    check('管理台-移动端: 短链列表切换为卡片视图', m.locator('.shortlink-mobile').is_visible() and m.locator('.shortlink-card').count() >= 2 and not m.locator('.app-table-wrap').is_visible(),
+          f"cards={m.locator('.shortlink-card').count()}")
+    check('管理台-移动端: 卡片保留关键信息', 'abc123' in m.locator('.shortlink-mobile').inner_text() and '2,846' in m.locator('.shortlink-mobile').inner_text())
+    m.locator('.shortlink-card .el-checkbox').first.click()
+    m.wait_for_timeout(250)
+    check('管理台-移动端: 勾选卡片后批量按钮可用', m.locator('.head-actions button', has_text='批量删除').is_enabled())
+    check('管理台-移动端: 短链页无横向溢出', not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    ctx.close()
+
+    # ============================================================
+    # Member desktop
+    # ============================================================
+    ctx = browser.new_context(viewport={'width': 1280, 'height': 1000})
+    mp = ctx.new_page()
+    mp.on('console', lambda msg: errors.append('member console: ' + msg.text) if msg.type == 'error' else None)
+    mp.on('pageerror', lambda e: errors.append('member pageerror: ' + str(e)))
+    mp.route('**/member.php', member_route)
+    mp.route('**/member/api/**', member_route)
+    mp.route('**/admin/api/**', member_route)
+    # seed guest recent links before app loads
+    mp.add_init_script("localStorage.setItem('dwz_recent_links', JSON.stringify(['https://dwz.example/abc121'])); localStorage.setItem('dwz_claim_tokens', JSON.stringify({'abc121': '0123456789abcdef0123456789abcdef0123456789abcdef'}));")
+    mp.goto(BASE + '/member/', wait_until='networkidle')
+    mp.wait_for_timeout(900)
+    mp.screenshot(path=os.path.join(SHOT_DIR, 'reg-member-overview.png'))
+
+    check('会员端-概览: 3 个指标卡', mp.locator('.summary-card').count() == 3, str(mp.locator('.summary-card').count()))
+    check('会员端-概览: 到期提醒横幅显示', mp.locator('.expire-banner').count() == 1 and '3' in mp.locator('.expire-banner').inner_text())
+    check('会员端-认领: 游客短链横幅显示', mp.locator('.claim-banner').count() == 1 and '1' in mp.locator('.claim-banner').inner_text())
+    mp.locator('.claim-banner button', has_text='保存到我的短链').click()
+    mp.wait_for_timeout(700)
+    check('会员端-认领: 认领成功且横幅消失', state['claimed'] and mp.locator('.claim-banner').count() == 0)
+
+    # create link with group
+    mp.locator('.create-row input[placeholder="粘贴长网址"]').fill('https://example.com/regression-create')
+    mp.locator('.create-row input[placeholder="标题（可选）"]').fill('回归测试链接')
+    mp.locator('.create-row input[placeholder="分组（可选）"]').fill('活动')
+    mp.locator('.create-row input[placeholder="访问密码（可选）"]').fill('pass1234')
+    mp.locator('.create-row button.el-button--primary', has_text='创建').click()
+    mp.wait_for_timeout(900)
+    body = state['last_create_body'] or {}
+    check('会员端-创建: 请求携带分组与密码', body.get('group_name') == '活动' and body.get('password') == 'pass1234', str(body))
+    check('会员端-创建: 成功弹窗展示短链', mp.locator('.create-result').count() == 1 and '/abc129' in mp.locator('.create-result').inner_text())
+    mp.locator('.el-dialog__footer button', has_text='关闭').last.click()
+    mp.wait_for_timeout(300)
+
+    # links tab
+    mp.locator('.member-tab', has_text='我的短链').click()
+    mp.wait_for_timeout(800)
+    check('会员端-短链: 表格渲染并展示分组标签', mp.locator('.desktop-table .el-table__row').count() >= 3 and '活动' in mp.locator('.desktop-table').inner_text())
+
+    # group filter
+    mp.locator('.group-filter-input input').fill('活动')
+    mp.locator('.card-actions button', has_text='搜索').click()
+    mp.wait_for_timeout(700)
+    filtered_rows = mp.locator('.desktop-table .el-table__row')
+    filtered_text = mp.locator('.desktop-table').inner_text()
+    check('会员端-短链: 分组筛选请求生效', filtered_rows.count() == 2 and '活动' in filtered_text and '产品' not in filtered_text, str(filtered_rows.count()))
+    mp.locator('.group-filter-input input').fill('')
+    mp.locator('.card-actions button', has_text='搜索').click()
+    mp.wait_for_timeout(700)
+
+    # batch operations
+    mp.locator('.desktop-table .el-table__row').first.locator('.el-checkbox').click()
+    mp.locator('.desktop-table .el-table__row').nth(1).locator('.el-checkbox').click()
+    mp.wait_for_timeout(300)
+    check('会员端-批量: 选择后出现批量操作条', mp.locator('.batch-bar').count() == 1 and '2' in mp.locator('.batch-bar').inner_text())
+    mp.locator('.batch-bar button', has_text='批量改分组').click()
+    mp.wait_for_timeout(300)
+    mp.locator('.el-message-box__input input').fill('社媒')
+    mp.locator('.el-message-box__btns button', has_text='保存').click()
+    mp.wait_for_timeout(800)
+    check('会员端-批量: 批量改分组调用并提示', (state['last_batch_body'] or {}).get('action') == 'group' and (state['last_batch_body'] or {}).get('group_name') == '社媒' and mp.locator('.el-message').count() > 0, str(state['last_batch_body']))
+    # reselect and batch renew
+    mp.locator('.desktop-table .el-table__row').first.locator('.el-checkbox').click()
+    mp.locator('.batch-bar button', has_text='批量续期').click()
+    mp.wait_for_timeout(300)
+    mp.locator('.el-message-box__btns button', has_text='续期 30 天').click()
+    mp.wait_for_timeout(700)
+    check('会员端-批量: 批量续期生效', (state['last_batch_body'] or {}).get('action') == 'renew', str(state['last_batch_body']))
+    # batch delete
+    mp.locator('.desktop-table .el-table__row').first.locator('.el-checkbox').click()
+    mp.locator('.batch-bar button', has_text='批量删除').click()
+    mp.wait_for_timeout(300)
+    mp.locator('.el-message-box__btns button', has_text='删除').click()
+    mp.wait_for_timeout(700)
+    check('会员端-批量: 批量删除生效', (state['last_batch_body'] or {}).get('action') == 'delete', str(state['last_batch_body']))
+
+    # edit dialog group
+    mp.locator('.desktop-table .el-table__row').first.locator('button', has_text='更多').click()
+    mp.wait_for_timeout(300)
+    mp.locator('.el-dropdown-menu__item:visible', has_text='编辑').first.click()
+    mp.wait_for_timeout(500)
+    check('会员端-编辑: 弹窗包含分组字段', mp.locator('.el-dialog__title', has_text='编辑短链').count() == 1 and mp.locator('.el-dialog input[placeholder*="活动"]').count() == 1)
+    mp.locator('.el-dialog input[placeholder*="活动"]').fill('活动')
+    mp.locator('.el-dialog__footer button', has_text='保存').click()
+    mp.wait_for_timeout(800)
+    check('会员端-编辑: 保存后同步分组', (state['last_batch_body'] or {}).get('action') == 'group' and (state['last_batch_body'] or {}).get('group_name') == '活动', str(state['last_batch_body']))
+
+    # import dialog: file drop + template + retry failed
+    mp.locator('.card-actions button', has_text='导入').click()
+    mp.wait_for_timeout(400)
+    check('会员端-导入: 拖拽区域与模板下载按钮存在', mp.locator('.import-drop').count() == 1 and mp.locator('button', has_text='下载 CSV 模板').count() == 1)
+    with mp.expect_download() as dl:
+        mp.locator('button', has_text='下载 CSV 模板').click()
+    check('会员端-导入: 模板文件可下载', dl.value.suggested_filename.endswith('.csv'), dl.value.suggested_filename)
+    # upload via hidden input
+    import tempfile
+    tf = tempfile.NamedTemporaryFile('w', suffix='.csv', delete=False, encoding='utf-8')
+    tf.write('url,title,custom,expire_days\nhttps://example.com/ok,标题,,\nhttps://example.com/bad,,,\n')
+    tf.close()
+    mp.locator('.import-drop input[type=file]').set_input_files(tf.name)
+    mp.wait_for_timeout(500)
+    check('会员端-导入: 选择文件后回填文本', 'https://example.com/ok' in mp.locator('.el-dialog textarea').input_value())
+    mp.locator('.el-dialog__footer button', has_text='开始导入').click()
+    mp.wait_for_timeout(800)
+    check('会员端-导入: 展示逐行结果', mp.locator('.batch-row').count() == 2 and mp.locator('.batch-row .batch-err').count() == 1)
+    mp.locator('.el-dialog__footer button', has_text='仅重试失败行').click()
+    mp.wait_for_timeout(400)
+    check('会员端-导入: 仅重试失败行回填失败网址', mp.locator('.el-dialog textarea').input_value().strip() == 'https://example.com/bad', mp.locator('.el-dialog textarea').input_value())
+    mp.locator('.el-dialog__footer button', has_text='关闭').last.click()
+    mp.wait_for_timeout(300)
+
+    # data center tab
+    mp.locator('.member-tab', has_text='数据中心').click()
+    mp.wait_for_timeout(900)
+    check('会员端-数据中心: KPI 与趋势图渲染', mp.locator('.data-kpi').count() == 3 and mp.locator('.trend-col').count() == 7)
+    check('会员端-数据中心: Top 短链与地域分布', mp.locator('.rank-list').count() >= 4 and 'CN' in mp.locator('.data-grid').inner_text())
+    mp.locator('.range-btn', has_text='近 30 天').click()
+    mp.wait_for_timeout(700)
+    check('会员端-数据中心: 切换 30 天请求 days=30', state['last_overview_days'] == 30, str(state['last_overview_days']))
+
+    # account tab
+    mp.locator('.member-tab', has_text='账户设置').click()
+    mp.wait_for_timeout(400)
+    check('会员端-账户: 账户项完整渲染', mp.locator('.account-item').count() == 3)
+    ctx.close()
+
+    # Member mobile
+    ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True)
+    mm = ctx.new_page()
+    mm.on('console', lambda msg: errors.append('member-m console: ' + msg.text) if msg.type == 'error' else None)
+    mm.on('pageerror', lambda e: errors.append('member-m pageerror: ' + str(e)))
+    mm.route('**/member.php', member_route)
+    mm.route('**/member/api/**', member_route)
+    mm.route('**/admin/api/**', member_route)
+    mm.goto(BASE + '/member/', wait_until='networkidle')
+    mm.wait_for_timeout(900)
+    mm.screenshot(path=os.path.join(SHOT_DIR, 'reg-member-mobile.png'))
+    check('会员端-移动端: 概览无横向溢出', not mm.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    mm.locator('.member-tab', has_text='我的短链').click()
+    mm.wait_for_timeout(800)
+    mm.screenshot(path=os.path.join(SHOT_DIR, 'reg-member-mobile-links.png'))
+    cards_visible = mm.locator('.link-cards').is_visible()
+    table_hidden = not mm.locator('.desktop-table').is_visible()
+    check('会员端-移动端: 短链表格切换为卡片列表', cards_visible and table_hidden and mm.locator('.link-card').count() >= 3, f'cards={cards_visible} tableHidden={table_hidden}')
+    check('会员端-移动端: 卡片含勾选框与分组标签', mm.locator('.link-card .el-checkbox').count() >= 3 and '活动' in mm.locator('.link-cards').inner_text())
+    mm.locator('.link-card .el-checkbox').first.click()
+    mm.wait_for_timeout(300)
+    check('会员端-移动端: 勾选卡片出现批量条', mm.locator('.batch-bar').count() == 1)
+    check('会员端-移动端: 无横向溢出', not mm.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    ctx.close()
+    browser.close()
+
+srv.shutdown()
+print('\nSUMMARY passed=%d failed=%d' % (passed, failed))
+if failures:
+    print('FAILURES:')
+    for f in failures:
+        print(' -', f)
+print('ERRORS', errors)
+raise SystemExit(1 if failed or errors else 0)

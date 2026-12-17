@@ -6,7 +6,13 @@ export type Reviewed = 0 | 1
 export interface ViolationReview {
   id: number
   url: string
+  /** 被举报短码（source=report 时有值） */
+  uid?: string
   reason: string
+  /** 举报人补充说明（来源 report） */
+  detail?: string
+  /** 举报人联系方式（来源 report，仅审核人员可见） */
+  contact?: string
   ip: string
   source: string
   reviewed: Reviewed

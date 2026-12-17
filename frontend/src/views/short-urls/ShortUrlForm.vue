@@ -234,7 +234,7 @@ async function handleSubmit() {
       </el-form-item>
 
       <el-row :gutter="16">
-        <el-col :span="12">
+        <el-col :xs="24" :sm="12">
           <el-form-item prop="uid">
             <template #label>
               自定义短码
@@ -250,7 +250,7 @@ async function handleSubmit() {
             />
           </el-form-item>
         </el-col>
-        <el-col :span="12">
+        <el-col :xs="24" :sm="12">
           <el-form-item label="有效期">
             <el-select v-model="expireSel" placeholder="选择有效期" style="width: 100%" @change="setExpireSel">
               <el-option v-if="isEdit" label="不修改（保留当前有效期）" :value="EXPIRE_UNCHANGED" />
@@ -266,7 +266,7 @@ async function handleSubmit() {
       </el-row>
 
       <el-row :gutter="16">
-        <el-col :span="12">
+        <el-col :xs="24" :sm="12">
           <el-form-item prop="title">
             <template #label>
               标题
@@ -275,7 +275,7 @@ async function handleSubmit() {
             <el-input v-model="form.title" placeholder="便于识别的备注名" clearable />
           </el-form-item>
         </el-col>
-        <el-col :span="12">
+        <el-col :xs="24" :sm="12">
           <el-form-item label="分组">
             <el-select v-model="form.category_id" placeholder="选择分组" clearable style="width: 100%">
               <el-option v-for="c in URL_CATEGORIES" :key="c.id" :label="c.name" :value="c.id" />

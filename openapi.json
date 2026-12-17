@@ -1,0 +1,1985 @@
+{
+  "info": {
+    "description": "Go router paths + PHP front endpoints. Field-level guide: api.html; machine-readable spec: openapi.json.",
+    "title": "DWZ ShortURL API",
+    "version": "1.1.2"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/admin/api/api-keys/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/api-keys/{id}",
+        "tags": [
+          "api-keys"
+        ]
+      }
+    },
+    "/admin/api/api-keys/{id}/ips": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/api-keys/{id}/ips",
+        "tags": [
+          "api-keys"
+        ]
+      }
+    },
+    "/admin/api/api-keys/{id}/rotate": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/api-keys/{id}/rotate",
+        "tags": [
+          "api-keys"
+        ]
+      }
+    },
+    "/admin/api/api-keys/{id}/stats": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/api-keys/{id}/stats",
+        "tags": [
+          "api-keys"
+        ]
+      }
+    },
+    "/admin/api/audit-logs/anomalies": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/audit-logs/anomalies",
+        "tags": [
+          "audit-logs"
+        ]
+      }
+    },
+    "/admin/api/audit-logs/export": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/audit-logs/export",
+        "tags": [
+          "audit-logs"
+        ]
+      }
+    },
+    "/admin/api/audit-logs/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/audit-logs/{id}",
+        "tags": [
+          "audit-logs"
+        ]
+      }
+    },
+    "/admin/api/auth/login": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/auth/login",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/auth/logout": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/auth/logout",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/auth/me": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/auth/me",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/auth/refresh": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/auth/refresh",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/configs/history": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/configs/history",
+        "tags": [
+          "configs"
+        ]
+      }
+    },
+    "/admin/api/configs/history/{id}/rollback": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/configs/history/{id}/rollback",
+        "tags": [
+          "configs"
+        ]
+      }
+    },
+    "/admin/api/domains/active": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/domains/active",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/domains/batch-status": {
+      "put": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/domains/batch-status",
+        "tags": [
+          "domains"
+        ]
+      }
+    },
+    "/admin/api/domains/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/domains/{id}",
+        "tags": [
+          "domains"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/domains/{id}",
+        "tags": [
+          "domains"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/domains/{id}",
+        "tags": [
+          "domains"
+        ]
+      }
+    },
+    "/admin/api/domains/{id}/check": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/domains/{id}/check",
+        "tags": [
+          "domains"
+        ]
+      }
+    },
+    "/admin/api/members/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/members/{id}",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/admin/api/members/{id}/password": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/members/{id}/password",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/admin/api/members/{id}/status": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/members/{id}/status",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/admin/api/members/{id}/verify-email": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/members/{id}/verify-email",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/admin/api/monitor": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/monitor",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/monitor/ensure-partitions": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/monitor/ensure-partitions",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/monitor/partitions": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/monitor/partitions",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/monitor/run-task": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/monitor/run-task",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/permissions": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/permissions",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/roles/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/roles/{id}",
+        "tags": [
+          "roles"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/roles/{id}",
+        "tags": [
+          "roles"
+        ]
+      }
+    },
+    "/admin/api/roles/{id}/permissions": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/roles/{id}/permissions",
+        "tags": [
+          "roles"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/roles/{id}/permissions",
+        "tags": [
+          "roles"
+        ]
+      }
+    },
+    "/admin/api/short-urls/batch-create": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/short-urls/batch-create",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/batch-delete": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/short-urls/batch-delete",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/batch-update": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/short-urls/batch-update",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/export": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/short-urls/export",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/import": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/short-urls/import",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/short-urls/{id}",
+        "tags": [
+          "short-urls"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/short-urls/{id}",
+        "tags": [
+          "short-urls"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/short-urls/{id}",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/{id}/check": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/short-urls/{id}/check",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/{id}/restore": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/short-urls/{id}/restore",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/stats/countries": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/stats/countries",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
+    "/admin/api/stats/export": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/stats/export",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
+    "/admin/api/stats/link/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/stats/link/{id}",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
+    "/admin/api/stats/overview": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/stats/overview",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
+    "/admin/api/stats/recent": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/stats/recent",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
+    "/admin/api/stats/referrer-types": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/stats/referrer-types",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
+    "/admin/api/stats/top": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/stats/top",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
+    "/admin/api/stats/trend": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/stats/trend",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
+    "/admin/api/todo": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/todo",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/users/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/users/{id}",
+        "tags": [
+          "users"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/users/{id}",
+        "tags": [
+          "users"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/users/{id}",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/admin/api/users/{id}/password": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/users/{id}/password",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/admin/api/users/{id}/roles": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/users/{id}/roles",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/admin/api/users/{id}/totp": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/users/{id}/totp",
+        "tags": [
+          "users"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/users/{id}/totp",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/admin/api/users/{id}/totp/enable": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/users/{id}/totp/enable",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/admin/api/users/{id}/totp/provision": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/users/{id}/totp/provision",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/admin/api/violations/batch-delete": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/violations/batch-delete",
+        "tags": [
+          "violations"
+        ]
+      }
+    },
+    "/admin/api/violations/batch-review": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/violations/batch-review",
+        "tags": [
+          "violations"
+        ]
+      }
+    },
+    "/admin/api/violations/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/violations/{id}",
+        "tags": [
+          "violations"
+        ]
+      }
+    },
+    "/admin/api/violations/{id}/review": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/violations/{id}/review",
+        "tags": [
+          "violations"
+        ]
+      }
+    },
+    "/admin/api/webhooks/deliveries": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/webhooks/deliveries",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/admin/api/webhooks/deliveries/{id}/retry": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/webhooks/deliveries/{id}/retry",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/admin/api/webhooks/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/webhooks/{id}",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/admin/api/webhooks/{id}/ping": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/webhooks/{id}/ping",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/admin/api/webhooks/{id}/rotate-secret": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/webhooks/{id}/rotate-secret",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api.php": {
+      "post": {
+        "description": "匿名建链返回一次性 claim_token（仅首次创建返回，用于会员中心认领）。已登录会员请求需带 CSRF token。",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "csrf": {
+                    "description": "登录会员会话 CSRF token",
+                    "type": "string"
+                  },
+                  "custom": {
+                    "description": "自定义短码（6-8 位 a-z 与 0-5）",
+                    "type": "string"
+                  },
+                  "domain": {
+                    "description": "绑定域名 ID（仅登录会员生效）",
+                    "type": "string"
+                  },
+                  "expire": {
+                    "description": "有效期天数：0/1/7/30/365",
+                    "type": "string"
+                  },
+                  "format": {
+                    "enum": [
+                      "json",
+                      "txt"
+                    ],
+                    "type": "string"
+                  },
+                  "password": {
+                    "description": "访问密码（可选）",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "目标长网址（http/https）",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Error response"
+          },
+          "403": {
+            "description": "Error response"
+          },
+          "409": {
+            "description": "Error response"
+          },
+          "422": {
+            "description": "Error response"
+          },
+          "429": {
+            "description": "Error response"
+          }
+        },
+        "summary": "单条生成短链（匿名或已登录会员）",
+        "tags": [
+          "public",
+          "php"
+        ]
+      }
+    },
+    "/batch.php": {
+      "post": {
+        "description": "每行一条长网址，返回逐条结果数组；同会员重复 URL 复用同一短码。",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "csrf": {
+                    "description": "会话 CSRF token（必填）",
+                    "type": "string"
+                  },
+                  "domain": {
+                    "description": "绑定域名 ID（可选）",
+                    "type": "string"
+                  },
+                  "password": {
+                    "description": "统一访问密码（可选）",
+                    "type": "string"
+                  },
+                  "urls": {
+                    "description": "多行长网址文本（受 batch.max_urls 限制）",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "urls",
+                  "csrf"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "批量生成短链（需登录会员 + 邮箱已验证 + CSRF）",
+        "tags": [
+          "public",
+          "php"
+        ]
+      }
+    },
+    "/do.php": {
+      "get": {
+        "parameters": [
+          {
+            "description": "6-8 位短码",
+            "in": "query",
+            "name": "uid",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-5]{6,8}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "密码保护短链返回解锁页"
+          },
+          "302": {
+            "description": "跳转到目标地址"
+          },
+          "404": {
+            "description": "短链不存在"
+          },
+          "410": {
+            "description": "短链已过期或被停用"
+          }
+        },
+        "summary": "PHP 跳转路径（支持密码保护短链解锁）",
+        "tags": [
+          "public",
+          "php"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /health",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/member/api/auth/forgot-password": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/auth/forgot-password",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/auth/reset-password": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/auth/reset-password",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/auth/send-verification": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/auth/send-verification",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/auth/verify-email": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/auth/verify-email",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /member/api/links",
+        "tags": [
+          "member/api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/links",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/batch": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/links/batch",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/batch-action": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/links/batch-action",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/claim": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/links/claim",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/export": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /member/api/links/export",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/fetch-title": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/links/fetch-title",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/import": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/links/import",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/renew-expiring": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/links/renew-expiring",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /member/api/links/{id}",
+        "tags": [
+          "member/api"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /member/api/links/{id}",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/{id}/expiry": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /member/api/links/{id}/expiry",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/{uid}/stats": {
+      "get": {
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /member/api/links/{uid}/stats",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/me": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /member/api/me",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/overview": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /member/api/overview",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/summary": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /member/api/summary",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /metrics",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/public/api/short-urls": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /public/api/short-urls",
+        "tags": [
+          "public/api"
+        ]
+      },
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /public/api/short-urls",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/short-urls/batch": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /public/api/short-urls/batch",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/short-urls/{uid}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /public/api/short-urls/{uid}",
+        "tags": [
+          "public/api"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /public/api/short-urls/{uid}",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/short-urls/{uid}/renew": {
+      "post": {
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /public/api/short-urls/{uid}/renew",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/r/{code}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /r/{code}",
+        "tags": [
+          "public"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /r/{code}",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/report.php": {
+      "post": {
+        "description": "按 IP 限流 10 次/小时；同 IP 对同一短码 24 小时内去重；成功进入管理台违规审核列表（source=report）。支持 Accept: application/json 返回 JSON，否则返回品牌化 HTML 结果页。",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "contact": {
+                    "description": "举报人联系方式（≤128 字，可选）",
+                    "type": "string"
+                  },
+                  "detail": {
+                    "description": "补充说明（≤500 字，可选）",
+                    "type": "string"
+                  },
+                  "format": {
+                    "enum": [
+                      "json"
+                    ],
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "赌博博彩",
+                      "色情低俗",
+                      "暴恐内容",
+                      "诈骗钓鱼",
+                      "木马病毒",
+                      "盗版侵权",
+                      "其他违法"
+                    ],
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "被举报短链地址或 6-8 位短码",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Error response"
+          },
+          "403": {
+            "description": "Error response"
+          },
+          "404": {
+            "description": "Error response"
+          },
+          "429": {
+            "description": "Error response"
+          }
+        },
+        "summary": "违法信息举报（写入违规审核队列）",
+        "tags": [
+          "public",
+          "php"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ]
+}

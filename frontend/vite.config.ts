@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import vue from '@vitejs/plugin-vue'
+
+const appPkg = JSON.parse(readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf-8')) as { version: string }
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
@@ -8,6 +11,10 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
+  define: {
+    // 管理台侧栏页脚展示真实版本号（此前硬编码 v1.1.0 一直不随发布更新）
+    __APP_VERSION__: JSON.stringify(appPkg.version)
+  },
   plugins: [
     vue(),
     AutoImport({

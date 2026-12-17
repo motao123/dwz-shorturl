@@ -32,12 +32,14 @@ sitemap.php
 rum.php
 index.html
 api.html
+openapi.json
 robots.txt
 404.html
 site.webmanifest
 privacy.html
 terms.html
 report.html
+report.php
 
 # --- 目录（递归） ---
 includes/

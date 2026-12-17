@@ -40,7 +40,8 @@ func (r *violationRepo) List(page, perPage int, reviewed *int8, keyword string) 
 	}
 	if keyword != "" {
 		like := "%" + keyword + "%"
-		query = query.Where("url LIKE ? OR reason LIKE ?", like, like)
+		// Report rows search by reported code / description as well as target URL.
+		query = query.Where("url LIKE ? OR reason LIKE ? OR uid LIKE ? OR detail LIKE ?", like, like, like, like)
 	}
 
 	if err := query.Count(&total).Error; err != nil {

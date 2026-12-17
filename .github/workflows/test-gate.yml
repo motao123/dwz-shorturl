@@ -51,6 +51,11 @@ jobs:
           go vet ./...
           go build ./...
           go test ./...
+          # openapi.json 与生成器输出必须一致（路由/PHP入口/版本任一改动都要重新生成）。
+          go run ./cmd/openapi > /tmp/openapi.generated.json
+          diff -u ../openapi.json /tmp/openapi.generated.json
+          # 依赖漏洞门禁：Go 标准库或依赖命中已知 CVE 即阻断。
+          go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   # ---------- PHP：全量语法检查（8.2，对齐运行时）----------
   php-syntax:
@@ -99,6 +104,13 @@ jobs:
           npm ci --no-audit --no-fund
           npm test
           npm run build
+          npm audit
+      - name: 安装 Playwright Chromium
+        run: |
+          python3 -m pip install --user playwright
+          python3 -m playwright install --with-deps chromium
+      - name: 浏览器回归（管理台 + 会员端，含移动端/无障碍断言）
+        run: python3 tests/ui/browser_regression.py
 
   # ---------- 部署脚本与清单门禁 ----------
   deploy-gate:

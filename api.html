@@ -28,7 +28,8 @@
   </div>
 
   <h1>API 文档</h1>
-  <p class="intro">短网址服务提供 RESTful 风格的 HTTP 接口，支持单条生成、批量生成、短链跳转与统计查询。</p>
+  <p class="intro">短网址服务提供 RESTful 风格的 HTTP 接口，支持单条生成、批量生成、短链跳转、违法举报与统计查询。</p>
+  <p class="intro">机读规范（OpenAPI 3.0，由 Go 路由与 PHP 前台入口共同生成）：<a href="./openapi.json"><code>openapi.json</code></a>；字段级说明以本文档为准。另有会员端接口前缀 <code>/member/api/*</code> 与管理端接口前缀 <code>/admin/api/*</code>（JWT / HttpOnly Cookie 鉴权）。</p>
 
   <h2>选哪种接入方式</h2>
 
@@ -276,6 +277,19 @@ X-Robots-Tag: noindex, nofollow</code></pre>
 X-Robots-Tag: noindex, nofollow
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer</code></pre>
+
+  <h2>违法信息举报：<span class="method method-post">POST</span> report.php</h2>
+  <p>公开举报入口，无需登录；表单提交写入后台「违规审核」队列（<code>source=report</code>）。按 IP 限流 10 次/小时；同一 IP 对同一短码 24 小时内重复提交会去重（返回成功但不重复入队）；页面带蜜罐字段，机器人填写会假装成功且不入库。跨站 Origin 会被拒绝。</p>
+  <table>
+    <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>target</code></td><td>是</td><td>被举报短链地址（如 <code>https://s.example.com/abc123</code>、<code>/r/abc123</code>）或 6-8 位短码</td></tr>
+      <tr><td><code>reason</code></td><td>是</td><td>赌博博彩 / 色情低俗 / 暴恐内容 / 诈骗钓鱼 / 木马病毒 / 盗版侵权 / 其他违法</td></tr>
+      <tr><td><code>detail</code></td><td>否</td><td>补充说明，最多 500 字</td></tr>
+      <tr><td><code>contact</code></td><td>否</td><td>联系方式，最多 128 字（用于反馈处理结果）</td></tr>
+    </tbody>
+  </table>
+  <p>请求头 <code>Accept: application/json</code> 或表单字段 <code>format=json</code> 时返回 JSON：<code>{"code":1,"msg":"举报已提交，我们将在 48 小时内复核","result":1,"data":{"duplicate":false,"id":12,"uid":"abc123"}}</code>；否则返回品牌化 HTML 结果页。业务错误码：<code>10001/10002</code> 目标缺失或格式错误、<code>10003</code> 违规类型无效、<code>10004</code> 文本超长、<code>10005</code> 频繁（HTTP 429）、<code>10020</code> 来源校验失败、<code>10026</code> 短链不存在（HTTP 404）。</p>
 
   <h2>HTTP 状态码与业务错误码</h2>
 

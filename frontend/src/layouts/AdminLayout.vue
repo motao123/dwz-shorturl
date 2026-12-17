@@ -33,6 +33,7 @@ import { hasPermission } from '@/utils/permission'
 
 const route = useRoute()
 const router = useRouter()
+const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const themeStore = useThemeStore()
@@ -161,6 +162,12 @@ function goFromPalette(path: string) {
   closePalette()
   router.push(path)
 }
+// 移动端抽屉式侧栏：选中菜单后自动收起，避免遮住内容区
+function handleMenuSelect() {
+  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches) {
+    appStore.setSidebarCollapsed(true)
+  }
+}
 function onGlobalKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
@@ -200,7 +207,10 @@ async function handleLogout() {
 </script>
 
 <template>
-  <el-container class="layout">
+  <el-container class="layout" :class="{ 'layout--sidebar-open': !appStore.sidebarCollapsed }">
+    <a class="skip-link" href="#main-content">跳到主内容</a>
+    <!-- 移动端侧栏展开时的遮罩；桌面端由 CSS 隐藏 -->
+    <div v-if="!appStore.sidebarCollapsed" class="layout__scrim" aria-hidden="true" @click="appStore.setSidebarCollapsed(true)"></div>
     <!-- 侧栏 -->
     <el-aside :width="`${appStore.sidebarWidth}px`" class="layout__aside">
       <div class="brand" :class="{ 'brand--mini': appStore.sidebarCollapsed }">
@@ -218,7 +228,9 @@ async function handleLogout() {
         :collapse="appStore.sidebarCollapsed"
         :collapse-transition="false"
         router
+        aria-label="后台主导航"
         class="layout__menu"
+        @select="handleMenuSelect"
       >
         <el-menu-item-group v-for="group in visibleMenus" :key="group.title" :title="group.title">
           <el-menu-item v-for="item in group.entries" :key="item.path" :index="item.path">
@@ -229,7 +241,7 @@ async function handleLogout() {
       </el-menu>
 
       <div v-show="!appStore.sidebarCollapsed" class="aside-foot mono">
-        <span class="aside-foot__dot"></span> v1.1.0 · 服务运行中
+        <span class="aside-foot__dot" aria-hidden="true"></span> v{{ appVersion }} · 服务运行中
       </div>
     </el-aside>
 
@@ -284,7 +296,7 @@ async function handleLogout() {
       </el-header>
 
       <!-- 内容区 -->
-      <el-main class="layout__main">
+      <el-main id="main-content" tabindex="-1" class="layout__main">
         <router-view v-slot="{ Component }">
           <transition name="dwz-fade" mode="out-in">
             <component :is="Component" />
@@ -586,6 +598,23 @@ html.dark .user-chip__avatar { background: #e6edf3; color: #0b1017; }
 .palette__path { margin-left: auto; font-size: 10.5px; color: var(--dwz-text-dim); }
 .palette__empty { padding: 18px; text-align: center; color: var(--dwz-text-dim); font-size: 12px; }
 
+.skip-link {
+  position: fixed;
+  top: -48px;
+  left: 12px;
+  z-index: 4000;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--dwz-ink-bg);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+.skip-link:focus { top: 10px; }
+.layout__scrim { display: none; }
+
 @media (max-width: 992px) {
   .layout__header { padding: 0 12px; }
   .crumbs, .user-chip__meta, .user-chip__caret, .search-trigger__text, .search-trigger kbd, .quick-btn span { display: none; }
@@ -594,5 +623,30 @@ html.dark .user-chip__avatar { background: #e6edf3; color: #0b1017; }
 }
 @media (max-width: 640px) {
   .brand__sub { display: none; }
+  /* 移动端侧栏改为抽屉：默认收起后不再占用 64px 内容宽度；
+     打开时覆盖在内容上方并带遮罩，点击遮罩或菜单项自动收起。 */
+  .layout__aside {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1000;
+    width: 224px !important;
+    transform: translateX(-100%);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 0 18px 48px rgba(16, 24, 40, 0.22);
+  }
+  .layout--sidebar-open .layout__aside { transform: translateX(0); }
+  .layout--sidebar-open .layout__scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    background: rgba(11, 18, 32, 0.44);
+  }
+  .layout__main { height: calc(100vh - 58px); }
+  .app-page { padding: 14px 12px 22px; }
+  .app-page__title { font-size: 22px; }
+  .head-actions { flex-wrap: wrap; }
 }
 </style>
