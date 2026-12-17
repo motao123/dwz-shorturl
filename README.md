@@ -492,6 +492,8 @@ cd backend && go build -o migrate ./cmd/migrate && ./migrate -status
 
 | 工作流 | 触发 | 作用 |
 |--------|------|------|
+| `test-gate.yml` | push `master` / PR | Go vet/单测、PHP 8.2 全量语法、前端单测与构建、部署脚本与清单门禁 |
+| `e2e.yml` | 手动 / 每日夜间 / tag `v*` | 在带 Docker 的 runner 上执行 `deploy/e2e.sh`：整栈启动、冒烟与集成测试 |
 | `pages.yml` | push 到 `site/` 或手动 | 构建宣传站并发布到 GitHub Pages |
 
 > 首次启用：仓库 **Settings → Pages → Source 选择 "GitHub Actions"**，之后每次 push `site/` 目录修改都会自动重新发布。

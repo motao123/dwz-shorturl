@@ -1,0 +1,41 @@
+# ============================================================
+# 全栈 E2E：真实 Docker Compose 栈（MySQL + Redis + Go + nginx/PHP）
+#
+# CNB 云原生构建阶段没有 Docker daemon（仓库不使用 docker-in-docker），
+# 因此 deploy/e2e.sh 无法作为 CNB PR 门禁。GitHub 托管 runner 自带 Docker，
+# 在这里补上「整栈启动 + 冒烟 + 集成测试」的自动执行：
+#   * workflow_dispatch：手工触发（发布前/排查时）
+#   * schedule：每日夜间跑一次，回归不沉默
+#   * push tag v*：发布标签上跑一次，确认产物可启动
+# ============================================================
+name: e2e
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 18 * * *'   # 02:00 Asia/Shanghai
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  full-stack-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 显示 Docker 版本
+        run: |
+          docker version
+          docker compose version
+
+      - name: 全栈 Compose E2E（隔离项目，自动清理）
+        run: bash deploy/e2e.sh
