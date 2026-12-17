@@ -51,6 +51,11 @@ if (!isset($admin_db_user)) $admin_db_user = '';
 if (!isset($admin_db_pwd)) $admin_db_pwd = '';
 if (!isset($admin_db_name)) $admin_db_name = '';
 if (!isset($member_secret) || !is_string($member_secret)) $member_secret = '';
+// 可选：Go 侧 Redis 地址，用于会员注销账号时立即清掉短链跳转缓存（见
+// invalidate_short_url_cache）。留空则跳过失效，缓存最长 1 小时后自然过期。
+if (!isset($redis_host) || !is_string($redis_host)) $redis_host = '';
+if (!isset($redis_port)) $redis_port = 6379;
+if (!isset($redis_password) || !is_string($redis_password)) $redis_password = '';
 // 启动自检：member_secret 缺失时密码保护短链与会员鉴权会静默失效。
 // 设置 DWZ_ALLOW_EMPTY_SECRET=1 可显式跳过（仅限不含密码短链的纯跳转部署）。
 if ($member_secret === '' && getenv('DWZ_ALLOW_EMPTY_SECRET') !== '1') {

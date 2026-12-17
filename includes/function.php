@@ -881,3 +881,51 @@ function password_page_html($uid, $err = '') {
         . '</form></body></html>';
 }
 ?>
+
+/**
+ * 删除 Go 侧 Redis 里的短链跳转缓存（key：shorturl:<uid>）。
+ * 会员注销账号会停用名下短链；若此前曾访问过，Go 跳转会命中 1 小时缓存继续
+ * 302。这里用最小 RESP 客户端直接 DEL；Redis 不可达/未配置时返回 false 仅记
+ * 日志，不影响注销主流程（缓存 TTL 到期后自然失效）。
+ */
+function invalidate_short_url_cache($uid) {
+    global $redis_host, $redis_port, $redis_password;
+    $uid = trim((string)$uid);
+    if ($uid === '' || !isset($redis_host) || trim((string)$redis_host) === '') return false;
+    if (!function_exists('fsockopen')) return false;
+    $host = trim((string)$redis_host);
+    $port = isset($redis_port) && (int)$redis_port > 0 ? (int)$redis_port : 6379;
+    $password = isset($redis_password) && is_string($redis_password) ? $redis_password : '';
+    $fp = @fsockopen($host, $port, $errno, $errstr, 1.0);
+    if (!$fp) {
+        error_log('[dwz] 短链跳转缓存失效失败：Redis 不可达（' . $host . ':' . $port . '）');
+        return false;
+    }
+    stream_set_timeout($fp, 1);
+    $send = function ($parts) use ($fp) {
+        $payload = '*' . count($parts) . "\r\n";
+        foreach ($parts as $part) {
+            $part = (string)$part;
+            $payload .= '$' . strlen($part) . "\r\n" . $part . "\r\n";
+        }
+        return @fwrite($fp, $payload) !== false;
+    };
+    $read_line = function () use ($fp) {
+        $line = @fgets($fp, 512);
+        return $line === false ? '' : rtrim($line, "\r\n");
+    };
+    $ok = true;
+    if ($password !== '') {
+        if (!$send(array('AUTH', $password))) $ok = false;
+        $reply = $read_line();
+        if ($reply === '' || $reply[0] !== '+') $ok = false;
+    }
+    if ($ok) {
+        if (!$send(array('DEL', 'shorturl:' . $uid))) $ok = false;
+        $reply = $read_line();
+        if ($reply === '' || ($reply[0] !== ':' && $reply[0] !== '+')) $ok = false;
+    }
+    fclose($fp);
+    if (!$ok) error_log('[dwz] 短链跳转缓存失效失败：Redis 返回异常');
+    return $ok;
+}

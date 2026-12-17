@@ -250,6 +250,22 @@ function member_close_account($DB, $password) {
 
     global $ADMIN_DB;
     if ($ADMIN_DB && !empty($ADMIN_DB->link)) {
+        // 先收集名下短码：停用后要立即清掉 Go 侧跳转缓存，否则此前被访问过
+        // 的短链在 Redis 里最长还能继续 302 一小时（与 PHP 路径的 404 不一致）。
+        $uids = array();
+        $stmt = $ADMIN_DB->prepare('SELECT uid FROM short_urls WHERE member_id=? AND deleted_at IS NULL');
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, 'i', $id);
+            if (mysqli_stmt_execute($stmt)) {
+                $res = mysqli_stmt_get_result($stmt);
+                if ($res) {
+                    while ($row = mysqli_fetch_assoc($res)) {
+                        if (!empty($row['uid'])) $uids[] = (string)$row['uid'];
+                    }
+                }
+            }
+            mysqli_stmt_close($stmt);
+        }
         $stmt = $ADMIN_DB->prepare('UPDATE short_urls SET status=0 WHERE member_id=? AND deleted_at IS NULL');
         if ($stmt) {
             mysqli_stmt_bind_param($stmt, 'i', $id);
@@ -261,6 +277,9 @@ function member_close_account($DB, $password) {
             mysqli_stmt_bind_param($stmt, 'i', $id);
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
+        }
+        foreach ($uids as $uid) {
+            if (function_exists('invalidate_short_url_cache')) invalidate_short_url_cache($uid);
         }
     }
     return array('ok' => true, 'msg' => '账号已注销', 'code' => 1);

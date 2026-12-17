@@ -32,6 +32,22 @@ $dbUser = env('DB_USER', 'dwz');
 $dbPass = env('DB_PASSWORD');
 $dbName = env('DB_NAME', 'dwz');
 $publicBaseUrl = rtrim(env('PUBLIC_BASE_URL', 'http://localhost'), '/');
+$redisAddr = env('REDIS_ADDR', 'redis:6379');
+$redisPass = env('REDIS_PASSWORD', '');
+$redisHost = $redisAddr;
+$redisPort = 6379;
+if (strpos($redisAddr, '://') !== false) {
+    $u = @parse_url($redisAddr);
+    if (is_array($u) && !empty($u['host'])) {
+        $redisHost = $u['host'];
+        if (!empty($u['port'])) $redisPort = (int)$u['port'];
+    }
+} elseif (substr_count($redisAddr, ':') === 1) {
+    list($h, $prt) = explode(':', $redisAddr, 2);
+    if ($h !== '') $redisHost = $h;
+    if (ctype_digit($prt) && (int)$prt > 0) $redisPort = (int)$prt;
+}
+if ($redisHost === '') $redisHost = 'redis';
 $adminUser = env('ADMIN_USERNAME', 'admin');
 $adminPass = env('ADMIN_PASSWORD');
 $adminEmail = env('ADMIN_EMAIL', 'admin@localhost');
@@ -304,6 +320,12 @@ $rate_limit_dir = '/var/www/dwz/logs/ratelimit';
 // 路径的密码解锁 cookie 互不认可（设置了访问密码的短链永远打不开）。
 $member_secret = '{{APP_SECRET_KEY}}';
 
+// Go 侧 Redis：会员注销账号时 PHP 直接 DEL shorturl:<uid>，避免 Go 跳转缓存
+// 在账号停用后仍返回 302（最长 1 小时）。留空则跳过缓存失效。
+$redis_host = '{{REDIS_HOST}}';
+$redis_port = {{REDIS_PORT}};
+$redis_password = '{{REDIS_PASSWORD}}';
+
 $stats_enabled = false;
 $stats_token = '';
 PHPTPL;
@@ -321,6 +343,9 @@ $phpConfig = strtr($phpConfigTemplate, [
     '{{DB_NAME}}'         => $phpEscape($dbName),
     '{{PUBLIC_BASE_URL}}' => $phpEscape($publicBaseUrl),
     '{{APP_SECRET_KEY}}'  => $phpEscape($appKey),
+    '{{REDIS_HOST}}'      => $phpEscape($redisHost),
+    '{{REDIS_PORT}}'      => (string) $redisPort,
+    '{{REDIS_PASSWORD}}'  => $phpEscape($redisPass),
 ]);
 
 $phpConfigPath = $configDir . '/config.php';

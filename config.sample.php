@@ -52,6 +52,13 @@ if ($admin_db_same_as_main) {
 // 生成示例：php -r "echo bin2hex(random_bytes(32));"
 $member_secret = '';
 
+// 可选：Go 侧 Redis 地址。会员在 PHP 入口注销账号时会停用名下短链，配置了
+// Redis 才能立即清除 Go 跳转缓存（否则被访问过的短链最长还能 302 一小时）。
+// 留空则跳过缓存失效；Docker 一键部署由 init 容器自动填入。
+$redis_host = '';
+$redis_port = 6379;
+$redis_password = '';
+
 // 统计页默认关闭。若要启用，建议同时设置足够长的随机令牌。
 $stats_enabled = false;
 $stats_token = '';

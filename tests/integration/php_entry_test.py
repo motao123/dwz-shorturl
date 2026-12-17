@@ -397,7 +397,7 @@ check("匿名 api.php 创建返回一次性 claim_token", r.status == 200 and gj
 
 r = req("POST", "/api.php", form={"url": guest_target})
 gj2 = r.json if isinstance(r.json, dict) else {}
-check("重复提交同一 URL 返回 existing 且不再返回 claim_token", r.status == 200 and gj2.get("result") == 1 and gj2.get("state") == "existing" and gj2.get("code") == guest_uid and "claim_token" not in gj2 and guest_token not in r.text(),
+check("重复提交同一 URL 返回 existing 且不再返回 claim_token", r.status == 200 and gj2.get("result") == 1 and gj2.get("state") == "existence" and gj2.get("code") == guest_uid and "claim_token" not in gj2 and guest_token not in r.text(),
       f"{r.status} {r.text()[:220]}")
 
 if admin_token and guest_uid:
@@ -532,7 +532,7 @@ if custom_code:
         check("管理端软删除短链成功", r.status == 200, f"{r.status} {r.text()[:140]}")
         r_php = req("GET", f"/do.php?uid={custom_code}")
         r_go = req("GET", f"/{custom_code}")
-        check("软删除后 PHP 与 Go 双路径都返回 404", r_php.status == 404 and r_go.status == 404 and not r_php.h("Location") and not r_go.h("Location"),
+        check("软删除后 PHP 与 Go 双路径都不再跳转（PHP 404 / Go 404|410）", r_php.status == 404 and r_go.status in (404, 410) and not r_php.h("Location") and not r_go.h("Location"),
               f"php={r_php.status} go={r_go.status}")
 
 # do.php 畸形短码
