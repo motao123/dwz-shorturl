@@ -246,7 +246,7 @@ def admin_route(route):
     if '/admin/api/webhooks/' in path and path.endswith('/rotate-secret'):
         return json_resp(route, {'id': 1, 'secret': state['webhook_secret'], 'secret_rotated_at': '2026-12-16T10:00:00Z'})
     if path.endswith('/admin/api/monitor/update-check'):
-        return json_resp(route, {'latest_tag': 'v1.1.5', 'release_url': 'https://github.com/motao123/dwz-shorturl/releases/tag/v1.1.5', 'published_at': '2026-12-17T00:00:00Z', 'checked_at': '2026-12-17T00:00:00Z', 'cached': False})
+        return json_resp(route, {'latest_tag': 'v1.1.6', 'release_url': 'https://github.com/motao123/dwz-shorturl/releases/tag/v1.1.6', 'published_at': '2026-12-17T00:00:00Z', 'checked_at': '2026-12-17T00:00:00Z', 'cached': False})
     if path.endswith('/admin/api/monitor'):
         return json_resp(route, {})
     return json_resp(route, None)
@@ -314,6 +314,13 @@ def member_route(route):
         return json_resp(route, [])
     if path.endswith('/member/api/links/renew-expiring'):
         return json_resp(route, {'renewed': 1})
+    if path.endswith('/member/api/security/totp'):
+        return json_resp(route, {'enabled': False, 'recovery_codes_remaining': 0})
+    if path.endswith('/member/api/security/sessions'):
+        return json_resp(route, {'sessions': [{
+            'id': 1, 'ip': '127.0.0.1', 'user_agent': 'Mozilla/5.0 Chrome/120', 'device': 'Chrome',
+            'created_at': '2026-12-17T10:00:00Z', 'last_active_at': '2026-12-17T10:05:00Z', 'current': True,
+        }]})
     return json_resp(route, {})
 
 
@@ -442,7 +449,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.1.5' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.1.6' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     ctx.close()
 
     # Admin mobile overflow + cards + drawer nav
@@ -610,6 +617,8 @@ with sync_playwright() as p:
     mp.locator('.member-tab', has_text='账户设置').click()
     mp.wait_for_timeout(400)
     check('会员端-账户: 账户项完整渲染', mp.locator('.account-item').count() == 3)
+    check('会员端-账户: 两步验证与登录设备卡片渲染', mp.locator('.sec-card').count() == 2 and '未开启' in mp.locator('.sec-card').first.inner_text())
+    check('会员端-账户: 登录设备列表展示当前设备', mp.locator('.session-item').count() == 1 and '当前设备' in mp.locator('.session-item').inner_text())
     ctx.close()
 
     # Member mobile
@@ -635,6 +644,9 @@ with sync_playwright() as p:
     mm.wait_for_timeout(300)
     check('会员端-移动端: 勾选卡片出现批量条', mm.locator('.batch-bar').count() == 1)
     check('会员端-移动端: 无横向溢出', not mm.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    mm.locator('.member-tab', has_text='账户设置').click()
+    mm.wait_for_timeout(500)
+    check('会员端-移动端: 账户设置含安全卡片且无横向溢出', mm.locator('.sec-card').count() == 2 and not mm.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
     ctx.close()
     browser.close()
 

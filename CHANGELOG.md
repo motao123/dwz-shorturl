@@ -3,6 +3,26 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.1.6 — 2026-12-17
+
+会员账号安全：两步验证（TOTP + 一次性恢复码）与登录设备/会话管理，Go 会员 API 与 PHP 前台共享同一套会话及二次验证策略。
+
+### 功能
+- **会员两步验证（TOTP）**：会员中心「账户设置」新增安全面板。`GET /member/api/security/totp` 查看状态；`POST .../provision` 获取密钥与 `otpauth://` URI（含二维码）；`POST .../enable` 校验当前密码 + 6 位动态码后启用并一次性返回 8 个恢复码（`XXXXX-XXXXX`）；`POST .../disable`、`POST .../recovery-codes` 需当前密码 + 动态码/恢复码。密钥使用 AES-256-GCM 加密落库（密钥由共享 `member_secret` 派生，Go/PHP 双向互通），恢复码仅存 SHA-256 哈希，单个恢复码一次性消费且并发下条件更新防重放。
+- **登录与敏感操作校验**：开启 2FA 后，PHP `member.php` 登录在密码正确后要求动态码或恢复码（缺失返回 `401` + `data.totp_required=true` / `result 10026`，错误返回 `10027`，独立限流 8 次/15 分钟）；修改密码、修改邮箱、注销账号同样要求二次验证，缺码返回 `422/10026`。静态首页登录页（会员中心 `/member/login`）自动展开验证码/恢复码输入框；首页会话（`member.php` 默认 GET）与会员 API 一致校验会话状态。
+- **登录设备与会话管理**：新增 `member_sessions` 表，每次登录签发独立 `jti` 写入会员 JWT 并在 `member_sessions` 记录 IP / UA / 设备 / 活跃时间。会员端 `GET /member/api/security/sessions`、`DELETE .../sessions/:id`、`POST .../sessions/revoke-others` 可查看设备、退出单设备、退出其他设备；PHP 单设备登出仅吊销当前会话行（不再连带踢出其他设备，旧会话仍按 `token_version` 兜底）。Go `MemberAuth` 对带 `jti` 的令牌强制校验活跃会话（已吊销 401、存储故障 503 fail-closed），旧版无 `jti` 令牌兼容至过期；`cmd/verify` 等内部工具令牌不受影响。
+- **会话清理与隐私**：夜间清理任务新增 `cleanup_member_sessions`，删除已吊销或 180 天无活跃的 `member_sessions` 记录；`privacy.html` 补充两步验证与登录设备留存说明。
+- **管理端**：会员列表新增「两步验证」列与登录设备/重置两步验证操作；`GET /admin/api/members/:id/sessions`（`members.read`）、`DELETE .../sessions`（全部强制下线，同时提升 `token_version`）、`DELETE .../sessions/:sid`、`POST .../totp/reset`（`members.update`），写操作记审计日志（`member_session_revoke` / `member_sessions_revoke` / `member_totp_reset`）。会员被禁用/删除时同步吊销全部会话。
+
+### 迁移
+- 新增 `php/add_member_security.sql`（挂在 `php/zz_single_db_scope_fixups.sql` 之后，幂等）：`members` 增加 `totp_secret`、`totp_enabled`、`totp_recovery_codes`、`totp_enabled_at`；新建 `member_sessions`（`session_id` 唯一、会员+活跃时间索引）。`install.sql` 与 `deploy/scripts/init_public_db.sql` 同步。
+
+### 测试 / 门禁
+- 新增 `tests/integration/member_security_test.py`（接入 `deploy/e2e.sh`）：覆盖设备列表/单设备退出/退出其他设备/PHP 单设备登出/管理员查看与强制下线（单台与全部）/PHP 会话同步失效、TOTP 开启（密码与验证码校验）、PHP 登录 `totp_required`、动态码、恢复码大小写容错与不可重放、剩余数量、敏感操作改密二次验证、恢复码重新生成与旧码失效、关闭与管理员重置。
+- Go 新增 `pkg/member_totp_test.go`、`middleware/member_auth_test.go`、`service/member_security_test.go`；PHP `tests/php/function_test.php` 新增 RFC 6238 向量、窗口容错、恢复码一次性、设备名与加密往返断言（本地无 openssl 时自动跳过加密段）。
+- `tests/ui/browser_regression.py` 64 → 67 项：会员安全面板与登录设备卡片渲染、移动端账户设置无横向溢出；版本断言同步 1.1.6。
+- `deploy/selfcheck.sh` 关键迁移 10 项 / 关键列 13 项；`ci_migrate_drill.sh` 修复演练新增删除/重建会员安全列与会话表；`cmd/verify` schema guard 新增列/表；迁移注册表测试补齐顺序与 DDL 断言；`openapi.json` 按 1.1.6 重新生成。
+
 ## v1.1.5 — 2026-12-17
 
 短链访问控制：生效时间（定时生效）与最大访问次数 / 一次性链接，Go/PHP 双路径共享同一策略与原子计数。

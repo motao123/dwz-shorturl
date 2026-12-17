@@ -23,7 +23,7 @@ func setupTestConfig(t *testing.T) {
 	initOnce.Do(func() {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "config.yaml")
-		body := []byte("jwt:\n  secret: test-secret-for-token-type\n  access_expiry: 2h\n  refresh_expiry: 168h\n")
+		body := []byte("jwt:\n  secret: test-secret-for-token-type\n  member_secret: test-member-secret-for-token-type\n  access_expiry: 2h\n  refresh_expiry: 168h\n")
 		if err := os.WriteFile(path, body, 0o600); err != nil {
 			t.Fatalf("write config: %v", err)
 		}

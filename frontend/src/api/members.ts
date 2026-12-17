@@ -9,9 +9,22 @@ export interface Member {
   email: string
   status: MemberStatus
   email_verified: number
+  /** 1 = 已开启两步验证（TOTP） */
+  totp_enabled?: number
+  totp_enabled_at?: string | null
   last_login_at: string | null
   last_login_ip: string | null
   created_at: string
+}
+
+export interface MemberSession {
+  id: number
+  ip: string
+  user_agent: string
+  device: string
+  created_at: string
+  last_active_at: string
+  current: boolean
 }
 
 export interface MemberQuery extends PageParams {
@@ -42,4 +55,26 @@ export function resetMemberPassword(id: number, password: string): Promise<null>
 /** 删除注册用户 */
 export function removeMember(id: number): Promise<null> {
   return request.delete<null>(`/members/${id}`)
+}
+
+/* ---------------- 会员登录设备 / 两步验证管理 ---------------- */
+
+/** 查看会员当前活跃的登录设备 */
+export function listMemberSessions(id: number): Promise<{ sessions: MemberSession[] }> {
+  return request.get<{ sessions: MemberSession[] }>(`/members/${id}/sessions`)
+}
+
+/** 强制退出该会员的某一台设备 */
+export function revokeMemberSession(id: number, sessionId: number): Promise<{ revoked: boolean }> {
+  return request.delete<{ revoked: boolean }>(`/members/${id}/sessions/${sessionId}`)
+}
+
+/** 强制退出该会员全部设备（同时提升 token_version） */
+export function revokeAllMemberSessions(id: number): Promise<{ revoked: boolean }> {
+  return request.delete<{ revoked: boolean }>(`/members/${id}/sessions`)
+}
+
+/** 重置（关闭）会员的两步验证，用于用户丢失验证器且无恢复码时 */
+export function resetMemberTotp(id: number): Promise<{ enabled: boolean }> {
+  return request.post<{ enabled: boolean }>(`/members/${id}/totp/reset`)
 }

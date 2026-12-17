@@ -76,5 +76,48 @@ $enc = base64url_encode("\xfb\xff\xfe");
 check('base64url_encode: 无 + / = 字符', strpbrk($enc, '+/=') === false, $enc);
 check('base64url_encode: 可解码还原', base64_decode(strtr($enc, '-_', '+/')) === "\xfb\xff\xfe");
 
+// ---- 会员安全：TOTP / 恢复码 / 设备名 ----
+if (!defined('IN_CRONLITE')) define('IN_CRONLITE', true);
+require dirname(__DIR__, 2) . '/includes/member_security.php';
+
+// RFC 6238 test vector: secret = base32("12345678901234567890"), decode must round-trip.
+$rfcSecret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+check('member_base32_decode: RFC 4648 解码', member_base32_decode('MZXW6===') === 'foo');
+check('member_base32_decode: 忽略空格与小写', member_base32_decode('gezd gnbv gy3t qojq gezd gnbv gy3t qojq') === '12345678901234567890');
+check('member_totp_code: RFC 6238 时间 59s -> 287082', member_totp_code($rfcSecret, intdiv(59, 30)) === '287082', member_totp_code($rfcSecret, intdiv(59, 30)));
+check('member_totp_code: RFC 6238 时间 1111111109s', member_totp_code($rfcSecret, intdiv(1111111109, 30)) === '081804', member_totp_code($rfcSecret, intdiv(1111111109, 30)));
+check('member_totp_validate: 当前窗口通过', member_totp_validate('287082', $rfcSecret, 1, 59) === true);
+check('member_totp_validate: +/-1 窗口容错（上一窗口）', member_totp_validate(member_totp_code($rfcSecret, intdiv(59, 30) - 1), $rfcSecret, 1, 59) === true);
+check('member_totp_validate: 超出窗口拒绝', member_totp_validate(member_totp_code($rfcSecret, intdiv(59, 30) - 2), $rfcSecret, 1, 59) === false);
+check('member_totp_validate: 非 6 位数字拒绝', member_totp_validate('12345', $rfcSecret, 1, 59) === false && member_totp_validate('abcdef', $rfcSecret, 1, 59) === false);
+check('member_totp_validate: 空密钥拒绝', member_totp_validate('287082', '', 1, 59) === false);
+
+$stored = json_encode(array(member_recovery_hash('ABCDE-FGHJK'), member_recovery_hash('22222-33333')));
+$matched = false;
+$next = member_recovery_consume_json($stored, 'abcde fghjk', $matched);
+check('member_recovery_consume_json: 大小写/空格容错命中并移除', $matched === true && member_recovery_count($next) === 1);
+$matched = false;
+member_recovery_consume_json($next, 'ABCDE-FGHJK', $matched);
+check('member_recovery_consume_json: 同一恢复码不可复用', $matched === false);
+$matched = false;
+member_recovery_consume_json($next, '22222-33333', $matched);
+check('member_recovery_consume_json: 另一个恢复码仍可用', $matched === true);
+$matched = false;
+member_recovery_consume_json('not-json', '22222-33333', $matched);
+check('member_recovery_consume_json: 损坏存储拒绝', $matched === false);
+check('member_recovery_count: 非法值返回 0', member_recovery_count('') === 0);
+
+check('member_device_name: iPhone Safari', member_device_name('Mozilla/5.0 (iPhone) Version/17.0 Mobile Safari/604.1') === 'Safari · iPhone');
+check('member_device_name: 微信内置浏览器', member_device_name('Mozilla/5.0 MicroMessenger/8.0') === '微信');
+check('member_device_name: 空 UA', member_device_name('') === '未知设备');
+
+if (function_exists('openssl_encrypt')) {
+    $enc = member_totp_encrypt('JBSWY3DPEHPK3PXP', 'test-member-secret');
+    check('member_totp_encrypt: v1 格式且不含明文', strpos($enc, 'v1:') === 0 && strpos($enc, 'JBSWY3DPEHPK3PXP') === false);
+    check('member_totp_decrypt: 正确密钥还原', member_totp_decrypt($enc, 'test-member-secret') === 'JBSWY3DPEHPK3PXP');
+    check('member_totp_decrypt: 错误密钥失败', member_totp_decrypt($enc, 'wrong-secret') === '');
+    check('member_totp_decrypt: 篡改密文失败', member_totp_decrypt(substr($enc, 0, -4) . 'AAAA', 'test-member-secret') === '');
+}
+
 echo "\nSUMMARY passed=$passed failed=$failed\n";
 exit($failed > 0 ? 1 : 0);

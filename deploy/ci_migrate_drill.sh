@@ -136,6 +136,11 @@ assert_col api_keys allowed_ips
 assert_col short_urls group_name
 # php/* 侧（公共库）的表：全量迁移才会被建出来
 assert_col members token_version
+assert_col members totp_secret
+assert_col members totp_enabled
+assert_col members totp_recovery_codes
+assert_col members totp_enabled_at
+assert_col member_sessions session_id
 assert_col wjoy_log url_hash
 assert_col violation_reviews reviewed
 assert_col violation_reviews uid
@@ -185,6 +190,8 @@ $MYSQL -e "
   ALTER TABLE short_urls DROP COLUMN start_at;
   ALTER TABLE short_urls DROP COLUMN max_visits;
   ALTER TABLE short_urls DROP COLUMN visit_count;
+  ALTER TABLE members DROP COLUMN totp_secret, DROP COLUMN totp_enabled, DROP COLUMN totp_recovery_codes, DROP COLUMN totp_enabled_at;
+  DROP TABLE member_sessions;
   DELETE rp FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
     WHERE p.resource IN ('api_keys','webhooks') AND p.action = 'update';
   DELETE FROM permissions WHERE resource IN ('api_keys','webhooks') AND action = 'update';
@@ -192,7 +199,8 @@ $MYSQL -e "
     'fix_webhook_secret_column.sql',
     'add_guest_claim_token.sql',
     'add_api_key_webhook_update_permissions.sql',
-    'add_link_limits.sql'
+    'add_link_limits.sql',
+    'php/add_member_security.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {

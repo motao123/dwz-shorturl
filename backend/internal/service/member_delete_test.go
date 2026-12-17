@@ -48,8 +48,23 @@ func (s *memberRepoStub) CountUnverified() (int64, error) { return 0, nil }
 func (s *memberRepoStub) List(int, int, string, *int8) ([]model.Member, int64, error) {
 	return nil, 0, nil
 }
-func (s *memberRepoStub) UpdateStatus(uint64, int8) error    { return nil }
-func (s *memberRepoStub) ResetPassword(uint64, string) error { return nil }
+func (s *memberRepoStub) UpdateStatus(uint64, int8) error                        { return nil }
+func (s *memberRepoStub) ResetPassword(uint64, string) error                     { return nil }
+func (s *memberRepoStub) SetTotp(uint64, string, int8, string, *time.Time) error { return nil }
+func (s *memberRepoStub) ClearTotp(uint64) error                                 { return nil }
+func (s *memberRepoStub) UpdateTotpRecoveryCodes(uint64, string) error           { return nil }
+func (s *memberRepoStub) ConsumeRecoveryCode(uint64, string, string) (bool, error) {
+	return false, nil
+}
+func (s *memberRepoStub) CreateSession(*model.MemberSession) error { return nil }
+func (s *memberRepoStub) TouchSession(string, uint64) (bool, error) {
+	return true, nil
+}
+func (s *memberRepoStub) ListSessions(uint64) ([]model.MemberSession, error) { return nil, nil }
+func (s *memberRepoStub) RevokeSession(uint64, uint64) (int64, error)        { return 1, nil }
+func (s *memberRepoStub) RevokeOtherSessions(uint64, string) (int64, error)  { return 0, nil }
+func (s *memberRepoStub) RevokeAllSessions(uint64) (int64, error)            { return 0, nil }
+
 func (s *memberRepoStub) Delete(uint64) error {
 	if s.deleteErr != nil {
 		return s.deleteErr

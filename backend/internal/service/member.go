@@ -57,7 +57,15 @@ func (s *memberService) UpdateStatus(id uint64, status int8) error {
 		}
 		return err
 	}
-	return s.memberRepo.UpdateStatus(id, status)
+	if err := s.memberRepo.UpdateStatus(id, status); err != nil {
+		return err
+	}
+	if status != 1 {
+		// Disabling must not allow previously issued device sessions to come
+		// back to life if the account is re-enabled later.
+		_, _ = s.memberRepo.RevokeAllSessions(id)
+	}
+	return nil
 }
 
 func (s *memberService) MarkEmailVerified(id uint64) error {
@@ -139,5 +147,6 @@ func (s *memberService) Delete(id uint64) error {
 	if err := s.memberRepo.BumpTokenVersion(id); err != nil {
 		return err
 	}
+	_, _ = s.memberRepo.RevokeAllSessions(id)
 	return s.memberRepo.Delete(id)
 }

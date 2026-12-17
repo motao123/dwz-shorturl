@@ -140,7 +140,7 @@ DWZ 短网址平台是一套 **PHP 前台 + Go 核心 + Vue3 管理台** 的三�
 
 ```bash
 # 生产部署请固定到发布标签（见下方「版本与升级」），不要直接跑 master
-git clone --branch v1.1.5 https://github.com/motao123/dwz-shorturl.git
+git clone --branch v1.1.6 https://github.com/motao123/dwz-shorturl.git
 cd dwz-shorturl
 cp .env.example .env      # 填 MYSQL_ROOT_PASSWORD / DB_PASSWORD / ADMIN_PASSWORD / REDIS_PASSWORD
 docker compose up -d
@@ -201,7 +201,7 @@ SMTP_SSL=true
 ### Docker Compose 分库部署
 
 ```bash
-git clone --branch v1.1.5 https://github.com/motao123/dwz-shorturl.git
+git clone --branch v1.1.6 https://github.com/motao123/dwz-shorturl.git
 cd dwz-shorturl
 cp deploy/.env.example deploy/.env   # 填写数据库/Redis/JWT 配置
 docker compose -f deploy/docker-compose.yml up -d
@@ -467,7 +467,7 @@ python3 tests/ui/browser_regression.py
 升级三步（顺序不能颠倒，迁移必须先于重启）：
 
 ```bash
-git fetch --tags && git checkout v1.1.5
+git fetch --tags && git checkout v1.1.6
 bash ops/one_click_migrate.sh --dry-run   # 先看会执行什么，不落库
 bash ops/one_click_migrate.sh             # 迁移自带 GET_LOCK 串行保护，可与在线服务共存
 ```
@@ -479,7 +479,8 @@ cd backend && go build -o migrate ./cmd/migrate && ./migrate -status
 ```
 
 - 迁移是**幂等且只向前**的：升级不需要 dump/restore，但**降级不被支持** —— 打了新迁移的库不要退回旧 tag 运行。
-- 本轮升级注意（v1.1.5）：先运行 `backend/cmd/migrate` 落 `add_link_limits.sql`（`short_urls` 新增 `start_at`、`max_visits`、`visit_count` 列）；旧短链默认立即生效、不限次数。新增/编辑接口支持 `start_at`（`YYYY-MM-DD HH:MM:SS` 或 RFC3339）与 `max_visits`（1–1000000；更新时 `max_visits=0` 清除上限、`start_at=""` 清除生效时间）；PHP `api.php` 单条建链支持这两个字段，`batch.php` 批量与导入暂不支持。
+- 本轮升级注意（v1.1.6）：先运行 `backend/cmd/migrate` 落 `php/add_member_security.sql`（`members` 新增 `totp_secret` / `totp_enabled` / `totp_recovery_codes` / `totp_enabled_at`，新增 `member_sessions` 表），再重启 Go 服务；升级后旧会员令牌仍可用至过期或下次登录，建议会员在「账户设置 → 两步验证」重新打开安全设置。两步验证密钥使用共享的 `jwt.member_secret` / PHP `$member_secret` 加密存储（PHP 侧需要 openssl 扩展，官方 PHP 镜像已内置）。
+- 历史版本注意（v1.1.5）：先运行 `backend/cmd/migrate` 落 `add_link_limits.sql`（`short_urls` 新增 `start_at`、`max_visits`、`visit_count` 列）；旧短链默认立即生效、不限次数。新增/编辑接口支持 `start_at`（`YYYY-MM-DD HH:MM:SS` 或 RFC3339）与 `max_visits`（1–1000000；更新时 `max_visits=0` 清除上限、`start_at=""` 清除生效时间）；PHP `api.php` 单条建链支持这两个字段，`batch.php` 批量与导入暂不支持。
 - 历史版本注意（v1.1.4）：无新增数据库迁移；新增 `deploy/selfcheck.sh`（排查可运行 `bash deploy/selfcheck.sh`）；新增监控更新检查接口 `GET /admin/api/monitor/update-check`（后端访问 GitHub Releases，缓存 6 小时，可用 `DWZ_UPDATE_REPO` 覆盖仓库，不自动升级）；错误页与 API 错误提示开始展示请求编号（nginx 自动注入，自定义反代请透传 `X-Request-ID` 并保留 `$request_id` 语义）；HSTS 仅在 HTTPS 响应输出，自定义反代若需 HSTS 请按协议条件添加；不可逆操作确认框改为统一危险样式（无接口变化）；隐私政策补充日志留存期限（点击 90 天 / 审计 180 天，可配置）。
 - 历史版本注意（v1.1.3）：先运行 `backend/cmd/migrate` 落 `add_violation_report_fields.sql`（违规审核表新增 `uid`/`detail`/`contact` 列与索引）；新增 `report.php` / `openapi.json`，源码部署请同步这两个文件（`deploy.sh` 已按清单自动带上）；内置 nginx 增加 `report.php` 路由、SPA 入口 `no-cache` 与 `Cross-Origin-Opener-Policy` / `X-Permitted-Cross-Domain-Policies` 响应头，自定义反代请同步。禁用/已删除短链的 PHP 跳转由 404 改为 410 +「这个短链已被停用」，与 Go 路径一致。
 - 历史版本注意（v1.1.2）：无新增数据库迁移；若希望会员在 PHP 入口注销账号时立即清掉 Go 侧跳转缓存，请在 PHP `config.php` 补 `$redis_host` / `$redis_port` / `$redis_password`（一键部署新生成的 config.php 已自动写入；旧配置未补时缓存最长仍按 1 小时 TTL 过期）。内置 nginx 的 `Referrer-Policy` 改为按路径映射，自定义反代请同步 `/r/:code` 与 `/do.php` 的 `no-referrer`。

@@ -239,6 +239,8 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		{"php/add_violation_reviews.sql", "add_violation_report_fields.sql"},
 		// link scheduling / visit caps ALTER short_urls, created by the base.
 		{"add_missing_columns.sql", "add_link_limits.sql"},
+		// member 2FA / sessions ALTER members, created by the PHP base migration.
+		{"php/add_members.sql", "php/add_member_security.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]
@@ -346,5 +348,11 @@ func TestWebhookTableDDLIncludesRotatedAt(t *testing.T) {
 	claim := readRepoFile(t, "backend", "migrations", "add_guest_claim_token.sql")
 	if !strings.Contains(claim, "claim_token_hash") || !strings.Contains(claim, "ALTER TABLE short_urls ADD COLUMN claim_token_hash") {
 		t.Fatal("add_guest_claim_token.sql must add short_urls.claim_token_hash")
+	}
+	security := readRepoFile(t, "backend", "migrations", "php", "add_member_security.sql")
+	for _, want := range []string{"totp_secret", "totp_enabled", "totp_recovery_codes", "totp_enabled_at", "CREATE TABLE IF NOT EXISTS `member_sessions`", "session_id"} {
+		if !strings.Contains(security, want) {
+			t.Fatalf("add_member_security.sql must contain %q", want)
+		}
 	}
 }

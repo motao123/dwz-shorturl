@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Search, Delete, RefreshLeft, CircleCheck, CircleClose } from '@element-plus/icons-vue'
+import { Search, Delete, RefreshLeft, CircleCheck, CircleClose, Monitor, Key } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
   listMembers,
@@ -11,7 +11,12 @@ import {
   verifyMemberEmail,
   resetMemberPassword,
   removeMember,
+  listMemberSessions,
+  revokeMemberSession,
+  revokeAllMemberSessions,
+  resetMemberTotp,
   type Member,
+  type MemberSession,
   type MemberStatus
 } from '@/api/members'
 import { USER_STATUS } from '@/utils/constants'
@@ -28,8 +33,8 @@ const total = ref(0)
 
 /** 骨架行数取 page-size，尺寸与真实表格一致，避免 CLS */
 const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
-/** 骨架列宽与真实列（用户 / 邮箱 / 验证 / 状态 / 最近登录 / 注册 / 操作）对齐 */
-const skeletonWidths = ['minmax(170px, 1fr)', 'minmax(180px, 1fr)', '80px', '70px', '140px', '140px', '170px']
+/** 骨架列宽与真实列（用户 / 邮箱 / 验证 / 状态 / 两步验证 / 最近登录 / 注册 / 操作）对齐 */
+const skeletonWidths = ['minmax(170px, 1fr)', 'minmax(180px, 1fr)', '80px', '70px', '84px', '140px', '140px', '220px']
 
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
@@ -158,6 +163,92 @@ async function handleRemove(row: Member) {
   }
 }
 
+/* ---------------- 登录设备 / 两步验证 ---------------- */
+
+const sessionsVisible = ref(false)
+const sessionsMember = ref<Member | null>(null)
+const sessionsLoading = ref(false)
+const sessions = ref<MemberSession[]>([])
+
+async function loadSessions() {
+  if (!sessionsMember.value) return
+  sessionsLoading.value = true
+  try {
+    const res = await listMemberSessions(sessionsMember.value.id)
+    sessions.value = res.sessions ?? []
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '加载登录设备失败')
+  } finally {
+    sessionsLoading.value = false
+  }
+}
+
+async function openSessions(row: Member) {
+  sessionsMember.value = row
+  sessions.value = []
+  sessionsVisible.value = true
+  await loadSessions()
+}
+
+async function handleRevokeSession(row: MemberSession) {
+  if (!sessionsMember.value) return
+  try {
+    await confirmDanger(
+      `确定强制退出「${sessionsMember.value.username}」在设备「${row.device || '未知设备'}」（${row.ip || '—'}）上的登录吗？`,
+      '强制下线确认',
+      { confirmButtonText: '强制下线' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await revokeMemberSession(sessionsMember.value.id, row.id)
+    ElMessage.success('已强制下线该设备')
+    await loadSessions()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '操作失败')
+  }
+}
+
+async function handleRevokeAllSessions() {
+  if (!sessionsMember.value) return
+  try {
+    await confirmDanger(
+      `确定强制退出「${sessionsMember.value.username}」的所有登录设备吗？该会员的所有令牌将立即失效，需要重新登录。`,
+      '全部强制下线确认',
+      { confirmButtonText: '全部强制下线' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await revokeAllMemberSessions(sessionsMember.value.id)
+    ElMessage.success('已强制下线该会员的全部设备')
+    await loadSessions()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '操作失败')
+  }
+}
+
+async function handleResetTotp(row: Member) {
+  try {
+    await confirmDanger(
+      `确定重置「${row.username}」的两步验证吗？重置后该会员的两步验证将关闭，恢复码全部失效，下次登录只需密码。仅在会员丢失验证器且无法使用恢复码时使用。`,
+      '重置两步验证确认',
+      { confirmButtonText: '重置两步验证' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await resetMemberTotp(row.id)
+    ElMessage.success('已重置该会员的两步验证')
+    loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '操作失败')
+  }
+}
+
 onMounted(() => loadData(false))
 </script>
 
@@ -233,6 +324,13 @@ onMounted(() => loadData(false))
               </el-tag>
             </template>
           </el-table-column>
+          <el-table-column label="两步验证" width="96" align="center">
+            <template #default="{ row }">
+              <el-tag :type="row.totp_enabled === 1 ? 'success' : 'info'" size="small" effect="light" round>
+                {{ row.totp_enabled === 1 ? '已开启' : '未开启' }}
+              </el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="最近登录" width="170">
             <template #default="{ row }">
               <span v-if="row.last_login_at" class="mono user-cell__sub">
@@ -246,7 +344,7 @@ onMounted(() => loadData(false))
               <span class="mono user-cell__sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="190" fixed="right" align="center">
+          <el-table-column label="操作" width="228" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip :content="row.status === 1 ? '禁用' : '启用'" placement="top">
@@ -262,6 +360,16 @@ onMounted(() => loadData(false))
                 <el-tooltip content="重置密码" placement="top">
                   <button class="mini-btn" aria-label="重置会员密码" @click="handleResetPassword(row as Member)">
                     <el-icon :size="13"><RefreshLeft /></el-icon>
+                  </button>
+                </el-tooltip>
+                <el-tooltip content="登录设备 / 强制下线" placement="top">
+                  <button class="mini-btn" aria-label="查看会员登录设备" @click="openSessions(row as Member)">
+                    <el-icon :size="13"><Monitor /></el-icon>
+                  </button>
+                </el-tooltip>
+                <el-tooltip v-if="row.totp_enabled === 1" content="重置两步验证" placement="top">
+                  <button class="mini-btn" aria-label="重置会员两步验证" @click="handleResetTotp(row as Member)">
+                    <el-icon :size="13"><Key /></el-icon>
                   </button>
                 </el-tooltip>
                 <el-tooltip content="删除" placement="top">
@@ -292,6 +400,44 @@ onMounted(() => loadData(false))
         />
       </div>
     </section>
+
+    <el-dialog
+      v-model="sessionsVisible"
+      :title="`登录设备 · ${sessionsMember?.username ?? ''}`"
+      width="600px"
+      align-center
+      :close-on-click-modal="false"
+    >
+      <div class="session-bar">
+        <span class="session-bar__hint">
+          共 {{ sessions.length }} 台活跃设备。强制下线后该设备上的会员令牌立即失效。
+        </span>
+        <div class="session-bar__ops">
+          <el-button size="small" :loading="sessionsLoading" @click="loadSessions">刷新</el-button>
+          <el-button size="small" type="danger" plain :disabled="!sessions.length" :loading="sessionsLoading" @click="handleRevokeAllSessions">
+            全部强制下线
+          </el-button>
+        </div>
+      </div>
+      <div v-loading="sessionsLoading" class="session-list">
+        <div v-for="s in sessions" :key="s.id" class="session-item">
+          <div class="session-main">
+            <div class="session-title">
+              <b>{{ s.device || '未知设备' }}</b>
+              <span v-if="s.current" class="session-current">当前会话</span>
+            </div>
+            <span class="mono session-ip">{{ s.ip || '—' }}</span>
+            <small>最近活跃 {{ dayjs(s.last_active_at).format('YYYY-MM-DD HH:mm') }} · 登录于 {{ dayjs(s.created_at).format('YYYY-MM-DD HH:mm') }}</small>
+            <small v-if="s.user_agent" class="session-ua" :title="s.user_agent">{{ s.user_agent }}</small>
+          </div>
+          <el-button size="small" type="danger" plain @click="handleRevokeSession(s)">强制下线</el-button>
+        </div>
+        <el-empty v-if="!sessionsLoading && !sessions.length" description="暂无活跃登录设备" :image-size="56" />
+      </div>
+      <template #footer>
+        <el-button @click="sessionsVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -361,5 +507,90 @@ onMounted(() => loadData(false))
   display: inline-flex;
   gap: 6px;
   justify-content: center;
+}
+
+.session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.session-bar__hint {
+  font-size: 12.5px;
+  color: var(--dwz-text-dim);
+}
+
+.session-bar__ops {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.session-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 80px;
+}
+
+.session-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 10px;
+}
+
+.session-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.session-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--dwz-ink);
+}
+
+.session-current {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--dwz-brand-soft, #e8f0ff);
+  color: var(--dwz-petrol, #155eef);
+  font-size: 11px;
+}
+
+.session-ip {
+  font-size: 12px;
+  color: var(--dwz-text);
+}
+
+.session-main small {
+  font-size: 11.5px;
+  color: var(--dwz-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.session-ua {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  .session-item {
+    flex-direction: column;
+  }
 }
 </style>

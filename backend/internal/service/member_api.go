@@ -856,6 +856,7 @@ func (s *memberApiService) ResetPassword(token, password string) error {
 	_ = s.memberRepo.SetResetToken(m.ID, "", nil) // 使用后清除令牌
 	// 使旧 JWT 全部失效
 	_ = s.memberRepo.BumpTokenVersion(m.ID)
+	_, _ = s.memberRepo.RevokeAllSessions(m.ID)
 	return nil
 }
 

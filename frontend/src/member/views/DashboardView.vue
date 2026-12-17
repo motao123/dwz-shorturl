@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDialog.vue'
+import SecurityPanel from '../components/SecurityPanel.vue'
 import { Link, Refresh, Delete, CopyDocument, Sunny, Moon, ArrowDown } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import { useThemeStore } from '@/stores/theme'
@@ -536,16 +537,38 @@ async function handleLogout() {
   router.push('/login')
 }
 
+async function refreshMember() {
+  try {
+    const { member: fresh } = await fetchSession()
+    if (fresh) member.value = fresh
+  } catch {
+    /* ignore */
+  }
+}
+
 // 账号设置：修改密码会提升 token_version 并让后端登出，成功后回登录页。
+// 已开启两步验证的账号还需提供动态码或恢复码。
 const passwordVisible = ref(false)
 const passwordSaving = ref(false)
-const passwordForm = reactive({ current: '', next: '', confirm: '' })
+const passwordForm = reactive({ current: '', next: '', confirm: '', totp_code: '', recovery_code: '' })
 
 function openPassword() {
   passwordForm.current = ''
   passwordForm.next = ''
   passwordForm.confirm = ''
+  passwordForm.totp_code = ''
+  passwordForm.recovery_code = ''
   passwordVisible.value = true
+}
+
+/** 已开启 2FA 时校验必填，返回 true 表示可以继续 */
+function checkSecondFactor(totpCode: string, recoveryCode: string): boolean {
+  if (member.value?.totp_enabled !== 1) return true
+  const code = totpCode.trim()
+  const recovery = recoveryCode.trim()
+  if (/^\d{6}$/.test(code) || recovery) return true
+  ElMessage.warning('该账号已开启两步验证，请输入 6 位动态验证码或一个恢复码')
+  return false
 }
 
 async function submitPassword() {
@@ -561,9 +584,13 @@ async function submitPassword() {
     ElMessage.error('两次输入的新密码不一致')
     return
   }
+  if (!checkSecondFactor(passwordForm.totp_code, passwordForm.recovery_code)) return
   passwordSaving.value = true
   try {
-    await changePassword(passwordForm.current, passwordForm.next)
+    await changePassword(passwordForm.current, passwordForm.next, {
+      totpCode: passwordForm.totp_code.trim(),
+      recoveryCode: passwordForm.recovery_code.trim()
+    })
     passwordVisible.value = false
     ElMessage.success('密码已修改，请用新密码重新登录')
     router.push('/login')
@@ -577,11 +604,13 @@ async function submitPassword() {
 // 账号设置：修改邮箱与注销账号（均需密码确认）
 const emailVisible = ref(false)
 const emailSaving = ref(false)
-const emailForm = reactive({ password: '', email: '' })
+const emailForm = reactive({ password: '', email: '', totp_code: '', recovery_code: '' })
 
 function openEmail() {
   emailForm.password = ''
   emailForm.email = member.value?.email ?? ''
+  emailForm.totp_code = ''
+  emailForm.recovery_code = ''
   emailVisible.value = true
 }
 
@@ -594,9 +623,13 @@ async function submitEmail() {
     ElMessage.info('邮箱未变更')
     return
   }
+  if (!checkSecondFactor(emailForm.totp_code, emailForm.recovery_code)) return
   emailSaving.value = true
   try {
-    await changeEmail(emailForm.password, emailForm.email)
+    await changeEmail(emailForm.password, emailForm.email, {
+      totpCode: emailForm.totp_code.trim(),
+      recoveryCode: emailForm.recovery_code.trim()
+    })
     emailVisible.value = false
     ElMessage.success('邮箱已修改，请用新邮箱对应的账号重新登录并完成验证')
     router.push('/login')
@@ -609,11 +642,13 @@ async function submitEmail() {
 
 const closeVisible = ref(false)
 const closeSaving = ref(false)
-const closeForm = reactive({ password: '', confirm: '' })
+const closeForm = reactive({ password: '', confirm: '', totp_code: '', recovery_code: '' })
 
 function openClose() {
   closeForm.password = ''
   closeForm.confirm = ''
+  closeForm.totp_code = ''
+  closeForm.recovery_code = ''
   closeVisible.value = true
 }
 
@@ -622,9 +657,13 @@ async function submitClose() {
     ElMessage.error('请输入 DELETE 确认注销')
     return
   }
+  if (!checkSecondFactor(closeForm.totp_code, closeForm.recovery_code)) return
   closeSaving.value = true
   try {
-    await closeAccount(closeForm.password)
+    await closeAccount(closeForm.password, {
+      totpCode: closeForm.totp_code.trim(),
+      recoveryCode: closeForm.recovery_code.trim()
+    })
     closeVisible.value = false
     ElMessage.success('账号已注销')
     router.push('/login')
@@ -1336,6 +1375,7 @@ onMounted(async () => {
             <div class="account-ops"><el-button size="small" type="danger" plain @click="openClose">注销账号</el-button></div>
           </div>
         </div>
+        <SecurityPanel :member="member" @changed="refreshMember" />
       </section>
     </main>
 
@@ -1353,6 +1393,14 @@ onMounted(async () => {
         <el-form-item label="确认新密码">
           <el-input v-model="passwordForm.confirm" type="password" show-password autocomplete="new-password" @keyup.enter="submitPassword" />
         </el-form-item>
+        <template v-if="member?.totp_enabled === 1">
+          <el-form-item label="动态验证码">
+            <el-input v-model="passwordForm.totp_code" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code" />
+          </el-form-item>
+          <el-form-item label="或恢复码">
+            <el-input v-model="passwordForm.recovery_code" placeholder="XXXXX-XXXXX" autocomplete="off" />
+          </el-form-item>
+        </template>
       </el-form>
       <p class="pw-hint">修改成功后，所有设备上的登录状态都会失效，需要用新密码重新登录。</p>
       <template #footer>
@@ -1369,6 +1417,14 @@ onMounted(async () => {
         <el-form-item label="新邮箱">
           <el-input v-model="emailForm.email" type="email" autocomplete="email" />
         </el-form-item>
+        <template v-if="member?.totp_enabled === 1">
+          <el-form-item label="动态验证码">
+            <el-input v-model="emailForm.totp_code" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code" />
+          </el-form-item>
+          <el-form-item label="或恢复码">
+            <el-input v-model="emailForm.recovery_code" placeholder="XXXXX-XXXXX" autocomplete="off" />
+          </el-form-item>
+        </template>
       </el-form>
       <p class="pw-hint">修改后邮箱验证状态会重置，需重新点击首页验证条发送验证邮件。</p>
       <template #footer>
@@ -1386,6 +1442,14 @@ onMounted(async () => {
         <el-form-item label="确认">
           <el-input v-model="closeForm.confirm" placeholder="输入 DELETE" @keyup.enter="submitClose" />
         </el-form-item>
+        <template v-if="member?.totp_enabled === 1">
+          <el-form-item label="动态验证码">
+            <el-input v-model="closeForm.totp_code" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code" />
+          </el-form-item>
+          <el-form-item label="或恢复码">
+            <el-input v-model="closeForm.recovery_code" placeholder="XXXXX-XXXXX" autocomplete="off" />
+          </el-form-item>
+        </template>
       </el-form>
       <template #footer>
         <el-button @click="closeVisible = false">取消</el-button>

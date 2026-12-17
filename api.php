@@ -6,6 +6,11 @@
 include __DIR__ . '/includes/api.inc.php';
 include __DIR__ . '/includes/auth.php';
 
+// 会员会话以 member_current 校验（token_version + member_sessions 未吊销）为准，
+// 避免管理员强制下线后 PHP 会话里的 member_id 仍能在本入口建链。
+$session_member = member_current($DB);
+$session_member_id = $session_member ? (int)$session_member['id'] : 0;
+
 $format = isset($_POST['format']) && is_string($_POST['format']) ? $_POST['format'] : '';
 if (!isset($_SERVER['REQUEST_METHOD']) || $_SERVER['REQUEST_METHOD'] !== 'POST') {
     if (!headers_sent()) header('Allow: POST');
@@ -25,7 +30,7 @@ $domain_id = isset($_POST['domain']) && is_string($_POST['domain']) ? trim($_POS
 if ($domain_id !== '' && !ctype_digit($domain_id)) {
     $domain_id = null;
 }
-if ($domain_id !== null && $domain_id !== '' && member_id() <= 0) {
+if ($domain_id !== null && $domain_id !== '' && $session_member_id <= 0) {
     $domain_id = null;
 }
 
@@ -33,7 +38,7 @@ if (!headers_sent() && $format !== 'txt') header('Content-Type: application/json
 
 // CSRF 防护：仅当请求携带已登录会员会话时校验（与 member.php / batch.php 一致），
 // 避免攻击者借受害者身份建链。匿名 API 调用（curl、API Key 等无会话请求）不受影响。
-if (member_id() > 0) {
+if ($session_member_id > 0) {
     $csrf = isset($_POST['csrf']) && is_string($_POST['csrf']) ? trim($_POST['csrf']) : '';
     if ($csrf === '' || !hash_equals($_SESSION['member_csrf'] ?? '', $csrf)) {
         api_result(0, '页面已过期，请刷新后重试', 10020, 403);
@@ -55,7 +60,7 @@ if ($custom !== '' && !system_config_bool('shorturl.allow_custom_code', true)) {
 
 // 注册制开关：管理员在后台系统配置开启后，匿名建链一律引导注册/登录
 // （batch.php 本就要求登录，不受影响）。会员 CSRF 校验在上方不受影响。
-if (member_id() <= 0 && member_only_create_enabled()) {
+if ($session_member_id <= 0 && member_only_create_enabled()) {
     api_result(0, '当前站点已开启「仅注册使用」，请先注册或登录后再生成短链', 10015, 401);
 }
 
@@ -95,7 +100,7 @@ if ($start_at_raw !== '') {
 // C 类改造：短链唯一性从「URL 全局唯一」改为「同一会员内唯一」。
 // 会员已登录时，其短链独立于匿名池与其他会员，可复用已有短码而不报冲突；
 // 匿名请求仍走全局池，语义与改造前一致（避免历史匿名短链被重复创建）。
-$owner_member = member_id();
+$owner_member = $session_member_id;
 $owner_scope = url_scope_key($owner_member);
 $owner_hash = url_scope_hash($longurl, $owner_scope);
 $owner_uid = find_uid_by_scope($DB, $owner_hash);

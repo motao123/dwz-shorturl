@@ -584,14 +584,19 @@ function member_issue_token($member_id, $username, $token_version = 0) {
     global $member_secret;
     if (empty($member_secret)) return '';
     $header = base64url_encode(json_encode(array('alg' => 'HS256', 'typ' => 'JWT')));
-    $payload = base64url_encode(json_encode(array(
+    // jti 绑定到 member_sessions 行：单设备退出/管理员强制下线可立即失效；
+    // 升级前遗留的 PHP 会话没有 jti 时仍签发旧格式令牌（由 token_version 兜底）。
+    $jti = isset($_SESSION['member_jti']) ? (string)$_SESSION['member_jti'] : '';
+    $payloadArr = array(
         'member_id' => (int)$member_id,
         'username'  => (string)$username,
         'token_version' => (int)$token_version,
         'sub'       => 'member',
         'iat'       => time(),
         'exp'       => time() + 86400,
-    )));
+    );
+    if ($jti !== '') $payloadArr['jti'] = $jti;
+    $payload = base64url_encode(json_encode($payloadArr));
     $sig = base64url_encode(hash_hmac('sha256', $header . '.' . $payload, $member_secret, true));
     return $header . '.' . $payload . '.' . $sig;
 }

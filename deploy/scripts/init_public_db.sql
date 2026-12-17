@@ -39,6 +39,10 @@ CREATE TABLE IF NOT EXISTS `members` (
   `last_login_at` DATETIME     NULL,
   `last_login_ip` VARCHAR(45)  NULL,
   `token_version` INT          NOT NULL DEFAULT 0 COMMENT 'increment to revoke all JWT sessions',
+  `totp_secret`   VARCHAR(255) NULL COMMENT 'encrypted base32 TOTP secret',
+  `totp_enabled`  TINYINT      NOT NULL DEFAULT 0 COMMENT '1=two-factor enabled',
+  `totp_recovery_codes` TEXT   NULL COMMENT 'JSON array of hashed one-time recovery codes',
+  `totp_enabled_at` DATETIME   NULL COMMENT 'two-factor enabled time',
   `email_verified` TINYINT     NOT NULL DEFAULT 0 COMMENT '0=unverified 1=verified',
   `verify_token`  VARCHAR(64)  NULL,
   `verify_expires_at` DATETIME NULL,
@@ -51,6 +55,23 @@ CREATE TABLE IF NOT EXISTS `members` (
   KEY `idx_status` (`status`),
   KEY `idx_verify_token` (`verify_token`),
   KEY `idx_reset_token` (`reset_token`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 会员登录设备/会话：每次登录一行，session_id 即会员 JWT 的 jti。
+CREATE TABLE IF NOT EXISTS `member_sessions` (
+  `id`             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `member_id`      INT UNSIGNED    NOT NULL,
+  `session_id`     VARCHAR(64)     NOT NULL COMMENT 'member JWT jti',
+  `ip`             VARCHAR(45)     NOT NULL DEFAULT '',
+  `user_agent`     VARCHAR(255)    NOT NULL DEFAULT '',
+  `device`         VARCHAR(64)     NOT NULL DEFAULT '',
+  `created_at`     DATETIME        NOT NULL,
+  `last_active_at` DATETIME        NOT NULL,
+  `revoked_at`     DATETIME        NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_session_id` (`session_id`),
+  KEY `idx_member_sessions_member` (`member_id`),
+  KEY `idx_member_sessions_active` (`member_id`, `revoked_at`, `last_active_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Violation review log (blocked URLs awaiting manual review)

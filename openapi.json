@@ -2,7 +2,7 @@
   "info": {
     "description": "Go router paths + PHP front endpoints. Field-level guide: api.html; machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.1.5"
+    "version": "1.1.6"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -395,6 +395,81 @@
         ]
       }
     },
+    "/admin/api/members/{id}/sessions": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/members/{id}/sessions",
+        "tags": [
+          "members"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/members/{id}/sessions",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/admin/api/members/{id}/sessions/{sid}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /admin/api/members/{id}/sessions/{sid}",
+        "tags": [
+          "members"
+        ]
+      }
+    },
     "/admin/api/members/{id}/status": {
       "put": {
         "parameters": [
@@ -413,6 +488,29 @@
           }
         },
         "summary": "PUT /admin/api/members/{id}/status",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/admin/api/members/{id}/totp/reset": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/members/{id}/totp/reset",
         "tags": [
           "members"
         ]
@@ -1737,6 +1835,120 @@
           }
         },
         "summary": "GET /member/api/overview",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/security/sessions": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /member/api/security/sessions",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/security/sessions/revoke-others": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/security/sessions/revoke-others",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/security/sessions/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "DELETE /member/api/security/sessions/{id}",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/security/totp": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /member/api/security/totp",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/security/totp/disable": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/security/totp/disable",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/security/totp/enable": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/security/totp/enable",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/security/totp/provision": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/security/totp/provision",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/security/totp/recovery-codes": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/security/totp/recovery-codes",
         "tags": [
           "member/api"
         ]

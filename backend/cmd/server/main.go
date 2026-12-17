@@ -237,8 +237,10 @@ func main() {
 		Monitor:   handler.NewMonitorHandler(monitorSvc, auditSvc),
 		Webhook:   handler.NewWebhookHandler(webhookSvc, auditSvc),
 		MemberApi: handler.NewMemberApiHandler(memberApiSvc),
-		Metrics:   handler.NewMetricsHandler(db, publicDB, rdb, cfg.Redis.Addr != "", clickQueue),
-		Todo:      handler.NewTodoHandler(todoSvc),
+		MemberSecurity: handler.NewMemberSecurityHandler(
+			service.NewMemberSecurityService(memberRepo), auditSvc),
+		Metrics: handler.NewMetricsHandler(db, publicDB, rdb, cfg.Redis.Addr != "", clickQueue),
+		Todo:    handler.NewTodoHandler(todoSvc),
 	}
 
 	// Permission loader function for RBAC middleware

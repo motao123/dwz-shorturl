@@ -15,23 +15,24 @@ import (
 )
 
 type Handlers struct {
-	Auth      *handler.AuthHandler
-	ShortUrl  *handler.ShortUrlHandler
-	User      *handler.UserHandler
-	Role      *handler.RoleHandler
-	Stats     *handler.StatsHandler
-	Config    *handler.ConfigHandler
-	Audit     *handler.AuditHandler
-	ApiKey    *handler.ApiKeyHandler
-	Redirect  *handler.RedirectHandler
-	Domain    *handler.DomainHandler
-	Member    *handler.MemberHandler
-	Violation *handler.ViolationHandler
-	Monitor   *handler.MonitorHandler
-	Webhook   *handler.WebhookHandler
-	MemberApi *handler.MemberApiHandler
-	Metrics   *handler.MetricsHandler
-	Todo      *handler.TodoHandler
+	Auth           *handler.AuthHandler
+	ShortUrl       *handler.ShortUrlHandler
+	User           *handler.UserHandler
+	Role           *handler.RoleHandler
+	Stats          *handler.StatsHandler
+	Config         *handler.ConfigHandler
+	Audit          *handler.AuditHandler
+	ApiKey         *handler.ApiKeyHandler
+	Redirect       *handler.RedirectHandler
+	Domain         *handler.DomainHandler
+	Member         *handler.MemberHandler
+	Violation      *handler.ViolationHandler
+	Monitor        *handler.MonitorHandler
+	Webhook        *handler.WebhookHandler
+	MemberApi      *handler.MemberApiHandler
+	MemberSecurity *handler.MemberSecurityHandler
+	Metrics        *handler.MetricsHandler
+	Todo           *handler.TodoHandler
 }
 
 func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig) {
@@ -111,7 +112,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 	member.POST("/auth/send-verification", middleware.RateLimitMember(memberRate), h.MemberApi.SendVerification)
 	member.POST("/auth/verify-email", middleware.RateLimitMember(memberRate), h.MemberApi.VerifyEmail)
 
-	member.Use(middleware.MemberAuth(memberRepo.FindByID))
+	member.Use(middleware.MemberAuth(memberRepo.FindByID, memberRepo))
 	member.Use(middleware.RateLimitMember(memberRate))
 	{
 		member.GET("/me", h.MemberApi.Me)
@@ -130,6 +131,16 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		member.DELETE("/links/:id", h.MemberApi.DeleteLink)
 		member.PUT("/links/:id/expiry", h.MemberApi.UpdateLinkExpiry)
 		member.GET("/links/:uid/stats", h.MemberApi.GetLinkStats)
+
+		// Member 2FA (TOTP) and login device/session management.
+		member.GET("/security/totp", h.MemberSecurity.TotpStatus)
+		member.POST("/security/totp/provision", h.MemberSecurity.ProvisionTotp)
+		member.POST("/security/totp/enable", h.MemberSecurity.EnableTotp)
+		member.POST("/security/totp/disable", h.MemberSecurity.DisableTotp)
+		member.POST("/security/totp/recovery-codes", h.MemberSecurity.RegenerateRecoveryCodes)
+		member.GET("/security/sessions", h.MemberSecurity.ListSessions)
+		member.POST("/security/sessions/revoke-others", h.MemberSecurity.RevokeOtherSessions)
+		member.DELETE("/security/sessions/:id", h.MemberSecurity.RevokeSession)
 	}
 
 	// Admin API group. The console authenticates with HttpOnly cookies, so a
@@ -234,6 +245,11 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				members.PUT("/:id/verify-email", middleware.RequirePermission("members", "update"), h.Member.VerifyEmail)
 				members.PUT("/:id/password", middleware.RequirePermission("members", "update"), h.Member.ResetPassword)
 				members.DELETE("/:id", middleware.RequirePermission("members", "delete"), h.Member.Delete)
+				// Member login sessions / force logout and 2FA reset.
+				members.GET("/:id/sessions", middleware.RequirePermission("members", "read"), h.MemberSecurity.AdminListSessions)
+				members.DELETE("/:id/sessions", middleware.RequirePermission("members", "update"), h.MemberSecurity.AdminRevokeAllSessions)
+				members.DELETE("/:id/sessions/:sid", middleware.RequirePermission("members", "update"), h.MemberSecurity.AdminRevokeSession)
+				members.POST("/:id/totp/reset", middleware.RequirePermission("members", "update"), h.MemberSecurity.AdminResetTotp)
 			}
 
 			// Violation reviews (blocked URLs awaiting moderation).

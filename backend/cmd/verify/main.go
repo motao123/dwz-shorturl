@@ -76,6 +76,9 @@ func main() {
 		{"short_urls", "start_at", "链接能力迁移: short_urls.start_at 已创建"},
 		{"short_urls", "max_visits", "链接能力迁移: short_urls.max_visits 已创建"},
 		{"short_urls", "visit_count", "链接能力迁移: short_urls.visit_count 已创建"},
+		{"members", "totp_enabled", "会员安全迁移: members.totp_enabled 已创建"},
+		{"members", "totp_secret", "会员安全迁移: members.totp_secret 已创建"},
+		{"member_sessions", "session_id", "会员安全迁移: member_sessions 表已创建"},
 	} {
 		var n int64
 		db.Raw("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?", col.table, col.name).Scan(&n)

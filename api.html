@@ -364,6 +364,23 @@ Referrer-Policy: no-referrer</code></pre>
     </tbody>
   </table>
 
+  <h2>会员安全接口（两步验证与登录设备）</h2>
+  <p>以下接口位于 Go 后端 <code>/member/api/security/*</code>，需携带会员令牌（<code>X-Member-Token</code> / <code>Authorization: Bearer</code> 或 <code>dwz_member_token</code> Cookie）；开启两步验证后，<code>member.php</code> 登录与修改密码/邮箱/注销账号需额外提供 <code>totp_code</code>（6 位动态码）或 <code>recovery_code</code>（一次性恢复码）。机读规范见 <a href="./openapi.json"><code>openapi.json</code></a>。</p>
+  <table>
+    <thead><tr><th>接口</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /member/api/security/totp</code></td><td>两步验证状态与剩余恢复码数量</td></tr>
+      <tr><td><code>POST /member/api/security/totp/provision</code></td><td>生成待绑定的 TOTP 密钥与 <code>otpauth://</code> URI（未落库）</td></tr>
+      <tr><td><code>POST /member/api/security/totp/enable</code></td><td>请求体 <code>{"password","code","secret"}</code>；校验通过后开启并一次性返回 <code>recovery_codes</code></td></tr>
+      <tr><td><code>POST /member/api/security/totp/disable</code></td><td>请求体 <code>{"password","code"|"recovery_code"}</code>；关闭两步验证</td></tr>
+      <tr><td><code>POST /member/api/security/totp/recovery-codes</code></td><td>重新生成 8 个恢复码（旧恢复码全部失效）</td></tr>
+      <tr><td><code>GET /member/api/security/sessions</code></td><td>列出当前活跃登录设备（含 <code>current</code> 标记）</td></tr>
+      <tr><td><code>DELETE /member/api/security/sessions/:id</code></td><td>退出指定设备</td></tr>
+      <tr><td><code>POST /member/api/security/sessions/revoke-others</code></td><td>退出除当前设备外的全部设备</td></tr>
+    </tbody>
+  </table>
+  <p>管理端对应能力：<code>GET /admin/api/members/:id/sessions</code>（查看设备）、<code>DELETE /admin/api/members/:id/sessions</code>（全部强制下线）、<code>DELETE /admin/api/members/:id/sessions/:sid</code>（单台强制下线）、<code>POST /admin/api/members/:id/totp/reset</code>（重置两步验证），写操作计入审计日志。</p>
+
   <div class="footer">
     <p>© 2020–2026 <a href="https://imotao.com/">陌涛</a> · <a href="https://github.com/motao123/dwz-shorturl">获取源码</a></p>
   </div>

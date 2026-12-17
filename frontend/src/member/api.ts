@@ -71,7 +71,15 @@ async function phpHtml(action: string, params: Record<string, string> = {}): Pro
     credentials: 'same-origin'
   })
   const data = await res.json()
-  if (data.result !== 1) throw new Error(data.msg || '操作失败')
+  if (data.result !== 1) {
+    const err = new Error(data.msg || '操作失败') as Error & {
+      code?: number
+      totpRequired?: boolean
+    }
+    err.code = typeof data.result === 'number' ? data.result : undefined
+    err.totpRequired = Boolean(data.data?.totp_required)
+    throw err
+  }
   return data
 }
 
@@ -91,8 +99,16 @@ export async function fetchSession(): Promise<{ member: any; token: string }> {
   return { member: m, token }
 }
 
-export async function login(username: string, password: string): Promise<any> {
-  const data = await phpHtml('login', { username, password })
+export async function login(
+  username: string,
+  password: string,
+  totpCode = '',
+  recoveryCode = ''
+): Promise<any> {
+  const params: Record<string, string> = { username, password }
+  if (totpCode) params.totp_code = totpCode
+  if (recoveryCode) params.recovery_code = recoveryCode
+  const data = await phpHtml('login', params)
   setMemberToken(data.data?.token || '')
   return data.data?.member
 }
@@ -130,18 +146,44 @@ export async function verifyEmail(token: string): Promise<void> {
 }
 
 /** 修改密码（成功后后端会登出，前端应跳转登录页） */
-export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-  await phpHtml('change_password', { current_password: currentPassword, new_password: newPassword })
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+  secondFactor: { totpCode?: string; recoveryCode?: string } = {}
+): Promise<void> {
+  await phpHtml('change_password', {
+    current_password: currentPassword,
+    new_password: newPassword,
+    totp_code: secondFactor.totpCode || '',
+    recovery_code: secondFactor.recoveryCode || ''
+  })
 }
 
 /** 修改邮箱（成功后需重新验证并登录） */
-export async function changeEmail(password: string, email: string): Promise<void> {
-  await phpHtml('change_email', { password, email })
+export async function changeEmail(
+  password: string,
+  email: string,
+  secondFactor: { totpCode?: string; recoveryCode?: string } = {}
+): Promise<void> {
+  await phpHtml('change_email', {
+    password,
+    email,
+    totp_code: secondFactor.totpCode || '',
+    recovery_code: secondFactor.recoveryCode || ''
+  })
 }
 
 /** 注销账号（成功后跳转登录页） */
-export async function closeAccount(password: string): Promise<void> {
-  await phpHtml('close_account', { password, confirm: 'DELETE' })
+export async function closeAccount(
+  password: string,
+  secondFactor: { totpCode?: string; recoveryCode?: string } = {}
+): Promise<void> {
+  await phpHtml('close_account', {
+    password,
+    confirm: 'DELETE',
+    totp_code: secondFactor.totpCode || '',
+    recovery_code: secondFactor.recoveryCode || ''
+  })
 }
 
 export async function register(username: string, email: string, password: string): Promise<any> {
@@ -434,4 +476,83 @@ export async function updateLink(
     method: 'PUT',
     body: JSON.stringify(data)
   })
+}
+
+/* ------------------ 账号安全：两步验证（TOTP）与登录设备 ------------------ */
+
+export interface MemberTotpStatus {
+  enabled: boolean
+  enabled_at?: string | null
+  recovery_codes_remaining: number
+}
+
+export interface MemberSessionItem {
+  id: number
+  ip: string
+  user_agent: string
+  device: string
+  created_at: string
+  last_active_at: string
+  current: boolean
+}
+
+export function getTotpStatus(): Promise<MemberTotpStatus> {
+  return go('/member/api/security/totp')
+}
+
+/** 生成待绑定的 TOTP 密钥与 otpauth:// URI（尚未落库，需 enable 验证后生效） */
+export function provisionTotp(): Promise<{ secret: string; uri: string }> {
+  return go('/member/api/security/totp/provision', { method: 'POST', body: '{}' })
+}
+
+/** 校验当前密码 + 6 位动态码后开启两步验证；恢复码仅在本次返回 */
+export function enableTotp(
+  password: string,
+  code: string,
+  secret: string
+): Promise<{ recovery_codes: string[] }> {
+  return go('/member/api/security/totp/enable', {
+    method: 'POST',
+    body: JSON.stringify({ password, code, secret })
+  })
+}
+
+export function disableTotp(
+  password: string,
+  secondFactor: { code?: string; recoveryCode?: string }
+): Promise<{ enabled: boolean }> {
+  return go('/member/api/security/totp/disable', {
+    method: 'POST',
+    body: JSON.stringify({
+      password,
+      code: secondFactor.code || '',
+      recovery_code: secondFactor.recoveryCode || ''
+    })
+  })
+}
+
+export function regenerateRecoveryCodes(
+  password: string,
+  secondFactor: { code?: string; recoveryCode?: string }
+): Promise<{ recovery_codes: string[] }> {
+  return go('/member/api/security/totp/recovery-codes', {
+    method: 'POST',
+    body: JSON.stringify({
+      password,
+      code: secondFactor.code || '',
+      recovery_code: secondFactor.recoveryCode || ''
+    })
+  })
+}
+
+export function getMemberSessions(): Promise<{ sessions: MemberSessionItem[] }> {
+  return go('/member/api/security/sessions')
+}
+
+export function revokeMemberSession(id: number): Promise<{ revoked: boolean }> {
+  return go(`/member/api/security/sessions/${id}`, { method: 'DELETE' })
+}
+
+export function revokeOtherMemberSessions(): Promise<{ revoked: number }> {
+  return go('/member/api/security/sessions/revoke-others', { method: 'POST', body: '{}' })
 }

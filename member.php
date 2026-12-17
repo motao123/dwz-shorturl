@@ -64,8 +64,15 @@ if ($action === 'login') {
     if (!rate_limit_allows('member.login:' . real_ip(), 20, 60)) member_result(0, '请求过于频繁，请稍后再试', 10005, 429);
     $username = isset($_POST['username']) ? trim($_POST['username']) : '';
     $password = isset($_POST['password']) ? $_POST['password'] : '';
-    $r = member_login($DB, $username, $password, real_ip());
-    if (!$r['ok']) member_result(0, $r['msg'], $r['code'], 401);
+    $totpCode = isset($_POST['totp_code']) && is_string($_POST['totp_code']) ? trim($_POST['totp_code']) : '';
+    $recoveryCode = isset($_POST['recovery_code']) && is_string($_POST['recovery_code']) ? trim($_POST['recovery_code']) : '';
+    $r = member_login($DB, $username, $password, real_ip(), $totpCode, $recoveryCode);
+    if (!$r['ok']) {
+        if (!empty($r['totp_required'])) {
+            member_result(0, $r['msg'], $r['code'], 401, array('totp_required' => true));
+        }
+        member_result(0, $r['msg'], $r['code'], 401);
+    }
     $member = member_current($DB);
     member_result(1, '登录成功', 1, 200, array('member' => $member, 'token' => member_issue_token($member['id'], $member['username'], (int)($member['token_version'] ?? 0))));
 }
@@ -78,34 +85,52 @@ if ($action === 'logout') {
 // 修改密码：验证当前密码后写入新哈希，并提升 token_version 作废所有已签发令牌。
 // 成功后主动登出，让客户端跳转到登录页（与「改密后其它设备也应失效」一致）。
 if ($action === 'change_password') {
+    member_require_login($DB);
     if (!rate_limit_allows('member.change_pw:' . member_id(), 5, 3600)) member_result(0, '操作过于频繁，请稍后再试', 10005, 429);
     $current = isset($_POST['current_password']) && is_string($_POST['current_password']) ? $_POST['current_password'] : '';
     $new = isset($_POST['new_password']) && is_string($_POST['new_password']) ? $_POST['new_password'] : '';
-    $r = member_change_password($DB, $current, $new);
-    if (!$r['ok']) member_result(0, $r['msg'], $r['code'], 422);
+    $totpCode = isset($_POST['totp_code']) && is_string($_POST['totp_code']) ? trim($_POST['totp_code']) : '';
+    $recoveryCode = isset($_POST['recovery_code']) && is_string($_POST['recovery_code']) ? trim($_POST['recovery_code']) : '';
+    $r = member_change_password($DB, $current, $new, $totpCode, $recoveryCode);
+    if (!$r['ok']) {
+        if (!empty($r['required'])) member_result(0, $r['msg'], $r['code'], 422, array('totp_required' => true));
+        member_result(0, $r['msg'], $r['code'], 422);
+    }
     member_logout($DB);
     member_result(1, '密码已修改，请用新密码重新登录', 1, 200, array('must_login' => true));
 }
 
 // 修改邮箱：改后 email_verified 归零，前端会显示验证提示条引导重新验证。
 if ($action === 'change_email') {
+    member_require_login($DB);
     if (!rate_limit_allows('member.change_email:' . member_id(), 5, 3600)) member_result(0, '操作过于频繁，请稍后再试', 10005, 429);
     $password = isset($_POST['password']) && is_string($_POST['password']) ? $_POST['password'] : '';
     $email = isset($_POST['email']) && is_string($_POST['email']) ? $_POST['email'] : '';
-    $r = member_change_email($DB, $password, $email);
-    if (!$r['ok']) member_result(0, $r['msg'], $r['code'], 422);
+    $totpCode = isset($_POST['totp_code']) && is_string($_POST['totp_code']) ? trim($_POST['totp_code']) : '';
+    $recoveryCode = isset($_POST['recovery_code']) && is_string($_POST['recovery_code']) ? trim($_POST['recovery_code']) : '';
+    $r = member_change_email($DB, $password, $email, $totpCode, $recoveryCode);
+    if (!$r['ok']) {
+        if (!empty($r['required'])) member_result(0, $r['msg'], $r['code'], 422, array('totp_required' => true));
+        member_result(0, $r['msg'], $r['code'], 422);
+    }
     member_logout($DB);
     member_result(1, '邮箱已修改，请重新验证并登录', 1, 200, array('must_login' => true));
 }
 
 // 注销账号：停用账号 + 作废全部令牌 + 停止其名下所有短链跳转。
 if ($action === 'close_account') {
+    member_require_login($DB);
     if (!rate_limit_allows('member.close_account:' . member_id(), 3, 3600)) member_result(0, '操作过于频繁，请稍后再试', 10005, 429);
     $password = isset($_POST['password']) && is_string($_POST['password']) ? $_POST['password'] : '';
     $confirm = isset($_POST['confirm']) && is_string($_POST['confirm']) ? trim($_POST['confirm']) : '';
     if ($confirm !== 'DELETE') member_result(0, '请输入 DELETE 确认注销', 10025, 422);
-    $r = member_close_account($DB, $password);
-    if (!$r['ok']) member_result(0, $r['msg'], $r['code'], 422);
+    $totpCode = isset($_POST['totp_code']) && is_string($_POST['totp_code']) ? trim($_POST['totp_code']) : '';
+    $recoveryCode = isset($_POST['recovery_code']) && is_string($_POST['recovery_code']) ? trim($_POST['recovery_code']) : '';
+    $r = member_close_account($DB, $password, $totpCode, $recoveryCode);
+    if (!$r['ok']) {
+        if (!empty($r['required'])) member_result(0, $r['msg'], $r['code'], 422, array('totp_required' => true));
+        member_result(0, $r['msg'], $r['code'], 422);
+    }
     member_logout($DB);
     member_result(1, '账号已注销', 1, 200, array('must_login' => true));
 }
@@ -155,6 +180,7 @@ if ($action === 'my_links') {
 
 // 默认：返回当前登录用户 + CSRF token + 会员 JWT
 $member = member_current($DB);
+if ($member) member_sync_session($DB, $member);
 // CSRF token 只在会话里没有时生成。此前每次默认请求都重新签发，而 app.js 仅在页面
 // 加载时读一次：开两个标签页时旧页面上的 token 必被新页面换掉，提交就 403
 // 「页面已过期」，刷新后另一页又坏，来回打转（#53）。CSRF 防护依赖的是"攻击者猜不到

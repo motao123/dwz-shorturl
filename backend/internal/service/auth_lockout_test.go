@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	path := dir + "/config.yaml"
-	body := "jwt:\n  secret: test-secret-for-unit-tests-only\n  access_expiry: 2h\n  refresh_expiry: 168h\n"
+	body := "jwt:\n  secret: test-secret-for-unit-tests-only\n  member_secret: test-member-secret-for-unit-tests\n  access_expiry: 2h\n  refresh_expiry: 168h\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		panic(err)
 	}

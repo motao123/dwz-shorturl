@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import type { FormRules, FormInstance } from 'element-plus'
@@ -25,7 +25,31 @@ const formRef = ref<FormInstance>()
 const forgotEmail = ref('')
 const forgotLoading = ref(false)
 
-const form = reactive({ username: '', email: '', password: '', agreed: false })
+const form = reactive({
+  username: '',
+  email: '',
+  password: '',
+  totp_code: '',
+  recovery_code: '',
+  agreed: false
+})
+
+// 已开启两步验证的账号：密码校验通过但未带验证码时，后端返回 totp_required，
+// 这里展开验证码 / 恢复码输入框，第二次提交一并带上。
+const totpRequired = ref(false)
+watch(
+  () => [mode.value, form.username],
+  () => {
+    if (mode.value !== 'login') {
+      totpRequired.value = false
+    } else if (totpRequired.value) {
+      // 切换账号后不沿用上一个账号的两步验证状态
+      totpRequired.value = false
+      form.totp_code = ''
+      form.recovery_code = ''
+    }
+  }
+)
 
 const rules: FormRules = {
   username: [
@@ -67,7 +91,14 @@ async function submit() {
   loading.value = true
   try {
     if (mode.value === 'login') {
-      await login(form.username.trim(), form.password)
+      const totpCode = form.totp_code.trim()
+      const recoveryCode = form.recovery_code.trim()
+      if (totpRequired.value && !/^\d{6}$/.test(totpCode) && !recoveryCode) {
+        ElMessage.warning('请输入 6 位动态验证码，或使用恢复码')
+        return
+      }
+      await login(form.username.trim(), form.password, totpCode, recoveryCode)
+      totpRequired.value = false
       ElMessage.success('登录成功')
     } else {
       await register(form.username.trim(), form.email.trim(), form.password)
@@ -92,7 +123,15 @@ async function submit() {
       router.push('/')
     }
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '操作失败')
+    const e = err as Error & { code?: number; totpRequired?: boolean }
+    if (e.totpRequired) {
+      totpRequired.value = true
+      ElMessage.warning(e.message || '请输入两步验证码')
+    } else if (e.code === 10027) {
+      ElMessage.error(e.message || '两步验证码不正确')
+    } else {
+      ElMessage.error(e instanceof Error ? e.message : '操作失败')
+    }
   } finally {
     loading.value = false
   }
@@ -149,6 +188,29 @@ async function handleForgot() {
         <el-form-item prop="password">
           <el-input v-model="form.password" type="password" show-password placeholder="密码" size="large" @keyup.enter="submit" />
         </el-form-item>
+        <el-form-item v-if="mode === 'login' && totpRequired" prop="totp_code">
+          <el-input
+            v-model="form.totp_code"
+            placeholder="6 位动态验证码（身份验证器 App）"
+            inputmode="numeric"
+            maxlength="6"
+            autocomplete="one-time-code"
+            size="large"
+            @keyup.enter="submit"
+          />
+        </el-form-item>
+        <el-form-item v-if="mode === 'login' && totpRequired" prop="recovery_code">
+          <el-input
+            v-model="form.recovery_code"
+            placeholder="或输入一次性恢复码"
+            autocomplete="off"
+            size="large"
+            @keyup.enter="submit"
+          />
+        </el-form-item>
+        <p v-if="mode === 'login' && totpRequired" class="totp-tip">
+          该账号已开启两步验证：输入验证器 App 中的 6 位动态码，或使用任一未用过的恢复码。
+        </p>
         <el-form-item v-if="mode === 'register'" prop="agreed">
           <el-checkbox v-model="form.agreed">
             我已阅读并同意
@@ -157,7 +219,7 @@ async function handleForgot() {
           </el-checkbox>
         </el-form-item>
         <el-button type="primary" size="large" class="submit" :loading="loading" @click="submit">
-          {{ mode === 'login' ? '登 录' : '注 册' }}
+          {{ mode === 'login' ? (totpRequired ? '验证并登录' : '登 录') : '注 册' }}
         </el-button>
       </el-form>
 
@@ -223,6 +285,13 @@ async function handleForgot() {
 .submit {
   width: 100%;
   margin-top: 6px;
+}
+
+.totp-tip {
+  margin: -6px 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #9aa7aa;
 }
 
 .foot {

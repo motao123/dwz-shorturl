@@ -84,23 +84,45 @@ func (UserRole) TableName() string { return "user_roles" }
 // Member is a public-facing registered user (lives in the public frontend DB,
 // separate from the admin `users` table).
 type Member struct {
-	ID              uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
-	Username        string     `gorm:"size:32;uniqueIndex:uk_username;not null" json:"username"`
-	Email           string     `gorm:"size:128;uniqueIndex:uk_email;not null" json:"email"`
-	PasswordHash    string     `gorm:"size:255;not null" json:"-"`
-	Status          int8       `gorm:"default:1;not null" json:"status"`
-	LastLoginAt     *time.Time `json:"last_login_at"`
-	LastLoginIP     string     `gorm:"size:45" json:"last_login_ip"`
-	TokenVersion    int        `gorm:"default:0;not null" json:"token_version"`
-	EmailVerified   int8       `gorm:"default:0;not null" json:"email_verified"`
-	VerifyToken     string     `gorm:"size:64" json:"-"`
-	VerifyExpiresAt *time.Time `json:"-"`
-	ResetToken      string     `gorm:"size:64" json:"-"`
-	ResetExpiresAt  *time.Time `json:"-"`
-	CreatedAt       time.Time  `json:"created_at"`
+	ID           uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	Username     string     `gorm:"size:32;uniqueIndex:uk_username;not null" json:"username"`
+	Email        string     `gorm:"size:128;uniqueIndex:uk_email;not null" json:"email"`
+	PasswordHash string     `gorm:"size:255;not null" json:"-"`
+	Status       int8       `gorm:"default:1;not null" json:"status"`
+	LastLoginAt  *time.Time `json:"last_login_at"`
+	LastLoginIP  string     `gorm:"size:45" json:"last_login_ip"`
+	TokenVersion int        `gorm:"default:0;not null" json:"token_version"`
+	// TotpSecret stores the encrypted base32 TOTP secret (never serialized).
+	TotpSecret        string     `gorm:"size:255" json:"-"`
+	TotpEnabled       int8       `gorm:"default:0;not null" json:"totp_enabled"`
+	TotpRecoveryCodes string     `gorm:"type:text" json:"-"`
+	TotpEnabledAt     *time.Time `json:"totp_enabled_at,omitempty"`
+	EmailVerified     int8       `gorm:"default:0;not null" json:"email_verified"`
+	VerifyToken       string     `gorm:"size:64" json:"-"`
+	VerifyExpiresAt   *time.Time `json:"-"`
+	ResetToken        string     `gorm:"size:64" json:"-"`
+	ResetExpiresAt    *time.Time `json:"-"`
+	CreatedAt         time.Time  `json:"created_at"`
 }
 
 func (Member) TableName() string { return "members" }
+
+// MemberSession is one login session/device of a public member. SessionID is
+// the JWT jti; revoking the row (revoked_at set) invalidates that device's
+// token immediately in both Go middleware and the PHP member frontend.
+type MemberSession struct {
+	ID           uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	MemberID     uint64     `gorm:"index;not null" json:"member_id"`
+	SessionID    string     `gorm:"size:64;uniqueIndex;not null" json:"-"`
+	IP           string     `gorm:"size:45" json:"ip"`
+	UserAgent    string     `gorm:"size:255" json:"user_agent"`
+	Device       string     `gorm:"size:64" json:"device"`
+	CreatedAt    time.Time  `json:"created_at"`
+	LastActiveAt time.Time  `json:"last_active_at"`
+	RevokedAt    *time.Time `json:"revoked_at,omitempty"`
+}
+
+func (MemberSession) TableName() string { return "member_sessions" }
 
 // ViolationReview records a blocked URL submission for manual review. Lives in
 // the public frontend DB alongside members.

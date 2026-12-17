@@ -83,3 +83,5 @@ BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" python3 tests/int
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
   DWZ_E2E_PROJECT="$PROJECT" DWZ_E2E_COMPOSE_FILE="$COMPOSE_FILE" DWZ_E2E_ENV_FILE="$TMPDIR_E2E/.env" \
   python3 tests/integration/php_entry_test.py
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
+  python3 tests/integration/member_security_test.py

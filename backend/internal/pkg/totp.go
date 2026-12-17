@@ -10,12 +10,19 @@ import (
 
 // TOTP helpers for admin 2FA (RFC 6238, 30s window, 6 digits).
 
+func generateTotpKey(account string) (*otp.Key, error) {
+	if account == "" {
+		account = "member"
+	}
+	return totp.Generate(totp.GenerateOpts{
+		Issuer:      "dwz-shorturl",
+		AccountName: account,
+	})
+}
+
 // GenerateTotpSecret creates a new base32 TOTP secret for enrollment.
 func GenerateTotpSecret() (string, error) {
-	key, err := totp.Generate(totp.GenerateOpts{
-		Issuer:      "dwz-shorturl",
-		AccountName: "admin",
-	})
+	key, err := generateTotpKey("admin")
 	if err != nil {
 		return "", err
 	}

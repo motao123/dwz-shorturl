@@ -141,6 +141,28 @@ func (s *CronService) registerTasks() {
 	if _, err := s.cron.AddFunc("45 3 * * *", s.task("cleanup_audit_logs", func() { s.cleanupOldAuditLogs() })); err != nil {
 		s.logger.Error("failed to register audit-log cleanup task", zap.Error(err))
 	}
+
+	// Task 11: Prune member login-device rows after 180 days (matches the
+	// privacy policy retention statement). Runs daily at 03:50.
+	if _, err := s.cron.AddFunc("50 3 * * *", s.task("cleanup_member_sessions", func() { s.cleanupMemberSessions() })); err != nil {
+		s.logger.Error("failed to register member-session cleanup task", zap.Error(err))
+	}
+}
+
+// cleanupMemberSessions deletes member_sessions rows that have been revoked
+// or inactive for more than 180 days. Member JWTs live 24h, so an active row
+// untouched for 180 days can never back a valid token again.
+func (s *CronService) cleanupMemberSessions() {
+	if s.publicDB == nil {
+		return
+	}
+	cutoff := time.Now().AddDate(0, 0, -180)
+	res := s.publicDB.Exec("DELETE FROM member_sessions WHERE (revoked_at IS NOT NULL AND revoked_at < ?) OR (last_active_at < ?)", cutoff, cutoff)
+	if res.Error != nil {
+		s.logger.Warn("cleanup member_sessions failed", zap.Error(res.Error))
+		return
+	}
+	s.logger.Info("cleanup member_sessions completed", zap.Int64("deleted", res.RowsAffected))
 }
 
 // Retention defaults for analytics tables. Both are overridable at runtime via

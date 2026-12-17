@@ -15,11 +15,26 @@ import (
 // frontend cannot persist the token in the header (XSS-safer transport).
 const MemberTokenCookie = "dwz_member_token"
 
+// MemberSessionStore validates the per-login session identified by the token's
+// jti. Implemented by repository.MemberRepo. It is optional so tests and
+// deployments without a member DB keep working; tokens carrying a jti are
+// rejected when no store is wired (fail-closed).
+type MemberSessionStore interface {
+	TouchSession(sessionID string, memberID uint64) (bool, error)
+}
+
 // MemberAuth authenticates a public member via a member JWT (issued by the PHP
 // frontend on login). The token is read from the Authorization: Bearer header,
 // the X-Member-Token header, or the HttpOnly cookie. When getMember is provided
 // the member's token_version is verified so logged-out JWTs are rejected.
-func MemberAuth(getMember func(uint64) (*model.Member, error)) gin.HandlerFunc {
+// When sessions is provided, a jti-bearing token must also map to an active
+// (non-revoked) member_sessions row so single-device logout and admin forced
+// logout take effect immediately.
+func MemberAuth(getMember func(uint64) (*model.Member, error), sessions ...MemberSessionStore) gin.HandlerFunc {
+	var store MemberSessionStore
+	if len(sessions) > 0 {
+		store = sessions[0]
+	}
 	return func(c *gin.Context) {
 		tokenStr := c.GetHeader("X-Member-Token")
 		if tokenStr == "" {
@@ -52,8 +67,29 @@ func MemberAuth(getMember func(uint64) (*model.Member, error)) gin.HandlerFunc {
 				return
 			}
 		}
+		if claims.ID != "" {
+			if store == nil {
+				pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "invalid member token")
+				c.Abort()
+				return
+			}
+			active, err := store.TouchSession(claims.ID, claims.MemberID)
+			if err != nil {
+				// Fail closed: a DB outage must not silently resurrect a
+				// revoked device session.
+				pkg.Fail(c, http.StatusServiceUnavailable, pkg.CodeInternalError, "session check unavailable")
+				c.Abort()
+				return
+			}
+			if !active {
+				pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "member session revoked")
+				c.Abort()
+				return
+			}
+		}
 		c.Set("member_id", claims.MemberID)
 		c.Set("member_username", claims.Username)
+		c.Set("member_session_id", claims.ID)
 		c.Next()
 	}
 }
