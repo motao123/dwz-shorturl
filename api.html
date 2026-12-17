@@ -293,7 +293,63 @@ Referrer-Policy: no-referrer</code></pre>
       <tr><td><code>contact</code></td><td>否</td><td>联系方式，最多 128 字（用于反馈处理结果）</td></tr>
     </tbody>
   </table>
-  <p>请求头 <code>Accept: application/json</code> 或表单字段 <code>format=json</code> 时返回 JSON：<code>{"code":1,"msg":"举报已提交，我们将在 48 小时内复核","result":1,"data":{"duplicate":false,"id":12,"uid":"abc123"}}</code>；否则返回品牌化 HTML 结果页。业务错误码：<code>10001/10002</code> 目标缺失或格式错误、<code>10003</code> 违规类型无效、<code>10004</code> 文本超长、<code>10005</code> 频繁（HTTP 429）、<code>10020</code> 来源校验失败、<code>10026</code> 短链不存在（HTTP 404）。</p>
+  <p>请求头 <code>Accept: application/json</code> 或表单字段 <code>format=json</code> 时返回 JSON：<code>{"code":1,"msg":"举报已提交，我们将在 48 小时内复核","result":1,"data":{"duplicate":false,"id":12,"uid":"abc123","ticket":"K7Q2M4XZ6B3N5V7A"}}</code>；否则返回品牌化 HTML 结果页（页面同样展示查询编号）。业务错误码：<code>10001/10002</code> 目标缺失或格式错误、<code>10003</code> 违规类型无效、<code>10004</code> 文本超长、<code>10005</code> 频繁（HTTP 429）、<code>10020</code> 来源校验失败、<code>10026</code> 短链不存在（HTTP 404）。</p>
+  <p><code>ticket</code> 是 <b>16 位查询编号</b>（字符集 A-Z 2-7），举报人凭它查询处理结果，请提示用户妥善保存。同一 IP 对同一短码 24 小时内重复提交时返回同一条记录的编号。</p>
+
+  <h3>查询举报处理结果：<span class="method method-get">GET</span> report.php?ticket=&lt;查询编号&gt;</h3>
+  <p>凭提交举报时拿到的查询编号查询处理状态与结果。查询编号不区分大小写，可带连字符或空格。按 IP 限流 <b>30 次/10 分钟</b>。</p>
+  <p><b>隐私</b>：响应只包含处理结论与对外说明，<b>不会</b>返回举报人 IP、联系方式、详细说明与内部审核备注；也无法从查询编号反推举报人身份。</p>
+  <p>格式非法与查不到统一返回 <code>404</code> + <code>result 10027</code>（不区分二者，避免成为编号枚举探针）。<code>format=json</code> 或 <code>Accept: application/json</code> 时返回 JSON：</p>
+  <pre><code>{"code":1,"msg":"查询成功","result":1,"data":{"status":{
+  "ticket":"K7Q2M4XZ6B3N5V7A","uid":"abc123","reviewed":true,
+  "result":"removed","result_label":"已确认违规并处理",
+  "note":"已核实并停止该短链跳转","feedback_at":"2026-12-17 10:00:00",
+  "submitted_at":"2026-12-16 09:00:00"}}}</code></pre>
+  <p><code>result</code> 取值：<code>removed</code>（确认违规并处理）/ <code>dismissed</code>（未发现违规）/ <code>need_info</code>（需要补充信息），未回填时为空串且 <code>result_label</code> 为「处理中」。否则返回品牌化 HTML 结果页（直接浏览器打开 <code>/report.php?ticket=…</code>）。</p>
+  <p>纯 Go 部署（无 PHP 前台）可使用等价接口 <code>GET /public/api/report-status?ticket=&lt;查询编号&gt;</code>，响应字段与脱敏口径一致，同样按 IP 限流。</p>
+
+  <h3>管理端回填处理结果</h3>
+  <p><code>PUT /admin/api/violations/:id/feedback</code>（权限点 <code>violations.update</code>），请求体 <code>{"result":"removed","note":"处理说明","notify":false}</code>；返回 <code>feedback_result</code> / <code>notify_status</code> / <code>notify_error</code>，并写审计日志 <code>violation_feedback</code>。<code>notify=true</code> 时尝试给举报人发处理结果邮件：受 SMTP 配置与「同一举报 24 小时只通知一次」「每管理员 30 次/小时」限额控制，发送异步执行，失败只记状态不影响保存。仅当举报人留下了裸邮箱形式的联系方式才会发送。<code>GET /admin/api/violations/notification-status</code> 返回 <code>{"enabled":bool}</code> 说明 SMTP 是否可用。</p>
+
+  <h2>批量二维码导出：<span class="method method-post">POST</span> /admin/api/short-urls/qrcodes</h2>
+  <p>管理台勾选多条短链后批量生成二维码，打包为 ZIP 下载（每条短链一个 PNG，文件名即短码）。需要管理员登录与 <code>short_urls.read</code> 权限点；会员中心对应接口为 <code>POST /member/api/links/qrcodes</code>（仅导出本人名下的短链，其余 id 静默忽略）。机读规范见 <a href="./openapi.json"><code>openapi.json</code></a>。</p>
+  <table>
+    <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>ids</code></td><td>是</td><td>短链 ID 数组，去重后单次最多 <b>50</b> 条</td></tr>
+      <tr><td><code>size</code></td><td>否</td><td>边长 px，128–1024，默认 320</td></tr>
+      <tr><td><code>margin</code></td><td>否</td><td>静区边距（模块数），0–10，默认 2</td></tr>
+      <tr><td><code>foreground</code></td><td>否</td><td>前景色 <code>#RRGGBB</code>，默认 <code>#000000</code></td></tr>
+      <tr><td><code>background</code></td><td>否</td><td>背景色 <code>#RRGGBB</code>，默认 <code>#ffffff</code>；不得与前景色相同</td></tr>
+      <tr><td><code>level</code></td><td>否</td><td>纠错级别 <code>L</code>/<code>M</code>/<code>Q</code>/<code>H</code>，默认 <code>M</code>；含中心 Logo 建议 <code>H</code></td></tr>
+      <tr><td><code>logo</code></td><td>否</td><td>中心 Logo，<code>data:image/(png|jpeg|gif);base64,...</code> 或裸 base64，≤256KB、≤2048×2048。<b>不接受远程 URL</b>（传入 <code>http(s)://</code> 直接 422），服务端从不抓取外部图片</td></tr>
+    </tbody>
+  </table>
+  <p>成功响应 <code>Content-Type: application/zip</code>、<code>Content-Disposition: attachment; filename="qrcodes-YYYYMMDD-HHMMSS.zip"</code>。错误：<code>400/422</code> 参数或样式非法（含远程 Logo、同色前后景、越界尺寸）、<code>404</code> 选中的短链均不可用、<code>429</code> 触发速率限制（每链 1 个 token，计入 <code>rate_limit.batch_*</code> 预算）。导出动作计入审计日志（<code>short_url_qr_export</code>）。</p>
+
+  <h2>监控：备份与恢复演练状态（P2-3）</h2>
+  <p><code>GET /admin/api/monitor/backup</code>（权限点 <code>monitor.read</code>，只读，不触发任何 DDL）返回部署约定的备份目录与恢复演练状态；同样的内容也在 <code>GET /admin/api/monitor</code> 的 <code>backup</code> 字段里。响应只含<b>派生事实</b>，<b>不包含</b>备份目录或状态文件的绝对路径（最新备份只给文件名）。</p>
+  <pre><code>{"code":0,"msg":"success","data":{
+  "configured":true,"dir_available":true,
+  "backup_count":4,"total_size_bytes":4096,
+  "latest_at":"2026-12-17T03:00:00+08:00","latest_size_bytes":2048,
+  "latest_name":"dwz_admin-20261217-030000.sql.gz","age_hours":6,
+  "databases":["dwz_admin","dwz_public"],"max_age_hours":48,
+  "drill":{"status":"pass","at":"2026-12-16T11:00:00+08:00","duration_seconds":42,
+           "checked":["dwz_admin","dwz_public"],"message":"恢复演练通过（未触碰线上库）",
+           "age_days":1.2,"stale":false,"passed":true},
+  "alert_level":"ok","alerts":[]}}</code></pre>
+  <table>
+    <thead><tr><th>字段</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>backup_count</code> / <code>total_size_bytes</code></td><td>备份目录内 <code>&lt;db&gt;-&lt;YYYYMMDD&gt;-&lt;HHMMSS&gt;.sql.gz</code> 的数量与合计大小（<code>.part</code> 中间档不计）</td></tr>
+      <tr><td><code>latest_at</code> / <code>age_hours</code> / <code>latest_size_bytes</code></td><td>最新备份的时间、距今小时数与大小</td></tr>
+      <tr><td><code>databases</code></td><td>备份文件名里出现过的数据库前缀（可判断两个库是否都在备）</td></tr>
+      <tr><td><code>drill</code></td><td>最近一次恢复演练（<code>deploy/restore.sh --check</code> 写出的 <code>restore_drill.json</code>）：<code>status</code>（pass/fail）、<code>at</code>、<code>checked</code>（演练过的库）、<code>message</code>、<code>stale</code>、<code>passed</code>；从未演练时为 <code>null</code></td></tr>
+      <tr><td><code>alert_level</code> / <code>alerts</code></td><td><code>ok</code> / <code>warning</code> / <code>critical</code> 与逐条原因。critical：目录不可读、没有备份、最新备份超过 <code>max_age_hours</code>、演练失败；warning：尚无演练记录、演练结果超过 <code>drill_max_age_days</code></td></tr>
+    </tbody>
+  </table>
+  <p>相关配置（<code>backend/configs/config.yaml</code>）：<code>backup.dir</code>（默认 <code>/www/server/dwz-admin/backups</code>）、<code>backup.drill_status_file</code>（默认 <code>&lt;dir&gt;/restore_drill.json</code>）、<code>backup.max_age_hours</code>（默认 48）、<code>backup.drill_max_age_days</code>（默认 30）。</p>
 
   <h2>HTTP 状态码与业务错误码</h2>
 

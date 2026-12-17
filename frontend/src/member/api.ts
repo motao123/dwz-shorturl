@@ -556,3 +556,56 @@ export function revokeMemberSession(id: number): Promise<{ revoked: boolean }> {
 export function revokeOtherMemberSessions(): Promise<{ revoked: number }> {
   return go('/member/api/security/sessions/revoke-others', { method: 'POST', body: '{}' })
 }
+
+/** 二维码导出样式（与后端 pkg.QRCodeStyle 对齐） */
+export interface MemberQRCodeStyle {
+  /** 渲染边长 px，128–1024（默认 320） */
+  size?: number
+  /** 静区边距（模块数），0–10（默认 2） */
+  margin?: number
+  foreground?: string
+  background?: string
+  level?: 'L' | 'M' | 'Q' | 'H'
+  /** 中心 Logo：data URL 或裸 base64（仅 PNG/JPEG/GIF，≤256KB）；不接受远程 URL */
+  logo?: string
+}
+
+/**
+ * 批量导出二维码（ZIP，每链一个 PNG）。
+ * 只导出本人名下的短链：非本人的 id 被后端静默忽略，不会泄露存在性。
+ */
+export async function exportMemberLinkQRCodes(
+  ids: number[],
+  style: MemberQRCodeStyle = {}
+): Promise<Blob> {
+  const token = getMemberToken()
+  const res = await fetch('/member/api/links/qrcodes', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { 'X-Member-Token': token } : {})
+    },
+    credentials: 'same-origin',
+    body: JSON.stringify({ ids, ...style })
+  })
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error('登录状态已失效，请重新登录后再导出')
+    }
+    const body = await res.json().catch(() => null)
+    throw new Error(body?.msg || `二维码导出失败（${res.status}）`)
+  }
+  return res.blob()
+}
+
+/** 触发浏览器下载（二维码 ZIP 等二进制导出共用） */
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

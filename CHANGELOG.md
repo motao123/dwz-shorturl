@@ -3,6 +3,41 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## 未发布（P2 收尾批次）
+
+批量二维码导出、举报处理结果反馈、监控页备份与恢复演练展示。
+
+### 功能 — 批量二维码导出（P2-1）
+- 管理台短链列表与会员中心可勾选多条短链批量生成二维码并打包下载（ZIP，每条短链一个 PNG，文件名即短码）。
+- 接口：`POST /admin/api/short-urls/qrcodes`（权限点 `short_urls.read`）、`POST /member/api/links/qrcodes`（仅本人名下短链，非本人的 id 静默忽略且不泄露存在性）。响应 `application/zip` + `Content-Disposition: attachment`。
+- 自定义样式：`size` 128–1024（默认 320）、`margin` 0–10（默认 2）、`foreground`/`background`（`#RRGGBB`，两者不得相同）、`level`（`L/M/Q/H`，默认 `M`）、可选中心 `logo`。非法样式一律 `422`。
+- 中心 Logo 只接受请求体内联的 PNG/JPEG/GIF（data URL 或裸 base64，≤256KB、≤2048×2048，`Content-Type` + `image.DecodeConfig` 双重校验）；**不存在任何远程抓取逻辑**，`logo` 传 `http(s)://` 直接拒绝，不新增 SSRF 面。
+- 数量与限流：单次最多 50 条（去重后计），按管理员计费复用 `rate_limit.batch_*` 预算（每链 1 个 token），超限 `429`。
+- 前端共用 `QRCodeBatchDialog`：尺寸/边距/纠错级别/前后景色/Logo 与**本地实时预览**，Logo 只在本机读取不上传第三方；提交前用与后端同源的 `utils/qrCode.ts` 预校验。
+- 导出动作写审计日志（`short_url_qr_export`）。
+- 单测：Go `pkg/qrcode_test.go`、`service/qrcode_test.go`、`handler/qrcode_test.go`（13 类非法参数、上限、限流、ZIP 条目安全、会员越权隔离、路由权限绑定）；前端 `utils/__tests__/qrCode.spec.ts`、`api/__tests__/qrcodes.spec.ts`。
+
+### 功能 — 举报处理结果反馈（P2-2）
+- 违规审核处理完成后可回填对外可见的处理结果与说明，举报人凭查询编号自查，另可选邮件通知。
+- 新增列（幂等迁移 `add_violation_feedback.sql`）：`ticket`（16 位 base32 查询编号，`uniq_ticket`）、`feedback_result`（`removed`/`dismissed`/`need_info`）、`feedback_note`、`feedback_at`、`notify_status`（`pending`/`sent`/`failed`/`skipped`）、`notify_at`、`notify_error`。对外反馈与内部 `note` 严格分离，内部备注永不外泄。
+- 管理端 `PUT /admin/api/violations/:id/feedback`（`violations.update`）写入对外结果并可选触发通知，写操作记审计日志（`violation_feedback`）；`GET /admin/api/violations/notification-status`（`violations.read`）告知 SMTP 是否可用。
+- 举报人查询：PHP `GET /report.php?ticket=<编号>`（`format=json` 回 JSON），按 IP 限流 30 次/10 分钟；**只返回处理结论与对外说明，不返回举报人 IP、联系方式、详细说明与内部备注**；格式非法与查不到统一 404，避免变成编号枚举探针。
+- Go 侧 `GET /public/api/report-status?ticket=...`（同样限流、同样脱敏），供纯 Go 部署使用。
+- 可选邮件通知：`report.php` 提交时响应回传查询编号（HTML 结果页显式提示「请妥善保存」）；回填时勾选才发，受 SMTP 配置与「同一举报 24 小时只通知一次」+ 每管理员 30 次/小时限流控制；**发送在后台协程执行，失败只记录 `notify_status=failed`/`notify_error`，不影响审核主流程**。仅裸邮箱形式的联系方式会被当成收件人（含换行的值直接拒绝，防邮件头注入）。
+- 管理台违规列表新增「反馈 / 通知」列与「回填处理结果」弹窗（结果、对外说明、是否邮件通知；SMTP 未配置或举报人无可用邮箱时写明原因并禁用勾选）。
+- 迁移与门禁同步：`install.sql`、`deploy/scripts/init_public_db.sql`、`cmd/verify` schema guard（4 列）、`deploy/selfcheck.sh`（关键迁移 10→11 项、关键列 13→17 项）、`deploy/ci_migrate_drill.sh`（列断言 + 存量库删除重建演练）、迁移注册表测试（顺序契约 + DDL 断言）。
+- 单测：Go `service/violation_feedback_test.go`、`handler/violation_feedback_test.go`；PHP `tests/php/function_test.php` 20 项；`tests/integration/php_entry_test.py` 举报查询闭环；前端 `utils/__tests__/violationFeedback.spec.ts`、`api/__tests__/violations.spec.ts`。
+
+### 功能 — 监控页备份与恢复演练展示（P2-3）
+- 系统监控页新增「备份与恢复演练」卡片：最近备份时间与相对年龄、最近备份大小、备份数量与合计大小、覆盖库、新鲜度阈值、最近恢复演练结果与演练时间；缺失/过期/演练失败时给出明确告警横幅，卡片标题旁有状态标签（正常 / 需关注 / 需处理）。
+- 后端 `GET /admin/api/monitor/backup`（权限点 `monitor.read`），数据也并入 `GET /admin/api/monitor` 的 `backup` 字段，只读主机检查，不触发任何 DDL 或写操作。
+- **只展示派生事实**：备份目录与状态文件的绝对路径（`backup.dir`、`drill_status_file`）永不出现在响应里；最新备份只回文件名，不回乡路径。
+- 数据来源遵循部署约定：`deploy/backup.sh` 产出的 `<db>-<YYYYMMDD>-<HHMMSS>.sql.gz`（`.part` 中间档被忽略），以及新增的 **`deploy/restore.sh --check` 演练状态文件** `<备份目录>/restore_drill.json`（单行 JSON：`status`/`at`/`duration_seconds`/`checked`/`message`；原子写入，只记录最近一次整体演练，`--file` 定点验证不改写它，避免把整体演练结论洗白）。也兼容旧的 `key=value` 单行文件。
+- 告警口径：备份目录不可读 / 没有备份 / 最近备份超过 `backup.max_age_hours`（默认 48）/ 演练失败 → `critical`；尚未有演练记录 / 演练结果超过 `backup.drill_max_age_days`（默认 30）→ `warning`。
+- 新增配置项 `backup.dir`、`backup.drill_status_file`、`backup.max_age_hours`、`backup.drill_max_age_days`（`config.example.yaml` 已补），空值走部署默认值 `/www/server/dwz-admin/backups`。
+- 单测：Go `service/backup_test.go`（健康/目录缺失/空目录/备份过期/演练失败与过期/演练缺失/`key=value` 回退/文件名解析/默认值，含「响应不含绝对路径」断言）与 `handler/backup_status_test.go`（卡片响应、告警与路径脱敏、无读值器时 200 返回 null、路由权限绑定）；前端 `utils/__tests__/backupStatus.spec.ts`（12 项）与 `api/__tests__/monitor.spec.ts`；UI 回归 `tests/ui/browser_regression.py` 新增 6 项卡片断言（含「不展示备份目录绝对路径」）。
+- 门禁：`deploy/selfcheck.sh` 增加演练状态文件检查；`deploy/ci_backup_drill.sh` 断言演练确实写出状态文件、内容为 pass 且不含口令或绝对路径；`openapi.json` 重新生成（新增 `/admin/api/monitor/backup`）。
+
 ## v1.1.6 — 2026-12-17
 
 会员账号安全：两步验证（TOTP + 一次性恢复码）与登录设备/会话管理，Go 会员 API 与 PHP 前台共享同一套会话及二次验证策略。

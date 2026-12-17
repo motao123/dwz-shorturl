@@ -168,8 +168,12 @@ func main() {
 		WithSuperAdminChecker(userSvc.IsSuperAdmin)
 	domainSvc := service.NewDomainService(domainRepo)
 	memberSvc := service.NewMemberService(memberRepo).WithPurge(repository.NewMemberPurgeRepo(db, publicDB), zapLogger)
-	violationSvc := service.NewViolationService(violationRepo)
-	monitorSvc := service.NewMonitorService(db, rdb, clickQueue, cronSvc, zapLogger)
+	violationSvc := service.NewViolationService(violationRepo).WithNotifier(emailSvc, zapLogger)
+	// P2-3: backup/restore-drill status card. The reader never returns the
+	// absolute directory to clients; it only derives age/size/count facts.
+	backupReader := service.NewBackupStatusReader(
+		cfg.Backup.Dir, cfg.Backup.DrillStatusFile, cfg.Backup.MaxAgeHours, cfg.Backup.DrillMaxAgeDays)
+	monitorSvc := service.NewMonitorService(db, rdb, clickQueue, cronSvc, zapLogger).WithBackupReader(backupReader)
 	webhookSvc := service.NewWebhookService(webhookRepo, zapLogger)
 	memberApiSvc := service.NewMemberApiService(shortUrlRepo, wjoyLogRepo, memberRepo, db, emailSvc, shortUrlSvc)
 	todoSvc := service.NewTodoService(db, violationRepo, domainRepo, memberRepo)
@@ -233,7 +237,7 @@ func main() {
 		Redirect:  handler.NewRedirectHandler(shortUrlSvc, rdb, db, zapLogger, clickQueue),
 		Domain:    handler.NewDomainHandler(domainSvc, auditSvc),
 		Member:    handler.NewMemberHandler(memberSvc, auditSvc),
-		Violation: handler.NewViolationHandler(violationSvc, auditSvc),
+		Violation: handler.NewViolationHandler(violationSvc, auditSvc).WithLimiter(rateLimiter),
 		Monitor:   handler.NewMonitorHandler(monitorSvc, auditSvc),
 		Webhook:   handler.NewWebhookHandler(webhookSvc, auditSvc),
 		MemberApi: handler.NewMemberApiHandler(memberApiSvc),

@@ -17,6 +17,13 @@ type ViolationRepo interface {
 	Delete(id uint64) error
 	MarkReviewedBatch(ids []uint64, note string) (int64, error)
 	DeleteBatch(ids []uint64) (int64, error)
+	// FindByTicket looks a report up by its reporter-facing query code.
+	FindByTicket(ticket string) (*model.ViolationReview, error)
+	// SetFeedback stores the outward answer to the reporter and, when an email
+	// notification was requested, the notification state.
+	SetFeedback(id uint64, result, note string, notifyStatus, notifyError string) error
+	// MarkNotified records the final outcome of the optional email step.
+	MarkNotified(id uint64, status, errMsg string) error
 }
 
 type violationRepo struct {
@@ -99,6 +106,56 @@ func (r *violationRepo) MarkReviewedBatch(ids []uint64, note string) (int64, err
 		"note":        note,
 	})
 	return res.RowsAffected, res.Error
+}
+
+// FindByTicket resolves a report by its random query ticket. An empty ticket
+// never matches: the column is NULL for legacy rows and for non-report rows.
+func (r *violationRepo) FindByTicket(ticket string) (*model.ViolationReview, error) {
+	if r.db == nil || ticket == "" {
+		return nil, gorm.ErrRecordNotFound
+	}
+	var v model.ViolationReview
+	if err := r.db.Where("ticket = ?", ticket).First(&v).Error; err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// SetFeedback writes the reporter-facing feedback. A blank result clears the
+// feedback (and its timestamp) so an admin can retract an answer.
+func (r *violationRepo) SetFeedback(id uint64, result, note string, notifyStatus, notifyError string) error {
+	if r.db == nil {
+		return nil
+	}
+	now := time.Now()
+	updates := map[string]interface{}{
+		"feedback_result": result,
+		"feedback_note":   note,
+		"notify_status":   notifyStatus,
+		"notify_error":    notifyError,
+	}
+	if result == "" {
+		updates["feedback_at"] = nil
+	} else {
+		updates["feedback_at"] = now
+	}
+	if notifyStatus != "" {
+		updates["notify_at"] = now
+	}
+	return r.db.Model(&model.ViolationReview{}).Where("id = ?", id).Updates(updates).Error
+}
+
+// MarkNotified records the outcome of the (asynchronous) email notification so
+// the admin list can show sent / failed / skipped.
+func (r *violationRepo) MarkNotified(id uint64, status, errMsg string) error {
+	if r.db == nil {
+		return nil
+	}
+	return r.db.Model(&model.ViolationReview{}).Where("id = ?", id).Updates(map[string]interface{}{
+		"notify_status": status,
+		"notify_error":  errMsg,
+		"notify_at":     time.Now(),
+	}).Error
 }
 
 func (r *violationRepo) DeleteBatch(ids []uint64) (int64, error) {

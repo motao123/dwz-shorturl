@@ -164,17 +164,17 @@ if cid=$(dc ps -q mysql 2>/dev/null | head -1) && [ -n "$cid" ]; then
     dc exec -T -e DWZ_SQL="$1" mysql sh -c \
       'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --default-character-set=utf8mb4 -uroot -N -B "$MYSQL_DATABASE" -e "$DWZ_SQL"' 2>/dev/null | tr -d '\r' || true
   }
-  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql','add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_audit_log_retention.sql','add_link_limits.sql','php/add_member_security.sql')")
-  if [ "$mig" = "10" ]; then
-    pass "关键迁移均已记录（10/10）"
+  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql','add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_violation_feedback.sql','add_audit_log_retention.sql','add_link_limits.sql','php/add_member_security.sql')")
+  if [ "$mig" = "11" ]; then
+    pass "关键迁移均已记录（11/11）"
   else
-    fail "关键迁移缺失（$mig/10）：请运行 backend/cmd/migrate -config <backend config> -migrations backend/migrations"
+    fail "关键迁移缺失（$mig/11）：请运行 backend/cmd/migrate -config <backend config> -migrations backend/migrations"
   fi
-  cols=$(db_q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='webhooks' AND COLUMN_NAME='secret_rotated_at') OR (TABLE_NAME='short_urls' AND COLUMN_NAME IN ('claim_token_hash','start_at','max_visits','visit_count')) OR (TABLE_NAME='violation_reviews' AND COLUMN_NAME IN ('uid','detail','contact')) OR (TABLE_NAME='members' AND COLUMN_NAME IN ('totp_secret','totp_enabled','totp_recovery_codes','totp_enabled_at')) OR (TABLE_NAME='member_sessions' AND COLUMN_NAME='session_id'))")
-  if [ "$cols" = "13" ]; then
-    pass "Webhook/游客认领/举报/链接限制/会员两步验证与会话字段齐全（13/13）"
+  cols=$(db_q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='webhooks' AND COLUMN_NAME='secret_rotated_at') OR (TABLE_NAME='short_urls' AND COLUMN_NAME IN ('claim_token_hash','start_at','max_visits','visit_count')) OR (TABLE_NAME='violation_reviews' AND COLUMN_NAME IN ('uid','detail','contact','ticket','feedback_result','feedback_note','notify_status')) OR (TABLE_NAME='members' AND COLUMN_NAME IN ('totp_secret','totp_enabled','totp_recovery_codes','totp_enabled_at')) OR (TABLE_NAME='member_sessions' AND COLUMN_NAME='session_id'))")
+  if [ "$cols" = "17" ]; then
+    pass "Webhook/游客认领/举报反馈/链接限制/会员两步验证与会话字段齐全（17/17）"
   else
-    fail "关键列缺失（$cols/13）：请执行迁移"
+    fail "关键列缺失（$cols/17）：请执行迁移"
   fi
 else
   warn "未找到 mysql 容器，跳过数据库迁移检查"
@@ -244,6 +244,20 @@ elif [ -d "$BACKUP_DIR" ]; then
   fi
 else
   warn "备份目录 $BACKUP_DIR 不存在：请按 README 配置 deploy/backup.sh 与定时任务"
+fi
+
+# ---------- 8b. 恢复演练状态文件（P2-3） ----------
+# 后台「系统监控」的备份卡片读这份文件展示最近一次演练结果。缺失时卡片会
+# 给出「尚未找到恢复演练记录」的提醒（不是失败），所以这里只做 WARN 级检查。
+DRILL_STATUS_FILE="${DRILL_STATUS_FILE:-$BACKUP_DIR/restore_drill.json}"
+if [ -n "$BACKUP_DIR" ] && [ -f "$DRILL_STATUS_FILE" ]; then
+  if grep -q '"status"[[:space:]]*:[[:space:]]*"pass"' "$DRILL_STATUS_FILE" 2>/dev/null; then
+    pass "最近恢复演练结果为通过（restore_drill.json）"
+  else
+    warn "最近恢复演练结果不是通过：请查看 $DRILL_STATUS_FILE 并重新运行 deploy/restore.sh --check"
+  fi
+elif [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
+  warn "未找到恢复演练状态文件：请运行 deploy/restore.sh --check（后台监控卡片会提示「尚未找到恢复演练记录」）"
 fi
 
 # ---------- 9. 版本信息（仅供参考） ----------

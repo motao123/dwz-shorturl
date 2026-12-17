@@ -60,6 +60,18 @@ func (h *MonitorHandler) RunTask(c *gin.Context) {
 	pkg.Success(c, gin.H{"task": req.Name, "ran": ok})
 }
 
+// BackupStatus reports the newest database backup and the last restore drill
+// result (P2-3). Read-only host inspection, gated by monitor.read; the response
+// carries derived facts only — never the absolute backup path.
+func (h *MonitorHandler) BackupStatus(c *gin.Context) {
+	status, err := h.svc.Status()
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "backup status query failed")
+		return
+	}
+	pkg.Success(c, status.Backup)
+}
+
 // PartitionStatus reports the click_logs partition coverage and health without
 // running any DDL. It is safe to poll.
 func (h *MonitorHandler) PartitionStatus(c *gin.Context) {

@@ -552,6 +552,19 @@
         ]
       }
     },
+    "/admin/api/monitor/backup": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/monitor/backup",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/admin/api/monitor/ensure-partitions": {
       "post": {
         "responses": {
@@ -765,6 +778,19 @@
           }
         },
         "summary": "POST /admin/api/short-urls/import",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/qrcodes": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/short-urls/qrcodes",
         "tags": [
           "short-urls"
         ]
@@ -1235,6 +1261,19 @@
         ]
       }
     },
+    "/admin/api/violations/notification-status": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/violations/notification-status",
+        "tags": [
+          "violations"
+        ]
+      }
+    },
     "/admin/api/violations/{id}": {
       "delete": {
         "parameters": [
@@ -1253,6 +1292,29 @@
           }
         },
         "summary": "DELETE /admin/api/violations/{id}",
+        "tags": [
+          "violations"
+        ]
+      }
+    },
+    "/admin/api/violations/{id}/feedback": {
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "PUT /admin/api/violations/{id}/feedback",
         "tags": [
           "violations"
         ]
@@ -1711,6 +1773,19 @@
         ]
       }
     },
+    "/member/api/links/qrcodes": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/links/qrcodes",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
     "/member/api/links/renew-expiring": {
       "post": {
         "responses": {
@@ -1980,6 +2055,19 @@
         ]
       }
     },
+    "/public/api/report-status": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /public/api/report-status",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/public/api/short-urls": {
       "get": {
         "responses": {
@@ -2129,8 +2217,50 @@
       }
     },
     "/report.php": {
+      "get": {
+        "description": "凭提交举报时拿到的 16 位查询编号查询处理状态与结果（不区分大小写，可带连字符/空格）。只返回处理结论与对外说明，绝不返回举报人 IP、联系方式、详细说明与内部审核备注。格式非法与查不到统一返回 404，避免成为编号枚举探针。按 IP 限流 30 次/10 分钟；交付 HTML 结果页（query 带 format=json 时返回 JSON）。",
+        "parameters": [
+          {
+            "description": "16 位查询编号（[A-Z2-7]，不区分大小写）",
+            "in": "query",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
+            "description": "返回 JSON（json 时以 application/json 返回）",
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Error response"
+          },
+          "429": {
+            "description": "Error response"
+          }
+        },
+        "summary": "查询举报处理结果（凭查询编号）",
+        "tags": [
+          "public",
+          "php"
+        ]
+      },
       "post": {
-        "description": "按 IP 限流 10 次/小时；同 IP 对同一短码 24 小时内去重；成功进入管理台违规审核列表（source=report）。支持 Accept: application/json 返回 JSON，否则返回品牌化 HTML 结果页。",
+        "description": "按 IP 限流 10 次/小时；同 IP 对同一短码 24 小时内去重；成功进入管理台违规审核列表（source=report）。响应带 16 位查询编号 ticket（举报人凭它自查处理结果）。支持 Accept: application/json 返回 JSON，否则返回品牌化 HTML 结果页。",
         "requestBody": {
           "content": {
             "application/x-www-form-urlencoded": {

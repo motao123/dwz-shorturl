@@ -26,6 +26,8 @@ type MonitorService interface {
 	PreviewEnsurePartitions(months int) (*PartitionReconcileResult, error)
 	// PartitionStatus reports the click_logs partition coverage (read-only).
 	PartitionStatus() (*PartitionStatus, error)
+	// WithBackupReader attaches the backup/drill status reader (P2-3).
+	WithBackupReader(r *BackupStatusReader) MonitorService
 }
 
 type MonitorStatus struct {
@@ -39,6 +41,10 @@ type MonitorStatus struct {
 	// Partitions reports click_logs monthly partition coverage so an operator
 	// can see at a glance whether the maintenance task is keeping up.
 	Partitions *PartitionStatus `json:"partitions"`
+	// Backup reports the newest database backup and the last restore drill
+	// result, read from the deployment's backup directory (P2-3). The absolute
+	// path is never included.
+	Backup *BackupStatus `json:"backup,omitempty"`
 }
 
 type DBStatus struct {
@@ -79,6 +85,10 @@ type monitorService struct {
 	queue     ClickQueueStats
 	cron      *CronService
 	logger    *zap.Logger
+	// backups reads the deployment backup directory / drill status file. Nil
+	// disables the backup card (Status then omits it) so deployments without a
+	// backup directory on this host are unaffected.
+	backups *BackupStatusReader
 }
 
 // ClickQueueStats is the minimal interface the monitor needs from the click
@@ -96,6 +106,12 @@ func NewMonitorService(db *gorm.DB, rdb *redis.Client, queue ClickQueueStats, cr
 		cron:      cron,
 		logger:    logger,
 	}
+}
+
+// WithBackupReader attaches the backup/drill status reader (P2-3).
+func (s *monitorService) WithBackupReader(r *BackupStatusReader) MonitorService {
+	s.backups = r
+	return s
 }
 
 func (s *monitorService) RunTask(name string) (bool, error) {
@@ -219,6 +235,12 @@ func (s *monitorService) Status() (*MonitorStatus, error) {
 				ConsecutiveFailures: failures,
 			},
 		}
+	}
+
+	// Backup / restore drill status (P2-3). read-only host inspection; a failure
+	// is reported inside the card, never as a monitor error.
+	if s.backups != nil {
+		status.Backup = s.backups.Status()
 	}
 
 	return status, nil

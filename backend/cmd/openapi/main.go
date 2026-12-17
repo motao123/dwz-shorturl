@@ -177,7 +177,7 @@ func phpOperations() map[string]map[string]any {
 	reportPost := operation{
 		Tags:        []string{"public", "php"},
 		Summary:     "违法信息举报（写入违规审核队列）",
-		Description: "按 IP 限流 10 次/小时；同 IP 对同一短码 24 小时内去重；成功进入管理台违规审核列表（source=report）。支持 Accept: application/json 返回 JSON，否则返回品牌化 HTML 结果页。",
+		Description: "按 IP 限流 10 次/小时；同 IP 对同一短码 24 小时内去重；成功进入管理台违规审核列表（source=report）。响应带 16 位查询编号 ticket（举报人凭它自查处理结果）。支持 Accept: application/json 返回 JSON，否则返回品牌化 HTML 结果页。",
 		RequestBody: formBody(map[string]any{
 			"target":  strProp("被举报短链地址或 6-8 位短码"),
 			"reason":  map[string]any{"type": "string", "enum": []string{"赌博博彩", "色情低俗", "暴恐内容", "诈骗钓鱼", "木马病毒", "盗版侵权", "其他违法"}},
@@ -187,11 +187,24 @@ func phpOperations() map[string]map[string]any {
 		}, []string{"target", "reason"}),
 		Responses: errorResponses("400", "403", "404", "429"),
 	}
+	reportGet := operation{
+		Tags:    []string{"public", "php"},
+		Summary: "查询举报处理结果（凭查询编号）",
+		Description: "凭提交举报时拿到的 16 位查询编号查询处理状态与结果（不区分大小写，可带连字符/空格）。" +
+			"只返回处理结论与对外说明，绝不返回举报人 IP、联系方式、详细说明与内部审核备注。" +
+			"格式非法与查不到统一返回 404，避免成为编号枚举探针。按 IP 限流 30 次/10 分钟；" +
+			"交付 HTML 结果页（query 带 format=json 时返回 JSON）。",
+		Parameters: []parameter{
+			{Name: "ticket", In: "query", Required: true, Description: "16 位查询编号（[A-Z2-7]，不区分大小写）", Schema: map[string]any{"type": "string", "maxLength": 32}},
+			{Name: "format", In: "query", Description: "返回 JSON（json 时以 application/json 返回）", Schema: map[string]any{"type": "string", "enum": []string{"json"}}},
+		},
+		Responses: errorResponses("404", "429"),
+	}
 	return map[string]map[string]any{
 		"/api.php":    {"post": apiPost},
 		"/batch.php":  {"post": batchPost},
 		"/do.php":     {"get": doGet},
-		"/report.php": {"post": reportPost},
+		"/report.php": {"post": reportPost, "get": reportGet},
 	}
 }
 

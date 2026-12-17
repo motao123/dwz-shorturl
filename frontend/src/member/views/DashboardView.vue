@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDialog.vue'
+import QRCodeBatchDialog, { type QRBatchPayload } from '@/components/QRCodeBatchDialog.vue'
 import SecurityPanel from '../components/SecurityPanel.vue'
 import { Link, Refresh, Delete, CopyDocument, Sunny, Moon, ArrowDown } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
@@ -27,6 +28,7 @@ import {
   getSummary,
   getOverview,
   exportLinksCsv,
+  exportMemberLinkQRCodes,
   renewExpiring,
   batchOperateLinks,
   claimLinks,
@@ -342,6 +344,7 @@ async function openStats(uid: string) {
 const qrVisible = ref(false)
 const qrUrl = ref('')
 const qrBox = ref<HTMLElement>()
+
 
 const expiryVisible = ref(false)
 const expiryLink = ref<MemberLink | null>(null)
@@ -757,6 +760,20 @@ async function handleRenewExpiring() {
 
 /* ---------------- 分组 / 批量操作 ---------------- */
 const selectedIds = ref<number[]>([])
+/* ---------------- 批量二维码导出 ---------------- */
+const qrBatchVisible = ref(false)
+const qrBatchPreview = computed(() => {
+  const first = rows.value.find((r) => selectedIds.value.includes(r.id))
+  return first ? first.short_url || buildShortUrl(first.uid) : ''
+})
+function openQrBatch() {
+  if (!selectedIds.value.length) return
+  qrBatchVisible.value = true
+}
+function exportQrBatch(payload: QRBatchPayload): Promise<Blob> {
+  return exportMemberLinkQRCodes(selectedIds.value, payload)
+}
+
 const batchBusy = ref(false)
 
 function handleSelectionChange(selection: MemberLink[]) {
@@ -1140,6 +1157,7 @@ onMounted(async () => {
         </div>
         <div v-if="selectedIds.length" class="batch-bar" role="region" aria-label="批量操作">
           <span class="batch-bar__count">已选 <b class="mono">{{ selectedIds.length }}</b> 条</span>
+          <el-button size="small" @click="openQrBatch">导出二维码</el-button>
           <el-button size="small" :loading="batchBusy" @click="handleBatchGroup">批量改分组</el-button>
           <el-button size="small" :loading="batchBusy" @click="handleBatchRenew">批量续期 30 天</el-button>
           <el-button size="small" type="danger" plain :loading="batchBusy" @click="handleBatchDelete">批量删除</el-button>
@@ -1487,6 +1505,13 @@ onMounted(async () => {
         <el-button type="primary" @click="downloadQr">下载{{ qrFormat === 'svg' ? ' SVG' : '图片' }}</el-button>
       </template>
     </el-dialog>
+
+    <QRCodeBatchDialog
+      v-model="qrBatchVisible"
+      :ids="selectedIds"
+      :preview-url="qrBatchPreview"
+      :exporter="exportQrBatch"
+    />
 
     <el-dialog v-model="expiryVisible" title="修改有效期" width="360px" align-center>
       <el-form label-position="top">
