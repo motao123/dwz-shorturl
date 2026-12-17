@@ -3,6 +3,29 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.1.3 — 2026-12-17
+
+举报闭环、双路径状态码统一、OpenAPI 机读规范同步、管理台移动端与无障碍改进，以及 CI 依赖漏洞/浏览器回归门禁。
+
+### 功能
+- **违法举报闭环**：`report.html` 增加在线举报表单，`report.php` 校验短链（支持完整短链、`/r/<code>`、`/do.php?uid=` 与裸短码）后写入 `violation_reviews`（`source=report`，新增 `uid` / `detail` / `contact` 字段与索引），支持 JSON/品牌化 HTML 两种响应；按 IP 限流 10 次/小时、同 IP 同短码 24 小时去重、隐藏蜜罐防刷、跨站 Origin 拒绝；管理台「违规审核」新增来源标签、被举报短码、举报详情与联系方式列，并新增移动端卡片视图。
+- **`api.html` / `openapi.json` 文档同步**：`cmd/openapi` 扩展为同时生成 Go 路由与 PHP 前台入口（`api.php` / `batch.php` / `do.php` / `report.php`）的 OpenAPI 3.0 规范，自动声明路径参数、请求体与错误响应，版本号取自 `frontend/package.json`；`openapi.json` 随站点对外提供（`/openapi.json`），CI 生成后与仓库文件 diff，漂移即阻断。
+
+### 修复 / 一致性
+- PHP `do.php` 对禁用 / 已删除短链由 404「短链不存在」改为 410「这个短链已被停用」，与 Go 跳转路径的状态码和文案完全一致；集成测试由宽松断言收紧为精确断言。
+
+### 样式 / 体验 / 无障碍
+- 管理台移动端：≤640px 侧栏改为抽屉覆盖层（遮罩/菜单点击自动收起），工具栏与表单单列化；短链列表与违规审核新增移动端卡片视图（保留勾选、批量计数与全部行操作），表单栅格在窄屏折为单列。
+- 无障碍：管理台新增「跳到主内容」链接与 `#main-content` 主内容地标、主导航 aria-label、按钮可访问名称校验；侧栏页脚版本号改为构建期注入（此前硬编码 v1.1.0）；危险操作（配置回滚、删除用户/域名/注册用户）统一走 `confirmDanger`（红色确认按钮、禁止点遮罩误关、区分取消与关闭）。
+- 响应头：nginx 新增 `Cross-Origin-Opener-Policy: same-origin`、`X-Permitted-Cross-Domain-Policies: none`；管理台/会员中心入口 HTML 设 `Cache-Control: no-cache`，带内容哈希的静态资源保持 30 天缓存，避免发布后旧入口引用已删除 chunk。
+
+### 安全 / 供应链 / CI
+- GitHub `test-gate` 新增 Go `govulncheck`、前端 `npm audit`、`openapi.json` 一致性检查，并在 frontend job 中安装 Playwright 后自动运行 59 项浏览器回归；CNB `test-gate` 同步加入 `govulncheck`、`npm audit` 与 `openapi.json` 一致性检查。
+- 浏览器回归从本地 `.workbuddy/verify` 迁移进仓库 `tests/ui/browser_regression.py`（路径/浏览器可配置，不再依赖本机绝对路径），新增管理台无障碍、移动抽屉侧栏、移动短链卡片与举报字段渲染断言（48 → 59 项）。
+
+### 迁移
+- 新增 `add_violation_report_fields.sql`：为 `violation_reviews` 幂等添加 `uid` / `detail` / `contact` 列与 `idx_uid` 索引；`deploy/ci_migrate_drill.sh` 与迁移注册表契约测试同步覆盖。
+
 ## v1.1.2 — 2026-12-17
 
 测试补强与构建供应链加固：补齐 PHP 前台入口 HTTP 级集成测试并修复其发现的两处缺陷，固定 Go 工具链到 1.26.12，全栈 E2E 接入 GitHub Actions 自动执行。
