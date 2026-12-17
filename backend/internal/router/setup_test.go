@@ -1,0 +1,130 @@
+package router
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"dwz-admin/internal/config"
+	"dwz-admin/internal/handler"
+	"dwz-admin/internal/repository"
+
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+)
+
+// newWiredEngine exercises the real Setup() route table with zero-value
+// handlers. Every protected route must reject an anonymous request in the
+// middleware chain before the (nil-dependency) handler body is reached.
+func newWiredEngine(t *testing.T) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	handlers := &Handlers{
+		Auth:      &handler.AuthHandler{},
+		ShortUrl:  &handler.ShortUrlHandler{},
+		User:      &handler.UserHandler{},
+		Role:      &handler.RoleHandler{},
+		Stats:     &handler.StatsHandler{},
+		Config:    &handler.ConfigHandler{},
+		Audit:     &handler.AuditHandler{},
+		ApiKey:    &handler.ApiKeyHandler{},
+		Redirect:  &handler.RedirectHandler{},
+		Domain:    &handler.DomainHandler{},
+		Member:    &handler.MemberHandler{},
+		Violation: &handler.ViolationHandler{},
+		Monitor:   &handler.MonitorHandler{},
+		Webhook:   &handler.WebhookHandler{},
+		MemberApi: &handler.MemberApiHandler{},
+		Metrics:   &handler.MetricsHandler{},
+		Todo:      &handler.TodoHandler{},
+	}
+	Setup(engine, handlers,
+		func(uint64) ([]string, error) { return nil, nil },
+		zap.NewNop(),
+		&config.Config{},
+		repository.NewApiKeyRepo(nil),
+		nil,
+		repository.NewMemberRepo(nil),
+		nil,
+	)
+	return engine
+}
+
+func TestSetupRegistersSecuritySensitiveRoutes(t *testing.T) {
+	engine := newWiredEngine(t)
+	routes := map[string]bool{}
+	for _, r := range engine.Routes() {
+		routes[r.Method+" "+r.Path] = true
+	}
+	if len(routes) < 60 {
+		t.Fatalf("registered %d routes, want >= 60 (Setup wiring may be truncated)", len(routes))
+	}
+	want := []string{
+		"GET /health",
+		"GET /r/:code",
+		"POST /r/:code",
+		"POST /public/api/short-urls",
+		"GET /public/api/short-urls",
+		"GET /public/api/short-urls/:uid",
+		"POST /public/api/short-urls/:uid/renew",
+		"DELETE /public/api/short-urls/:uid",
+		"GET /member/api/overview",
+		"POST /member/api/links/claim",
+		"POST /member/api/links/batch-action",
+		"POST /admin/api/auth/login",
+		"POST /admin/api/auth/refresh",
+		"POST /admin/api/auth/logout",
+		"GET /admin/api/todo",
+		"GET /admin/api/configs/history",
+		"POST /admin/api/configs/history/:id/rollback",
+		"POST /admin/api/api-keys/:id/rotate",
+		"PUT /admin/api/api-keys/:id/ips",
+		"POST /admin/api/webhooks/:id/rotate-secret",
+		"POST /admin/api/violations/batch-review",
+	}
+	for _, route := range want {
+		if !routes[route] {
+			t.Errorf("route %q is not registered", route)
+		}
+	}
+}
+
+func TestSetupMiddlewareRejectsAnonymousAccess(t *testing.T) {
+	engine := newWiredEngine(t)
+	cases := []struct {
+		method string
+		path   string
+		body   string
+		want   int
+	}{
+		{http.MethodGet, "/health", "", http.StatusOK},
+		{http.MethodGet, "/admin/api/auth/me", "", http.StatusUnauthorized},
+		{http.MethodGet, "/admin/api/short-urls", "", http.StatusUnauthorized},
+		{http.MethodGet, "/admin/api/configs", "", http.StatusUnauthorized},
+		{http.MethodPut, "/admin/api/configs", `{}`, http.StatusUnauthorized},
+		{http.MethodGet, "/admin/api/monitor", "", http.StatusUnauthorized},
+		{http.MethodGet, "/admin/api/todo", "", http.StatusUnauthorized},
+		{http.MethodGet, "/member/api/me", "", http.StatusUnauthorized},
+		{http.MethodGet, "/member/api/links", "", http.StatusUnauthorized},
+		{http.MethodPost, "/member/api/links/claim", `{"links":[]}`, http.StatusUnauthorized},
+		{http.MethodGet, "/public/api/short-urls", "", http.StatusUnauthorized},
+		{http.MethodPost, "/public/api/short-urls", `{}`, http.StatusUnauthorized},
+		{http.MethodPost, "/admin/api/auth/login", `{bad-json`, http.StatusBadRequest},
+		{http.MethodGet, "/does-not-exist", "", http.StatusNotFound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			if tc.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
+			engine.ServeHTTP(w, req)
+			if w.Code != tc.want {
+				t.Fatalf("status = %d, want %d; body=%s", w.Code, tc.want, w.Body.String())
+			}
+		})
+	}
+}
