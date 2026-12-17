@@ -295,6 +295,22 @@ Referrer-Policy: no-referrer</code></pre>
   </table>
   <p>请求头 <code>Accept: application/json</code> 或表单字段 <code>format=json</code> 时返回 JSON：<code>{"code":1,"msg":"举报已提交，我们将在 48 小时内复核","result":1,"data":{"duplicate":false,"id":12,"uid":"abc123"}}</code>；否则返回品牌化 HTML 结果页。业务错误码：<code>10001/10002</code> 目标缺失或格式错误、<code>10003</code> 违规类型无效、<code>10004</code> 文本超长、<code>10005</code> 频繁（HTTP 429）、<code>10020</code> 来源校验失败、<code>10026</code> 短链不存在（HTTP 404）。</p>
 
+  <h2>批量二维码导出：<span class="method method-post">POST</span> /admin/api/short-urls/qrcodes</h2>
+  <p>管理台勾选多条短链后批量生成二维码，打包为 ZIP 下载（每条短链一个 PNG，文件名即短码）。需要管理员登录与 <code>short_urls.read</code> 权限点；会员中心对应接口为 <code>POST /member/api/links/qrcodes</code>（仅导出本人名下的短链，其余 id 静默忽略）。机读规范见 <a href="./openapi.json"><code>openapi.json</code></a>。</p>
+  <table>
+    <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>ids</code></td><td>是</td><td>短链 ID 数组，去重后单次最多 <b>50</b> 条</td></tr>
+      <tr><td><code>size</code></td><td>否</td><td>边长 px，128–1024，默认 320</td></tr>
+      <tr><td><code>margin</code></td><td>否</td><td>静区边距（模块数），0–10，默认 2</td></tr>
+      <tr><td><code>foreground</code></td><td>否</td><td>前景色 <code>#RRGGBB</code>，默认 <code>#000000</code></td></tr>
+      <tr><td><code>background</code></td><td>否</td><td>背景色 <code>#RRGGBB</code>，默认 <code>#ffffff</code>；不得与前景色相同</td></tr>
+      <tr><td><code>level</code></td><td>否</td><td>纠错级别 <code>L</code>/<code>M</code>/<code>Q</code>/<code>H</code>，默认 <code>M</code>；含中心 Logo 建议 <code>H</code></td></tr>
+      <tr><td><code>logo</code></td><td>否</td><td>中心 Logo，<code>data:image/(png|jpeg|gif);base64,...</code> 或裸 base64，≤256KB、≤2048×2048。<b>不接受远程 URL</b>（传入 <code>http(s)://</code> 直接 422），服务端从不抓取外部图片</td></tr>
+    </tbody>
+  </table>
+  <p>成功响应 <code>Content-Type: application/zip</code>、<code>Content-Disposition: attachment; filename="qrcodes-YYYYMMDD-HHMMSS.zip"</code>。错误：<code>400/422</code> 参数或样式非法（含远程 Logo、同色前后景、越界尺寸）、<code>404</code> 选中的短链均不可用、<code>429</code> 触发速率限制（每链 1 个 token，计入 <code>rate_limit.batch_*</code> 预算）。导出动作计入审计日志（<code>short_url_qr_export</code>）。</p>
+
   <h2>HTTP 状态码与业务错误码</h2>
 
   <table>

@@ -106,6 +106,8 @@ type ShortUrlService interface {
 	BatchUpdate(ids []uint64, status *int8, expireDays *int) (int64, error)
 	List(page, perPage int, filters repository.ShortUrlFilters) ([]model.ShortUrl, int64, error)
 	Export(filters repository.ShortUrlFilters) ([]byte, error)
+	// ExportQRCodes renders the given links as a zip of PNG QR codes.
+	ExportQRCodes(ids []uint64, style pkg.QRCodeStyle) ([]byte, error)
 	ResolveByUID(uid string) (*model.ShortUrl, error)
 	// RenewIfExpired reactivates a soft-expired link in place, shared by the
 	// public API and member console paths so semantics stay identical.
@@ -1000,6 +1002,35 @@ func (s *shortUrlService) List(page, perPage int, filters repository.ShortUrlFil
 	}
 	s.FillShortURLs(urls)
 	return urls, total, nil
+}
+
+// ExportQRCodes renders one PNG per requested link into a zip archive. Ids that
+// do not resolve (deleted or unknown) are skipped rather than failing the whole
+// archive; when nothing is left the caller gets ErrNoQRTarget.
+func (s *shortUrlService) ExportQRCodes(ids []uint64, style pkg.QRCodeStyle) ([]byte, error) {
+	targets, err := NormalizeQRTargets(ids)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]QRExportItem, 0, len(targets))
+	for _, id := range targets {
+		rec, err := s.repo.FindByID(id)
+		if err != nil {
+			continue
+		}
+		if rec.ShortURL == "" {
+			s.FillShortURL(rec)
+		}
+		url := rec.ShortURL
+		if url == "" {
+			continue
+		}
+		items = append(items, QRExportItem{UID: rec.UID, URL: url})
+	}
+	if len(items) == 0 {
+		return nil, ErrNoQRTarget
+	}
+	return BuildQRCodeZip(items, style)
 }
 
 func (s *shortUrlService) Export(filters repository.ShortUrlFilters) ([]byte, error) {

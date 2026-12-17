@@ -28,6 +28,7 @@ import {
   getShortUrlStats,
   checkShortUrl,
   restoreShortUrl,
+  exportShortUrlQRCodes,
   type ShortUrl,
   type ShortUrlQuery,
   type ShortUrlStatus,
@@ -45,6 +46,7 @@ import { useListPage } from '@/composables/useListPage'
 import { notifySyncResult, useBatchAction } from '@/composables/useBatchAction'
 import { useExportCsv } from '@/composables/useExportCsv'
 import ShortUrlForm from './ShortUrlForm.vue'
+import QRCodeBatchDialog, { type QRBatchPayload } from '@/components/QRCodeBatchDialog.vue'
 import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDialog.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
@@ -275,6 +277,21 @@ async function handleRemove(row: ShortUrl) {
   }
 }
 
+/* ---------------- 批量二维码导出 ---------------- */
+const qrVisible = ref(false)
+
+/** 预览用：勾选列表第一条短链的地址（后端下发的绝对地址） */
+const qrPreviewUrl = computed(() => shortUrlOf(selected.value[0] ?? {}))
+
+function openQRExport() {
+  if (!page.ensureSelection()) return
+  qrVisible.value = true
+}
+
+function exportQR(payload: QRBatchPayload): Promise<Blob> {
+  return exportShortUrlQRCodes({ ids: selected.value.map((r) => r.id), ...payload })
+}
+
 const batchEditVisible = ref(false)
 const batchStatus = ref<number | ''>('')
 const batchExpire = ref(0)
@@ -435,6 +452,14 @@ function formatExpire(row: ShortUrl): string {
           @click="openBatchEdit"
         >
           批量修改<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
+        </el-button>
+        <el-button
+          plain
+          :icon="Download"
+          :disabled="!selected.length"
+          @click="openQRExport"
+        >
+          二维码<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
         </el-button>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建</el-button>
       </div>
@@ -747,6 +772,12 @@ function formatExpire(row: ShortUrl): string {
         <el-button type="primary" :loading="batchUpdating" @click="submitBatchEdit">确定修改</el-button>
       </template>
     </el-dialog>
+    <QRCodeBatchDialog
+      v-model="qrVisible"
+      :ids="selected.map((r) => r.id)"
+      :preview-url="qrPreviewUrl"
+      :exporter="exportQR"
+    />
 
     <!-- 单链统计弹窗（共享组件） -->
     <LinkStatsDialog v-model="statsVisible" :loading="statsLoading" :stats="normalizedStats" />

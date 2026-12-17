@@ -770,6 +770,19 @@
         ]
       }
     },
+    "/admin/api/short-urls/qrcodes": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /admin/api/short-urls/qrcodes",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
     "/admin/api/short-urls/{id}": {
       "delete": {
         "parameters": [
@@ -1706,6 +1719,19 @@
           }
         },
         "summary": "POST /member/api/links/import",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/qrcodes": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "POST /member/api/links/qrcodes",
         "tags": [
           "member/api"
         ]

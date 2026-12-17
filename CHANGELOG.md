@@ -3,6 +3,22 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## 未发布（P2 收尾批次）
+
+### 功能
+- **批量二维码导出（P2-1）**：管理台短链列表与会员中心支持勾选多条短链批量导出二维码，打包为 ZIP（每条短链一个 PNG，文件名即短码）。
+  - 接口：`POST /admin/api/short-urls/qrcodes`（权限点 `short_urls.read`）、`POST /member/api/links/qrcodes`（会员本人名下短链，非本人的 id 静默忽略不泄露存在性）。响应 `application/zip` + `Content-Disposition: attachment`。
+  - 自定义样式：`size` 128–1024（默认 320）、`margin` 0–10（默认 2）、`foreground`/`background`（`#RRGGBB`，两者不得相同）、`level`（`L/M/Q/H`，默认 `M`）、可选中心 `logo`。样式非法一律 `422`。
+  - 中心 Logo 仅接受请求体内联的 PNG/JPEG/GIF（data URL 或裸 base64，≤256KB、≤2048×2048，按 `Content-Type` + `image.DecodeConfig` 双重校验）；**不存在任何远程 URL 抓取逻辑**，`logo` 传入 `http(s)://` 直接拒绝，避免新增 SSRF 面。
+  - 数量与限流：单次最多 50 条（`pkg.QRMaxBatch`，去重后计），按管理员计费复用 `rate_limit.batch_*` 预算（每链 1 个 token），超限返回 `429`。
+  - 管理端与会员端共用前端 `QRCodeBatchDialog`：尺寸/边距/纠错级别/前后景色/Logo 选择与**本地实时预览**，Logo 只在本机读取不上传第三方；提交前用与后端同源的 `utils/qrCode.ts` 预校验。
+  - 导出动作写审计日志（`short_url_qr_export`）。
+
+### 测试 / 门禁
+- Go 新增 `pkg/qrcode_test.go`（样式默认值与越界、Logo 类型/大小/像素校验、拒绝远程与 SVG Logo、PNG 尺寸与颜色落点、Logo 合成覆盖）、`service/qrcode_test.go`（去重/上限/未找到、ZIP 条目命名不冲突且不含路径分隔符、会员只能导出本人短链）、`handler/qrcode_test.go`（13 类非法参数一律 400 且不触达 service、超上限提前拒绝、限流 429、成功响应头与审计、会员端校验、路由权限绑定断言）。
+- 前端新增 `utils/qrCode.ts` 与 `utils/__tests__/qrCode.spec.ts`（8 项：尺寸/边距越界、颜色格式与同色、纠错级别、远程/ SVG Logo 拒绝、勾选数量校验）。
+- `openapi.json` 按新路由重新生成（新增 `/admin/api/short-urls/qrcodes`、`/member/api/links/qrcodes`）。
+
 ## v1.1.6 — 2026-12-17
 
 会员账号安全：两步验证（TOTP + 一次性恢复码）与登录设备/会话管理，Go 会员 API 与 PHP 前台共享同一套会话及二次验证策略。

@@ -120,6 +120,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		member.GET("/overview", h.MemberApi.Overview)
 		member.GET("/links", h.MemberApi.ListLinks)
 		member.GET("/links/export", h.MemberApi.ExportLinks)
+		// Batch QR export (ZIP of PNGs) for the member's own links.
+		member.POST("/links/qrcodes", h.MemberApi.ExportLinkQRCodes)
 		member.POST("/links", h.MemberApi.CreateLink)
 		member.POST("/links/batch", h.MemberApi.BatchCreateLinks)
 		member.POST("/links/fetch-title", h.MemberApi.FetchTitle)
@@ -174,6 +176,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			{
 				shortUrls.GET("", middleware.RequirePermission("short_urls", "read"), h.ShortUrl.List)
 				shortUrls.GET("/export", middleware.RequirePermission("short_urls", "export"), h.ShortUrl.Export)
+				// Batch QR export: ZIP of PNG QR codes for the selected links.
+				shortUrls.POST("/qrcodes", middleware.RequirePermission("short_urls", "read"), h.ShortUrl.ExportQRCodes)
 				shortUrls.GET("/:id", middleware.RequirePermission("short_urls", "read"), h.ShortUrl.GetByID)
 				shortUrls.GET("/:id/check", middleware.RequirePermission("short_urls", "read"), h.ShortUrl.CheckLink)
 				shortUrls.POST("", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.Create)

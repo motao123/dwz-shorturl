@@ -97,6 +97,8 @@ type MemberApiService interface {
 	Summary(memberID uint64) (*MemberSummary, error)
 	Overview(memberID uint64, days int) (*MemberOverview, error)
 	ExportLinks(memberID uint64) ([]byte, error)
+	// ExportLinkQRCodes renders a zip of PNG QR codes for the member's own links.
+	ExportLinkQRCodes(memberID uint64, ids []uint64, style pkg.QRCodeStyle) ([]byte, error)
 	RenewExpiring(memberID uint64, expireDays int) (int64, *PublicSyncError, error)
 	FetchTitle(url string) (string, error)
 	ImportLinks(memberID uint64, content string, ip string) (*MemberImportResult, error)
@@ -396,6 +398,37 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 
 // ExportLinks returns the member's links as a CSV document (all rows, not
 // paginated) for download.
+// ExportLinkQRCodes renders a zip of PNG QR codes for links that belong to the
+// member. Ids owned by someone else are silently skipped (never disclosed), so
+// the archive can only ever contain the caller's own links.
+func (s *memberApiService) ExportLinkQRCodes(memberID uint64, ids []uint64, style pkg.QRCodeStyle) ([]byte, error) {
+	targets, err := NormalizeQRTargets(ids)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]QRExportItem, 0, len(targets))
+	for _, id := range targets {
+		rec, err := s.shortUrlRepo.FindByID(id)
+		if err != nil {
+			continue
+		}
+		if rec.MemberID == nil || *rec.MemberID != memberID {
+			continue
+		}
+		if rec.ShortURL == "" {
+			s.shortUrlSvc.FillShortURL(rec)
+		}
+		if rec.ShortURL == "" {
+			continue
+		}
+		items = append(items, QRExportItem{UID: rec.UID, URL: rec.ShortURL})
+	}
+	if len(items) == 0 {
+		return nil, ErrNoQRTarget
+	}
+	return BuildQRCodeZip(items, style)
+}
+
 func (s *memberApiService) ExportLinks(memberID uint64) ([]byte, error) {
 	filters := repository.ShortUrlFilters{MemberID: &memberID}
 	urls, _, err := s.shortUrlRepo.List(1, 10000, filters)

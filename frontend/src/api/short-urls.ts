@@ -204,3 +204,28 @@ export function importShortUrls(data: ImportShortUrlPayload): Promise<ImportResu
     domain_id: data.domain_id || undefined
   })
 }
+
+/** 二维码导出样式（与后端 handler.QRExportRequest 一一对应） */
+export interface QRCodeStylePayload {
+  /** 渲染边长 px，128–1024（默认 320） */
+  size?: number
+  /** 静区边距（模块数），0–10（默认 2） */
+  margin?: number
+  /** 前景色 #RRGGBB */
+  foreground?: string
+  /** 背景色 #RRGGBB，不能与前景色相同 */
+  background?: string
+  /** 纠错级别，含中心 Logo 时建议 H */
+  level?: 'L' | 'M' | 'Q' | 'H'
+  /** 中心 Logo：data URL 或裸 base64（仅 PNG/JPEG/GIF，≤256KB）；不接受远程 URL */
+  logo?: string
+}
+
+export interface BatchQRCodePayload extends QRCodeStylePayload {
+  ids: number[]
+}
+
+/** 批量导出二维码（ZIP 内含每链一个 PNG） */
+export function exportShortUrlQRCodes(data: BatchQRCodePayload): Promise<Blob> {
+  return request.post<Blob>('/short-urls/qrcodes', data, { responseType: 'blob' })
+}
