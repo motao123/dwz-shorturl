@@ -69,3 +69,8 @@ done
 
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" bash deploy/smoke_test.sh
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" python3 tests/integration/f1_f4_test.py
+# PHP 前台入口（member.php / api.php / batch.php / do.php）的 HTTP 级集成测试；
+# 传 compose 项目信息以便脚本对隔离栈的 MySQL 做必要的有效期/哈希落库断言。
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
+  DWZ_E2E_PROJECT="$PROJECT" DWZ_E2E_COMPOSE_FILE="$COMPOSE_FILE" DWZ_E2E_ENV_FILE="$TMPDIR_E2E/.env" \
+  python3 tests/integration/php_entry_test.py
