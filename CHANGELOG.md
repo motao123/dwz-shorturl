@@ -3,7 +3,9 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
-## 未发布
+## v1.1.2 — 2026-12-17
+
+测试补强与构建供应链加固：补齐 PHP 前台入口 HTTP 级集成测试并修复其发现的两处缺陷，固定 Go 工具链到 1.26.12，全栈 E2E 接入 GitHub Actions 自动执行。
 
 ### 安全 / 修复
 - 会员在 PHP 入口注销账号后，其名下短链在 Go 跳转路径上不再最长 1 小时仍从 Redis 缓存返回 302：`deploy/docker/init.php` 生成的 `config.php` 写入 Redis 连接信息，注销时同步停用短链并直接 `DEL shorturl:<uid>`（`includes/function.php` 的 `invalidate_short_url_cache`，Redis 不可达时仅记日志、由缓存 TTL 兜底）。既有部署可在 `config.php` 手动补 `$redis_host` / `$redis_port` / `$redis_password` 启用（见 `config.sample.php`）。
