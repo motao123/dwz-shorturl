@@ -468,6 +468,10 @@ func seedMember(db *gorm.DB) uint64 {
 func seedAPIKeys(db *gorm.DB, adminID uint64) (string, string) {
 	all := "dwz_verify_all_key_0123456789"
 	limited := "dwz_verify_limited_key_0123456789"
+	// Idempotency: the API-key allow-list check mints a random `verify-ip-key`
+	// every run. Drop previous verify-owned keys first so reruns don't pile up
+	// rows (and their links) in a reused test database.
+	db.Exec("DELETE FROM api_keys WHERE name IN ('verify','verify-ip-key')")
 	insert := func(plain, perms string) {
 		sum := sha256.Sum256([]byte(plain))
 		db.Exec("DELETE FROM api_keys WHERE key_hash = ?", hex.EncodeToString(sum[:]))
@@ -481,6 +485,14 @@ func seedAPIKeys(db *gorm.DB, adminID uint64) (string, string) {
 
 func seedFixtures(db *gorm.DB, memberID uint64) {
 	now := time.Now()
+	// Idempotency: verify is run twice against the same database in the CNB
+	// pipeline to prove reruns don't depend on a clean volume. Remove every
+	// link created by a previous run's API/member checks (fixed test URLs)
+	// before reseeding; fixture rows are reset by uid below.
+	db.Exec("DELETE FROM short_urls WHERE long_url LIKE 'https://example.com/verify-%'")
+	db.Exec("DELETE FROM wjoy_log WHERE longurl LIKE 'https://example.com/verify-%'")
+	db.Exec("DELETE FROM webhooks WHERE name IN ('verify-create-hook','verify-private-hook')")
+
 	// domain with certificate expiring in 10 days
 	db.Exec("DELETE FROM domains WHERE domain = 'verify-ssl.example.com'")
 	db.Exec("INSERT INTO domains (domain, scheme, name, status, priority, dns_status, ssl_status, ssl_expire_at, link_count, created_at, updated_at) VALUES ('verify-ssl.example.com','https','verify',1,1,'ok','expiring',?,0,NOW(),NOW())", now.Add(10*24*time.Hour))
@@ -489,9 +501,10 @@ func seedFixtures(db *gorm.DB, memberID uint64) {
 	db.Exec("DELETE FROM members WHERE username = 'verifyunverified'")
 	db.Exec("INSERT INTO members (username, email, password_hash, status, email_verified, token_version, created_at) VALUES ('verifyunverified', 'verify-unverified@example.com', 'x', 1, 0, 0, NOW())")
 
-	// pending violation reviews
+	// pending violation reviews. Explicit ids keep the batch-review check
+	// (`ids:[1,2]`) valid on reruns after auto-increment has advanced.
 	db.Exec("DELETE FROM violation_reviews")
-	db.Exec("INSERT INTO violation_reviews (url, reason, ip, reviewed, created_at) VALUES ('https://bad.example/x','verify',  '127.0.0.1', 0, NOW()), ('https://bad.example/y','verify','127.0.0.1',0,NOW())")
+	db.Exec("INSERT INTO violation_reviews (id, url, reason, ip, reviewed, created_at) VALUES (1,'https://bad.example/x','verify',  '127.0.0.1', 0, NOW()), (2,'https://bad.example/y','verify','127.0.0.1',0,NOW())")
 
 	// webhook subscriptions: #1 for secret rotation, #2 holds a private target
 	// that bypassed Create() validation (pre-existing row / DNS rebinding) so

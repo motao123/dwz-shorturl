@@ -19,6 +19,8 @@
 - `deploy/check_manifest.sh` 增加接线断言：两条流水线都调用迁移门禁、Go 阶段确实构建了 `verify-bin/migrate`、镜像里确实装了 php。
 - 新单测：JWT 毫秒精度与秒级旧 token 兼容、吊销水位线毫秒比较、`RequestIsHTTPS`、CSV 公式中和（含两个导出 handler 的行为断言）、API Key/Webhook 权限点绑定与种子授权。
 - `tests/integration/f1_f4_test.py` 扩充到 42 项，覆盖 F1–F8。
+- `cmd/verify` 支持在同一数据库上幂等重跑：显式重置违规审核种子 ID，清理上次运行创建的测试链接 / API Key / Webhook 后重建；CNB `verify/p1p2` 流水线连续执行两次验证（覆盖种子清理与重放路径）。
+- 补齐路由与 handler 单测：`router.Setup` 路由接线与匿名访问拒绝矩阵（router 覆盖率 0% → 96.9%）、配置读取脱敏 / 部分更新保留元数据 / 历史脱敏 / 回滚状态映射、管理员登录 Cookie 属性 / 刷新 Cookie 回退 / 登出清理 / `/auth/me`、认领接口拒绝旧版仅 uid 负载（handler 覆盖率 10.0% → 17.3%）。
 
 ## v1.1.0 — 2026-12-16
 

@@ -867,5 +867,14 @@ master:
               kill "$SERVER_PID" 2>/dev/null || true
               exit 1
             fi
+            # 幂等性回归：同一数据库/服务实例上立刻再跑一遍，验证种子清理与
+            # 显式 ID 重置有效（F9 收口项；此前二次运行会因硬编码 id 失败）。
+            echo "=== 第二次运行（幂等性验证）==="
+            if ! CONFIG_PATH=/tmp/verify-config.yaml VERIFY_BASE_URL=http://127.0.0.1:18080 ./verify-bin/verify; then
+              echo "=== 第二次验证（幂等性）失败，服务端日志 ==="
+              tail -n 80 /tmp/server.log
+              kill "$SERVER_PID" 2>/dev/null || true
+              exit 1
+            fi
             kill "$SERVER_PID" 2>/dev/null || true
-            echo "=== 全部验证项通过 ==="
+            echo "=== 全部验证项通过（含幂等重跑）==="
