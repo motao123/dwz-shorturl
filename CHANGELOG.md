@@ -3,6 +3,12 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## 未发布
+
+### 构建 / 供应链
+- Docker 构建镜像、CNB 流水线与 GitHub Actions 统一固定 Go 工具链到 **1.26.12**（`golang:1.26.12-alpine` / `golang:1.26.12`），README 同步最低版本要求。低于 1.26.12 的工具链（如本地 1.26.2、setup-go 缓存的 1.26.11）会被 `govulncheck` 命中标准库已知漏洞，1.26.12 下扫描结果为 `No vulnerabilities found`。
+- 新增 `.github/workflows/e2e.yml`：在带 Docker 的 GitHub 托管 runner 上执行 `deploy/e2e.sh`（手动 / 每日夜间 / `v*` 标签触发），补上 CNB 构建阶段无 Docker daemon 无法运行全栈 E2E 的缺口。
+
 ## v1.1.1 — 2026-12-17
 
 审计发现的高/中/低危项收口（F1–F9）：短链归属凭证、默认部署下的密码短链跳转、全新部署的 Webhook 迁移、Webhook 投递的 SSRF 防护，以及会话吊销精度、TLS 反代 Cookie、CSV 导出与权限点粒度。

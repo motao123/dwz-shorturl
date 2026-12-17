@@ -35,8 +35,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          # 与 .cnb.yml 的 golang:1.26 保持同一大版本。
-          go-version: '1.26'
+          # 与 .cnb.yml / Dockerfile 固定的 golang:1.26.12 保持一致；
+          # 低于 1.26.12 的标准库存在 govulncheck 可命中的已知漏洞。
+          go-version: '1.26.12'
           cache-dependency-path: backend/go.sum
       - name: go vet / build / test
         working-directory: backend

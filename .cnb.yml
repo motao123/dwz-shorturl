@@ -233,7 +233,7 @@
         # --- Go：编译 + 单测 -------------------------------------------------
         # 任一阶段失败即中断，不再往下跑（快速失败）。
         - name: Go 编译与单测
-          image: golang:1.26
+          image: golang:1.26.12
           script: |
             set -e
             go version
@@ -581,7 +581,7 @@ master:
           dockerfile: deploy/docker/drill/Dockerfile
       stages:
         - name: Go 编译与单测
-          image: golang:1.26
+          image: golang:1.26.12
           script: |
             set -e
             go version
@@ -749,7 +749,7 @@ master:
           dockerfile: deploy/docker/drill/Dockerfile
       stages:
         - name: 构建后端与验证程序
-          image: golang:1.26
+          image: golang:1.26.12
           script: |
             set -e
             cd backend

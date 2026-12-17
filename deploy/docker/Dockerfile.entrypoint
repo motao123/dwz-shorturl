@@ -15,7 +15,7 @@
 # "一键部署"直接构建不出来。现在改为在本文件内用 golang 构建阶段现编，
 # 不再依赖任何预置产物（照抄 backend/Dockerfile 的既有做法）。
 # ============================================================
-FROM golang:1.26-alpine AS migrate-builder
+FROM golang:1.26.12-alpine AS migrate-builder
 
 RUN apk add --no-cache git ca-certificates tzdata
 
