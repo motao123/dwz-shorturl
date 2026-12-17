@@ -211,7 +211,10 @@ check("member.php 默认 GET 返回 JSON 会话包", r.status == 200 and (r.json
       f"{r.status} {r.text()[:200]}")
 check("member.php 响应 Content-Type / 禁止缓存", "application/json" in r.h("Content-Type").lower() and "no-store" in r.h("Cache-Control") and "private" in r.h("Cache-Control") and r.h("Pragma") == "no-cache",
       f"ct={r.h('Content-Type')} cc={r.h('Cache-Control')} pragma={r.h('Pragma')}")
-check("PHP 响应透传调用方合法 X-Request-ID", r.h("X-Request-ID") == "php-entry-test-0001", r.h("X-Request-ID"))
+# nginx 用 $request_id 作为权威请求编号：覆盖客户端自带值（防伪造/保证与日志一致），
+# 响应头必须是 32 位十六进制，且不是调用方传入的值。
+rid_hdr = r.h("X-Request-ID")
+check("PHP 响应请求编号为 nginx 生成的 32 位十六进制", len(rid_hdr) == 32 and all(c in "0123456789abcdef" for c in rid_hdr) and rid_hdr != "php-entry-test-0001", rid_hdr)
 check("PHP 响应带基础安全头", r.h("X-Content-Type-Options") == "nosniff" and r.h("X-Frame-Options") == "SAMEORIGIN" and "default-src 'self'" in r.h("Content-Security-Policy"),
       f"xcto={r.h('X-Content-Type-Options')} xfo={r.h('X-Frame-Options')}")
 
@@ -222,7 +225,7 @@ check("会话 Cookie 为 HttpOnly + SameSite=Lax，明文 HTTP 下不带 Secure"
 
 r_bad = req("GET", "/member.php", extra={"X-Request-ID": "bad"})
 rid = r_bad.h("X-Request-ID")
-check("非法 X-Request-ID 被替换为 16 位十六进制", rid != "bad" and len(rid) == 16 and all(c in "0123456789abcdef" for c in rid), rid)
+check("非法 X-Request-ID 被 nginx 请求编号覆盖为 32 位十六进制", rid != "bad" and len(rid) == 32 and all(c in "0123456789abcdef" for c in rid), rid)
 
 r_https = req("GET", "/member.php", extra={"X-Forwarded-Proto": "https"})
 https_cookie = r_https.cookie_header("dwz_member").lower()
