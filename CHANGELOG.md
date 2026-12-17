@@ -21,6 +21,7 @@
 - `tests/integration/f1_f4_test.py` 扩充到 42 项，覆盖 F1–F8。
 - `cmd/verify` 支持在同一数据库上幂等重跑：显式重置违规审核种子 ID，清理上次运行创建的测试链接 / API Key / Webhook 后重建；CNB `verify/p1p2` 流水线连续执行两次验证（覆盖种子清理与重放路径）。
 - 补齐路由与 handler 单测：`router.Setup` 路由接线与匿名访问拒绝矩阵（router 覆盖率 0% → 96.9%）、配置读取脱敏 / 部分更新保留元数据 / 历史脱敏 / 回滚状态映射、管理员登录 Cookie 属性 / 刷新 Cookie 回退 / 登出清理 / `/auth/me`、认领接口拒绝旧版仅 uid 负载（handler 覆盖率 10.0% → 17.3%）。
+- `verify/p1p2` 流水线改为构建并执行真实 `cmd/migrate`（移除手工 `mysql < migrations/*.sql` 列表），`check_manifest.sh` 禁止回退；真实迁移门禁新增「存量库修复演练」：模拟旧库缺 `secret_rotated_at` / `claim_token_hash` / 新权限点后重跑迁移，断言补齐且幂等。
 
 ## v1.1.0 — 2026-12-16
 

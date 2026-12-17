@@ -347,6 +347,12 @@ elif [ -f "$CNB_YML" ]; then
     echo ".cnb.yml 的 Go 阶段未构建 verify-bin/migrate：迁移门禁会因缺二进制而无法执行" >&2
     fail=1
   fi
+  # verify/p1p2 也必须走同一个 migrate：流水线里手工 mysql < 各迁移文件会
+  # 把顺序写死回脚本，F3 那类顺序错误就会被掩盖。
+  if grep -qE '^[[:space:]]*\$MYSQL[[:space:]]*<[[:space:]]*backend/migrations/' "$CNB_YML"; then
+    echo ".cnb.yml 仍在手工 mysql < backend/migrations/*.sql：验证流水线必须改用 cmd/migrate" >&2
+    fail=1
+  fi
   # 门禁跑的是**全量** migrate（含 php/* 公共库脚本），所以 drill 镜像必须有
   # php CLI 与 ext/mysqli；缺了 preflight 会直接报错，门禁根本走不完。
   if [ -f "$DRILL_DOCKERFILE" ]; then

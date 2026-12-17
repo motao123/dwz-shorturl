@@ -165,6 +165,40 @@ echo "--- 幂等：第二次 migrate 应为 no pending migrations"
 out=$("$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations 2>&1)
 echo "$out" | grep -q "no pending migrations" || { echo "第二次 migrate 不是无操作："; echo "$out"; fail=1; }
 
+# ------------------------------------------------------------
+# 存量库修复演练：模拟升级前的历史库状态，再跑一次真实 migrate。
+#   * 旧部署 add_p2 早于 add_webhooks 被静默跳过 → webhooks 缺 secret_rotated_at
+#   * 旧部署没有 F1 的 claim_token_hash
+#   * 旧部署没有 F8 的 api_keys.update / webhooks.update 权限点
+# 删除对应列/权限/迁移记录后重跑，修复迁移必须补回且幂等。
+# ------------------------------------------------------------
+echo "--- 存量库修复演练（模拟旧库缺列/缺权限后升级）"
+$MYSQL -e "
+  ALTER TABLE webhooks DROP COLUMN secret_rotated_at;
+  ALTER TABLE short_urls DROP COLUMN claim_token_hash;
+  DELETE rp FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+    WHERE p.resource IN ('api_keys','webhooks') AND p.action = 'update';
+  DELETE FROM permissions WHERE resource IN ('api_keys','webhooks') AND action = 'update';
+  DELETE FROM schema_migrations WHERE version IN (
+    'fix_webhook_secret_column.sql',
+    'add_guest_claim_token.sql',
+    'add_api_key_webhook_update_permissions.sql'
+  );"
+
+"$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {
+  echo "存量库修复迁移失败："; cat /tmp/migrate-repair.log; fail=1;
+}
+assert_col webhooks secret_rotated_at
+assert_col short_urls claim_token_hash
+assert_perm api_keys update
+assert_perm webhooks update
+n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.name='admin' AND p.resource IN ('api_keys','webhooks') AND p.action='update'")
+[ "$n" = "2" ] || { echo "修复迁移后 admin 未重新拿到 update 权限（$n 条）"; fail=1; }
+n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.name='viewer' AND p.action IN ('update','create','revoke') AND p.resource IN ('api_keys','webhooks')")
+[ "$n" = "0" ] || { echo "修复迁移后 viewer 误得写权限（$n 条）"; fail=1; }
+out=$("$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations 2>&1)
+echo "$out" | grep -q "no pending migrations" || { echo "修复后第二次 migrate 不是无操作："; echo "$out"; fail=1; }
+
 if [ "$fail" -ne 0 ]; then
   echo "真实迁移顺序门禁失败"
   exit 1

@@ -756,6 +756,9 @@ master:
             mkdir -p ../verify-bin
             CGO_ENABLED=0 go build -o ../verify-bin/server ./cmd/server
             CGO_ENABLED=0 go build -o ../verify-bin/verify ./cmd/verify
+            # 真实验证必须走同一个 migrate 入口（顺序由迁移注册表决定），
+            # 不再在 stage 里手工按固定顺序 mysql < 各个文件。
+            CGO_ENABLED=0 go build -o ../verify-bin/migrate ./cmd/migrate
             ls -lh ../verify-bin
         - name: 构建前端
           image: node:24
@@ -801,28 +804,6 @@ master:
               CREATE DATABASE dwz_admin CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
               FLUSH PRIVILEGES;"
             export MYSQL_PWD="$DB_PASS"
-            MYSQL="mysql -h127.0.0.1 -P3306 -uroot --protocol=TCP dwz_admin"
-            $MYSQL < backend/migrations/schema.sql
-            $MYSQL < backend/migrations/add_webhooks.sql
-            $MYSQL < backend/migrations/php/add_members.sql
-            $MYSQL < backend/migrations/php/add_violation_reviews.sql
-            $MYSQL < backend/migrations/add_p1_p2_enhancements.sql
-            $MYSQL < backend/migrations/add_p2_enhancements.sql
-            $MYSQL < backend/migrations/fix_webhook_secret_column.sql
-            $MYSQL < backend/migrations/add_guest_claim_token.sql
-            $MYSQL -e "CREATE TABLE IF NOT EXISTS wjoy_log (
-              id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-              uid VARCHAR(16) NOT NULL,
-              longurl TEXT NOT NULL,
-              url_hash CHAR(32) NOT NULL DEFAULT '',
-              clicks INT UNSIGNED NOT NULL DEFAULT 0,
-              created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-              expire_at DATETIME NULL,
-              status TINYINT NOT NULL DEFAULT 1,
-              password_hash VARCHAR(255) NULL,
-              UNIQUE KEY uk_uid (uid)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
-
             JWT_SECRET="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
             MEMBER_SECRET="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
             cat > /tmp/verify-config.yaml <<CONF
@@ -857,6 +838,16 @@ master:
               level: info
               format: console
             CONF
+
+            # 全量真实迁移（含 php/* 公共库脚本）：单库模式下 admin/public 指向同一
+            # schema；drill 镜像已装 php83 + mysqli 供迁移脚本使用。
+            echo "=== 真实迁移（cmd/migrate）==="
+            if ! ./verify-bin/migrate -config /tmp/verify-config.yaml -migrations backend/migrations >/tmp/migrate.log 2>&1; then
+              echo "=== 迁移失败 ==="
+              cat /tmp/migrate.log
+              exit 1
+            fi
+            tail -n 12 /tmp/migrate.log
 
             CONFIG_PATH=/tmp/verify-config.yaml ./verify-bin/server >/tmp/server.log 2>&1 &
             SERVER_PID=$!
