@@ -5,6 +5,13 @@
 
 ## 未发布
 
+### 安全 / 修复
+- 会员在 PHP 入口注销账号后，其名下短链在 Go 跳转路径上不再最长 1 小时仍从 Redis 缓存返回 302：`deploy/docker/init.php` 生成的 `config.php` 写入 Redis 连接信息，注销时同步停用短链并直接 `DEL shorturl:<uid>`（`includes/function.php` 的 `invalidate_short_url_cache`，Redis 不可达时仅记日志、由缓存 TTL 兜底）。既有部署可在 `config.php` 手动补 `$redis_host` / `$redis_port` / `$redis_password` 启用（见 `config.sample.php`）。
+- 统一短链跳转页的 `Referrer-Policy`：nginx 不再用全局 `strict-origin-when-cross-origin` 覆盖 PHP 发出的 `no-referrer`，改为按路径映射 `/do.php` 与 `/[code]`、`/r/:code` 输出 `no-referrer`，避免响应里出现冲突的双头。
+
+### 测试
+- 新增 `tests/integration/php_entry_test.py`（104 项）并接入 `deploy/e2e.sh`：经 nginx + PHP-FPM + Go 对 `member.php` / `api.php` / `batch.php` / `do.php` 做 HTTP 级集成验证，覆盖会话与 Cookie 属性（HttpOnly、SameSite、仅 HTTPS 时 Secure）、CSRF 与限流、注册/登录/改密/改邮箱/注销及旧令牌吊销、游客 `claim_token` 只在首次创建返回且仅以 SHA-256 落库、密码短链双路径解锁与 Cookie 互通、过期 410 / 禁用删除停止跳转双路径一致、批量去重/超限/密码、点击计数与注销联动停用短链。
+
 ### 构建 / 供应链
 - Docker 构建镜像、CNB 流水线与 GitHub Actions 统一固定 Go 工具链到 **1.26.12**（`golang:1.26.12-alpine` / `golang:1.26.12`），README 同步最低版本要求。低于 1.26.12 的工具链（如本地 1.26.2、setup-go 缓存的 1.26.11）会被 `govulncheck` 命中标准库已知漏洞，1.26.12 下扫描结果为 `No vulnerabilities found`。
 - 新增 `.github/workflows/e2e.yml`：在带 Docker 的 GitHub 托管 runner 上执行 `deploy/e2e.sh`（手动 / 每日夜间 / `v*` 标签触发），补上 CNB 构建阶段无 Docker daemon 无法运行全栈 E2E 的缺口。
