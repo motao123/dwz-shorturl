@@ -152,7 +152,7 @@ def db_query(sql):
     cmd = [
         "docker", "compose", "-p", E2E_PROJECT, "-f", E2E_COMPOSE_FILE,
         "--env-file", E2E_ENV_FILE, "exec", "-T", "mysql", "sh", "-c",
-        'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -N -B -e "$1"', "_", sql,
+        'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --default-character-set=utf8mb4 -uroot "$MYSQL_DATABASE" -N -B -e "$1"', "_", sql,
     ]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
@@ -589,7 +589,7 @@ if guest_uid:
         "detail": "页面伪装成银行登录页，要求填写卡号",
         "contact": "reporter@example.com",
     }
-    r = req("POST", "/report.php", form=report_payload, extra={"Origin": "https://evil.example"})
+    r = req("POST", "/report.php", form=report_payload, extra={"Origin": "https://evil.example", "Accept": "application/json"})
     check("举报：跨站 Origin 提交被拒 403", r.status == 403 and isinstance(r.json, dict) and r.json.get("result") == 10020, f"{r.status} {r.text()[:140]}")
 
     r = req("POST", "/report.php", form={"target": "not-a-short-link", "reason": "诈骗钓鱼"}, extra={"Accept": "application/json"})
