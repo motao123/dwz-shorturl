@@ -142,7 +142,24 @@ type ViolationReview struct {
 	Reviewed   int8       `gorm:"default:0;not null" json:"reviewed"`
 	ReviewedAt *time.Time `json:"reviewed_at"`
 	Note       string     `gorm:"size:255" json:"note"`
-	CreatedAt  time.Time  `json:"created_at"`
+	// Ticket is the reporter-facing query code (random, unguessable). It is
+	// issued by report.php at submission time and is the only credential a
+	// reporter needs to look up the outcome; it is never derived from the row id.
+	Ticket string `gorm:"size:32;index:uniq_ticket" json:"ticket"`
+	// FeedbackResult / FeedbackNote / FeedbackAt are the outward answer to the
+	// reporter (removed | dismissed | need_info). They are kept separate from
+	// Note, which stays an internal moderation memo and is never shown publicly.
+	FeedbackResult string     `gorm:"size:32;default:''" json:"feedback_result"`
+	FeedbackNote   string     `gorm:"size:500;default:''" json:"feedback_note"`
+	FeedbackAt     *time.Time `json:"feedback_at"`
+	// NotifyStatus tracks the optional "tell the reporter by email" step:
+	// "" (not requested) / pending / sent / failed / skipped.
+	NotifyStatus string     `gorm:"size:16;default:''" json:"notify_status"`
+	NotifyAt     *time.Time `json:"notify_at"`
+	// NotifyError explains a failed/skipped notification for admins only; the
+	// public lookup never returns it.
+	NotifyError string    `gorm:"size:255;default:''" json:"notify_error"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 func (ViolationReview) TableName() string { return "violation_reviews" }

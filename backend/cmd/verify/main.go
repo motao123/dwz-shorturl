@@ -79,6 +79,10 @@ func main() {
 		{"members", "totp_enabled", "会员安全迁移: members.totp_enabled 已创建"},
 		{"members", "totp_secret", "会员安全迁移: members.totp_secret 已创建"},
 		{"member_sessions", "session_id", "会员安全迁移: member_sessions 表已创建"},
+		{"violation_reviews", "ticket", "举报反馈迁移: violation_reviews.ticket 已创建"},
+		{"violation_reviews", "feedback_result", "举报反馈迁移: violation_reviews.feedback_result 已创建"},
+		{"violation_reviews", "feedback_note", "举报反馈迁移: violation_reviews.feedback_note 已创建"},
+		{"violation_reviews", "notify_status", "举报反馈迁移: violation_reviews.notify_status 已创建"},
 	} {
 		var n int64
 		db.Raw("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?", col.table, col.name).Scan(&n)

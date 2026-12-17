@@ -5,19 +5,28 @@
 
 ## 未发布（P2 收尾批次）
 
-### 功能
-- **批量二维码导出（P2-1）**：管理台短链列表与会员中心支持勾选多条短链批量导出二维码，打包为 ZIP（每条短链一个 PNG，文件名即短码）。
-  - 接口：`POST /admin/api/short-urls/qrcodes`（权限点 `short_urls.read`）、`POST /member/api/links/qrcodes`（会员本人名下短链，非本人的 id 静默忽略不泄露存在性）。响应 `application/zip` + `Content-Disposition: attachment`。
-  - 自定义样式：`size` 128–1024（默认 320）、`margin` 0–10（默认 2）、`foreground`/`background`（`#RRGGBB`，两者不得相同）、`level`（`L/M/Q/H`，默认 `M`）、可选中心 `logo`。样式非法一律 `422`。
-  - 中心 Logo 仅接受请求体内联的 PNG/JPEG/GIF（data URL 或裸 base64，≤256KB、≤2048×2048，按 `Content-Type` + `image.DecodeConfig` 双重校验）；**不存在任何远程 URL 抓取逻辑**，`logo` 传入 `http(s)://` 直接拒绝，避免新增 SSRF 面。
-  - 数量与限流：单次最多 50 条（`pkg.QRMaxBatch`，去重后计），按管理员计费复用 `rate_limit.batch_*` 预算（每链 1 个 token），超限返回 `429`。
-  - 管理端与会员端共用前端 `QRCodeBatchDialog`：尺寸/边距/纠错级别/前后景色/Logo 选择与**本地实时预览**，Logo 只在本机读取不上传第三方；提交前用与后端同源的 `utils/qrCode.ts` 预校验。
-  - 导出动作写审计日志（`short_url_qr_export`）。
+批量二维码导出、举报处理结果反馈、监控页备份与恢复演练展示。
 
-### 测试 / 门禁
-- Go 新增 `pkg/qrcode_test.go`（样式默认值与越界、Logo 类型/大小/像素校验、拒绝远程与 SVG Logo、PNG 尺寸与颜色落点、Logo 合成覆盖）、`service/qrcode_test.go`（去重/上限/未找到、ZIP 条目命名不冲突且不含路径分隔符、会员只能导出本人短链）、`handler/qrcode_test.go`（13 类非法参数一律 400 且不触达 service、超上限提前拒绝、限流 429、成功响应头与审计、会员端校验、路由权限绑定断言）。
-- 前端新增 `utils/qrCode.ts` 与 `utils/__tests__/qrCode.spec.ts`（8 项：尺寸/边距越界、颜色格式与同色、纠错级别、远程/ SVG Logo 拒绝、勾选数量校验）。
-- `openapi.json` 按新路由重新生成（新增 `/admin/api/short-urls/qrcodes`、`/member/api/links/qrcodes`）。
+### 功能 — 批量二维码导出（P2-1）
+- 管理台短链列表与会员中心可勾选多条短链批量生成二维码并打包下载（ZIP，每条短链一个 PNG，文件名即短码）。
+- 接口：`POST /admin/api/short-urls/qrcodes`（权限点 `short_urls.read`）、`POST /member/api/links/qrcodes`（仅本人名下短链，非本人的 id 静默忽略且不泄露存在性）。响应 `application/zip` + `Content-Disposition: attachment`。
+- 自定义样式：`size` 128–1024（默认 320）、`margin` 0–10（默认 2）、`foreground`/`background`（`#RRGGBB`，两者不得相同）、`level`（`L/M/Q/H`，默认 `M`）、可选中心 `logo`。非法样式一律 `422`。
+- 中心 Logo 只接受请求体内联的 PNG/JPEG/GIF（data URL 或裸 base64，≤256KB、≤2048×2048，`Content-Type` + `image.DecodeConfig` 双重校验）；**不存在任何远程抓取逻辑**，`logo` 传 `http(s)://` 直接拒绝，不新增 SSRF 面。
+- 数量与限流：单次最多 50 条（去重后计），按管理员计费复用 `rate_limit.batch_*` 预算（每链 1 个 token），超限 `429`。
+- 前端共用 `QRCodeBatchDialog`：尺寸/边距/纠错级别/前后景色/Logo 与**本地实时预览**，Logo 只在本机读取不上传第三方；提交前用与后端同源的 `utils/qrCode.ts` 预校验。
+- 导出动作写审计日志（`short_url_qr_export`）。
+- 单测：Go `pkg/qrcode_test.go`、`service/qrcode_test.go`、`handler/qrcode_test.go`（13 类非法参数、上限、限流、ZIP 条目安全、会员越权隔离、路由权限绑定）；前端 `utils/__tests__/qrCode.spec.ts`、`api/__tests__/qrcodes.spec.ts`。
+
+### 功能 — 举报处理结果反馈（P2-2）
+- 违规审核处理完成后可回填对外可见的处理结果与说明，举报人凭查询编号自查，另可选邮件通知。
+- 新增列（幂等迁移 `add_violation_feedback.sql`）：`ticket`（16 位 base32 查询编号，`uniq_ticket`）、`feedback_result`（`removed`/`dismissed`/`need_info`）、`feedback_note`、`feedback_at`、`notify_status`（`pending`/`sent`/`failed`/`skipped`）、`notify_at`、`notify_error`。对外反馈与内部 `note` 严格分离，内部备注永不外泄。
+- 管理端 `PUT /admin/api/violations/:id/feedback`（`violations.update`）写入对外结果并可选触发通知，写操作记审计日志（`violation_feedback`）；`GET /admin/api/violations/notification-status`（`violations.read`）告知 SMTP 是否可用。
+- 举报人查询：PHP `GET /report.php?ticket=<编号>`（`format=json` 回 JSON），按 IP 限流 30 次/10 分钟；**只返回处理结论与对外说明，不返回举报人 IP、联系方式、详细说明与内部备注**；格式非法与查不到统一 404，避免变成编号枚举探针。
+- Go 侧 `GET /public/api/report-status?ticket=...`（同样限流、同样脱敏），供纯 Go 部署使用。
+- 可选邮件通知：`report.php` 提交时响应回传查询编号（HTML 结果页显式提示「请妥善保存」）；回填时勾选才发，受 SMTP 配置与「同一举报 24 小时只通知一次」+ 每管理员 30 次/小时限流控制；**发送在后台协程执行，失败只记录 `notify_status=failed`/`notify_error`，不影响审核主流程**。仅裸邮箱形式的联系方式会被当成收件人（含换行的值直接拒绝，防邮件头注入）。
+- 管理台违规列表新增「反馈 / 通知」列与「回填处理结果」弹窗（结果、对外说明、是否邮件通知；SMTP 未配置或举报人无可用邮箱时写明原因并禁用勾选）。
+- 迁移与门禁同步：`install.sql`、`deploy/scripts/init_public_db.sql`、`cmd/verify` schema guard（4 列）、`deploy/selfcheck.sh`（关键迁移 10→11 项、关键列 13→17 项）、`deploy/ci_migrate_drill.sh`（列断言 + 存量库删除重建演练）、迁移注册表测试（顺序契约 + DDL 断言）。
+- 单测：Go `service/violation_feedback_test.go`、`handler/violation_feedback_test.go`；PHP `tests/php/function_test.php` 20 项；`tests/integration/php_entry_test.py` 举报查询闭环；前端 `utils/__tests__/violationFeedback.spec.ts`、`api/__tests__/violations.spec.ts`。
 
 ## v1.1.6 — 2026-12-17
 

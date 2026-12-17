@@ -937,3 +937,75 @@ function invalidate_short_url_cache($uid) {
     if (!$ok) error_log('[dwz] 短链跳转缓存失效失败：Redis 返回异常');
     return $ok;
 }
+
+/**
+ * 生成举报查询编号（P2-2）：16 位 base32（A-Z 2-7），80 位随机熵。
+ * 与 Go 侧 service.NewReportTicket 同一字符集与长度，便于统一校验；
+ * 编号只与单条举报绑定，不由 id 推导，无法枚举。
+ */
+function report_generate_ticket() {
+    $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    $out = '';
+    for ($i = 0; $i < 16; $i++) {
+        $idx = random_int(0, 31);
+        $out .= $alphabet[$idx];
+    }
+    return $out;
+}
+
+/**
+ * 规范化举报查询编号：去空格/连字符并转大写。
+ * 只接受 [A-Z2-7]{1,32}，非法输入返回空串（调用方按「查不到」统一处理，
+ * 不区分「格式错」与「不存在」，避免变成编号枚举探针）。
+ */
+function report_normalize_ticket($raw) {
+    $t = strtoupper(trim((string)$raw));
+    $t = str_replace(array('-', ' '), '', $t);
+    if ($t === '' || strlen($t) > 32) return '';
+    if (!preg_match('/^[A-Z2-7]+$/', $t)) return '';
+    return $t;
+}
+
+/** 举报处理结果代码 → 举报人可见文案（与 Go service.FeedbackResultLabel 一致） */
+function report_feedback_label($result) {
+    switch ((string)$result) {
+        case 'removed':
+            return '已确认违规并处理';
+        case 'dismissed':
+            return '未发现违规';
+        case 'need_info':
+            return '需要补充信息';
+    }
+    return '处理中';
+}
+
+/**
+ * 举报处理状态对外展示字段白名单：绝不包含举报人 IP、联系方式、内部备注。
+ * 输入是库里取出的关联数组，输出可直接 json_encode。
+ */
+function report_public_status($row) {
+    if (!is_array($row)) return null;
+    $result = isset($row['feedback_result']) ? (string)$row['feedback_result'] : '';
+    $reviewed = isset($row['reviewed']) ? ((int)$row['reviewed'] === 1) : false;
+    return array(
+        'ticket'        => isset($row['ticket']) ? (string)$row['ticket'] : '',
+        'uid'           => isset($row['uid']) ? (string)$row['uid'] : '',
+        'reviewed'      => $reviewed,
+        'result'        => $result,
+        'result_label'  => report_feedback_label($result),
+        'note'          => isset($row['feedback_note']) ? (string)$row['feedback_note'] : '',
+        'feedback_at'   => isset($row['feedback_at']) && $row['feedback_at'] ? (string)$row['feedback_at'] : null,
+        'submitted_at'  => isset($row['created_at']) ? (string)$row['created_at'] : '',
+    );
+}
+
+/**
+ * 判断举报人留下的联系方式是否是可用邮箱（用于可选的邮件通知）。
+ * 只接受形如 user@example.com 的裸地址——联系方式是用户自由填写，
+ * 只有确实是邮箱时才能作为收件人。
+ */
+function report_looks_like_email($raw) {
+    $s = trim((string)$raw);
+    if ($s === '' || strlen($s) > 128 || strpbrk($s, "\r\n") !== false) return false;
+    return (bool)preg_match('/^[\\w.!#$%&\'*+\\/=?^`{|}~-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$/', $s);
+}

@@ -241,6 +241,9 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		{"add_missing_columns.sql", "add_link_limits.sql"},
 		// member 2FA / sessions ALTER members, created by the PHP base migration.
 		{"php/add_members.sql", "php/add_member_security.sql"},
+		// P2-2: report feedback columns ALTER violation_reviews and query ticket,
+		// so they must land after the report intake fields exist.
+		{"add_violation_report_fields.sql", "add_violation_feedback.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]
@@ -353,6 +356,36 @@ func TestWebhookTableDDLIncludesRotatedAt(t *testing.T) {
 	for _, want := range []string{"totp_secret", "totp_enabled", "totp_recovery_codes", "totp_enabled_at", "CREATE TABLE IF NOT EXISTS `member_sessions`", "session_id"} {
 		if !strings.Contains(security, want) {
 			t.Fatalf("add_member_security.sql must contain %q", want)
+		}
+	}
+}
+
+// P2-2: the reporter-facing feedback columns must exist as an idempotent
+// migration, and the fresh-install schema (install.sql + the public bootstrap)
+// must carry them too — otherwise a fresh database silently lacks the columns
+// the admin feedback endpoint writes and every feedback save fails at runtime.
+func TestViolationFeedbackSchemaIsComplete(t *testing.T) {
+	feedback := readRepoFile(t, "backend", "migrations", "add_violation_feedback.sql")
+	for _, want := range []string{
+		"ticket", "feedback_result", "feedback_note", "feedback_at",
+		"notify_status", "notify_at", "notify_error", "uniq_ticket",
+	} {
+		if !strings.Contains(feedback, want) {
+			t.Fatalf("add_violation_feedback.sql must contain %q", want)
+		}
+	}
+	if !strings.Contains(feedback, "information_schema.COLUMNS") {
+		t.Fatal("add_violation_feedback.sql must be idempotent (guard every column with information_schema)")
+	}
+	for _, path := range [][]string{
+		{"install.sql"},
+		{"deploy", "scripts", "init_public_db.sql"},
+	} {
+		body := readRepoFile(t, append([]string{}, path...)...)
+		for _, want := range []string{"ticket", "feedback_result", "feedback_note", "notify_status", "uniq_ticket"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s must create violation_reviews.%s for fresh installs", filepath.Join(path...), want)
+			}
 		}
 	}
 }

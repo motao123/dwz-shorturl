@@ -652,6 +652,73 @@ if guest_uid:
     else:
         skip("举报：库内记录数/字段落库断言", "未提供 DWZ_E2E_* compose/DB 环境")
 
+    # ---- P2-2 举报处理结果反馈：查询编号 + 举报人自查 ----
+    ticket = ((rj.get("data") or {}).get("ticket") or "")
+    check("举报：提交成功响应带 16 位查询编号", bool(re.match(r"^[A-Z2-7]{16}$", ticket)), f"ticket={ticket!r}")
+
+    if ticket:
+        r = req("GET", f"/report.php?ticket={ticket.lower()}&format=json")
+        st = ((r.json or {}).get("data") or {}).get("status") or {}
+        check("举报查询：凭查询编号可查（大小写不敏感，未处理态）",
+              r.status == 200 and (r.json or {}).get("code") == 1 and st.get("ticket") == ticket and st.get("reviewed") is False and st.get("result") == "",
+              f"{r.status} {r.text()[:200]}")
+        # 对外响应绝不能带举报人隐私与内部备注
+        body = r.text()
+        check("举报查询：不返回举报人 IP / 联系方式 / 详细说明",
+              "reporter@example.com" not in body and "203.0.113" not in body and "页面伪装成银行登录页" not in body,
+              body[:200])
+
+        r = req("GET", "/report.php?ticket=AAAAAAAAAAAAAAAA&format=json")
+        check("举报查询：不存在的编号统一 404（不区分格式/查不到）",
+              r.status == 404 and isinstance(r.json, dict) and r.json.get("result") == 10027, f"{r.status} {r.text()[:140]}")
+        r = req("GET", "/report.php?ticket=not-a-ticket!!&format=json")
+        check("举报查询：格式非法同样 404（避免编号枚举探针）",
+              r.status == 404 and isinstance(r.json, dict) and r.json.get("result") == 10027, f"{r.status} {r.text()[:140]}")
+
+        if admin_token and report_id:
+            r = req("PUT", f"/admin/api/violations/{report_id}/feedback",
+                    data={"result": "removed", "note": "已核实并停止该短链跳转", "notify": False},
+                    token=admin_token)
+            check("管理端：回填举报处理结果成功", r.status in (200, 201), f"{r.status} {r.text()[:200]}")
+
+            r = req("GET", f"/report.php?ticket={ticket}&format=json")
+            st = ((r.json or {}).get("data") or {}).get("status") or {}
+            check("举报查询：处理后能查到处理结果与说明",
+                  r.status == 200 and st.get("reviewed") is True and st.get("result") == "removed"
+                  and st.get("result_label") == "已确认违规并处理" and st.get("note") == "已核实并停止该短链跳转",
+                  f"{r.status} {r.text()[:220]}")
+            body = r.text()
+            check("举报查询：结果页仍不泄露举报人隐私",
+                  "reporter@example.com" not in body and "203.0.113" not in body, body[:200])
+
+            r = req("GET", "/admin/api/violations?keyword=" + urllib.parse.quote(guest_uid), token=admin_token)
+            rows2 = ((r.json or {}).get("data") or {}).get("list") or []
+            row2 = next((x for x in rows2 if x.get("id") == report_id), None)
+            check("管理端：违规列表展示反馈状态",
+                  row2 is not None and row2.get("feedback_result") == "removed" and row2.get("feedback_note") == "已核实并停止该短链跳转",
+                  json.dumps(row2 or {}, ensure_ascii=False)[:220])
+
+            # 非法参数被拒且不污染数据
+            r = req("PUT", f"/admin/api/violations/{report_id}/feedback", data={"result": "deleted"}, token=admin_token)
+            check("管理端：非法处理结果被拒 400/422", r.status in (400, 422), f"{r.status} {r.text()[:160]}")
+            r = req("PUT", "/admin/api/violations/999999/feedback", data={"result": "removed"}, token=admin_token)
+            check("管理端：不存在的记录回填 404", r.status == 404, f"{r.status} {r.text()[:160]}")
+            r = req("PUT", f"/admin/api/violations/{report_id}/feedback", data={"result": "removed"})
+            check("管理端：未授权回填被拒（401/403）", r.status in (401, 403), f"{r.status} {r.text()[:160]}")
+
+            r = req("GET", "/admin/api/violations/notification-status", token=admin_token)
+            check("管理端：通知通道可用性可查", r.status == 200 and isinstance((r.json or {}).get("data"), dict),
+                  f"{r.status} {r.text()[:140]}")
+        else:
+            skip("举报反馈管理端断言", "缺少 admin_token 或 report_id")
+
+        # HTML 分支：查询结果页可直接用浏览器打开
+        r = req("GET", f"/report.php?ticket={ticket}")
+        check("举报查询：HTML 分支返回结果页（含处理结论/说明或处理中）",
+              r.status in (200, 404) and "text/html" in r.h("Content-Type").lower(), f"{r.status} {r.h('Content-Type')}")
+    else:
+        skip("举报查询断言", "提交未返回查询编号")
+
     # 限流：此前合法/非法/重复/蜜罐请求已消耗额度，补到 10 次后第 11 次必须 429。
     # 已消耗 9 次（非法格式、未知短码、非法类型、说明超长、合法、重复 JSON、HTML、蜜罐 = 8，
     # Origin 拒绝在限流之前不计入）；再发 2 次重复达到 10 次，下一次被拒。

@@ -168,7 +168,7 @@ func main() {
 		WithSuperAdminChecker(userSvc.IsSuperAdmin)
 	domainSvc := service.NewDomainService(domainRepo)
 	memberSvc := service.NewMemberService(memberRepo).WithPurge(repository.NewMemberPurgeRepo(db, publicDB), zapLogger)
-	violationSvc := service.NewViolationService(violationRepo)
+	violationSvc := service.NewViolationService(violationRepo).WithNotifier(emailSvc, zapLogger)
 	monitorSvc := service.NewMonitorService(db, rdb, clickQueue, cronSvc, zapLogger)
 	webhookSvc := service.NewWebhookService(webhookRepo, zapLogger)
 	memberApiSvc := service.NewMemberApiService(shortUrlRepo, wjoyLogRepo, memberRepo, db, emailSvc, shortUrlSvc)
@@ -233,7 +233,7 @@ func main() {
 		Redirect:  handler.NewRedirectHandler(shortUrlSvc, rdb, db, zapLogger, clickQueue),
 		Domain:    handler.NewDomainHandler(domainSvc, auditSvc),
 		Member:    handler.NewMemberHandler(memberSvc, auditSvc),
-		Violation: handler.NewViolationHandler(violationSvc, auditSvc),
+		Violation: handler.NewViolationHandler(violationSvc, auditSvc).WithLimiter(rateLimiter),
 		Monitor:   handler.NewMonitorHandler(monitorSvc, auditSvc),
 		Webhook:   handler.NewWebhookHandler(webhookSvc, auditSvc),
 		MemberApi: handler.NewMemberApiHandler(memberApiSvc),

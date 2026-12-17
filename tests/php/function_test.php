@@ -119,5 +119,45 @@ if (function_exists('openssl_encrypt')) {
     check('member_totp_decrypt: 篡改密文失败', member_totp_decrypt(substr($enc, 0, -4) . 'AAAA', 'test-member-secret') === '');
 }
 
+
+// ---- 举报查询编号与对外状态（P2-2）----
+$tk = report_generate_ticket();
+check('report_generate_ticket: 16 位 base32', (bool)preg_match('/^[A-Z2-7]{16}$/', $tk), $tk);
+$tk2 = report_generate_ticket();
+check('report_generate_ticket: 两次生成不同', $tk !== $tk2);
+check('report_normalize_ticket: 大小写/连字符/空格容错', report_normalize_ticket(' ' . strtolower(substr($tk, 0, 4)) . '-' . substr($tk, 4) . ' ') === $tk);
+check('report_normalize_ticket: 非法字符拒绝', report_normalize_ticket('K7Q2M4XZ!B3N5V7A') === '');
+check('report_normalize_ticket: 空值拒绝', report_normalize_ticket('   ') === '');
+check('report_normalize_ticket: 过长拒绝', report_normalize_ticket(str_repeat('A', 33)) === '');
+check('report_feedback_label: removed', report_feedback_label('removed') === '已确认违规并处理');
+check('report_feedback_label: dismissed', report_feedback_label('dismissed') === '未发现违规');
+check('report_feedback_label: need_info', report_feedback_label('need_info') === '需要补充信息');
+check('report_feedback_label: 未知结果回落为处理中', report_feedback_label('whatever') === '处理中');
+$row = array(
+    'ticket' => $tk,
+    'uid' => 'abc123',
+    'reviewed' => 1,
+    'feedback_result' => 'removed',
+    'feedback_note' => '已停止跳转并删除',
+    'feedback_at' => '2026-12-17 10:00:00',
+    'created_at' => '2026-12-16 09:00:00',
+    // 以下是隐私字段：绝不许出现在对外响应里
+    'ip' => '203.0.113.9',
+    'contact' => 'reporter@example.com',
+    'detail' => '我的详细说明',
+);
+$pub = report_public_status($row);
+check('report_public_status: 返回处理结果与说明', $pub['result'] === 'removed' && $pub['result_label'] === '已确认违规并处理' && $pub['note'] === '已停止跳转并删除');
+check('report_public_status: reviewed 归一为布尔', $pub['reviewed'] === true);
+$pubJson = json_encode($pub, JSON_UNESCAPED_UNICODE);
+check('report_public_status: 不泄露 IP', strpos($pubJson, '203.0.113.9') === false, $pubJson);
+check('report_public_status: 不泄露联系方式', strpos($pubJson, 'reporter@example.com') === false, $pubJson);
+check('report_public_status: 不泄露详细说明', strpos($pubJson, '我的详细说明') === false, $pubJson);
+check('report_public_status: 非数组输入返回 null', report_public_status(null) === null);
+check('report_looks_like_email: 合法邮箱', report_looks_like_email('reporter@example.com') === true);
+check('report_looks_like_email: 非邮箱拒绝', report_looks_like_email('微信 abc123') === false);
+check('report_looks_like_email: 含换行拒绝（头注入）', report_looks_like_email("a@b.com\r\nBcc: x@y.com") === false);
+check('report_looks_like_email: 空值拒绝', report_looks_like_email('') === false);
+
 echo "\nSUMMARY passed=$passed failed=$failed\n";
 exit($failed > 0 ? 1 : 0);

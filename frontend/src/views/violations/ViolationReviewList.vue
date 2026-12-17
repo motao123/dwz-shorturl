@@ -4,16 +4,29 @@ import { useResponsive } from '@/composables/useResponsive'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Search, Delete, CircleCheck } from '@element-plus/icons-vue'
+import { Search, Delete, CircleCheck, ChatLineSquare } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
+import {
+  FEEDBACK_OPTIONS,
+  feedbackLabel,
+  feedbackTagType,
+  feedbackResultMessage,
+  isNotifiableEmail,
+  notifyLabel,
+  notifyTagType,
+  shouldNotify
+} from '@/utils/violationFeedback'
 import {
   listViolations,
   markViolationReviewed,
   removeViolation,
   batchMarkViolationsReviewed,
   batchRemoveViolations,
+  setViolationFeedback,
+  getViolationNotificationStatus,
   type ViolationReview,
-  type Reviewed
+  type Reviewed,
+  type FeedbackResult
 } from '@/api/violations'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
@@ -39,6 +52,64 @@ const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
 
 const query = reactive({ page: 1, per_page: 20, keyword: '', reviewed: '' as Reviewed | '' })
+
+/* ---------------- 举报处理结果反馈（P2-2） ---------------- */
+
+/** SMTP 是否可用：不可用时在弹窗里明确说明「勾了也不会发」 */
+const notifyEnabled = ref(false)
+void getViolationNotificationStatus()
+  .then((r) => { notifyEnabled.value = Boolean(r?.enabled) })
+  .catch(() => { notifyEnabled.value = false })
+
+const feedbackVisible = ref(false)
+const feedbackTarget = ref<ViolationReview | null>(null)
+const feedbackSaving = ref(false)
+const feedbackForm = reactive({
+  result: 'removed' as FeedbackResult,
+  note: '',
+  notify: false
+})
+
+function openFeedback(row: ViolationReview) {
+  feedbackTarget.value = row
+  feedbackForm.result = (row.feedback_result as FeedbackResult) || 'removed'
+  feedbackForm.note = row.feedback_note ?? ''
+  // 已通知过就不再默认勾选，避免重复通知同一个举报人
+  feedbackForm.notify = false
+  feedbackVisible.value = true
+}
+
+/** 举报人未留可用邮箱时，通知 checkbox 没有意义 */
+const canNotifyTarget = computed(() =>
+  notifyEnabled.value && isNotifiableEmail(feedbackTarget.value?.contact)
+)
+
+async function submitFeedback() {
+  const row = feedbackTarget.value
+  if (!row) return
+  if (!feedbackForm.result) {
+    ElMessage.warning('请选择处理结果')
+    return
+  }
+  feedbackSaving.value = true
+  try {
+    const notify = shouldNotify(feedbackForm.notify, notifyEnabled.value, row.contact)
+    const res = await setViolationFeedback(row.id, {
+      result: feedbackForm.result,
+      note: feedbackForm.note,
+      notify
+    })
+    const msg = feedbackResultMessage(res, notify)
+    if (res.notify_status === 'skipped' && notify) ElMessage.warning(msg)
+    else ElMessage.success(msg)
+    feedbackVisible.value = false
+    loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '保存处理结果失败')
+  } finally {
+    feedbackSaving.value = false
+  }
+}
 
 /**
  * 加载违规记录。
@@ -269,6 +340,27 @@ onMounted(() => loadData(false))
               </el-tag>
             </template>
           </el-table-column>
+          <el-table-column label="反馈 / 通知" min-width="170">
+            <template #default="{ row }">
+              <div class="v-detail">
+                <el-tag
+                  v-if="row.feedback_result"
+                  size="small"
+                  effect="plain"
+                  round
+                  :type="feedbackTagType(row.feedback_result)"
+                >
+                  {{ feedbackLabel(row.feedback_result) }}
+                </el-tag>
+                <span v-else class="row-sub">未回填处理结果</span>
+                <span v-if="row.notify_status" class="row-sub">
+                  <el-tag size="small" effect="plain" round :type="notifyTagType(row.notify_status)">
+                    {{ notifyLabel(row.notify_status) }}
+                  </el-tag>
+                </span>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column label="备注" min-width="120">
             <template #default="{ row }">
               <span class="row-sub">{{ row.note || '—' }}</span>
@@ -285,6 +377,11 @@ onMounted(() => loadData(false))
                 <el-tooltip content="标记已审" placement="top">
                   <button class="mini-btn" aria-label="标记已处理" :disabled="row.reviewed === 1" @click="handleReview(row as ViolationReview)">
                     <el-icon :size="13"><CircleCheck /></el-icon>
+                  </button>
+                </el-tooltip>
+                <el-tooltip content="回填处理结果" placement="top">
+                  <button class="mini-btn" aria-label="回填处理结果" @click="openFeedback(row as ViolationReview)">
+                    <el-icon :size="13"><ChatLineSquare /></el-icon>
                   </button>
                 </el-tooltip>
                 <el-tooltip content="删除" placement="top">
@@ -330,8 +427,18 @@ onMounted(() => loadData(false))
               <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
               <span v-if="row.note">备注：{{ row.note }}</span>
             </div>
+            <div class="mobile-card__meta">
+              <el-tag v-if="row.feedback_result" size="small" effect="plain" round :type="feedbackTagType(row.feedback_result)">
+                {{ feedbackLabel(row.feedback_result) }}
+              </el-tag>
+              <span v-else class="row-sub">未回填处理结果</span>
+              <el-tag v-if="row.notify_status" size="small" effect="plain" round :type="notifyTagType(row.notify_status)">
+                {{ notifyLabel(row.notify_status) }}
+              </el-tag>
+            </div>
             <div class="mobile-card__ops">
               <el-button size="small" type="primary" plain :disabled="row.reviewed === 1" @click="handleReview(row as ViolationReview)">标记已审</el-button>
+              <el-button size="small" plain @click="openFeedback(row as ViolationReview)">处理结果</el-button>
               <el-button size="small" type="danger" plain @click="handleRemove(row as ViolationReview)">删除</el-button>
             </div>
           </div>
@@ -353,6 +460,50 @@ onMounted(() => loadData(false))
         />
       </div>
     </section>
+
+    <!-- 举报处理结果回填（P2-2）：对外可见的处理结果与说明，另可选邮件通知 -->
+    <el-dialog v-model="feedbackVisible" title="回填处理结果" width="520px" align-center destroy-on-close>
+      <el-form label-position="top">
+        <el-form-item label="被举报短码 / 地址">
+          <div class="feedback-target">
+            <span class="mono">{{ feedbackTarget?.uid || '—' }}</span>
+            <span class="feedback-target__url">{{ feedbackTarget?.url }}</span>
+          </div>
+        </el-form-item>
+        <el-form-item label="处理结果（举报人可见）">
+          <el-radio-group v-model="feedbackForm.result">
+            <el-radio v-for="o in FEEDBACK_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="处理说明（举报人可见，可选）">
+          <el-input
+            v-model="feedbackForm.note"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+            placeholder="例如：已核实并停止该短链跳转，感谢举报。"
+          />
+        </el-form-item>
+        <el-form-item label="通知举报人">
+          <el-checkbox v-model="feedbackForm.notify" :disabled="!canNotifyTarget">
+            用邮件通知举报人本次处理结果
+          </el-checkbox>
+          <p class="feedback-hint">
+            <template v-if="!notifyEnabled">后台未配置 SMTP，邮件通知不可用（处理结果仍会保存，举报人可凭查询编号自查）。</template>
+            <template v-else-if="!canNotifyTarget">举报人未留下可用的邮箱地址，无法邮件通知。</template>
+            <template v-else>同一举报 24 小时内只通知一次；发送失败不影响审核结论。</template>
+          </p>
+        </el-form-item>
+        <el-form-item v-if="feedbackTarget?.ticket" label="举报人查询编号">
+          <span class="mono">{{ feedbackTarget?.ticket }}</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="feedbackVisible = false">取消</el-button>
+        <el-button type="primary" :loading="feedbackSaving" @click="submitFeedback">保存处理结果</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -416,5 +567,24 @@ onMounted(() => loadData(false))
   display: inline-flex;
   gap: 6px;
   justify-content: center;
+}
+
+.feedback-target {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.feedback-target__url {
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+  word-break: break-all;
+}
+
+.feedback-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+  line-height: 1.6;
 }
 </style>

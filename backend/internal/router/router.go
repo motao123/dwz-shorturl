@@ -85,6 +85,14 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			h.ShortUrl.DeletePublic)
 	}
 
+	// Reporter-facing report status lookup (P2-2). Unauthenticated by design: the
+	// query ticket IS the credential, and the response carries no reporter
+	// metadata (no IP, no contact, no internal memo). IP-rate-limited because the
+	// only abuse shape here is guessing tickets.
+	engine.GET("/public/api/report-status",
+		middleware.RateLimitByIP(rateLimiter, "report-status", 30, 10*time.Minute),
+		h.Violation.PublicReportStatus)
+
 	// Member API (public registered users, authenticated by member JWT)
 	member := engine.Group("/member/api")
 
@@ -263,6 +271,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				violations.POST("/batch-review", middleware.RequirePermission("violations", "update"), h.Violation.BatchReview)
 				violations.POST("/batch-delete", middleware.RequirePermission("violations", "delete"), h.Violation.BatchDelete)
 				violations.PUT("/:id/review", middleware.RequirePermission("violations", "update"), h.Violation.MarkReviewed)
+				// P2-2: reporter-facing outcome of a report (removed / dismissed /
+				// need_info) plus the optional notification email.
+				violations.PUT("/:id/feedback", middleware.RequirePermission("violations", "update"), h.Violation.SetFeedback)
+				violations.GET("/notification-status", middleware.RequirePermission("violations", "read"), h.Violation.NotificationStatus)
 				violations.DELETE("/:id", middleware.RequirePermission("violations", "delete"), h.Violation.Delete)
 			}
 

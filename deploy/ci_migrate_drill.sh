@@ -146,6 +146,11 @@ assert_col violation_reviews reviewed
 assert_col violation_reviews uid
 assert_col violation_reviews detail
 assert_col violation_reviews contact
+# P2-2: 举报处理结果反馈（查询编号、对外的处理结果/说明、通知状态）
+assert_col violation_reviews ticket
+assert_col violation_reviews feedback_result
+assert_col violation_reviews feedback_note
+assert_col violation_reviews notify_status
 assert_col webhook_queue status
 
 echo "--- 断言：权限点与角色授权与 router 一致"
@@ -192,6 +197,7 @@ $MYSQL -e "
   ALTER TABLE short_urls DROP COLUMN visit_count;
   ALTER TABLE members DROP COLUMN totp_secret, DROP COLUMN totp_enabled, DROP COLUMN totp_recovery_codes, DROP COLUMN totp_enabled_at;
   DROP TABLE member_sessions;
+  ALTER TABLE violation_reviews DROP COLUMN ticket, DROP COLUMN feedback_result, DROP COLUMN feedback_note, DROP COLUMN notify_status;
   DELETE rp FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
     WHERE p.resource IN ('api_keys','webhooks') AND p.action = 'update';
   DELETE FROM permissions WHERE resource IN ('api_keys','webhooks') AND action = 'update';
@@ -200,7 +206,8 @@ $MYSQL -e "
     'add_guest_claim_token.sql',
     'add_api_key_webhook_update_permissions.sql',
     'add_link_limits.sql',
-    'php/add_member_security.sql'
+    'php/add_member_security.sql',
+    'add_violation_feedback.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {

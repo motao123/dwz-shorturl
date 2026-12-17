@@ -4,8 +4,10 @@ import (
 	"errors"
 
 	"dwz-admin/internal/model"
+	"dwz-admin/internal/pkg"
 	"dwz-admin/internal/repository"
 
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
 
@@ -17,14 +19,51 @@ type ViolationService interface {
 	Delete(id uint64) error
 	BatchMarkReviewed(ids []uint64, note string) (int64, error)
 	BatchDelete(ids []uint64) (int64, error)
+	// SetFeedback records the reporter-facing outcome of a report and, when
+	// requested and possible, fires the optional notification email.
+	SetFeedback(id uint64, in FeedbackInput, adminID uint64, limiter *pkg.RateLimiter) (*model.ViolationReview, error)
+	// PublicStatusByTicket answers a reporter's own lookup. It only ever returns
+	// the sanarised PublicReportStatus (no IP, no contact, no internal memo).
+	PublicStatusByTicket(rawTicket string) (*PublicReportStatus, error)
+	// NotificationConfigured reports whether the optional email path is usable.
+	NotificationConfigured() bool
+	// WithNotifier wires the email sender used by the optional feedback notice.
+	WithNotifier(svc *EmailService, logger *zap.Logger) ViolationService
+	// WithNotifierInterface is the test seam of WithNotifier.
+	WithNotifierInterface(n ViolationFeedbackNotifier) ViolationService
 }
 
 type violationService struct {
-	repo repository.ViolationRepo
+	repo     repository.ViolationRepo
+	notifier ViolationFeedbackNotifier
+	logger   *zap.Logger
 }
 
 func NewViolationService(repo repository.ViolationRepo) ViolationService {
 	return &violationService{repo: repo}
+}
+
+// SetFeedback records the admin's answer and triggers the optional notification.
+func (s *violationService) SetFeedback(id uint64, in FeedbackInput, adminID uint64, limiter *pkg.RateLimiter) (*model.ViolationReview, error) {
+	return s.applyFeedback(id, in, adminID, limiter)
+}
+
+// PublicStatusByTicket looks a report up by the reporter's query ticket. Every
+// failure mode collapses into ErrViolationTicketNotFound so the response cannot
+// be used to tell "malformed" from "not mine".
+func (s *violationService) PublicStatusByTicket(rawTicket string) (*PublicReportStatus, error) {
+	ticket, err := NormalizeTicket(rawTicket)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := s.repo.FindByTicket(ticket)
+	if err != nil {
+		return nil, ErrViolationTicketNotFound
+	}
+	if rec.Ticket != ticket {
+		return nil, ErrViolationTicketNotFound
+	}
+	return PublicStatus(rec), nil
 }
 
 func (s *violationService) List(page, perPage int, reviewed *int8, keyword string) ([]model.ViolationReview, int64, error) {
