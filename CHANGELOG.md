@@ -3,6 +3,25 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.1.5 — 2026-12-17
+
+短链访问控制：生效时间（定时生效）与最大访问次数 / 一次性链接，Go/PHP 双路径共享同一策略与原子计数。
+
+### 功能
+- **生效时间 `start_at`**：短链可设置未来生效时间；未到时间 Go 与 PHP 跳转均返回 `403` + 品牌错误页「这个短链尚未生效」（不要求先解锁密码，避免泄露密码页）；为空立即生效；必须早于过期时间。管理台新建/编辑、会员中心创建、管理端 API 与 PHP `api.php` 单条建链均支持。
+- **最大访问次数 `max_visits`**：1–1000000（填 `1` 即一次性链接）；未达上限前正常 302，达到上限后双路径返回 `410` +「这个短链已达到访问次数上限」。两条跳转路径共享 `short_urls.visit_count`，使用同一条件 `UPDATE ... WHERE visit_count < max_visits` 原子扣减，并发不超发；未设置上限的短链零额外写库。管理台编辑可修改上限（不能小于已访问次数）或填 0/清空恢复不限次数，历史计数保留。
+- **界面**：管理台短链表单新增「生效时间」（日期时间选择）与「最大访问次数」；编辑按三态提交（未改不发送、清空发送 `""`/`0`）。列表点击列显示 `访问 已用/上限`；会员端创建表单新增对应两个选填项。
+- **接口契约**：`POST /admin/api/short-urls`、`POST /public/api/short-urls`、`POST /member/api/links` 接受 `start_at`、`max_visits`；`PUT /admin/api/short-urls/:id` 接受 `start_at`（`""` 清除）与 `max_visits`（`0` 清除）；`api.php` 单条接受两个字段。`batch.php` 批量与导入暂不支持（文档已注明）。`api.html` 同步补充。
+
+### 迁移
+- 新增 `add_link_limits.sql`（挂在 `add_missing_columns.sql` 之后，幂等）：`short_urls` 增加 `start_at DATETIME NULL`、`max_visits INT UNSIGNED NULL`、`visit_count INT UNSIGNED NOT NULL DEFAULT 0`。旧短链默认立即生效、不限次数。
+
+### 门禁 / 测试
+- `tests/integration/f1_f4_test.py` 42 → 61 项：新增上限内跳转、超限 410、PHP/Go 共享计数、降低上限被拒、清除上限恢复、一次性链接跨路径消耗、非法 `max_visits`、未来生效双路径 403、清除生效恢复、生效晚于过期与格式非法被拒。
+- `tests/integration/php_entry_test.py` 121 → 130 项：新增 PHP `api.php` 非法参数 422、后台落库校验、未生效双路径 403、清除后首次 PHP 302、随后 Go 410。
+- `deploy/selfcheck.sh` 关键迁移 9 项 / 关键列 8 项；`ci_migrate_drill.sh` 旧库修复演练新增删除并重加三列；`cmd/verify` schema guard 新增三列；迁移注册表测试新增顺序断言；Go 新增 `pkg/link_window_test.go`、`handler/link_limits_test.go` 与错误页新类型断言；错误页请求编号测试保持覆盖。
+- `openapi.json` 按 1.1.5 版本重新生成。
+
 ## v1.1.4 — 2026-12-17
 
 部署自检、后台版本与更新提示、请求编号全链路可见，不可逆操作确认与移动端覆盖补齐，隐私留存口径与安全响应头收口。

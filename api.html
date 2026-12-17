@@ -73,6 +73,8 @@
       <tr><td><code>custom</code></td><td>否</td><td>自定义短码，6–8 位 <code>[a-z0-5]</code>。留空则自动生成</td></tr>
       <tr><td><code>expire</code></td><td>否</td><td>有效天数：<code>0</code>(永久) / <code>1</code> / <code>7</code> / <code>30</code> / <code>365</code>，默认 <code>0</code></td></tr>
       <tr><td><code>password</code></td><td>否</td><td>访问密码。设置后访客打开短链需先输入密码解锁（解锁状态通过 HMAC Cookie 记忆 30 天）</td></tr>
+      <tr><td><code>start_at</code></td><td>否</td><td>生效时间（<code>YYYY-MM-DD HH:MM:SS</code> 或 RFC3339）。未到时间两条跳转路径均返回 <code>403</code>「这个短链尚未生效」；为空立即生效；必须早于过期时间。仅新建时生效，重复提交同一 URL 不改写已有短链策略</td></tr>
+      <tr><td><code>max_visits</code></td><td>否</td><td>最大访问次数（<code>1</code>–<code>1000000</code>，填 <code>1</code> 即一次性链接）；达到上限后 Go/PHP 双路径均返回 <code>410</code>「这个短链已达到访问次数上限」；留空不限。仅新建时生效</td></tr>
       <tr><td><code>domain</code></td><td>否</td><td>指定域名池中的域名 ID。<strong>仅登录会员生效</strong>，匿名传入会被忽略并使用默认域名</td></tr>
       <tr><td><code>format</code></td><td>否</td><td>设为 <code>txt</code> 时返回纯文本短链（成功，仅短链本身）或错误文本（失败，HTTP 状态码仍为非 200）</td></tr>
     </tbody>
@@ -113,7 +115,7 @@
     </tbody>
   </table>
 
-  <div class="note"><strong>注意：</strong>批量接口需要<strong>会员登录</strong>（浏览器 Cookie 会话），匿名调用返回 <code>401</code>（result 10015）。不支持 <code>custom</code> 和 <code>expire</code> 参数，所有短链均使用随机短码且永久有效。</div>
+  <div class="note"><strong>注意：</strong>批量接口需要<strong>会员登录</strong>（浏览器 Cookie 会话），匿名调用返回 <code>401</code>（result 10015）。不支持 <code>custom</code>、<code>expire</code>、<code>start_at</code>、<code>max_visits</code> 参数，所有短链均使用随机短码且永久有效；需要生效时间/访问次数时请逐条调用 <code>api.php</code> 或在管理台/会员中心设置。</div>
 
   <h3>curl 示例</h3>
   <pre><code># 需先在浏览器登录会员（携带会话 Cookie），匿名调用返回 401
@@ -165,6 +167,8 @@ https://example.com/c"</code></pre>
       <tr><td><code>expire_days</code></td><td>否</td><td><strong>数字天数</strong>（与 PHP 版 <code>expire</code> 的枚举语义不同），<code>0</code> 表示永久</td></tr>
       <tr><td><code>domain_id</code></td><td>否</td><td>域名池中的域名 ID，不传则用默认域名</td></tr>
       <tr><td><code>password</code></td><td>否</td><td>访问密码</td></tr>
+      <tr><td><code>start_at</code></td><td>否</td><td>生效时间（<code>YYYY-MM-DD HH:MM:SS</code> 或 RFC3339）；未到时间返回 403「这个短链尚未生效」</td></tr>
+      <tr><td><code>max_visits</code></td><td>否</td><td>最大访问次数（1–1000000，1 = 一次性）；达到上限后返回 410「这个短链已达到访问次数上限」</td></tr>
     </tbody>
   </table>
 

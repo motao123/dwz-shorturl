@@ -246,7 +246,7 @@ def admin_route(route):
     if '/admin/api/webhooks/' in path and path.endswith('/rotate-secret'):
         return json_resp(route, {'id': 1, 'secret': state['webhook_secret'], 'secret_rotated_at': '2026-12-16T10:00:00Z'})
     if path.endswith('/admin/api/monitor/update-check'):
-        return json_resp(route, {'latest_tag': 'v1.1.4', 'release_url': 'https://github.com/motao123/dwz-shorturl/releases/tag/v1.1.4', 'published_at': '2026-12-17T00:00:00Z', 'checked_at': '2026-12-17T00:00:00Z', 'cached': False})
+        return json_resp(route, {'latest_tag': 'v1.1.5', 'release_url': 'https://github.com/motao123/dwz-shorturl/releases/tag/v1.1.5', 'published_at': '2026-12-17T00:00:00Z', 'checked_at': '2026-12-17T00:00:00Z', 'cached': False})
     if path.endswith('/admin/api/monitor'):
         return json_resp(route, {})
     return json_resp(route, None)
@@ -442,7 +442,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.1.4' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.1.5' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     ctx.close()
 
     # Admin mobile overflow + cards + drawer nav
