@@ -880,7 +880,6 @@ function password_page_html($uid, $err = '') {
         . '<a class="brand" href="./">← 返回短网址首页</a>'
         . '</form></body></html>';
 }
-?>
 
 /**
  * 删除 Go 侧 Redis 里的短链跳转缓存（key：shorturl:<uid>）。
