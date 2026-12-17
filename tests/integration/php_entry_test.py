@@ -29,7 +29,7 @@ Usage:
 """
 import hashlib
 import http.cookiejar
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import random
@@ -764,7 +764,9 @@ check("api.php start_at 晚于过期时间 -> 422", r.status == 422 and (r.json 
 
 # PHP 匿名建链：未来生效 + 一次性；落库到管理表并由两条路径共享
 php_lim_url = f"https://example.com/php-limit-{SUFFIX}"
-future_local = (datetime.now() + timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+# RFC3339 带显式 UTC 时区：PHP 容器时区可能不是 UTC，裸本地时间会被按站点时区解释
+# 而落成过去时间（这条用例此前因此误判为 403 未生效）。
+future_local = (datetime.now(timezone.utc) + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
 r = req("POST", "/api.php", form={"url": php_lim_url, "max_visits": "1", "start_at": future_local})
 pj = r.json if isinstance(r.json, dict) else {}
 php_lim_uid = pj.get("code") if pj.get("result") == 1 and isinstance(pj.get("code"), str) else ""
