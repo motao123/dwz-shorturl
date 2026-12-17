@@ -246,6 +246,20 @@ else
   warn "备份目录 $BACKUP_DIR 不存在：请按 README 配置 deploy/backup.sh 与定时任务"
 fi
 
+# ---------- 8b. 恢复演练状态文件（P2-3） ----------
+# 后台「系统监控」的备份卡片读这份文件展示最近一次演练结果。缺失时卡片会
+# 给出「尚未找到恢复演练记录」的提醒（不是失败），所以这里只做 WARN 级检查。
+DRILL_STATUS_FILE="${DRILL_STATUS_FILE:-$BACKUP_DIR/restore_drill.json}"
+if [ -n "$BACKUP_DIR" ] && [ -f "$DRILL_STATUS_FILE" ]; then
+  if grep -q '"status"[[:space:]]*:[[:space:]]*"pass"' "$DRILL_STATUS_FILE" 2>/dev/null; then
+    pass "最近恢复演练结果为通过（restore_drill.json）"
+  else
+    warn "最近恢复演练结果不是通过：请查看 $DRILL_STATUS_FILE 并重新运行 deploy/restore.sh --check"
+  fi
+elif [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
+  warn "未找到恢复演练状态文件：请运行 deploy/restore.sh --check（后台监控卡片会提示「尚未找到恢复演练记录」）"
+fi
+
 # ---------- 9. 版本信息（仅供参考） ----------
 ver=$(grep -m1 '"version"' frontend/package.json 2>/dev/null | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true)
 [ -n "$ver" ] && pass "代码版本 v$ver"

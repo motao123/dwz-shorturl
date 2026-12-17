@@ -111,7 +111,8 @@ DWZ 短网址平台是一套 **PHP 前台 + Go 核心 + Vue3 管理台** 的三�
 | ⚖️ **对账 Cron** | `short_urls` ↔ `wjoy_log` 双写对账、点击计数校准 |
 | 📦 **分区维护** | `click_logs` 按月自动分区、始终超前 2 个月；状态可查（`GET /monitor/partitions`）、失败告警（webhook `system.partition_alert`）、幂等自愈 |
 | 💾 **定时备份** | `deploy/backup.sh` mysqldump（原子落盘 + 完整性校验 + 串行锁 + 失败告警）|
-| ♻️ **备份恢复/演练** | `deploy/restore.sh --check` 真导入临时库比对表数，证明备份可恢复 |
+| ♻️ **备份恢复/演练** | `deploy/restore.sh --check` 真导入临时库比对表数，证明备份可恢复；结果写入 `restore_drill.json` |
+| 🩺 **备份健康看板** | 监控页「备份与恢复演练」卡片（`GET /admin/api/monitor/backup`，`monitor.read`）：最近备份时间/大小/数量、演练结果与告警；**不暴露备份目录绝对路径** |
 | 📨 **Webhook 异步队列** | PHP 跳转入队（O(1)）+ `migrations/webhook_worker.php` 后台投递，指数退避重试 |
 | 🎨 **静态资源构建** | `php migrations/build_assets.php` 压缩 CSS/JS 并注入内容哈希版本号，零 npm 依赖 |
 | 📋 **迁移工具** | 目录扫描自动发现迁移，`-status` / `-dry-run` / `-all` / `-baseline` / `-config` 全参数 |
@@ -420,7 +421,9 @@ bash deploy/e2e.sh
 BASE_URL=http://localhost:8088 ADMIN_PASSWORD='你的密码' bash deploy/smoke_test.sh
 ```
 
-部署自检（`deploy/selfcheck.sh`）：在运行中的部署目录执行 `bash deploy/selfcheck.sh`，检查容器/健康状态、`/health` 与 `/admin/`、`/member/`、安全响应头（HTTPS 才发 HSTS）、API `Cache-Control: no-store`、关键迁移与列、Redis PING、PHP `config.php` 的 `member_secret` / `$redis_*`、SMTP、备份目录与最近备份时间；输出 PASS/WARN/FAIL（WARN 如未配置 SMTP、尚无备份、未补 `$redis_host` 不阻断；FAIL 退出码 1）。
+备份健康看板（P2-3）：监控页的「备份与恢复演练」卡片读取部署约定的备份目录与演练状态文件，展示最近备份时间/大小/数量与最近一次恢复演练结果，缺失、过期或演练失败时给出告警。相关配置在 `backend/configs/config.yaml` 的 `backup` 段：`dir`（默认 `/www/server/dwz-admin/backups`）、`drill_status_file`（默认 `<dir>/restore_drill.json`）、`max_age_hours`（默认 48）、`drill_max_age_days`（默认 30）。演练状态文件由 `deploy/restore.sh --check` 自动写出，无需手工维护；接口只返回派生事实，**不会** 返回备份目录的绝对路径。备份目录不在 backend 容器内时卡片会显示「备份目录不存在或不可读」，此时按需挂载该目录或调整 `backup.dir`。
+
+部署自检（`deploy/selfcheck.sh`）：在运行中的部署目录执行 `bash deploy/selfcheck.sh`，检查容器/健康状态、`/health` 与 `/admin/`、`/member/`、安全响应头（HTTPS 才发 HSTS）、API `Cache-Control: no-store`、关键迁移与列、Redis PING、PHP `config.php` 的 `member_secret` / `$redis_*`、SMTP、备份目录与最近备份时间、恢复演练状态文件；输出 PASS/WARN/FAIL（WARN 如未配置 SMTP、尚无备份、未补 `$redis_host` 不阻断；FAIL 退出码 1）。
 
 冒烟覆盖（35 项）：健康检查、登录与 HttpOnly Cookie、`/auth/me`、权限种子、建链、Go/PHP 双路径跳转（含 `/r/:code`）、深度扫描与审计清理任务、统计 CSV 导出（含 BOM）、手动验证邮箱路由、首页、SPA 入口 `Cache-Control: no-cache`、安全响应头齐全、HTTP 不发送 HSTS、API `no-store` 与 nginx 请求编号。`deploy/e2e.sh` 还会运行 `deploy/selfcheck.sh` 与两套 HTTP 级集成测试：`tests/integration/f1_f4_test.py`（61 项）经 nginx + PHP + Go 验证游客短链认领令牌、密码短链解锁跳转、全新部署 Webhook 建表列与内网目标拦截、同秒登录不被会话水位线误杀、反代下 Cookie 的 Secure 判定、CSV 导出防公式注入、API Key/Webhook 更新类操作的权限粒度、生效时间（403）与最大访问次数/一次性（410，双路径共享原子计数、清除恢复、参数校验）；`tests/integration/php_entry_test.py`（130 项）直接打 PHP 前台五个入口（`member.php` / `api.php` / `batch.php` / `do.php` / `report.php`），覆盖会话 Cookie 属性、CSRF 与限流、注册/登录/改密/改邮箱/注销、游客认领令牌只随首次创建返回且仅以哈希落库、密码短链双路径解锁与 Cookie 互通、过期/禁用/删除双路径一致（统一 410）、批量去重与超限报错、注销联动停用短链并即时失效跳转缓存、违法举报校验/入库/去重/蜜罐/限流及管理端可见、PHP 与 Go 错误页展示与响应头一致的请求编号、PHP `api.php` 建链的生效时间/最大访问次数落库与双路径执行。test-gate 里另有一道 `deploy/ci_migrate_drill.sh`：起空库跑**真实的** `cmd/migrate`（顺序由迁移注册表决定，不是写死的手工 import），再断言那些「顺序错了就会被静默跳过」的列与权限点确实存在。`deploy/e2e.sh` 使用独立项目名与端口（默认 18088），不影响正在运行的实例。
 

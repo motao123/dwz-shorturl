@@ -231,6 +231,9 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			auth.POST("/monitor/ensure-partitions", middleware.RequirePermission("monitor", "update"), h.Monitor.EnsurePartitions)
 			// Read-only partition coverage, safe to poll (no DDL).
 			auth.GET("/monitor/partitions", middleware.RequirePermission("monitor", "read"), h.Monitor.PartitionStatus)
+			// P2-3: newest backup + last restore drill result (derived facts only,
+			// the backup directory path is never returned).
+			auth.GET("/monitor/backup", middleware.RequirePermission("monitor", "read"), h.Monitor.BackupStatus)
 
 			// Users
 			users := auth.Group("/users")

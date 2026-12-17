@@ -141,6 +141,67 @@ import_to_temp_db() {
     "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$tmpdb'"
 }
 
+# ------------------------------------------------------------
+# 演练状态文件（P2-3）
+#
+# 为什么不直接让后端看 dump 文件就完事：备份"存在"不等于"能恢复"。卡片要展示
+# 的是「最近一次恢复演练的结果」，所以演练自己把结论写下来，后端只读这一处。
+#
+# 落点：$DRILL_STATUS_FILE（默认 <RESTORE_DIR>/restore_drill.json）
+# 格式：单行 JSON，字段与 backend/internal/service/backup.go 的
+#       BackupDrillStatus 对应（status / at / duration_seconds / checked /
+#       message / tables_restored）。绝不写入任何数据库口令或绝对路径。
+# 语义：只记录最近一次整体演练（带 --file 的单文件验证不改写它），
+#       这样「抽样验一个 dump」不会把整体演练的结论洗白。
+# ------------------------------------------------------------
+DRILL_STATUS_FILE="${DRILL_STATUS_FILE:-$RESTORE_DIR/restore_drill.json}"
+DRILL_STARTED_AT="$(date +%s)"
+
+json_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/[[:cntrl:]]/ /g'
+}
+
+write_drill_status() {
+  local rc="$1"
+  # 显式 --file 是针对单个 dump 的定点验证，不代表整体演练，跳过记录。
+  [ -z "$FILE" ] || return 0
+  [ -n "$DRILL_STATUS_FILE" ] || return 0
+  local dir
+  dir="$(dirname "$DRILL_STATUS_FILE")"
+  [ -d "$dir" ] || return 0
+  [ -w "$dir" ] || { echo "==> 备份目录不可写，跳过写入演练状态文件" >&2; return 0; }
+
+  local status="pass" msg="恢复演练通过（未触碰线上库）"
+  if [ "$rc" -ne 0 ]; then
+    status="fail"
+    msg="有库未能从备份恢复，请查看 deploy/restore.sh 输出"
+  fi
+  local now elapsed
+  # RFC3339（带冒号的时区偏移）：Go 侧 time.RFC3339 解析要求 `+08:00` 形式，
+  # 而 `date +%z` 输出 `+0800`。不用 `%:z` —— busybox 的 date（Alpine 演练镜像）
+  # 不认这个修饰符，会原样输出 `%:z` 让时间不可解析；这里手工插入冒号。
+  local tz_off
+  tz_off="$(date +%z)"
+  tz_off="${tz_off:0:3}:${tz_off:3:2}"
+  now="$(date '+%Y-%m-%dT%H:%M:%S')${tz_off}"
+  elapsed=$(( $(date +%s) - DRILL_STARTED_AT ))
+  local checked
+  checked="[]"
+  if [ "$ADMIN_ONLY" -eq 1 ]; then
+    checked="[\"$DB_ADMIN_NAME\"]"
+  elif [ "$PUBLIC_ONLY" -eq 1 ]; then
+    checked="[\"$DB_PUBLIC_NAME\"]"
+  else
+    checked="[\"$DB_ADMIN_NAME\",\"$DB_PUBLIC_NAME\"]"
+  fi
+  local tmp="${DRILL_STATUS_FILE}.part.$$"
+  cat > "$tmp" <<JSON
+{"status":"$status","at":"$now","duration_seconds":$elapsed,"checked":$checked,"message":"$(json_escape "$msg")"}
+JSON
+  # 原子替换：读方（后台监控卡片）永远看到完整文件
+  mv -f "$tmp" "$DRILL_STATUS_FILE" && echo "==> 演练结果已写入 $(basename "$DRILL_STATUS_FILE")"
+}
+
 echo "==> $(date '+%F %T') restore.sh 启动（mode=$MODE）"
 # 只在"从目录里自动挑 dump"时才要求目录存在；显式 --file 时目录无关紧要。
 if [ -z "$FILE" ]; then
@@ -213,6 +274,10 @@ if [ "$MODE" = "check" ]; then
     echo "==> [$which] 已清理临时库 $TMPDB"
   done
 
+  # 演练结果落状态文件：后台「系统监控」卡片读它展示最近一次演练结果（P2-3）。
+  # 只在可写且非显式 --file 的场景写（--file 是针对性验证单个 dump，不改变
+  # 「最近一次整体演练」的语义）。写入失败不影响演练本身的结果，只记一行日志。
+  write_drill_status "$rc" || true
   if [ "$rc" -eq 0 ]; then
     echo "==> $(date '+%F %T') 恢复演练通过（未触碰线上库）"
   else

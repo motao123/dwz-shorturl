@@ -20,6 +20,25 @@ type Config struct {
 	Log       LogConfig       `mapstructure:"log"`
 	SMTP      SMTPConfig      `mapstructure:"smtp"`
 	GeoIP     GeoIPConfig     `mapstructure:"geoip"`
+	Backup    BackupConfig    `mapstructure:"backup"`
+}
+
+// BackupConfig locates the deployment's backup output directory and the restore
+// drill status file, so the monitor page can report backup health without an
+// operator opening a shell. The absolute path itself is never returned by the
+// API (see service.BackupStatus) — only derived facts (age, size, counts).
+type BackupConfig struct {
+	// Dir is the directory deploy/backup.sh writes `<db>-<stamp>.sql.gz` into.
+	// Empty falls back to the deployment convention (/www/server/dwz-admin/backups).
+	Dir string `mapstructure:"dir"`
+	// DrillStatusFile defaults to <Dir>/restore_drill.json, written by
+	// deploy/restore.sh --check after each restore drill.
+	DrillStatusFile string `mapstructure:"drill_status_file"`
+	// MaxAgeHours is how old the newest backup may be before the card warns
+	// (default 48 = daily backup plus one missed run of slack).
+	MaxAgeHours int `mapstructure:"max_age_hours"`
+	// DrillMaxAgeDays is how long a restore drill result stays "recent".
+	DrillMaxAgeDays int `mapstructure:"drill_max_age_days"`
 }
 
 // GeoIPConfig locates the ip2region v1 database used to resolve click source
@@ -139,6 +158,10 @@ func Init(path string) error {
 		v.SetDefault("log.level", "info")
 		v.SetDefault("log.file", "")
 		v.SetDefault("log.format", "console")
+		v.SetDefault("backup.dir", "")
+		v.SetDefault("backup.drill_status_file", "")
+		v.SetDefault("backup.max_age_hours", 48)
+		v.SetDefault("backup.drill_max_age_days", 30)
 
 		v.AutomaticEnv()
 		v.SetEnvPrefix("DWZ")

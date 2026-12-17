@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { Refresh, Cpu, Connection, DataBoard, Timer, Odometer, Files } from '@element-plus/icons-vue'
+import { Refresh, Cpu, Connection, DataBoard, Timer, Odometer, Files, Coin } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
   getMonitorStatus,
@@ -12,6 +12,19 @@ import {
   type UpdateCheckResult
 } from '@/api/monitor'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import {
+  backupAlertType,
+  backupTagText,
+  backupTagType,
+  drillAgeText,
+  drillTagType,
+  drillText,
+  formatAge,
+  formatBytes,
+  formatTime as fmtBackupTime,
+  hasBackupAlert,
+  maxAgeText
+} from '@/utils/backupStatus'
 import CardSkeleton from '@/components/CardSkeleton.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
@@ -117,6 +130,11 @@ function handleRefresh() {
 function fmtMonth(name: string): string {
   return /^p\d{6}$/.test(name) ? `${name.slice(1, 5)}-${name.slice(5)}` : name
 }
+
+// --- 备份与恢复演练（P2-3） ---
+
+const backup = computed(() => status.value?.backup ?? null)
+const backupHasAlert = computed(() => hasBackupAlert(backup.value))
 
 // --- click_logs 分区覆盖 ---
 
@@ -247,6 +265,7 @@ onBeforeUnmount(() => {
       <section class="app-card"><CardSkeleton :lines="4" title-width="72px" /></section>
       <section class="app-card"><CardSkeleton :lines="1" title-width="60px" /></section>
       <section class="app-card"><CardSkeleton :lines="1" title-width="84px" /></section>
+      <section class="app-card wide"><CardSkeleton :lines="4" title-width="120px" /></section>
       <section class="app-card wide">
         <TableSkeleton header :rows="8" :widths="cronSkeletonWidths" />
       </section>
@@ -413,7 +432,82 @@ onBeforeUnmount(() => {
         </dl>
       </section>
 
-            <!-- 定时任务：轮询时局部静默更新，不再整表遮罩闪烁 -->
+      <!-- 备份与恢复演练：读部署约定的备份目录/演练状态文件，只展示派生事实 -->
+      <section class="app-card wide backup-card" data-testid="backup-card">
+        <h3 class="card-title">
+          <el-icon><Coin /></el-icon>备份与恢复演练
+          <el-tag
+            :type="backupTagType(backup?.alert_level)"
+            size="small"
+            round
+            data-testid="backup-status-tag"
+            :aria-label="`备份状态：${backupTagText(backup?.alert_level)}`"
+          >
+            {{ backupTagText(backup?.alert_level) }}
+          </el-tag>
+        </h3>
+
+        <el-alert
+          v-for="(msg, i) in backup?.alerts ?? []"
+          :key="i"
+          :type="backupAlertType(backup?.alert_level)"
+          show-icon
+          :closable="false"
+          class="backup-alert"
+          :title="msg"
+        />
+
+        <dl class="kv">
+          <div>
+            <dt>最近备份</dt>
+            <dd class="mono" data-testid="backup-latest">
+              {{ backup?.latest_at ? fmtBackupTime(backup?.latest_at) : '无备份' }}
+              <template v-if="backup?.latest_at">（{{ formatAge(backup?.age_hours) }}）</template>
+            </dd>
+          </div>
+          <div>
+            <dt>最近备份大小</dt>
+            <dd class="mono">{{ backup?.latest_at ? formatBytes(backup?.latest_size_bytes) : '—' }}</dd>
+          </div>
+          <div>
+            <dt>备份数量</dt>
+            <dd class="mono" data-testid="backup-count">
+              {{ backup?.backup_count ?? 0 }} 份
+              <template v-if="backup?.total_size_bytes">· 合计 {{ formatBytes(backup?.total_size_bytes) }}</template>
+            </dd>
+          </div>
+          <div v-if="backup?.databases?.length">
+            <dt>覆盖库</dt>
+            <dd class="mono">{{ backup?.databases?.join('、') }}</dd>
+          </div>
+          <div>
+            <dt>备份新鲜度要求</dt>
+            <dd class="mono">{{ maxAgeText(backup) }}</dd>
+          </div>
+          <div>
+            <dt>最近恢复演练</dt>
+            <dd data-testid="backup-drill">
+              <el-tag :type="drillTagType(backup?.drill)" size="small" round>
+                {{ backup?.drill?.passed ? '通过' : backup?.drill ? (backup?.drill?.status === 'pass' ? '已过期' : '失败') : '无记录' }}
+              </el-tag>
+              <span class="backup-drill__text">{{ drillText(backup?.drill) }}</span>
+            </dd>
+          </div>
+          <div v-if="backup?.drill">
+            <dt>演练时间</dt>
+            <dd class="mono">
+              {{ fmtBackupTime(backup?.drill?.at) }}（{{ drillAgeText(backup?.drill) }}）
+            </dd>
+          </div>
+        </dl>
+
+        <p v-if="backupHasAlert" class="backup-hint">
+          备份目录由部署配置约定（<code>backup.dir</code>），备份由 <code>deploy/backup.sh</code> 生成、
+          恢复演练由 <code>deploy/restore.sh --check</code> 执行。本页不展示绝对路径。
+        </p>
+      </section>
+
+      <!-- 定时任务：轮询时局部静默更新，不再整表遮罩闪烁 -->
       <section class="app-card wide">
         <h3 class="card-title"><el-icon><Timer /></el-icon>定时任务</h3>
         <div class="dwz-silent">
@@ -488,6 +582,30 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 13px;
   color: var(--dwz-ink);
+}
+
+.backup-hint {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--dwz-text-dim);
+}
+
+.backup-hint code {
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
+}
+
+.backup-alert {
+  margin-bottom: 10px;
+}
+
+.backup-drill__text {
+  margin-left: 8px;
+  font-size: 12.5px;
+  color: var(--dwz-text-dim);
 }
 
 .update-hint {

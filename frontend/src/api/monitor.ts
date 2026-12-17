@@ -71,6 +71,41 @@ export interface PartitionEnsureResult {
   alert_level?: string
 }
 
+/** 最近一次恢复演练（deploy/restore.sh --check 写入的状态文件） */
+export interface BackupDrillStatus {
+  /** pass / fail / unknown */
+  status: string
+  at: string
+  duration_seconds?: number
+  checked?: string[]
+  message?: string
+  tables_restored?: number
+  age_days: number
+  stale: boolean
+  passed: boolean
+}
+
+/**
+ * 备份与恢复演练卡片数据（P2-3）。
+ * 只包含派生事实（时间/大小/数量/告警），绝不包含备份目录的绝对路径。
+ */
+export interface BackupStatus {
+  configured: boolean
+  dir_available: boolean
+  backup_count: number
+  total_size_bytes: number
+  latest_at?: string | null
+  latest_size_bytes: number
+  /** 最新备份的文件名（不含任何目录） */
+  latest_name?: string
+  age_hours?: number | null
+  databases: string[]
+  max_age_hours: number
+  drill?: BackupDrillStatus | null
+  alert_level: 'ok' | 'warning' | 'critical'
+  alerts?: string[] | null
+}
+
 export interface MonitorStatus {
   uptime: string
   start_time: string
@@ -80,6 +115,12 @@ export interface MonitorStatus {
   queue: QueueStatus
   cron: CronStatus[]
   partitions?: PartitionStatus
+  backup?: BackupStatus
+}
+
+/** 备份与恢复演练状态（只读，按 monitor.read 权限保护） */
+export function getBackupStatus(): Promise<BackupStatus> {
+  return request.get<BackupStatus>('/monitor/backup')
 }
 
 /** 系统监控状态 */

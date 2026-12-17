@@ -185,6 +185,31 @@ ROLES = [
 ]
 
 
+# P2-3：监控页「备份与恢复演练」卡片的数据（后端只下发派生事实，不含绝对路径）。
+BACKUP_CARD = {
+    'configured': True,
+    'dir_available': True,
+    'backup_count': 4,
+    'total_size_bytes': 4096,
+    'latest_at': '2026-12-17T03:00:00Z',
+    'latest_size_bytes': 2048,
+    'latest_name': 'dwz_admin-20261217-030000.sql.gz',
+    'age_hours': 6,
+    'databases': ['dwz_admin', 'dwz_public'],
+    'max_age_hours': 48,
+    'drill': {
+        'status': 'pass',
+        'at': '2026-12-16T03:00:00Z',
+        'checked': ['dwz_admin', 'dwz_public'],
+        'age_days': 1.2,
+        'stale': False,
+        'passed': True,
+    },
+    'alert_level': 'ok',
+    'alerts': [],
+}
+
+
 def admin_route(route):
     url = route.request.url
     path = urlparse(url).path
@@ -247,8 +272,10 @@ def admin_route(route):
         return json_resp(route, {'id': 1, 'secret': state['webhook_secret'], 'secret_rotated_at': '2026-12-16T10:00:00Z'})
     if path.endswith('/admin/api/monitor/update-check'):
         return json_resp(route, {'latest_tag': 'v1.1.6', 'release_url': 'https://github.com/motao123/dwz-shorturl/releases/tag/v1.1.6', 'published_at': '2026-12-17T00:00:00Z', 'checked_at': '2026-12-17T00:00:00Z', 'cached': False})
+    if path.endswith('/admin/api/monitor/backup'):
+        return json_resp(route, BACKUP_CARD)
     if path.endswith('/admin/api/monitor'):
-        return json_resp(route, {})
+        return json_resp(route, {'backup': BACKUP_CARD})
     return json_resp(route, None)
 
 
@@ -450,6 +477,19 @@ with sync_playwright() as p:
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
     check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.1.6' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
+    backup_card = page.locator('[data-testid="backup-card"]')
+    check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
+    if backup_card.count() == 1:
+        backup_text = backup_card.inner_text()
+        latest = page.locator('[data-testid="backup-latest"]').inner_text()
+        count_text = page.locator('[data-testid="backup-count"]').inner_text()
+        drill = page.locator('[data-testid="backup-drill"]').inner_text()
+        check('管理台-监控: 备份卡展示最近备份时间与相对年龄', '2026-12-17 03:00' in latest and '小时前' in latest, latest)
+        check('管理台-监控: 备份卡展示备份数量与合计大小', '4 份' in count_text and 'KB' in count_text, count_text)
+        check('管理台-监控: 备份卡展示最近恢复演练结果', '通过' in drill and 'dwz_admin' in drill, drill)
+        check('管理台-监控: 备份卡不展示备份目录绝对路径', '/www/' not in backup_text and '/var/' not in backup_text, backup_text[:160])
+        check('管理台-监控: 备份正常时不出现告警横幅', backup_card.locator('.el-alert').count() == 0)
     ctx.close()
 
     # Admin mobile overflow + cards + drawer nav

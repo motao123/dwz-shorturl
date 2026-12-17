@@ -170,6 +170,21 @@ echo "备份成功：两份 dump 均非空且 gzip 合法"
 
 echo "--- 恢复演练（必须 PASS）"
 bash deploy/restore.sh --check
+# P2-3：演练结束必须留下状态文件，后台监控卡片读它展示「最近恢复演练结果」。
+# 没写出来 = 卡片永远显示「尚未找到演练记录」，属于静默失效，所以在这里断言。
+DRILL_STATUS="$BACKUP_DIR/restore_drill.json"
+if [ ! -s "$DRILL_STATUS" ]; then
+  echo "恢复演练未写出状态文件 $DRILL_STATUS（监控页备份卡片会永远显示无演练记录）"; exit 1
+fi
+grep -q '"status"[[:space:]]*:[[:space:]]*"pass"' "$DRILL_STATUS" \
+  || { echo "演练状态文件内容不是 pass："; cat "$DRILL_STATUS"; exit 1; }
+grep -q '"at"[[:space:]]*:[[:space:]]*"' "$DRILL_STATUS" \
+  || { echo "演练状态文件缺少时间戳："; cat "$DRILL_STATUS"; exit 1; }
+# 状态文件绝不能夹带口令或备份目录的绝对路径（它会被后台接口读出去）。
+if grep -qiE 'password|secret|/tmp/|/www/|/var/|/home/' "$DRILL_STATUS"; then
+  echo "演练状态文件包含敏感内容（口令或绝对路径）："; cat "$DRILL_STATUS"; exit 1
+fi
+echo "演练状态文件已生成且不含敏感信息"
 
 echo "--- 残档防护 A：显式指定截断的 dump 必须被拒（非 0 退出）"
 printf 'CREATE TABLE t(id int);\n' | gzip -9 > /tmp/truncated.sql.gz

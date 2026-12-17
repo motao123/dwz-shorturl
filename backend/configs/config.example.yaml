@@ -77,3 +77,18 @@ smtp:
 # country resolution (click_logs.country stays blank).
 geoip:
   db_path: ""
+
+# Backup / restore-drill status for the monitor page card.
+#   dir                 where deploy/backup.sh writes <db>-<stamp>.sql.gz
+#                       (empty = /www/server/dwz-admin/backups)
+#   drill_status_file   drill result written by deploy/restore.sh --check
+#                       (empty = <dir>/restore_drill.json)
+#   max_age_hours       newest backup older than this raises an alert (default 48)
+#   drill_max_age_days  drill result older than this is reported as stale (default 30)
+# The absolute path is never returned by the API — only derived facts
+# (age, size, count, alert level).
+backup:
+  dir: ""
+  drill_status_file: ""
+  max_age_hours: 48
+  drill_max_age_days: 30

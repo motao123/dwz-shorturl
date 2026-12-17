@@ -552,6 +552,19 @@
         ]
       }
     },
+    "/admin/api/monitor/backup": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "GET /admin/api/monitor/backup",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/admin/api/monitor/ensure-partitions": {
       "post": {
         "responses": {

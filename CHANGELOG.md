@@ -28,6 +28,16 @@
 - 迁移与门禁同步：`install.sql`、`deploy/scripts/init_public_db.sql`、`cmd/verify` schema guard（4 列）、`deploy/selfcheck.sh`（关键迁移 10→11 项、关键列 13→17 项）、`deploy/ci_migrate_drill.sh`（列断言 + 存量库删除重建演练）、迁移注册表测试（顺序契约 + DDL 断言）。
 - 单测：Go `service/violation_feedback_test.go`、`handler/violation_feedback_test.go`；PHP `tests/php/function_test.php` 20 项；`tests/integration/php_entry_test.py` 举报查询闭环；前端 `utils/__tests__/violationFeedback.spec.ts`、`api/__tests__/violations.spec.ts`。
 
+### 功能 — 监控页备份与恢复演练展示（P2-3）
+- 系统监控页新增「备份与恢复演练」卡片：最近备份时间与相对年龄、最近备份大小、备份数量与合计大小、覆盖库、新鲜度阈值、最近恢复演练结果与演练时间；缺失/过期/演练失败时给出明确告警横幅，卡片标题旁有状态标签（正常 / 需关注 / 需处理）。
+- 后端 `GET /admin/api/monitor/backup`（权限点 `monitor.read`），数据也并入 `GET /admin/api/monitor` 的 `backup` 字段，只读主机检查，不触发任何 DDL 或写操作。
+- **只展示派生事实**：备份目录与状态文件的绝对路径（`backup.dir`、`drill_status_file`）永不出现在响应里；最新备份只回文件名，不回乡路径。
+- 数据来源遵循部署约定：`deploy/backup.sh` 产出的 `<db>-<YYYYMMDD>-<HHMMSS>.sql.gz`（`.part` 中间档被忽略），以及新增的 **`deploy/restore.sh --check` 演练状态文件** `<备份目录>/restore_drill.json`（单行 JSON：`status`/`at`/`duration_seconds`/`checked`/`message`；原子写入，只记录最近一次整体演练，`--file` 定点验证不改写它，避免把整体演练结论洗白）。也兼容旧的 `key=value` 单行文件。
+- 告警口径：备份目录不可读 / 没有备份 / 最近备份超过 `backup.max_age_hours`（默认 48）/ 演练失败 → `critical`；尚未有演练记录 / 演练结果超过 `backup.drill_max_age_days`（默认 30）→ `warning`。
+- 新增配置项 `backup.dir`、`backup.drill_status_file`、`backup.max_age_hours`、`backup.drill_max_age_days`（`config.example.yaml` 已补），空值走部署默认值 `/www/server/dwz-admin/backups`。
+- 单测：Go `service/backup_test.go`（健康/目录缺失/空目录/备份过期/演练失败与过期/演练缺失/`key=value` 回退/文件名解析/默认值，含「响应不含绝对路径」断言）与 `handler/backup_status_test.go`（卡片响应、告警与路径脱敏、无读值器时 200 返回 null、路由权限绑定）；前端 `utils/__tests__/backupStatus.spec.ts`（12 项）与 `api/__tests__/monitor.spec.ts`；UI 回归 `tests/ui/browser_regression.py` 新增 6 项卡片断言（含「不展示备份目录绝对路径」）。
+- 门禁：`deploy/selfcheck.sh` 增加演练状态文件检查；`deploy/ci_backup_drill.sh` 断言演练确实写出状态文件、内容为 pass 且不含口令或绝对路径；`openapi.json` 重新生成（新增 `/admin/api/monitor/backup`）。
+
 ## v1.1.6 — 2026-12-17
 
 会员账号安全：两步验证（TOTP + 一次性恢复码）与登录设备/会话管理，Go 会员 API 与 PHP 前台共享同一套会话及二次验证策略。
