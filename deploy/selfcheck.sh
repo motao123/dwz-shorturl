@@ -164,7 +164,7 @@ if cid=$(dc ps -q mysql 2>/dev/null | head -1) && [ -n "$cid" ]; then
     dc exec -T -e DWZ_SQL="$1" mysql sh -c \
       'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --default-character-set=utf8mb4 -uroot -N -B "$MYSQL_DATABASE" -e "$DWZ_SQL"' 2>/dev/null | tr -d '\r' || true
   }
-  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql',add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_audit_log_retention.sql','add_link_limits.sql')")
+  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql','add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_audit_log_retention.sql','add_link_limits.sql')")
   if [ "$mig" = "9" ]; then
     pass "关键迁移均已记录（9/9）"
   else
