@@ -179,6 +179,12 @@ SHORT_URLS = [
 ]
 
 
+ROLES = [
+    {'id': 1, 'name': 'super_admin', 'display_name': '超级管理员', 'description': '拥有全部权限', 'is_system': 1, 'permissions': ['short_urls.read', 'roles.update']},
+    {'id': 2, 'name': 'operator', 'display_name': '运营人员', 'description': '管理短链与统计', 'is_system': 0, 'permissions': ['short_urls.read']},
+]
+
+
 def admin_route(route):
     url = route.request.url
     path = urlparse(url).path
@@ -191,6 +197,8 @@ def admin_route(route):
         return json_resp(route, {'total_urls': 12480, 'total_clicks': 86201, 'today_new': 36, 'today_clicks': 8620, 'active_rate': 72.4})
     if path.endswith('/admin/api/stats/trend'):
         return json_resp(route, [{'label': f'12-{d}', 'clicks': 800 + d * 20, 'new_urls': 3} for d in range(10, 17)])
+    if path.endswith('/admin/api/roles') and method == 'GET':
+        return json_resp(route, ROLES)
     if path.endswith('/admin/api/configs') and method == 'GET':
         return json_resp(route, CONFIGS)
     if path.endswith('/admin/api/configs') and method == 'PUT':
@@ -237,6 +245,8 @@ def admin_route(route):
         return json_resp(route, WEBHOOKS)
     if '/admin/api/webhooks/' in path and path.endswith('/rotate-secret'):
         return json_resp(route, {'id': 1, 'secret': state['webhook_secret'], 'secret_rotated_at': '2026-12-16T10:00:00Z'})
+    if path.endswith('/admin/api/monitor/update-check'):
+        return json_resp(route, {'latest_tag': 'v1.1.4', 'release_url': 'https://github.com/motao123/dwz-shorturl/releases/tag/v1.1.4', 'published_at': '2026-12-17T00:00:00Z', 'checked_at': '2026-12-17T00:00:00Z', 'cached': False})
     if path.endswith('/admin/api/monitor'):
         return json_resp(route, {})
     return json_resp(route, None)
@@ -428,6 +438,11 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     check('管理台-主题: 暗色切换生效', page.evaluate("document.documentElement.classList.contains('dark')"))
     page.locator('button[aria-label="切换主题"]').click()
+    # monitor: version/update card (mock update-check returns v1.1.3 == package version)
+    page.goto(BASE + '/admin/monitor', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    upd = page.locator('[data-testid="update-status"]').inner_text()
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.1.4' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     ctx.close()
 
     # Admin mobile overflow + cards + drawer nav
@@ -455,6 +470,18 @@ with sync_playwright() as p:
     m.wait_for_timeout(250)
     check('管理台-移动端: 勾选卡片后批量按钮可用', m.locator('.head-actions button', has_text='批量删除').is_enabled())
     check('管理台-移动端: 短链页无横向溢出', not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    # other table pages switch to card views as well (roles / api keys / webhooks / audit)
+    mobile_pages = [
+        ('/admin/roles', '.role-mobile .role-card', 2, '角色'),
+        ('/admin/api-keys', '.apikey-mobile .apikey-card', 1, 'API Key'),
+        ('/admin/webhooks', '.webhook-mobile .webhook-card', 1, 'Webhook'),
+        ('/admin/audit-logs', '.audit-mobile .audit-card', 1, '审计日志'),
+    ]
+    for path, sel, min_count, label in mobile_pages:
+        m.goto(BASE + path, wait_until='networkidle')
+        m.wait_for_timeout(800)
+        cnt = m.locator(sel).count()
+        check(f'管理台-移动端: {label}页切换为卡片视图', cnt >= min_count and not m.locator('.app-table-wrap').is_visible() and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'), f'{path} cards={cnt}')
     ctx.close()
 
     # ============================================================

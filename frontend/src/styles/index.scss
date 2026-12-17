@@ -851,3 +851,58 @@ html.dark .mini-btn--danger:hover:not(:disabled) {
   .el-message-box { max-width: calc(100vw - 24px); }
   .el-pagination { max-width: 100%; }
 }
+
+/* ---------- 三端视觉统一基线（2026-12）：按钮/表单/弹窗/空态/加载态 ----------
+   仅收敛到共用 token，不重写组件样式；静态页与会员端沿用同一组圆角/间距/焦点语义。 */
+.app-page .el-button {
+  border-radius: 8px;
+  font-weight: 600;
+}
+.app-page .el-input__wrapper,
+.app-page .el-select__wrapper,
+.app-page .el-textarea__inner {
+  border-radius: 8px;
+}
+.app-page .el-dialog {
+  max-width: calc(100vw - 24px);
+  border-radius: 12px;
+}
+.app-page .el-empty {
+  padding: 22px 0;
+}
+.app-page .el-empty__description p {
+  font-size: 13px;
+  color: var(--dwz-text-dim);
+}
+
+/* 审计日志移动端详情折叠 */
+.audit-more {
+  border-top: 1px dashed var(--dwz-line);
+  padding-top: 8px;
+}
+.audit-more > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dwz-petrol);
+  list-style: none;
+}
+.audit-more > summary::-webkit-details-marker {
+  display: none;
+}
+.audit-more > summary:focus-visible {
+  outline: 2px solid var(--dwz-petrol);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.audit-more .detail__json {
+  background: var(--dwz-ink-bg);
+  color: #b9e4dd;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0 6px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+  max-height: 240px;
+}

@@ -3,6 +3,7 @@ package middleware
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -28,6 +29,13 @@ func RequestID() gin.HandlerFunc {
 		}
 		c.Set(RequestIDContextKey, id)
 		c.Writer.Header().Set("X-Request-ID", id)
+		// API responses carry tenant/session data (permissions, keys, stats):
+		// never let a shared browser/proxy cache store them. Static files and
+		// short-link redirects keep their own caching policy.
+		path := c.Request.URL.Path
+		if strings.HasPrefix(path, "/admin/api/") || strings.HasPrefix(path, "/member/api/") || strings.HasPrefix(path, "/public/api/") {
+			c.Header("Cache-Control", "no-store")
+		}
 		c.Next()
 	}
 }

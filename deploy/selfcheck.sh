@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# ============================================================
+# DWZ 短网址 · 部署自检
+#
+# 用法（在运行中的 compose 部署目录执行）：
+#   bash deploy/selfcheck.sh
+#   COMPOSE_PROJECT=xxx COMPOSE_FILE=... ENV_FILE=... BASE_URL=... bash deploy/selfcheck.sh
+#
+# 覆盖：容器状态、HTTP 健康与关键页面、安全响应头（HSTS 条件输出）、
+#       API Cache-Control: no-store、数据库迁移与新增列、Redis、PHP config.php
+#       的可选 Redis/会员密钥配置、SMTP 配置、备份目录与最近备份时间。
+# 输出 PASS / WARN / FAIL；仅存在 FAIL 时退出码为 1（WARN 不阻断，例如未配置
+# SMTP 或尚未产生备份）。不输出任何口令、密钥或连接串。
+# ============================================================
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+PASS=0; WARN=0; FAIL=0
+pass() { echo "  [PASS] $*"; PASS=$((PASS + 1)); }
+warn() { echo "  [WARN] $*"; WARN=$((WARN + 1)); }
+fail() { echo "  [FAIL] $*"; FAIL=$((FAIL + 1)); }
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "未找到 docker，无法执行部署自检" >&2
+  exit 2
+fi
+
+COMPOSE_FILE="${COMPOSE_FILE:-}"
+if [ -z "$COMPOSE_FILE" ]; then
+  if [ -f docker-compose.yml ]; then
+    COMPOSE_FILE="docker-compose.yml"
+  elif [ -f deploy/docker-compose.yml ]; then
+    COMPOSE_FILE="deploy/docker-compose.yml"
+  else
+    echo "找不到 docker-compose.yml（当前目录：$ROOT）" >&2
+    exit 2
+  fi
+fi
+ENV_FILE="${ENV_FILE:-.env}"
+PROJECT_ARGS=()
+[ -n "${COMPOSE_PROJECT:-}" ] && PROJECT_ARGS+=(-p "$COMPOSE_PROJECT")
+ENV_ARGS=()
+[ -f "$ENV_FILE" ] && ENV_ARGS+=(--env-file "$ENV_FILE")
+dc() { docker compose "${PROJECT_ARGS[@]}" -f "$COMPOSE_FILE" "${ENV_ARGS[@]}" "$@"; }
+
+envval() {
+  local key="$1" def="${2:-}" line=""
+  if [ -f "$ENV_FILE" ]; then
+    line=$(grep -E "^${key}=" "$ENV_FILE" | tail -1 | cut -d= -f2- || true)
+  fi
+  line="${line%\"}"; line="${line#\"}"; line="${line%\'}"; line="${line#\'}"
+  if [ -n "$line" ]; then printf '%s' "$line"; else printf '%s' "$def"; fi
+}
+
+echo "== DWZ 部署自检 =="
+echo "compose: $COMPOSE_FILE | project: ${COMPOSE_PROJECT:-<default>} | env: $ENV_FILE"
+
+# ---------- 1. 配置文件权限 ----------
+if [ -f "$ENV_FILE" ]; then
+  perm=$(stat -c '%a' "$ENV_FILE" 2>/dev/null || stat -f '%Lp' "$ENV_FILE" 2>/dev/null || echo "")
+  case "$perm" in
+    600|400) pass ".env 权限为 $perm" ;;
+    "") warn "无法读取 .env 权限，请确认仅属主可读" ;;
+    *) warn ".env 权限为 $perm，建议 chmod 600（含数据库/管理员口令）" ;;
+  esac
+else
+  warn "未找到环境文件 $ENV_FILE（若通过系统环境变量提供配置可忽略）"
+fi
+
+# ---------- 2. 容器与健康状态 ----------
+running_ok=1
+for svc in mysql redis backend frontend; do
+  cid=$(dc ps -q "$svc" 2>/dev/null | head -1 || true)
+  if [ -z "$cid" ]; then
+    fail "服务 $svc 未创建/未运行"
+    running_ok=0
+    continue
+  fi
+  state=$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null || echo unknown)
+  health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || echo unknown)
+  if [ "$state" = "running" ] && { [ "$health" = "healthy" ] || [ "$health" = "none" ]; }; then
+    pass "服务 $svc 运行中（health=$health）"
+  else
+    fail "服务 $svc 状态异常（state=$state health=$health）"
+    running_ok=0
+  fi
+done
+init_cid=$(dc ps -a -q init 2>/dev/null | head -1 || true)
+if [ -n "$init_cid" ]; then
+  init_code=$(docker inspect -f '{{.State.ExitCode}}' "$init_cid" 2>/dev/null || echo unknown)
+  if [ "$init_code" = "0" ]; then
+    pass "初始化容器 init 已成功退出（exit=0）"
+  else
+    fail "初始化容器 init 退出码 $init_code（查看：docker compose logs init）"
+  fi
+else
+  warn "未找到 init 容器记录（非一键 compose 部署可忽略）"
+fi
+
+# ---------- 3. HTTP 健康、页面与安全响应头 ----------
+HTTP_PORT=$(envval HTTP_PORT 80)
+BASE_URL="${BASE_URL:-http://127.0.0.1:${HTTP_PORT}}"
+if [ "$running_ok" -eq 1 ]; then
+  if curl -fsS --max-time 6 "$BASE_URL/health" 2>/dev/null | grep -q '"status":"ok"'; then
+    pass "GET /health 返回 200 且 status=ok"
+  else
+    fail "GET $BASE_URL/health 不可用或未返回 ok"
+  fi
+  for p in /admin/ /member/; do
+    code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 6 "$BASE_URL$p" 2>/dev/null || echo 000)
+    if [ "$code" = "200" ]; then pass "GET $p -> 200"; else fail "GET $p -> $code（期望 200）"; fi
+  done
+
+  headers=$(curl -sS -D - -o /dev/null --max-time 6 "$BASE_URL/" 2>/dev/null | tr -d '\r' || true)
+  for h in "X-Content-Type-Options" "X-Frame-Options" "Content-Security-Policy" "Referrer-Policy" \
+           "Cross-Origin-Opener-Policy" "X-Permitted-Cross-Domain-Policies"; do
+    if printf '%s\n' "$headers" | grep -qi "^$h:"; then
+      pass "首页响应头包含 $h"
+    else
+      fail "首页响应头缺少 $h"
+    fi
+  done
+  if printf '%s\n' "$BASE_URL" | grep -q '^https://'; then
+    if printf '%s\n' "$headers" | grep -qi '^Strict-Transport-Security:'; then
+      pass "HTTPS 响应发送 Strict-Transport-Security"
+    else
+      fail "HTTPS 响应缺少 Strict-Transport-Security"
+    fi
+  else
+    if printf '%s\n' "$headers" | grep -qi '^Strict-Transport-Security:'; then
+      fail "明文 HTTP 响应不应发送 HSTS（应仅在 HTTPS 时输出）"
+    else
+      pass "明文 HTTP 响应未发送 HSTS（按协议条件输出正常）"
+    fi
+  fi
+
+  api_out=$(curl -sS -D - -o /dev/null --max-time 6 "$BASE_URL/admin/api/auth/me" 2>/dev/null | tr -d '\r' || true)
+  api_code=$(printf '%s\n' "$api_out" | awk 'NR==1{print $2}')
+  if [ "$api_code" = "401" ] && printf '%s\n' "$api_out" | grep -qi '^cache-control:.*no-store'; then
+    pass "管理 API 未登录返回 401 且带 Cache-Control: no-store"
+  elif printf '%s\n' "$api_out" | grep -qi '^cache-control:.*no-store'; then
+    pass "管理 API 带 Cache-Control: no-store（HTTP $api_code）"
+  else
+    fail "管理 API 缺少 Cache-Control: no-store"
+  fi
+else
+  warn "跳过 HTTP 检查（服务未全部运行）"
+fi
+
+# ---------- 4. 数据库迁移与关键列 ----------
+if cid=$(dc ps -q mysql 2>/dev/null | head -1) && [ -n "$cid" ]; then
+  db_q() {
+    dc exec -T -e DWZ_SQL="$1" mysql sh -c \
+      'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --default-character-set=utf8mb4 -uroot -N -B "$MYSQL_DATABASE" -e "$DWZ_SQL"' 2>/dev/null | tr -d '\r' || true
+  }
+  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql','add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_audit_log_retention.sql')")
+  if [ "$mig" = "8" ]; then
+    pass "关键迁移均已记录（8/8）"
+  else
+    fail "关键迁移缺失（$mig/8）：请运行 backend/cmd/migrate -config <backend config> -migrations backend/migrations"
+  fi
+  cols=$(db_q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='webhooks' AND COLUMN_NAME='secret_rotated_at') OR (TABLE_NAME='short_urls' AND COLUMN_NAME='claim_token_hash') OR (TABLE_NAME='violation_reviews' AND COLUMN_NAME IN ('uid','detail','contact')))")
+  if [ "$cols" = "5" ]; then
+    pass "Webhook/游客认领/举报字段齐全（5/5）"
+  else
+    fail "关键列缺失（$cols/5）：请执行迁移"
+  fi
+else
+  warn "未找到 mysql 容器，跳过数据库迁移检查"
+fi
+
+# ---------- 5. Redis ----------
+if cid=$(dc ps -q redis 2>/dev/null | head -1) && [ -n "$cid" ]; then
+  pong=$(dc exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping' 2>/dev/null | tr -d '\r' || true)
+  if [ "$pong" = "PONG" ]; then pass "Redis PING 返回 PONG"; else fail "Redis 不可用或密码不匹配"; fi
+else
+  warn "未找到 redis 容器，跳过 Redis 检查"
+fi
+
+# ---------- 6. PHP config.php 可选配置 ----------
+if cid=$(dc ps -q frontend 2>/dev/null | head -1) && [ -n "$cid" ]; then
+  cfg=$(dc exec -T frontend php -r 'include "/var/www/dwz/config.php"; echo json_encode(["redis_host"=>!empty($redis_host),"redis_port"=>isset($redis_port)?(int)$redis_port:0,"member_secret"=>!empty($member_secret)]);' 2>/dev/null | tr -d '\r\n' || true)
+  if printf '%s' "$cfg" | grep -q '"member_secret":true'; then
+    pass "config.php 已配置 member_secret"
+  elif [ -n "$cfg" ]; then
+    fail "config.php 缺少 member_secret（密码短链解锁 Cookie 将无法签发）"
+  else
+    warn "无法读取容器内 /var/www/dwz/config.php（非一键部署可忽略）"
+  fi
+  if printf '%s' "$cfg" | grep -q '"redis_host":true'; then
+    pass "config.php 已配置 Redis（会员注销可立即清 Go 跳转缓存）"
+  elif [ -n "$cfg" ]; then
+    warn "config.php 未配置 \$redis_host：会员在 PHP 入口注销后，Go 跳转缓存最长需等 1 小时 TTL 失效（见 config.sample.php）"
+  fi
+else
+  warn "未找到 frontend 容器，跳过 PHP 配置检查"
+fi
+
+# ---------- 7. SMTP ----------
+smtp_host="${SMTP_HOST:-$(envval SMTP_HOST "")}"
+if [ -z "$smtp_host" ] && cid=$(dc ps -q backend 2>/dev/null | head -1) && [ -n "$cid" ]; then
+  # 从后端实际读取的 config.yaml 中找 smtp 段的 host；模板生成的是 host: "xxx" / host: ""
+  smtp_line=$(dc exec -T backend sh -c \
+    'sed -n "/^smtp:/,/^[a-zA-Z_]/p" /app/configs/config.yaml 2>/dev/null | grep -E "^[[:space:]]+host:[[:space:]]*\"?[^\"[:space:]]" | head -1' || true)
+  if [ -n "$smtp_line" ]; then
+    smtp_host="configured"
+  fi
+fi
+if [ -n "$smtp_host" ]; then
+  pass "SMTP 已配置（找回密码/邮箱验证邮件可用）"
+else
+  warn "SMTP 未配置：忘记密码与验证邮件不可用（如需启用请在 .env 填写 SMTP_HOST/SMTP_USER/SMTP_PASSWORD）"
+fi
+
+# ---------- 8. 备份目录与最近备份 ----------
+BACKUP_DIR="${BACKUP_DIR-/www/server/dwz-admin/backups}"
+if [ -z "$BACKUP_DIR" ]; then
+  warn "未指定备份目录（BACKUP_DIR 为空），跳过备份检查"
+elif [ -d "$BACKUP_DIR" ]; then
+  latest=$(ls -t "$BACKUP_DIR"/*.sql.gz 2>/dev/null | head -1 || true)
+  if [ -n "$latest" ] && [ -f "$latest" ]; then
+    mtime=$(stat -c '%Y' "$latest" 2>/dev/null || stat -f '%m' "$latest" 2>/dev/null || echo 0)
+    now=$(date +%s)
+    age_h=$(( (now - mtime) / 3600 ))
+    size=$(du -h "$latest" 2>/dev/null | cut -f1 | tr -d ' ')
+    if [ "$age_h" -le 48 ]; then
+      pass "最近备份 $(basename "$latest")（${size}，约 ${age_h} 小时前）"
+    else
+      warn "最近备份 $(basename "$latest") 已 ${age_h} 小时未更新（${size}），请检查定时备份任务"
+    fi
+  else
+    warn "备份目录 $BACKUP_DIR 为空：尚未产生 .sql.gz 备份（deploy/backup.sh）"
+  fi
+else
+  warn "备份目录 $BACKUP_DIR 不存在：请按 README 配置 deploy/backup.sh 与定时任务"
+fi
+
+# ---------- 9. 版本信息（仅供参考） ----------
+ver=$(grep -m1 '"version"' frontend/package.json 2>/dev/null | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true)
+[ -n "$ver" ] && pass "代码版本 v$ver"
+
+echo "----------------------------------------"
+echo "自检结果：$PASS 项通过，$WARN 项提醒，$FAIL 项失败"
+if [ "$FAIL" -gt 0 ]; then
+  exit 1
+fi
+exit 0

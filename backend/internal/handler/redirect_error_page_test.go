@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"dwz-admin/internal/middleware"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -101,4 +103,27 @@ func newTestContext() *gin.Context {
 	c.Request = httptest.NewRequest(http.MethodPost, "/abc12345", nil)
 	c.Request.RemoteAddr = "203.0.113.9:1234"
 	return c
+}
+
+// Error pages quote the request id so a visitor screenshot still maps back to
+// the access/backend logs even when headers are lost.
+func TestRenderErrorPageShowsRequestID(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/abc12345", nil)
+	c.Set(middleware.RequestIDContextKey, "req-trace-0123456789")
+	renderErrorPage(c, http.StatusNotFound, errorPageNotFound)
+	body := w.Body.String()
+	if !strings.Contains(body, "请求编号：req-trace-0123456789") {
+		t.Fatalf("error page missing request id: %s", body)
+	}
+
+	// Without an id in context, no empty label is rendered.
+	w2 := httptest.NewRecorder()
+	c2, _ := gin.CreateTestContext(w2)
+	c2.Request = httptest.NewRequest(http.MethodGet, "/abc12345", nil)
+	renderErrorPage(c2, http.StatusGone, errorPageExpired)
+	if strings.Contains(w2.Body.String(), "请求编号：") {
+		t.Fatalf("error page should omit empty request id")
+	}
 }

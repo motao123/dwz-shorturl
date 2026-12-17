@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Plus, DocumentCopy, CircleClose, DataLine, WarningFilled, Location, Refresh} from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
@@ -15,9 +16,11 @@ import {
   type ApiKeyStats
 } from '@/api/api-keys'
 import TableSkeleton from '@/components/TableSkeleton.vue'
+import { useResponsive } from '@/composables/useResponsive'
 import { API_KEY_STATUS } from '@/utils/constants'
 import { copyText } from '@/utils/clipboard'
 
+const { isMobile } = useResponsive()
 const loading = ref(false)
 /** 首次加载是否完成：首屏骨架 → 内容，此后翻页不再整表遮罩（见 DESIGN.md 加载态规范） */
 const initialized = ref(false)
@@ -152,10 +155,10 @@ async function copyCreatedKey() {
 
 async function handleRevoke(row: ApiKey) {
   try {
-    await ElMessageBox.confirm(
+    await confirmDanger(
       `确定吊销密钥「${row.name}」吗？吊销后使用该密钥的所有 API 调用将立即失败，且不可恢复。`,
-      '吊销确认',
-      { confirmButtonText: '吊销', cancelButtonText: '取消', type: 'warning' }
+      '吊销密钥确认',
+      { confirmButtonText: '吊销密钥' }
     )
   } catch {
     return
@@ -189,10 +192,10 @@ const statsMax = () =>
 /** 轮换密钥：确认后旧密钥立即失效，新明文仅展示一次 */
 async function handleRotate(row: ApiKey) {
   try {
-    await ElMessageBox.confirm(
+    await confirmDanger(
       `确定轮换密钥「${row.name}」吗？旧密钥将立即失效，所有使用旧密钥的调用会返回 401，请准备好更新调用方。`,
       '轮换密钥确认',
-      { confirmButtonText: '确认轮换', cancelButtonText: '取消', type: 'warning' }
+      { confirmButtonText: '确认轮换' }
     )
   } catch {
     return
@@ -258,7 +261,7 @@ onMounted(loadData)
     </div>
 
     <section class="app-card">
-      <div class="app-table-wrap" style="padding-top: 16px">
+      <div v-if="!isMobile" class="app-table-wrap" style="padding-top: 16px">
         <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="query.per_page" :widths="skeletonWidths" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
@@ -342,6 +345,38 @@ onMounted(loadData)
             <el-empty description="暂无 API 密钥，点击右上角创建" />
           </template>
         </el-table>
+      </div>
+
+      <!-- 移动端卡片（≤640px）：保留密钥关键信息与全部操作 -->
+      <div v-if="isMobile" class="mobile-cards apikey-mobile" aria-label="API 密钥卡片列表">
+        <TableSkeleton v-if="showSkeleton" :rows="4" :widths="['100%']" />
+        <template v-else>
+          <div v-for="row in rows" :key="row.id" class="mobile-card apikey-card">
+            <div class="mobile-card__head">
+              <span class="key-name">{{ row.name }}</span>
+              <span class="spacer"></span>
+              <el-tag :type="API_KEY_STATUS[row.status as 0 | 1]?.type ?? 'info'" size="small" round>
+                {{ API_KEY_STATUS[row.status as 0 | 1]?.label ?? '未知' }}
+              </el-tag>
+            </div>
+            <div class="mobile-card__url">
+              <span class="mono key-prefix">{{ row.key_prefix }}••••••••</span>
+              · 限流 <span class="mono">{{ row.rate_limit }}</span> 次/分
+            </div>
+            <div class="mobile-card__meta">
+              <span class="mono">IP：{{ row.allowed_ips || '不限制' }}</span>
+              <span class="mono">最近使用：{{ row.last_used_at ? dayjs(row.last_used_at).format('YYYY-MM-DD HH:mm') : '从未使用' }}</span>
+              <span class="mono">有效期：{{ row.expires_at ? dayjs(row.expires_at).format('YYYY-MM-DD') : '永久' }}</span>
+            </div>
+            <div class="mobile-card__ops">
+              <el-button size="small" @click="handleEditIPs(row as ApiKey)">白名单</el-button>
+              <el-button size="small" :disabled="row.status === 0" @click="handleRotate(row as ApiKey)">轮换</el-button>
+              <el-button size="small" @click="openStats(row as ApiKey)">统计</el-button>
+              <el-button size="small" type="danger" plain :disabled="row.status === 0" @click="handleRevoke(row as ApiKey)">吊销</el-button>
+            </div>
+          </div>
+          <el-empty v-if="!loading && !rows.length" description="暂无 API 密钥，点击右上角创建" />
+        </template>
       </div>
 
       <div class="app-pager">

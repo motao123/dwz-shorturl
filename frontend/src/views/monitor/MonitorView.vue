@@ -6,8 +6,10 @@ import dayjs from 'dayjs'
 import {
   getMonitorStatus,
   ensurePartitions,
+  getUpdateCheck,
   type MonitorStatus,
-  type PartitionStatus
+  type PartitionStatus,
+  type UpdateCheckResult
 } from '@/api/monitor'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import CardSkeleton from '@/components/CardSkeleton.vue'
@@ -22,6 +24,38 @@ const initialized = ref(false)
 const status = ref<MonitorStatus | null>(null)
 /** 补齐分区请求在途（按钮 loading） */
 const partitionBusy = ref(false)
+
+/* ---------------- 版本与更新 ---------------- */
+const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
+const updateInfo = ref<UpdateCheckResult | null>(null)
+const updateChecking = ref(false)
+/** 版本号与最新 tag 不一致（去掉前导 v 比较）即认为有新版本 */
+const hasNewVersion = computed(() => {
+  const latest = (updateInfo.value?.latest_tag || '').replace(/^v/i, '')
+  return Boolean(latest && appVersion && latest !== appVersion)
+})
+const updateText = computed(() => {
+  if (updateChecking.value) return '检查中…'
+  const u = updateInfo.value
+  if (!u) return '尚未检查'
+  if (u.error) return `检查失败：${u.error}`
+  return hasNewVersion.value ? `${u.latest_tag}（有新版本）` : `${u.latest_tag}（已是最新）`
+})
+async function checkUpdate() {
+  updateChecking.value = true
+  try {
+    updateInfo.value = await getUpdateCheck()
+  } catch (err) {
+    updateInfo.value = {
+      latest_tag: '',
+      checked_at: new Date().toISOString(),
+      cached: false,
+      error: err instanceof Error ? err.message : '检查更新失败'
+    }
+  } finally {
+    updateChecking.value = false
+  }
+}
 
 const CRON_LABELS: Record<string, string> = {
   mark_expired: '过期链接标记',
@@ -173,6 +207,8 @@ function fmtTime(iso: string | null | undefined): string {
 // 30s 自动刷新（静默），组件卸载时清理定时器与在途标记
 onMounted(() => {
   load()
+  // 更新检查独立请求，失败不影响监控主数据
+  void checkUpdate()
   timer = setInterval(() => load(true), REFRESH_INTERVAL)
 })
 onBeforeUnmount(() => {
@@ -233,6 +269,23 @@ onBeforeUnmount(() => {
           <div><dt>启动时间</dt><dd class="mono">{{ fmtTime(status.start_time) }}</dd></div>
           <div><dt>Goroutine 数</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.goroutines }}</dd></div>
         </dl>
+      </section>
+
+      <!-- 版本与更新 -->
+      <section class="app-card">
+        <h3 class="card-title">
+          <el-icon><Refresh /></el-icon>版本与更新
+          <el-tag v-if="hasNewVersion" type="warning" size="small" round>可升级</el-tag>
+        </h3>
+        <dl class="kv">
+          <div><dt>当前版本</dt><dd class="mono">v{{ appVersion || '未知' }}</dd></div>
+          <div><dt>最新发布</dt><dd class="mono" data-testid="update-status">{{ updateText }}</dd></div>
+          <div v-if="updateInfo?.release_url && !updateInfo?.error">
+            <dt>发布页</dt>
+            <dd><a :href="updateInfo.release_url" target="_blank" rel="noopener">查看更新说明</a></dd>
+          </div>
+        </dl>
+        <p class="update-hint">更新检查经后端缓存 6 小时请求 GitHub Releases；仅提示，不会自动升级。</p>
       </section>
 
       <!-- 数据库 -->
@@ -435,5 +488,19 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 13px;
   color: var(--dwz-ink);
+}
+
+.update-hint {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--dwz-text-dim);
+}
+
+.update-hint a,
+.kv a {
+  color: var(--dwz-petrol);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 </style>

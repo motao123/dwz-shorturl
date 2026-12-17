@@ -101,6 +101,13 @@ exit();
 
 function redirect_error($status, $message) {
     global $DB;
+    // 与 Go 跳转路径共用的错误页请求编号：nginx 通过 fastcgi_param 注入
+    // $request_id；旧版反代未传时留空不显示。格式白名单避免反射注入。
+    $req_id = '';
+    if (isset($_SERVER['HTTP_X_REQUEST_ID'])) {
+        $candidate = trim((string)$_SERVER['HTTP_X_REQUEST_ID']);
+        if (preg_match('/^[A-Za-z0-9_-]{8,64}$/', $candidate)) $req_id = $candidate;
+    }
     if (!headers_sent()) {
         http_response_code($status);
         // 与 Go 侧 renderErrorPage 使用同一套 CSS 变量 + prefers-color-scheme，
@@ -143,12 +150,14 @@ function redirect_error($status, $message) {
         . 'a.btn:hover{background:var(--ep-brand-hover)}'
         . 'a.btn.ghost{background:transparent;color:var(--ep-brand);border:1px solid var(--ep-line)}'
         . '.slogan{margin-top:18px;font-size:12px;color:var(--ep-dim)}'
+        . '.trace{margin-top:12px;font-size:11px;line-height:1.5;color:var(--ep-dim);word-break:break-all}'
         . '</style></head><body><div class="card">'
         . '<p class="icon">' . $page[0] . '</p>'
         . '<h1>' . $title . '</h1>'
         . '<p>' . $desc . '</p>'
         . '<div class="actions"><a class="btn" href="./">返回首页</a>'
         . '<a class="btn ghost" href="./#single">重新生成短链</a></div>'
+        . ($req_id !== '' ? '<p class="trace">请求编号：' . htmlspecialchars($req_id, ENT_QUOTES, 'UTF-8') . '</p>' : '')
         . '<p class="slogan">短网址 · 一次生成，随处链接</p>'
         . '</div></body></html>';
     if (isset($DB)) $DB->close();

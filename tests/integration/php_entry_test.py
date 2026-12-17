@@ -38,6 +38,7 @@ import sys
 import time
 import urllib.error
 import urllib.parse
+import re
 import urllib.request
 
 BASE = os.environ.get("BASE_URL", "http://localhost:18088").rstrip("/")
@@ -540,6 +541,16 @@ for bad in ["", "abc", "../etc/passwd", "ABCDEF", "zzzzzzz", "abc12345"]:
     rr = req("GET", "/do.php?uid=" + urllib.parse.quote(bad))
     check(f"do.php 畸形短码 {bad!r} 返回 404 品牌错误页", rr.status == 404 and "text/html" in rr.h("Content-Type").lower() and "短链不存在" in rr.text(),
           f"{rr.status} {rr.text()[:80]}")
+
+# 错误页请求编号：PHP 与 Go 两条路径都展示与响应头一致的 32 位编号
+rid_php = req("GET", "/do.php?uid=abc12345")
+m_php = re.search(r"请求编号：([0-9a-f]{32})", rid_php.text())
+check("do.php 错误页展示请求编号且与 X-Request-ID 一致", rid_php.status == 404 and m_php is not None and m_php.group(1) == rid_php.h("X-Request-ID"),
+      f"status={rid_php.status} hdr={rid_php.h('X-Request-ID')} body={rid_php.text()[-160:]}")
+rid_go = req("GET", "/zzzzzy")
+m_go = re.search(r"请求编号：([0-9a-f]{32})", rid_go.text())
+check("Go 错误页展示请求编号且与 X-Request-ID 一致", rid_go.status == 404 and m_go is not None and m_go.group(1) == rid_go.h("X-Request-ID"),
+      f"status={rid_go.status} hdr={rid_go.h('X-Request-ID')} body={rid_go.text()[-160:]}")
 
 # 正常跳转头与点击计数
 click_target = f"https://example.com/php-click-{SUFFIX}"

@@ -111,3 +111,18 @@ export interface RunTaskResult {
 export function runTask(name: string): Promise<RunTaskResult> {
   return request.post<RunTaskResult>('/monitor/run-task', { name })
 }
+
+export interface UpdateCheckResult {
+  latest_tag: string
+  release_url?: string
+  published_at?: string
+  checked_at: string
+  cached: boolean
+  /** 非空表示本次检查失败（网络受限/接口异常），不影响监控页其余数据 */
+  error?: string
+}
+
+/** 查询 GitHub 最新发布 tag（后端缓存 6 小时；失败以 error 字段返回） */
+export function getUpdateCheck(): Promise<UpdateCheckResult> {
+  return request.get<UpdateCheckResult>('/monitor/update-check')
+}

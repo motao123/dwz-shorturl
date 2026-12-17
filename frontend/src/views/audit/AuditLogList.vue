@@ -6,6 +6,9 @@ import { listAuditLogs, exportAuditLogs, getAuditAnomalies, type AuditLog, type 
 import { useExportCsv } from '@/composables/useExportCsv'
 import { useListPage } from '@/composables/useListPage'
 import TableSkeleton from '@/components/TableSkeleton.vue'
+import { useResponsive } from '@/composables/useResponsive'
+
+const { isMobile } = useResponsive()
 
 /** 动作选项（可从数据中动态补充） */
 const actionOptions = ref<string[]>([
@@ -181,7 +184,7 @@ onMounted(loadAnomalies)
       <div>
         <h1 class="app-page__title">
           审计日志
-          <small>AUDIT LOGS · 仅追加 · 保留 90 天</small>
+          <small>AUDIT LOGS · 仅追加 · 默认保留 180 天（可配置）</small>
         </h1>
         <p class="app-page__desc">共 {{ total.toLocaleString() }} 条操作记录</p>
       </div>
@@ -238,7 +241,7 @@ onMounted(loadAnomalies)
         <el-button aria-label="重置筛选条件" @click="handleReset">重置</el-button>
       </div>
 
-      <div class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
+      <div v-if="!isMobile" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
         <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
@@ -286,6 +289,33 @@ onMounted(loadAnomalies)
             <el-empty description="暂无审计日志" />
           </template>
         </el-table>
+      </div>
+
+      <!-- 移动端卡片（≤640px）：时间、操作、资源、IP 与可展开详情 -->
+      <div v-if="isMobile" class="mobile-cards audit-mobile" aria-label="审计日志卡片列表">
+        <TableSkeleton v-if="showSkeleton" :rows="5" :widths="['100%']" />
+        <template v-else>
+          <div v-for="row in rows" :key="row.id" class="mobile-card audit-card">
+            <div class="mobile-card__head">
+              <el-tag :type="actionTone(row.action)" size="small" effect="light" round>
+                {{ ACTION_TEXT[row.action] ?? row.action }}
+              </el-tag>
+              <span class="spacer"></span>
+              <span class="mono row-sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm:ss') }}</span>
+            </div>
+            <div class="mobile-card__meta">
+              <span>操作人：{{ row.username || (row.user_id ? `#${row.user_id}` : '系统') }}</span>
+              <span class="mono">资源：{{ row.resource ?? '—' }}{{ row.resource_id ? ` / ${row.resource_id}` : '' }}</span>
+              <span class="mono">IP：{{ row.ip || '—' }}</span>
+            </div>
+            <details v-if="row.detail || row.user_agent" class="audit-more">
+              <summary>查看详情</summary>
+              <pre v-if="row.detail" class="detail__json mono">{{ formatDetail(row.detail) }}</pre>
+              <div v-if="row.user_agent" class="detail__ua mono">UA · {{ row.user_agent }}</div>
+            </details>
+          </div>
+          <el-empty v-if="!loading && !refreshing && !rows.length" description="暂无审计日志" />
+        </template>
       </div>
 
       <div class="app-pager">

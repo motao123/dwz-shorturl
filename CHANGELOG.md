@@ -3,6 +3,31 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.1.4 — 2026-12-17
+
+部署自检、后台版本与更新提示、请求编号全链路可见，不可逆操作确认与移动端覆盖补齐，隐私留存口径与安全响应头收口。
+
+### 运维 / 可用性
+- 新增 `deploy/selfcheck.sh` 部署自检命令：检查容器与健康状态、`/health` 与关键页面、安全响应头（HSTS 仅 HTTPS）、API `no-store`、关键迁移与列、Redis PING、PHP `config.php` 的 `member_secret` / `$redis_*`、SMTP 配置、备份目录与最近备份时间；输出 PASS/WARN/FAIL，仅 FAIL 时非零退出。`deploy/e2e.sh` 每次全栈验证自动执行。
+- 管理台「系统监控」新增「版本与更新」卡片：展示当前构建版本与 GitHub 最新发布 tag（`GET /admin/api/monitor/update-check`，后端缓存 6 小时，单次固定外网请求、超时 4 秒、失败不缓存且不阻塞监控页；可通过 `DWZ_UPDATE_REPO` 覆盖仓库，仅提示不自动升级）。
+- 请求编号全链路可见：nginx `$request_id` 统一注入 Go 代理头与 PHP `fastcgi_param`；Go/PHP 品牌错误页在访客可见位置显示「请求编号」，前端 API 错误提示自动附带 `（请求编号 …）`，便于按截图对照日志。
+
+### 安全 / 隐私
+- API 响应统一 `Cache-Control: no-store`（`/admin/api/*`、`/member/api/*`、`/public/api/*`）。
+- HSTS 改为按协议条件输出：仅在 HTTPS（含外层可信代理标记 https）响应发送，明文 HTTP 不再输出；CSP 暂保留 `style-src 'unsafe-inline'`（评估结论：待移除组件内联样式后再收紧）。
+- 不可逆操作统一走 `confirmDanger`（红色确认按钮、禁止点遮罩误关）：补齐角色删除、API Key 吊销/轮换、Webhook 删除/轮换、违规记录删除/批量删除、短链删除/恢复、批量操作确认与会员端删除/批量删除。
+- `privacy.html` 新增留存期限表：点击明细（含 IP/UA/Referer）默认 90 天、审计日志（操作/IP/UA）默认 180 天、违法举报记录不超过 180 天，并写明后台可配置；修正审计日志页硬编码「保留 90 天」为「默认保留 180 天（可配置）」。
+
+### 样式 / 移动端
+- 角色管理、API Key、Webhook、审计日志四个管理台表格页新增 ≤640px 卡片视图（保留关键信息与全部操作，审计详情可折叠展开）。
+- 统一管理台视觉基线：按钮/输入框圆角、对话框视口宽度上限、空态间距与焦点环；全局 `:focus-visible` 与 `prefers-reduced-motion` 沿用。
+
+### 测试
+- `tests/ui/browser_regression.py` 59 → 64 项：新增监控版本卡、角色/API Key/Webhook/审计日志移动端卡片断言。
+- `tests/integration/php_entry_test.py` 119 → 121 项：PHP 与 Go 两条错误页均断言展示 32 位请求编号且与 `X-Request-ID` 响应头一致。
+- `deploy/smoke_test.sh` 26 → 35 项：补全首页安全响应头、HTTP 下不发送 HSTS、API `no-store` 与 nginx 请求编号透传断言。
+- 后端单测：`pkg.CheckLatestRelease` 解析/缓存/失败不缓存/过期、`RequestID` API `no-store`、错误页请求编号。
+
 ## v1.1.3 — 2026-12-17
 
 举报闭环、双路径状态码统一、OpenAPI 机读规范同步、管理台移动端与无障碍改进，以及 CI 依赖漏洞/浏览器回归门禁。

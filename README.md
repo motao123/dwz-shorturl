@@ -139,7 +139,7 @@ DWZ 短网址平台是一套 **PHP 前台 + Go 核心 + Vue3 管理台** 的三�
 
 ```bash
 # 生产部署请固定到发布标签（见下方「版本与升级」），不要直接跑 master
-git clone --branch v1.1.3 https://github.com/motao123/dwz-shorturl.git
+git clone --branch v1.1.4 https://github.com/motao123/dwz-shorturl.git
 cd dwz-shorturl
 cp .env.example .env      # 填 MYSQL_ROOT_PASSWORD / DB_PASSWORD / ADMIN_PASSWORD / REDIS_PASSWORD
 docker compose up -d
@@ -200,7 +200,7 @@ SMTP_SSL=true
 ### Docker Compose 分库部署
 
 ```bash
-git clone --branch v1.1.3 https://github.com/motao123/dwz-shorturl.git
+git clone --branch v1.1.4 https://github.com/motao123/dwz-shorturl.git
 cd dwz-shorturl
 cp deploy/.env.example deploy/.env   # 填写数据库/Redis/JWT 配置
 docker compose -f deploy/docker-compose.yml up -d
@@ -412,16 +412,18 @@ Go 后端的常驻任务（无需手工启用，随 `cmd/server` 启动）新增
 ## ✅ 端到端验证
 
 ```bash
-# 全自动：拉起隔离的 Docker Compose 栈 → 等初始化 → 跑 26 项冒烟断言 → 拆栈删卷
+# 全自动：拉起隔离的 Docker Compose 栈 → 等初始化 → 部署自检 → 冒烟断言 → 集成测试 → 拆栈删卷
 bash deploy/e2e.sh
 
 # 只对已部署实例执行（需要 admin 密码）
 BASE_URL=http://localhost:8088 ADMIN_PASSWORD='你的密码' bash deploy/smoke_test.sh
 ```
 
-冒烟覆盖：健康检查、登录与 HttpOnly Cookie、`/auth/me`、权限种子、建链、Go/PHP 双路径跳转（含 `/r/:code`）、深度扫描与审计清理任务、统计 CSV 导出（含 BOM）、手动验证邮箱路由、首页、SPA 入口 `Cache-Control: no-cache`。`deploy/e2e.sh` 还会运行两套 HTTP 级集成测试：`tests/integration/f1_f4_test.py`（42 项）经 nginx + PHP + Go 验证游客短链认领令牌、密码短链解锁跳转、全新部署 Webhook 建表列与内网目标拦截、同秒登录不被会话水位线误杀、反代下 Cookie 的 Secure 判定、CSV 导出防公式注入、API Key/Webhook 更新类操作的权限粒度；`tests/integration/php_entry_test.py`（119 项）直接打 PHP 前台五个入口（`member.php` / `api.php` / `batch.php` / `do.php` / `report.php`），覆盖会话 Cookie 属性、CSRF 与限流、注册/登录/改密/改邮箱/注销、游客认领令牌只随首次创建返回且仅以哈希落库、密码短链双路径解锁与 Cookie 互通、过期/禁用/删除双路径一致（统一 410）、批量去重与超限报错、注销联动停用短链并即时失效跳转缓存、违法举报校验/入库/去重/蜜罐/限流及管理端可见。test-gate 里另有一道 `deploy/ci_migrate_drill.sh`：起空库跑**真实的** `cmd/migrate`（顺序由迁移注册表决定，不是写死的手工 import），再断言那些「顺序错了就会被静默跳过」的列与权限点确实存在。`deploy/e2e.sh` 使用独立项目名与端口（默认 18088），不影响正在运行的实例。
+部署自检（`deploy/selfcheck.sh`）：在运行中的部署目录执行 `bash deploy/selfcheck.sh`，检查容器/健康状态、`/health` 与 `/admin/`、`/member/`、安全响应头（HTTPS 才发 HSTS）、API `Cache-Control: no-store`、关键迁移与列、Redis PING、PHP `config.php` 的 `member_secret` / `$redis_*`、SMTP、备份目录与最近备份时间；输出 PASS/WARN/FAIL（WARN 如未配置 SMTP、尚无备份、未补 `$redis_host` 不阻断；FAIL 退出码 1）。
 
-浏览器回归在 `tests/ui/browser_regression.py`（59 项，Playwright + mock API，覆盖管理台、会员端、暗色主题、移动端卡片与无障碍基础断言）：
+冒烟覆盖（35 项）：健康检查、登录与 HttpOnly Cookie、`/auth/me`、权限种子、建链、Go/PHP 双路径跳转（含 `/r/:code`）、深度扫描与审计清理任务、统计 CSV 导出（含 BOM）、手动验证邮箱路由、首页、SPA 入口 `Cache-Control: no-cache`、安全响应头齐全、HTTP 不发送 HSTS、API `no-store` 与 nginx 请求编号。`deploy/e2e.sh` 还会运行 `deploy/selfcheck.sh` 与两套 HTTP 级集成测试：`tests/integration/f1_f4_test.py`（42 项）经 nginx + PHP + Go 验证游客短链认领令牌、密码短链解锁跳转、全新部署 Webhook 建表列与内网目标拦截、同秒登录不被会话水位线误杀、反代下 Cookie 的 Secure 判定、CSV 导出防公式注入、API Key/Webhook 更新类操作的权限粒度；`tests/integration/php_entry_test.py`（121 项）直接打 PHP 前台五个入口（`member.php` / `api.php` / `batch.php` / `do.php` / `report.php`），覆盖会话 Cookie 属性、CSRF 与限流、注册/登录/改密/改邮箱/注销、游客认领令牌只随首次创建返回且仅以哈希落库、密码短链双路径解锁与 Cookie 互通、过期/禁用/删除双路径一致（统一 410）、批量去重与超限报错、注销联动停用短链并即时失效跳转缓存、违法举报校验/入库/去重/蜜罐/限流及管理端可见、PHP 与 Go 错误页展示与响应头一致的请求编号。test-gate 里另有一道 `deploy/ci_migrate_drill.sh`：起空库跑**真实的** `cmd/migrate`（顺序由迁移注册表决定，不是写死的手工 import），再断言那些「顺序错了就会被静默跳过」的列与权限点确实存在。`deploy/e2e.sh` 使用独立项目名与端口（默认 18088），不影响正在运行的实例。
+
+浏览器回归在 `tests/ui/browser_regression.py`（64 项，Playwright + mock API，覆盖管理台、会员端、暗色主题、监控版本与更新卡、角色/API Key/Webhook/审计/短链/违规审查移动端卡片与无障碍基础断言）：
 
 ```bash
 cd frontend && npm run build && cd ..
@@ -464,7 +466,7 @@ python3 tests/ui/browser_regression.py
 升级三步（顺序不能颠倒，迁移必须先于重启）：
 
 ```bash
-git fetch --tags && git checkout v1.1.3
+git fetch --tags && git checkout v1.1.4
 bash ops/one_click_migrate.sh --dry-run   # 先看会执行什么，不落库
 bash ops/one_click_migrate.sh             # 迁移自带 GET_LOCK 串行保护，可与在线服务共存
 ```
@@ -476,7 +478,8 @@ cd backend && go build -o migrate ./cmd/migrate && ./migrate -status
 ```
 
 - 迁移是**幂等且只向前**的：升级不需要 dump/restore，但**降级不被支持** —— 打了新迁移的库不要退回旧 tag 运行。
-- 本轮升级注意（v1.1.3）：先运行 `backend/cmd/migrate` 落 `add_violation_report_fields.sql`（违规审核表新增 `uid`/`detail`/`contact` 列与索引）；新增 `report.php` / `openapi.json`，源码部署请同步这两个文件（`deploy.sh` 已按清单自动带上）；内置 nginx 增加 `report.php` 路由、SPA 入口 `no-cache` 与 `Cross-Origin-Opener-Policy` / `X-Permitted-Cross-Domain-Policies` 响应头，自定义反代请同步。禁用/已删除短链的 PHP 跳转由 404 改为 410 +「这个短链已被停用」，与 Go 路径一致。
+- 本轮升级注意（v1.1.4）：无新增数据库迁移；新增 `deploy/selfcheck.sh`（排查可运行 `bash deploy/selfcheck.sh`）；新增监控更新检查接口 `GET /admin/api/monitor/update-check`（后端访问 GitHub Releases，缓存 6 小时，可用 `DWZ_UPDATE_REPO` 覆盖仓库，不自动升级）；错误页与 API 错误提示开始展示请求编号（nginx 自动注入，自定义反代请透传 `X-Request-ID` 并保留 `$request_id` 语义）；HSTS 仅在 HTTPS 响应输出，自定义反代若需 HSTS 请按协议条件添加；不可逆操作确认框改为统一危险样式（无接口变化）；隐私政策补充日志留存期限（点击 90 天 / 审计 180 天，可配置）。
+- 历史版本注意（v1.1.3）：先运行 `backend/cmd/migrate` 落 `add_violation_report_fields.sql`（违规审核表新增 `uid`/`detail`/`contact` 列与索引）；新增 `report.php` / `openapi.json`，源码部署请同步这两个文件（`deploy.sh` 已按清单自动带上）；内置 nginx 增加 `report.php` 路由、SPA 入口 `no-cache` 与 `Cross-Origin-Opener-Policy` / `X-Permitted-Cross-Domain-Policies` 响应头，自定义反代请同步。禁用/已删除短链的 PHP 跳转由 404 改为 410 +「这个短链已被停用」，与 Go 路径一致。
 - 历史版本注意（v1.1.2）：无新增数据库迁移；若希望会员在 PHP 入口注销账号时立即清掉 Go 侧跳转缓存，请在 PHP `config.php` 补 `$redis_host` / `$redis_port` / `$redis_password`（一键部署新生成的 config.php 已自动写入；旧配置未补时缓存最长仍按 1 小时 TTL 过期）。内置 nginx 的 `Referrer-Policy` 改为按路径映射，自定义反代请同步 `/r/:code` 与 `/do.php` 的 `no-referrer`。
 - 历史版本注意（v1.1.1）：先运行 `backend/cmd/migrate` 落 `add_guest_claim_token` / `fix_webhook_secret_column` / `add_api_key_webhook_update_permissions` 等迁移，再重启 Go 服务；`/r/:code` 入口需要内置 nginx 的新配置（自定义反代请同步代理该路径）；旧版本地已生成的游客短链没有认领令牌，将不再支持认领。
 - 历史版本注意（v1.1.0）：源码部署必须配置 `jwt.member_secret`（空值会拒绝启动）；管理台登录改为 Cookie 会话，升级后需重新登录一次。

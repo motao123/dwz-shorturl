@@ -203,6 +203,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			// System monitoring
 			auth.GET("/todo", middleware.RequirePermission("stats", "read"), h.Todo.Summary)
 			auth.GET("/monitor", middleware.RequirePermission("monitor", "read"), h.Monitor.Status)
+			auth.GET("/monitor/update-check", middleware.RequirePermission("monitor", "read"), h.Monitor.UpdateCheck)
 			auth.POST("/monitor/run-task", middleware.RequirePermission("monitor", "update"), h.Monitor.RunTask)
 			auth.POST("/monitor/ensure-partitions", middleware.RequirePermission("monitor", "update"), h.Monitor.EnsurePartitions)
 			// Read-only partition coverage, safe to poll (no DDL).

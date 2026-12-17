@@ -101,9 +101,12 @@ service.interceptors.response.use(
       if (envelope.code === 0) {
         return envelope.data as never
       }
-      const err = new Error(envelope.msg || '请求失败') as Error & { code?: number; data?: unknown }
+      const rid = (response.headers?.['x-request-id'] as string | undefined) || ''
+      const err = new Error(envelope.msg || '请求失败') as Error & { code?: number; data?: unknown; requestId?: string }
       err.code = envelope.code
       err.data = envelope.data
+      err.requestId = rid || undefined
+      if (rid) err.message = `${err.message}（请求编号 ${rid}）`
       return Promise.reject(err)
     }
 
@@ -152,11 +155,19 @@ service.interceptors.response.use(
     }
 
     const fallback = status ? `请求失败（${status}）` : '网络异常，请检查后端服务'
+    // 错误提示带上服务端请求编号：用户截图/反馈时可直接对照 nginx 与后端日志。
+    const rid = (error.response?.headers?.['x-request-id'] as string | undefined) || ''
     const finalMsg = msg || fallback
-    const err = new Error(finalMsg) as Error & { code?: number; status?: number; data?: unknown }
+    const err = new Error(rid ? `${finalMsg}（请求编号 ${rid}）` : finalMsg) as Error & {
+      code?: number
+      status?: number
+      data?: unknown
+      requestId?: string
+    }
     err.status = status
     err.code = error.response?.data?.code
     err.data = error.response?.data?.data
+    err.requestId = rid || undefined
     return Promise.reject(err)
   }
 )

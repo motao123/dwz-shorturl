@@ -42,3 +42,23 @@ func TestRequestID_GeneratesAndPropagates(t *testing.T) {
 		t.Fatalf("expected malformed id replaced, got %q", got)
 	}
 }
+
+func TestRequestID_APINoStore(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(RequestID())
+	r.GET("/admin/api/x", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"ok": true}) })
+	r.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/admin/api/x", nil))
+	if got := w.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("API response Cache-Control = %q, want no-store", got)
+	}
+
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if got := w2.Header().Get("Cache-Control"); got != "" {
+		t.Fatalf("health response should not be forced no-store, got %q", got)
+	}
+}

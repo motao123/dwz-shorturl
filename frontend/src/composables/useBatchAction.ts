@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, type Ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import { confirmDanger } from '@/utils/confirm'
 
 /**
  * 公共跳转库（wjoy_log）同步失败的统一提示契约。
@@ -122,10 +122,9 @@ export function useBatchAction<T extends object>(options: UseBatchActionOptions<
     const message =
       typeof confirmOptions.message === 'function' ? confirmOptions.message(selectedIds.value) : confirmOptions.message
     try {
-      await ElMessageBox.confirm(message, confirmOptions.title ?? '操作确认', {
+      await confirmDanger(message, confirmOptions.title ?? '操作确认', {
         confirmButtonText: confirmOptions.confirmButtonText ?? '确定',
-        cancelButtonText: confirmOptions.cancelButtonText ?? '取消',
-        type: 'warning'
+        cancelButtonText: confirmOptions.cancelButtonText ?? '取消'
       })
       return true
     } catch {

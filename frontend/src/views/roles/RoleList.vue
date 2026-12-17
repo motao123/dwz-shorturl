@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import { confirmDanger } from '@/utils/confirm'
 import { Plus, EditPen, Delete, Key, Lock } from '@element-plus/icons-vue'
 import {
   listRoles,
@@ -14,7 +14,9 @@ import {
   type Permission
 } from '@/api/roles'
 import TableSkeleton from '@/components/TableSkeleton.vue'
+import { useResponsive } from '@/composables/useResponsive'
 
+const { isMobile } = useResponsive()
 const loading = ref(false)
 /** 首次加载是否完成：首屏用骨架屏，此后不再整表遮罩（见 DESIGN.md 加载态规范） */
 const initialized = ref(false)
@@ -173,10 +175,10 @@ async function handleRemove(row: Role) {
     return
   }
   try {
-    await ElMessageBox.confirm(
-      `确定删除角色「${row.display_name}」吗？已关联该角色的用户将失去对应权限。`,
-      '删除确认',
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    await confirmDanger(
+      `确定删除角色「${row.display_name}」吗？已关联该角色的用户将失去对应权限，且此操作不可撤销。`,
+      '删除角色确认',
+      { confirmButtonText: '删除角色' }
     )
   } catch {
     return
@@ -236,7 +238,7 @@ onMounted(() => {
     </div>
 
     <section class="app-card">
-      <div class="app-table-wrap" style="padding-top: 16px">
+      <div v-if="!isMobile" class="app-table-wrap" style="padding-top: 16px">
         <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="8" :widths="skeletonWidths" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
@@ -300,6 +302,29 @@ onMounted(() => {
             <el-empty description="暂无角色数据" />
           </template>
         </el-table>
+      </div>
+
+      <!-- 移动端卡片（≤640px）：保留角色信息与全部操作 -->
+      <div v-if="isMobile" class="mobile-cards role-mobile" aria-label="角色卡片列表">
+        <TableSkeleton v-if="showSkeleton" :rows="4" :widths="['100%']" />
+        <template v-else>
+          <div v-for="row in rows" :key="row.id" class="mobile-card role-card">
+            <div class="mobile-card__head">
+              <span class="role-cell__badge mono">{{ row.name }}</span>
+              <el-tag v-if="row.is_system === 1" size="small" effect="dark" round class="role-cell__sys">系统内置</el-tag>
+              <span class="spacer"></span>
+              <span class="mono perm-count">{{ Array.isArray(row.permissions) ? row.permissions.length : '—' }} 项权限</span>
+            </div>
+            <div class="mobile-card__title">{{ row.display_name }}</div>
+            <div class="mobile-card__url">{{ row.description || '暂无描述' }}</div>
+            <div class="mobile-card__ops">
+              <el-button size="small" @click="openPermDialog(row as Role)">配置权限</el-button>
+              <el-button size="small" @click="openEdit(row as Role)">编辑</el-button>
+              <el-button size="small" type="danger" plain :disabled="row.is_system === 1" @click="handleRemove(row as Role)">删除</el-button>
+            </div>
+          </div>
+          <el-empty v-if="!loading && !rows.length" description="暂无角色数据" />
+        </template>
       </div>
     </section>
 

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"dwz-admin/internal/config"
+	"dwz-admin/internal/middleware"
 	"dwz-admin/internal/model"
 	"dwz-admin/internal/pkg"
 
@@ -538,6 +539,14 @@ func errorPageContent(kind errorPageKind) (string, string, string) {
 // after clicking a shared link, so it carries the same brand as the homepage.
 func renderErrorPage(c *gin.Context, status int, kind errorPageKind) {
 	title, desc, icon := errorPageContent(kind)
+	// Quote the request id on the error page: the response header is often lost
+	// when visitors screenshot/report a broken link, and support can match this
+	// line against the nginx access log / Go structured logs directly. The id is
+	// validated by RequestID middleware, escaped again here for defence in depth.
+	traceLine := ""
+	if reqID := c.GetString(middleware.RequestIDContextKey); reqID != "" {
+		traceLine = `<p class="trace">请求编号：` + html.EscapeString(reqID) + `</p>` + "\n"
+	}
 	body := `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>` + html.EscapeString(title) + ` - 短网址</title>
@@ -556,6 +565,7 @@ a.btn{display:block;padding:11px;border-radius:8px;font-size:14px;font-weight:60
 a.btn:hover{background:var(--ep-brand-hover)}
 a.btn.ghost{background:transparent;color:var(--ep-brand);border:1px solid var(--ep-line)}
 .slogan{margin-top:18px;font-size:12px;color:var(--ep-dim)}
+.trace{margin-top:12px;font-size:11px;line-height:1.5;color:var(--ep-dim);word-break:break-all}
 </style></head><body><div class="card">
 <p class="icon">` + icon + `</p>
 <h1>` + html.EscapeString(title) + `</h1>
@@ -564,7 +574,7 @@ a.btn.ghost{background:transparent;color:var(--ep-brand);border:1px solid var(--
 <a class="btn" href="/">返回首页</a>
 <a class="btn ghost" href="/#single">重新生成短链</a>
 </div>
-<p class="slogan">短网址 · 一次生成，随处链接</p>
+` + traceLine + `<p class="slogan">短网址 · 一次生成，随处链接</p>
 </div></body></html>`
 	c.Data(status, "text/html; charset=utf-8", []byte(body))
 }

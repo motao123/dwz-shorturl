@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Plus, Delete, Refresh, Promotion, Key } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
@@ -15,7 +16,9 @@ import {
   type WebhookSub
 } from '@/api/webhooks'
 import TableSkeleton from '@/components/TableSkeleton.vue'
+import { useResponsive } from '@/composables/useResponsive'
 
+const { isMobile } = useResponsive()
 const pinging = ref(false)
 
 const activeTab = ref('subs')
@@ -123,10 +126,10 @@ async function handlePing(row: WebhookSub) {
 
 async function handleRotateSecret(row: WebhookSub) {
   try {
-    await ElMessageBox.confirm(
-      `确定轮换 Webhook「${row.name}」的签名密钥吗？轮换后旧密钥立即失效，接收端需要同步更新为新密钥。`,
-      '轮换签名密钥',
-      { confirmButtonText: '确认轮换', cancelButtonText: '取消', type: 'warning' }
+    await confirmDanger(
+      `确定轮换 Webhook「${row.name}」的签名密钥吗？轮换后旧密钥立即失效，接收端需要同步更新为新密钥，此操作不可撤销。`,
+      '轮换签名密钥确认',
+      { confirmButtonText: '确认轮换' }
     )
   } catch {
     return
@@ -146,10 +149,10 @@ async function handleRotateSecret(row: WebhookSub) {
 
 async function handleRemove(row: WebhookSub) {
   try {
-    await ElMessageBox.confirm(
-      `确定删除 Webhook「${row.name}」吗？删除后不再接收事件通知。`,
-      '删除确认',
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    await confirmDanger(
+      `确定删除 Webhook「${row.name}」吗？删除后不再接收事件通知，且此操作不可撤销。`,
+      '删除 Webhook 确认',
+      { confirmButtonText: '删除 Webhook' }
     )
   } catch {
     return
@@ -189,7 +192,7 @@ onMounted(() => loadData(false))
     <el-tabs v-model="activeTab" class="app-tabs">
       <el-tab-pane label="订阅列表" name="subs">
         <section class="app-card">
-          <div class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
+          <div v-if="!isMobile" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
             <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
             <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
             <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
@@ -230,6 +233,30 @@ onMounted(() => loadData(false))
             <el-empty description="暂无 Webhook，点击右上角创建" />
           </template>
         </el-table>
+          </div>
+
+          <!-- 移动端卡片（≤640px）：回调 URL、事件与全部操作 -->
+          <div v-if="isMobile" class="mobile-cards webhook-mobile" aria-label="Webhook 卡片列表">
+            <TableSkeleton v-if="showSkeleton" :rows="3" :widths="['100%']" />
+            <template v-else>
+              <div v-for="row in rows" :key="row.id" class="mobile-card webhook-card">
+                <div class="mobile-card__head">
+                  <span class="mobile-card__title">{{ row.name }}</span>
+                  <span class="spacer"></span>
+                  <span class="mono row-sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
+                </div>
+                <div class="mobile-card__url mono">{{ row.url }}</div>
+                <div class="mobile-card__meta">
+                  <el-tag v-for="e in row.events" :key="e" size="small" effect="plain" round>{{ eventLabel(e) }}</el-tag>
+                </div>
+                <div class="mobile-card__ops">
+                  <el-button size="small" :disabled="pinging" @click="handlePing(row as WebhookSub)">测试 Ping</el-button>
+                  <el-button size="small" @click="handleRotateSecret(row as WebhookSub)">轮换密钥</el-button>
+                  <el-button size="small" type="danger" plain @click="handleRemove(row as WebhookSub)">删除</el-button>
+                </div>
+              </div>
+              <el-empty v-if="!loading && !refreshing && !rows.length" description="暂无 Webhook，点击右上角创建" />
+            </template>
           </div>
         </section>
       </el-tab-pane>

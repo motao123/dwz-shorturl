@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useResponsive } from '@/composables/useResponsive'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Search, Delete, CircleCheck } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
@@ -96,10 +97,8 @@ async function handleReview(row: ViolationReview) {
 
 async function handleRemove(row: ViolationReview) {
   try {
-    await ElMessageBox.confirm('确定删除该条违规记录吗？该操作不可撤销。', '删除确认', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      type: 'warning'
+    await confirmDanger('确定删除该条违规记录吗？该操作不可撤销。', '删除违规记录确认', {
+      confirmButtonText: '删除记录'
     })
   } catch {
     return
@@ -155,10 +154,10 @@ async function handleBatchReview() {
 async function handleBatchRemove() {
   if (!selectedIds.value.length) return
   try {
-    await ElMessageBox.confirm(
+    await confirmDanger(
       `确定删除选中的 ${selectedIds.value.length} 条违规记录吗？该操作不可撤销。`,
-      '批量删除确认',
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+      '批量删除违规记录确认',
+      { confirmButtonText: '批量删除' }
     )
   } catch {
     return

@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDialog.vue'
 import { Link, Refresh, Delete, CopyDocument, Sunny, Moon, ArrowDown } from '@element-plus/icons-vue'
@@ -263,10 +264,8 @@ function handleMore(cmd: string, row: MemberLink) {
 
 async function handleDelete(row: MemberLink) {
   try {
-    await ElMessageBox.confirm('确定删除该短链吗？', '删除确认', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      type: 'warning'
+    await confirmDanger('确定删除该短链吗？删除后短码将立即失效，且此操作不可撤销。', '删除短链确认', {
+      confirmButtonText: '删除短链'
     })
   } catch {
     return
@@ -781,10 +780,8 @@ async function handleBatchRenew() {
 async function handleBatchDelete() {
   if (!selectedIds.value.length) return
   try {
-    await ElMessageBox.confirm(`确定删除选中的 ${selectedIds.value.length} 条短链吗？该操作不可撤销。`, '批量删除确认', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      type: 'warning'
+    await confirmDanger(`确定删除选中的 ${selectedIds.value.length} 条短链吗？该操作不可撤销。`, '批量删除确认', {
+      confirmButtonText: '批量删除'
     })
   } catch {
     return

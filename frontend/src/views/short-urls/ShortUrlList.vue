@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { confirmDanger } from '@/utils/confirm'
 import type { TableInstance } from 'element-plus'
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import {
   Search,
   Plus,
@@ -142,10 +142,8 @@ function toggleTrash() {
 
 async function handleRestore(row: ShortUrl) {
   try {
-    await ElMessageBox.confirm(`确定恢复短链「${row.uid}」吗？恢复后链接将重新可用。`, '恢复短链', {
-      confirmButtonText: '恢复',
-      cancelButtonText: '取消',
-      type: 'warning'
+    await confirmDanger(`确定恢复短链「${row.uid}」吗？恢复后链接将重新可用。`, '恢复短链确认', {
+      confirmButtonText: '恢复短链'
     })
   } catch {
     return
@@ -258,10 +256,10 @@ async function handleStats(row: ShortUrl) {
 
 async function handleRemove(row: ShortUrl) {
   try {
-    await ElMessageBox.confirm(
-      `确定删除短链「${row.uid}」吗？删除后该短码将立即失效。`,
-      '删除确认',
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    await confirmDanger(
+      `确定删除短链「${row.uid}」吗？删除后该短码将立即失效，且此操作不可撤销。`,
+      '删除短链确认',
+      { confirmButtonText: '删除短链' }
     )
   } catch {
     return

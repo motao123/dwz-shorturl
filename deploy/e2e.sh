@@ -72,6 +72,10 @@ for i in $(seq 1 60); do
   sleep 1
 done
 
+echo "== E2E: deploy self-check =="
+COMPOSE_PROJECT="$PROJECT" COMPOSE_FILE="$COMPOSE_FILE" ENV_FILE="$TMPDIR_E2E/.env" \
+  BASE_URL="http://localhost:$PORT" BACKUP_DIR="" bash deploy/selfcheck.sh
+
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" bash deploy/smoke_test.sh
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" python3 tests/integration/f1_f4_test.py
 # PHP 前台入口（member.php / api.php / batch.php / do.php）的 HTTP 级集成测试；

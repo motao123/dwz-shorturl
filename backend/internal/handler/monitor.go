@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"strconv"
+	"time"
 
 	"dwz-admin/internal/pkg"
 	"dwz-admin/internal/service"
@@ -26,6 +28,15 @@ func (h *MonitorHandler) Status(c *gin.Context) {
 		return
 	}
 	pkg.Success(c, status)
+}
+
+// UpdateCheck reports the latest published GitHub release. It is a read-only
+// convenience for the monitor page (explicit button); failures are returned as
+// data, not HTTP errors, so a restricted network never breaks monitoring.
+func (h *MonitorHandler) UpdateCheck(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+	defer cancel()
+	pkg.Success(c, pkg.CheckLatestRelease(ctx))
 }
 
 type RunTaskRequest struct {

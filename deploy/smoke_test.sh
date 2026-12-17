@@ -131,5 +131,20 @@ for entry in /admin/ /member/; do
   check "$(case "$cc" in *no-cache*|*no-store*) echo 1;; *) echo 0;; esac)" "GET $entry entry HTML no-cache"
 done
 
+# 12. Security headers: HSTS only over HTTPS; API responses are never cached and
+# carry a request id that matches the error page / access log.
+root_headers=$(curl -sS -o /dev/null -D - "$BASE/" | tr -d '\r')
+for h in X-Content-Type-Options X-Frame-Options Content-Security-Policy Referrer-Policy Cross-Origin-Opener-Policy X-Permitted-Cross-Domain-Policies; do
+  if printf '%s\n' "$root_headers" | grep -qi "^$h:"; then ok "homepage header $h present"; else bad "homepage header $h present"; fi
+done
+if printf '%s' "$BASE" | grep -q '^https://'; then
+  if printf '%s\n' "$root_headers" | grep -qi '^Strict-Transport-Security:'; then ok "HTTPS response sends HSTS"; else bad "HTTPS response sends HSTS"; fi
+else
+  if printf '%s\n' "$root_headers" | grep -qi '^Strict-Transport-Security:'; then bad "plain HTTP response must not send HSTS"; else ok "plain HTTP response omits HSTS"; fi
+fi
+api_headers=$(curl -sS -o /dev/null -D - "$BASE/admin/api/auth/me" | tr -d '\r')
+if printf '%s\n' "$api_headers" | grep -qiE '^cache-control:.*no-store'; then ok "admin API response Cache-Control: no-store"; else bad "admin API response Cache-Control: no-store"; fi
+if printf '%s\n' "$api_headers" | grep -qiE '^x-request-id: [0-9a-f]{32}'; then ok "nginx request id propagated to API response"; else bad "nginx request id propagated to API response"; fi
+
 printf '\n== Result: %d passed, %d failed ==\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
