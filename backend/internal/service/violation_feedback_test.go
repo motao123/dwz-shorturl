@@ -79,6 +79,10 @@ func (r *fakeViolationRepo) SetFeedback(id uint64, result, note, notifyStatus, n
 	now := time.Now()
 	if result != "" {
 		v.FeedbackAt = &now
+		v.Reviewed = 1
+		if v.ReviewedAt == nil {
+			v.ReviewedAt = &now
+		}
 	}
 	if notifyStatus != "" {
 		v.NotifyAt = &now
@@ -246,6 +250,13 @@ func TestSetFeedbackPersistsOutwardAnswer(t *testing.T) {
 	}
 	if rec.FeedbackResult != "removed" || rec.FeedbackNote != "已处理" || rec.FeedbackAt == nil {
 		t.Fatalf("feedback not persisted: %+v", rec)
+	}
+	// 回填结果意味着审核完成：对外状态必须显示已处理，且不能出现「有结果仍处理中」。
+	if rec.Reviewed != 1 || rec.ReviewedAt == nil {
+		t.Fatalf("feedback must mark the report reviewed: %+v", rec)
+	}
+	if pub := PublicStatus(rec); !pub.Reviewed || pub.Result != "removed" {
+		t.Fatalf("public status after feedback = %+v", pub)
 	}
 	if rec.NotifyStatus != "" {
 		t.Errorf("notify not requested but status = %q", rec.NotifyStatus)

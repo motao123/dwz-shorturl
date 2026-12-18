@@ -138,6 +138,10 @@ func (r *violationRepo) SetFeedback(id uint64, result, note string, notifyStatus
 		updates["feedback_at"] = nil
 	} else {
 		updates["feedback_at"] = now
+		// 回填对外结论即代表审核已完成：同步打上已审核标记，避免对外查询
+		// 出现「有处理结果但仍显示处理中」的矛盾状态（内部 note 不受影响）。
+		updates["reviewed"] = 1
+		updates["reviewed_at"] = gorm.Expr("COALESCE(reviewed_at, ?)", now)
 	}
 	if notifyStatus != "" {
 		updates["notify_at"] = now

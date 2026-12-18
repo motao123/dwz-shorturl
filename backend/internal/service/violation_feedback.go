@@ -280,6 +280,12 @@ func (s *violationService) applyFeedback(id uint64, in FeedbackInput, adminID ui
 	rec.NotifyError = errMsg
 	now := time.Now()
 	rec.FeedbackAt = &now
+	if norm.Result != "" {
+		rec.Reviewed = 1
+		if rec.ReviewedAt == nil {
+			rec.ReviewedAt = &now
+		}
+	}
 
 	if canMail {
 		s.dispatchNotification(rec, norm.Note)
