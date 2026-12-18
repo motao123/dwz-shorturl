@@ -206,7 +206,7 @@ async function handleLogin() {
   color: #dcebe9;
   background:
     radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px) 0 0 / 26px 26px,
-    linear-gradient(160deg, #10363e 0%, #0b1220 55%, #071a1e 100%);
+    linear-gradient(160deg, var(--dwz-ink-block) 0%, var(--dwz-ink-bg) 55%, var(--dwz-ink-block-2) 100%);
 }
 
 .login__glow {

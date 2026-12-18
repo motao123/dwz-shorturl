@@ -397,14 +397,12 @@ onMounted(loadAnomalies)
   gap: 8px 12px;
   margin-bottom: 14px;
   padding: 10px 14px;
-  border: 1px solid #f5d9a8;
+  border: 1px solid var(--dwz-warn-line);
   border-radius: 10px;
-  background: #fffaeb;
-  color: #b54708;
+  background: var(--dwz-warn-soft);
+  color: var(--dwz-warn);
   font-size: 12.5px;
 }
-html.dark .anomaly-banner { background: #261b0c; border-color: #5c4420; color: #f5a524; }
 .anomaly-item { display: inline-flex; align-items: center; gap: 4px; }
-.anomaly-item--bad { color: #d92d20; }
-html.dark .anomaly-item--bad { color: #f97066; }
+.anomaly-item--bad { color: var(--dwz-bad); }
 </style>

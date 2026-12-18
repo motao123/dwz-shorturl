@@ -272,7 +272,7 @@ async function handleForgot() {
 .brand {
   margin: 0 0 20px;
   font-size: 22px;
-  color: #155eef;
+  color: var(--dwz-petrol);
   text-align: center;
 }
 
@@ -301,7 +301,7 @@ async function handleForgot() {
 }
 
 .foot a {
-  color: #155eef;
+  color: var(--dwz-petrol);
   text-decoration: none;
 }
 </style>

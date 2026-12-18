@@ -25,6 +25,17 @@
   --dwz-warn: #b54708;
   --dwz-bad: #d92d20;
 
+  /* 语义软底（状态标签/提示条底色）：与 --dwz-good/warn/bad 成对使用，
+     避免各页面各写一份浅色底值导致暗色模式下漂移 */
+  --dwz-good-soft: #ecfdf5;
+  --dwz-warn-soft: #fffaeb;
+  --dwz-warn-line: #f5d9a8;
+  --dwz-bad-soft: #fef3f2;
+
+  /* 深色块渐变（登录页 / 会员端页头）：与 --dwz-ink-bg 同族 */
+  --dwz-ink-block: #10363e;
+  --dwz-ink-block-2: #071a1e;
+
   /* ECharts 图表 token（暗色模式在 html.dark 中覆写，图表据此重绘） */
   --dwz-chart-axis: #667085;
   --dwz-chart-grid: #e4e7ec;
@@ -40,6 +51,13 @@
   --dwz-skeleton-bg-strong: #dde3ea;
   --dwz-skeleton-shine: rgba(255, 255, 255, 0.7);
   --dwz-skeleton-alt: #fbfcfd;
+
+  /* 圆角 / 间距基线（三端共用：管理台、会员中心、PHP 前台同名语义） */
+  --dwz-radius-sm: 8px;
+  --dwz-radius-md: 12px;
+  --dwz-radius-lg: 14px;
+  --dwz-gap-sm: 8px;
+  --dwz-gap-md: 16px;
 
   /* 字体栈 */
   --dwz-font-body: 'MiSans', 'HarmonyOS Sans SC', 'Manrope', 'PingFang SC', 'Microsoft YaHei',
@@ -470,6 +488,18 @@ html.dark {
   --dwz-chart-accent: #ff7a66;
   --dwz-chart-tooltip-bg: rgba(11, 16, 23, 0.96);
   --dwz-chart-tooltip-fg: #e6edf3;
+
+  /* 语义色在暗底上换成高亮版本（与 assets/tokens.css 的暗色值完全一致，
+     三端同一语义色不再各自写 #3ccb97 / #f5a524 / #f97066） */
+  --dwz-good: #3ccb97;
+  --dwz-warn: #f5a524;
+  --dwz-bad: #f97066;
+  --dwz-good-soft: #10241c;
+  --dwz-warn-soft: #261b0c;
+  --dwz-warn-line: #5c4420;
+  --dwz-bad-soft: #2a1616;
+  --dwz-ink-block: #10363e;
+  --dwz-ink-block-2: #071a1e;
 
   --dwz-paper: #0b1017;
   --dwz-surface: #121922;

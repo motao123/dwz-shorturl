@@ -869,26 +869,26 @@ a:hover { color: var(--brand); }
   margin: 0;
   padding: 18px;
   overflow-x: auto;
-  color: #e6edf3;
-  background: #0f1720;
-  border: 1px solid #223041;
-  border-radius: 12px;
+  color: var(--code-block-fg);
+  background: var(--code-block-bg);
+  border: 1px solid var(--code-block-line);
+  border-radius: var(--radius-md);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.8;
 }
-.code-block .c-key { color: #7dd3fc; }
-.code-block .c-str { color: #a7f3d0; }
-.code-block .c-cm { color: #8b9bb0; }
-.code-block .c-fn { color: #fda4af; }
+.code-block .c-key { color: var(--code-block-key); }
+.code-block .c-str { color: var(--code-block-str); }
+.code-block .c-cm { color: var(--code-block-cm); }
+.code-block .c-fn { color: var(--code-block-fn); }
 
 /* ─── 联系区 ─── */
 .contact-section {
   padding: 28px;
-  background: #0b1220;
-  color: #e6edf3;
-  border: 1px solid #1c2a3a;
-  border-radius: 18px;
+  background: var(--invert-bg);
+  color: var(--code-block-fg);
+  border: 1px solid var(--invert-line);
+  border-radius: var(--radius-lg);
   overflow: hidden;
   position: relative;
 }
@@ -913,7 +913,7 @@ html[data-theme="dark"] .contact-section { border-color: var(--line); }
   gap: 28px;
   align-items: center;
 }
-.contact-section .section-kicker { color: #9cbeff; }
+.contact-section .section-kicker { color: var(--brand-strong); }
 .contact-section h2 {
   margin: 0;
   color: #fff;
@@ -922,7 +922,7 @@ html[data-theme="dark"] .contact-section { border-color: var(--line); }
   letter-spacing: -0.035em;
   line-height: 1.2;
 }
-.contact-section p { margin: 10px 0 0; color: #b7c4d4; font-size: 13.5px; line-height: 1.7; }
+.contact-section p { margin: 10px 0 0; color: var(--invert-fg); font-size: 13.5px; line-height: 1.7; }
 .contact-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .contact-link {
   display: flex;
@@ -938,7 +938,7 @@ html[data-theme="dark"] .contact-section { border-color: var(--line); }
 }
 .contact-link:hover { color: #fff; background: rgba(255, 255, 255, 0.11); border-color: rgba(255, 255, 255, 0.28); transform: translateY(-1px); }
 .contact-link b { font-size: 13px; font-weight: 700; }
-.contact-link span { color: #b7c4d4; font-size: 11.5px; }
+.contact-link span { color: var(--invert-fg); font-size: 11.5px; }
 
 /* ─── 页脚 ─── */
 .site-footer {
@@ -1062,7 +1062,7 @@ html[data-theme="dark"] .contact-section { border-color: var(--line); }
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(11, 18, 32, 0.55);
+  background: color-mix(in srgb, var(--ink-strong) 55%, transparent);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
 }
@@ -1132,9 +1132,9 @@ html[data-theme="dark"] .contact-section { border-color: var(--line); }
   place-items: center;
   margin-top: 14px;
   padding: 14px;
-  background: #fff;
+  background: #fff; /* 二维码必须白底才能被扫码器识别，不随主题反转 */
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
 }
 .qr-box canvas, .qr-box img { display: block; width: 180px; height: 180px; }
 .qr-fallback { margin: 0; color: var(--muted); font-size: 12px; text-align: center; }

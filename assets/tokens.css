@@ -39,6 +39,7 @@
   --success-soft: #ecfdf5;
   --warning: #b54708;
   --warning-soft: #fffaeb;
+  --warning-line: #f5d9a8;
   --danger: #d92d20;
   --danger-soft: #fef3f2;
   --focus: rgba(21, 94, 239, 0.22);
@@ -48,11 +49,23 @@
   --shadow-md: 0 8px 24px rgba(16, 24, 40, 0.08);
   --shadow-lg: 0 24px 64px rgba(16, 24, 40, 0.14);
 
-  /* 圆角 */
+  /* 圆角（与管理台 --dwz-radius-* 同值：8 / 12 / 14，三端卡片圆角一致） */
   --radius-sm: 8px;
   --radius-md: 12px;
-  --radius-lg: 18px;
-  --radius: 10px; /* 兼容别名 */
+  --radius-lg: 14px;
+  --radius: 10px; /* 兼容别名（正文块用） */
+
+  /* 深色代码块 / 联系区块：刻意不随主题反转，单列令牌便于两端共用 */
+  --code-block-bg: #0f1720;
+  --code-block-fg: #e6edf3;
+  --code-block-line: #223041;
+  --code-block-key: #7dd3fc;
+  --code-block-str: #a7f3d0;
+  --code-block-cm: #8b9bb0;
+  --code-block-fn: #fda4af;
+  --invert-bg: #0b1220;
+  --invert-line: #1c2a3a;
+  --invert-fg: #b7c4d4;
 
   /* 字体 */
   --font-sans: "MiSans", "HarmonyOS Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -94,6 +107,7 @@
     --success-soft: #10241c;
     --warning: #f5a524;
     --warning-soft: #261b0c;
+    --warning-line: #5c4420;
     --danger: #f97066;
     --danger-soft: #2a1616;
     --focus: rgba(110, 160, 255, 0.3);

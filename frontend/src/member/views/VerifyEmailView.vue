@@ -42,7 +42,7 @@ onMounted(async () => {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: linear-gradient(160deg, #10363e, #0b1220);
+  background: linear-gradient(160deg, var(--dwz-ink-block), var(--dwz-ink-bg));
   padding: 20px;
 }
 
@@ -75,7 +75,7 @@ onMounted(async () => {
 }
 
 .mark.loading {
-  background: #f0553d;
+  background: var(--dwz-amber);
 }
 
 h1 {

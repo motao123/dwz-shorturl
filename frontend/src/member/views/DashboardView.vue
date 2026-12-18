@@ -1695,7 +1695,7 @@ onMounted(async () => {
   font-family: var(--dwz-font-mono);
   font-size: 15px;
 }
-html.dark .brand-mark { background: #e6edf3; color: #0b1017; }
+html.dark .brand-mark { background: var(--dwz-text); color: var(--dwz-paper); }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-sub { font-size: 8px; letter-spacing: 0.14em; color: var(--dwz-text-dim); font-weight: 600; }
 
@@ -1751,14 +1751,13 @@ html.dark .brand-mark { background: #e6edf3; color: #0b1017; }
   gap: 12px;
   padding: 11px 14px;
   margin-bottom: 16px;
-  background: #fffaeb;
-  border: 1px solid #f5d9a8;
+  background: var(--dwz-warn-soft);
+  border: 1px solid var(--dwz-warn-line);
   border-radius: 10px;
-  color: #b54708;
+  color: var(--dwz-warn);
   font-size: 12.5px;
   flex-wrap: wrap;
 }
-html.dark .verify-banner { background: #261b0c; border-color: #5c4420; color: #f5a524; }
 
 .card {
   padding: 22px;
@@ -1806,10 +1805,8 @@ html.dark .verify-banner { background: #261b0c; border-color: #5c4420; color: #f
   font-size: 11px;
   font-weight: 700;
 }
-.status-pill.ok { background: #ecfdf5; color: #12805c; }
-.status-pill.warn { background: #fffaeb; color: #b54708; }
-html.dark .status-pill.ok { background: #10241c; color: #3ccb97; }
-html.dark .status-pill.warn { background: #261b0c; color: #f5a524; }
+.status-pill.ok { background: var(--dwz-good-soft); color: var(--dwz-good); }
+.status-pill.warn { background: var(--dwz-warn-soft); color: var(--dwz-warn); }
 .account-grid { display: grid; gap: 0; }
 .account-item { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--dwz-line); }
 .account-item:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -1818,8 +1815,7 @@ html.dark .status-pill.warn { background: #261b0c; color: #f5a524; }
   border-radius: 9px; background: var(--dwz-brand-soft); color: var(--dwz-petrol);
   font-family: var(--dwz-font-mono); font-size: 11px; font-weight: 700;
 }
-.account-item--danger .account-icon { background: #fef3f2; color: #d92d20; }
-html.dark .account-item--danger .account-icon { background: #2a1616; color: #f97066; }
+.account-item--danger .account-icon { background: var(--dwz-bad-soft); color: var(--dwz-bad); }
 .account-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .account-body b { font-size: 13px; color: var(--dwz-ink); font-weight: 700; }
 .account-body span { font-size: 12.5px; color: var(--dwz-text); overflow-wrap: anywhere; }
@@ -1868,12 +1864,11 @@ html.dark .account-item--danger .account-icon { background: #2a1616; color: #f97
   margin-bottom: 14px;
   padding: 11px 14px;
   border-radius: 10px;
-  background: #fffaeb;
-  border: 1px solid #f5d9a8;
-  color: #b54708;
+  background: var(--dwz-warn-soft);
+  border: 1px solid var(--dwz-warn-line);
+  color: var(--dwz-warn);
   font-size: 12.5px;
 }
-html.dark .expire-banner { background: #261b0c; border-color: #5c4420; color: #f5a524; }
 
 /* 数据中心 */
 .data-range { display: inline-flex; padding: 3px; gap: 2px; background: var(--dwz-surface-2); border: 1px solid var(--dwz-line); border-radius: 9px; }

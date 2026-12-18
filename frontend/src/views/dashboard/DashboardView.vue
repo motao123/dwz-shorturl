@@ -308,9 +308,9 @@ onMounted(reload)
   box-shadow: 0 12px 28px rgba(16, 24, 40, 0.09);
 }
 
-.stat--petrol { --tone: #155eef; }
-.stat--amber { --tone: #f0553d; }
-.stat--green { --tone: #12805c; }
+.stat--petrol { --tone: var(--dwz-petrol); }
+.stat--amber { --tone: var(--dwz-amber); }
+.stat--green { --tone: var(--dwz-good); }
 .stat--steel { --tone: #3d6b9e; }
 
 .stat__icon {
@@ -397,7 +397,7 @@ onMounted(reload)
   width: 16px;
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(90deg, #155eef, #f0553d);
+  background: linear-gradient(90deg, var(--dwz-petrol), var(--dwz-amber));
 }
 
 .chart-card__body {

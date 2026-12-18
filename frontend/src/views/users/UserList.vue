@@ -616,7 +616,7 @@ onMounted(() => {
   display: grid;
   place-items: center;
   border-radius: 9px;
-  background: linear-gradient(135deg, #155eef, #0a4a50);
+  background: linear-gradient(135deg, var(--dwz-petrol), var(--dwz-ink-block));
   color: #fff;
   font-weight: 800;
   font-size: 14px;

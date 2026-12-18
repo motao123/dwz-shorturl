@@ -614,7 +614,7 @@ onMounted(loadData)
 .bar-fill {
   height: 100%;
   border-radius: 5px;
-  background: linear-gradient(90deg, #155eef, #2fa3a8);
+  background: linear-gradient(90deg, var(--dwz-petrol), var(--dwz-ink-block));
   transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
   min-width: 2px;
 }

@@ -95,7 +95,7 @@ async function submit() {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: linear-gradient(160deg, #10363e, #0b1220);
+  background: linear-gradient(160deg, var(--dwz-ink-block), var(--dwz-ink-bg));
   padding: 20px;
 }
 
@@ -129,7 +129,7 @@ async function submit() {
 .brand {
   margin: 0 0 6px;
   font-size: 22px;
-  color: #155eef;
+  color: var(--dwz-petrol);
   text-align: center;
 }
 
@@ -157,7 +157,7 @@ async function submit() {
 }
 
 .foot a {
-  color: #155eef;
+  color: var(--dwz-petrol);
   text-decoration: none;
 }
 </style>

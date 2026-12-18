@@ -368,7 +368,7 @@ html.dark .layout__aside { background: var(--dwz-surface); }
   font-size: 15px;
   line-height: 1;
 }
-html.dark .brand__mark { background: #e6edf3; color: #0b1017; }
+html.dark .brand__mark { background: var(--dwz-text); color: var(--dwz-paper); }
 .brand__text { display: flex; flex-direction: column; line-height: 1.25; white-space: nowrap; }
 .brand__name { color: var(--dwz-ink); font-weight: 800; font-size: 14.5px; letter-spacing: -0.02em; }
 .brand__sub { font-size: 8.5px; letter-spacing: 0.16em; color: var(--dwz-text-dim); }
@@ -502,7 +502,7 @@ html.dark .brand__mark { background: #e6edf3; color: #0b1017; }
   cursor: pointer;
 }
 .quick-btn:hover { background: var(--dwz-petrol-strong); border-color: var(--dwz-petrol-strong); }
-html.dark .quick-btn { background: #2f6bf0; border-color: #2f6bf0; }
+html.dark .quick-btn { background: var(--dwz-petrol); border-color: var(--dwz-petrol); }
 
 .user-chip {
   display: flex;
@@ -526,7 +526,7 @@ html.dark .quick-btn { background: #2f6bf0; border-color: #2f6bf0; }
   font-weight: 800;
   font-size: 12px;
 }
-html.dark .user-chip__avatar { background: #e6edf3; color: #0b1017; }
+html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-paper); }
 .user-chip__meta { display: flex; flex-direction: column; line-height: 1.2; }
 .user-chip__name { font-size: 12.5px; font-weight: 700; color: var(--dwz-ink); }
 .user-chip__role { font-size: 9.5px; letter-spacing: 0.06em; color: var(--dwz-text-dim); }
