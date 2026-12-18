@@ -542,7 +542,7 @@ onMounted(() => {
           </el-col>
           <el-col :span="12">
             <el-form-item label="角色">
-              <el-select v-model="form.role_ids" multiple placeholder="选择角色" style="width: 100%">
+              <el-select v-model="form.role_ids" multiple placeholder="选择角色" class="u-w-full">
                 <el-option
                   v-for="r in allRoles"
                   :key="r.id"

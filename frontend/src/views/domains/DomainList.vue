@@ -482,7 +482,7 @@ function sslDaysLeft(expireAt: string): number {
         <el-row :gutter="16">
           <el-col :span="12">
             <el-form-item label="协议" prop="scheme" required>
-              <el-select v-model="form.scheme" style="width: 100%">
+              <el-select v-model="form.scheme" class="u-w-full">
                 <el-option label="https" value="https" />
                 <el-option label="http" value="http" />
               </el-select>
@@ -495,7 +495,7 @@ function sslDaysLeft(expireAt: string): number {
                 :min="0"
                 :max="9999"
                 controls-position="right"
-                style="width: 100%"
+                class="u-w-full"
               />
             </el-form-item>
           </el-col>

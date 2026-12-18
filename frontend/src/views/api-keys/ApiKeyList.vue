@@ -261,7 +261,7 @@ onMounted(loadData)
     </div>
 
     <section class="app-card">
-      <div v-if="!isMobile" class="app-table-wrap" style="padding-top: 16px">
+      <div v-if="!isMobile" class="app-table-wrap u-pt-16">
         <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="query.per_page" :widths="skeletonWidths" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
@@ -400,10 +400,10 @@ onMounted(loadData)
           <el-input v-model="form.name" placeholder="如：小程序后端调用" maxlength="64" show-word-limit />
         </el-form-item>
         <el-form-item label="权限范围" prop="permissions">
-          <el-select v-model="form.permissions" multiple placeholder="请选择该密钥可调用的接口范围" style="width: 100%">
+          <el-select v-model="form.permissions" multiple placeholder="请选择该密钥可调用的接口范围" class="u-w-full">
             <el-option v-for="opt in scopeOptions" :key="opt.value" :label="opt.label" :value="opt.value">
               <span>{{ opt.label }}</span>
-              <span style="color: var(--el-text-color-secondary); font-size: 12px; margin-left: 8px">{{ opt.hint }}</span>
+              <span class="u-dim u-fs-12 u-ml-8">{{ opt.hint }}</span>
             </el-option>
           </el-select>
         </el-form-item>
@@ -413,12 +413,12 @@ onMounted(loadData)
         <el-row :gutter="16">
           <el-col :span="12">
             <el-form-item label="限流（次/分钟）" prop="rate_limit">
-              <el-input-number v-model="form.rate_limit" :min="1" :max="100000" style="width: 100%" />
+              <el-input-number v-model="form.rate_limit" :min="1" :max="100000" class="u-w-full" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="有效期">
-              <el-select v-model="form.expires_days" placeholder="永久有效" clearable style="width: 100%">
+              <el-select v-model="form.expires_days" placeholder="永久有效" clearable class="u-w-full">
                 <el-option label="30 天" :value="30" />
                 <el-option label="90 天" :value="90" />
                 <el-option label="180 天" :value="180" />

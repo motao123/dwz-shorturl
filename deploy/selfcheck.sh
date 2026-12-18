@@ -145,6 +145,27 @@ if [ "$running_ok" -eq 1 ]; then
     fi
   fi
 
+  # P3-3：CSP 已收紧，style-src 不得再包含 'unsafe-inline'（内联 style 属性与
+  # <style> 元素都被拦；品牌页仅凭 assets/brand.css 的 sha256 放行）。
+  csp_line=$(printf '%s\n' "$headers" | grep -i '^content-security-policy:' | head -1)
+  if printf '%s' "$csp_line" | grep -qi "unsafe-inline"; then
+    fail "CSP 仍包含 unsafe-inline（P3-3 要求 style-src 收紧）"
+  elif printf '%s' "$csp_line" | grep -qE "style-src 'self'(' sha256-[A-Za-z0-9+/]{43}=)?"; then
+    pass "CSP style-src 已收紧（无 unsafe-inline）"
+  else
+    fail "CSP style-src 不符合预期：$csp_line"
+  fi
+  if printf '%s' "$csp_line" | grep -qi "script-src 'self'"; then
+    pass "CSP script-src 仅允许 'self'"
+  else
+    fail "CSP script-src 未限制为 'self'：$csp_line"
+  fi
+  if printf '%s' "$csp_line" | grep -qi "object-src 'none'"; then
+    pass "CSP 禁止 object-src"
+  else
+    fail "CSP 缺少 object-src 'none'"
+  fi
+
   api_out=$(curl -sS -D - -o /dev/null --max-time 6 "$BASE_URL/admin/api/auth/me" 2>/dev/null | tr -d '\r' || true)
   api_code=$(printf '%s\n' "$api_out" | awk 'NR==1{print $2}')
   if [ "$api_code" = "401" ] && printf '%s\n' "$api_out" | grep -qi '^cache-control:.*no-store'; then

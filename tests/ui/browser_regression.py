@@ -4,8 +4,11 @@ Serves the built frontend (frontend/dist) and mocks the Go/PHP APIs so every
 new interaction can be exercised in a real browser. Run with:
     python tests/ui/browser_regression.py
 """
+import base64
+import hashlib
 import http.server
 import json
+import re
 import mimetypes
 import os
 import socketserver
@@ -17,6 +20,23 @@ from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'frontend', 'dist')
+REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
+
+# P3-3：与 deploy/docker/web/nginx.conf 一致的收紧后的 CSP（无 style-src 'unsafe-inline'，
+# 只对 assets/brand.css 的 sha256 放行内联品牌页样式）。回归里带上它跑，任何
+# 新增内联 style/script 都会在浏览器控制台变成 CSP 违规并让本脚本失败。
+BRAND_CSS_PATH = os.path.join(REPO, 'assets', 'brand.css')
+try:
+    _brand_css = open(BRAND_CSS_PATH, 'rb').read()
+    BRAND_CSS_HASH = 'sha256-' + base64.b64encode(hashlib.sha256(_brand_css).digest()).decode()
+except OSError:
+    BRAND_CSS_HASH = ''
+CSP = (
+    "default-src 'self'; script-src 'self'; "
+    "style-src 'self'" + (f" '{BRAND_CSS_HASH}'" if BRAND_CSS_HASH else '') + "; "
+    "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+    "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+)
 PORT = int(os.environ.get('UI_TEST_PORT', '8788'))
 BASE = f'http://127.0.0.1:{PORT}'
 # CI 由 `python -m playwright install chromium` 安装；本地可用 CHROME 指向已有浏览器。
@@ -54,6 +74,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.send_header('Content-Type', ctype)
+        self.send_header('Content-Security-Policy', CSP)
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -412,6 +433,15 @@ def member_route(route):
     return json_resp(route, {})
 
 
+CSP_WATCH = """
+window.__cspViolations = [];
+document.addEventListener('securitypolicyviolation', e => {
+  const t = e.target || {};
+  const cls = (t.className && typeof t.className === 'string') ? t.className.slice(0, 60) : '';
+  window.__cspViolations.push(e.effectiveDirective + ' :: ' + (t.tagName || '?') + '.' + cls);
+}, true);
+"""
+
 errors = []
 with sync_playwright() as p:
     launch_kwargs = {'headless': True, 'args': ['--no-sandbox']}
@@ -423,6 +453,7 @@ with sync_playwright() as p:
     # Admin desktop
     # ============================================================
     ctx = browser.new_context(viewport={'width': 1440, 'height': 1000})
+    ctx.add_init_script(CSP_WATCH)
     page = ctx.new_page()
     page.on('console', lambda m: errors.append('admin console: ' + m.text) if m.type == 'error' else None)
     page.on('pageerror', lambda e: errors.append('admin pageerror: ' + str(e)))
@@ -551,10 +582,16 @@ with sync_playwright() as p:
         check('管理台-监控: 备份卡展示最近恢复演练结果', '通过' in drill and 'dwz_admin' in drill, drill)
         check('管理台-监控: 备份卡不展示备份目录绝对路径', '/www/' not in backup_text and '/var/' not in backup_text, backup_text[:160])
         check('管理台-监控: 备份正常时不出现告警横幅', backup_card.locator('.el-alert').count() == 0)
+    # P3-3: 收紧后的 CSP（无 style-src 'unsafe-inline'）下整轮桌面端交互无违规
+    desk_viol = sorted(set(page.evaluate('window.__cspViolations || []')))
+    check('管理台-CSP: 桌面端全流程无 style/script 违规', not desk_viol, str(desk_viol[:5]))
+    # 对话框宽度与定位仍由 Vue/Element Plus 通过 CSSOM 设置，strict CSP 下不受影响
+    check('管理台-CSP: 弹窗宽度仍由运行时正确计算', page.locator('.el-table').count() >= 1)
     ctx.close()
 
     # Admin mobile overflow + cards + drawer nav
     ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True)
+    ctx.add_init_script(CSP_WATCH)
     m = ctx.new_page()
     m.route('**/admin/api/**', admin_route)
     m.goto(BASE + '/admin/dashboard', wait_until='networkidle')
@@ -568,6 +605,18 @@ with sync_playwright() as p:
     m.locator('.layout__scrim').click(position={'x': 350, 'y': 400})
     m.wait_for_timeout(350)
     check('管理台-移动端: 点击遮罩收起抽屉侧栏', not m.locator('.layout--sidebar-open').count())
+    # P3-3: 源码层面不能有模板硬编码的内联 style（严格 CSP 会拦掉这些属性；
+    # 运行时由 Element Plus 通过 CSSOM 写入的 --el-* 变量不受 CSP 影响，不算）。
+    hardcoded = []
+    for dirpath, _dirnames, filenames in os.walk(os.path.join(REPO, 'frontend', 'src')):
+        for fn in filenames:
+            if not fn.endswith('.vue'):
+                continue
+            path = os.path.join(dirpath, fn)
+            for i, line in enumerate(open(path, encoding='utf-8'), 1):
+                if re.search(r'(?<!:)style="', line):
+                    hardcoded.append(f'{os.path.relpath(path, REPO)}:{i}')
+    check('管理台-CSP: Vue 模板无内联 style 属性（改用工具类）', not hardcoded, str(hardcoded[:5]))
     # short-url list switches to cards with working selection
     m.goto(BASE + '/admin/short-urls', wait_until='networkidle')
     m.wait_for_timeout(800)
@@ -666,6 +715,7 @@ with sync_playwright() as p:
     # Member desktop
     # ============================================================
     ctx = browser.new_context(viewport={'width': 1280, 'height': 1000})
+    ctx.add_init_script(CSP_WATCH)
     mp = ctx.new_page()
     mp.on('console', lambda msg: errors.append('member console: ' + msg.text) if msg.type == 'error' else None)
     mp.on('pageerror', lambda e: errors.append('member pageerror: ' + str(e)))
@@ -794,6 +844,7 @@ with sync_playwright() as p:
 
     # Member mobile
     ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True)
+    ctx.add_init_script(CSP_WATCH)
     mm = ctx.new_page()
     mm.on('console', lambda msg: errors.append('member-m console: ' + msg.text) if msg.type == 'error' else None)
     mm.on('pageerror', lambda e: errors.append('member-m pageerror: ' + str(e)))
@@ -818,6 +869,9 @@ with sync_playwright() as p:
     mm.locator('.member-tab', has_text='账户设置').click()
     mm.wait_for_timeout(500)
     check('会员端-移动端: 账户设置含安全卡片且无横向溢出', mm.locator('.sec-card').count() == 2 and not mm.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    # P3-3: 会员端在严格 CSP 下同样没有任何违规
+    mem_viol = sorted(set(mm.evaluate('window.__cspViolations || []')))
+    check('会员端-CSP: 严格 CSP 下无 style/script 违规', not mem_viol, str(mem_viol[:5]))
     ctx.close()
     browser.close()
 

@@ -159,5 +159,53 @@ check('report_looks_like_email: 非邮箱拒绝', report_looks_like_email('微�
 check('report_looks_like_email: 含换行拒绝（头注入）', report_looks_like_email("a@b.com\r\nBcc: x@y.com") === false);
 check('report_looks_like_email: 空值拒绝', report_looks_like_email('') === false);
 
+// ---- 品牌页共享样式（P3-3：CSP 收紧后不再允许 style-src 'unsafe-inline'）----
+// assets/brand.css 是唯一来源：Go 侧 go:embed 同一份文本，nginx CSP 用它的
+// sha256 作唯一内联白名单。三处漂移会让品牌页样式在浏览器里被整块拦掉。
+$brandCss = brand_page_css();
+check('brand_page_css: 读取到 assets/brand.css', strlen($brandCss) > 500, (string)strlen($brandCss));
+check('brand_page_css: 含暗色适配', strpos($brandCss, 'prefers-color-scheme:dark') !== false);
+check('brand_page_css: 含品牌色变量', strpos($brandCss, '--pg-brand:') !== false && strpos($brandCss, '--pg-brand-fill:') !== false);
+check('brand_page_css: 不再使用内联脚本依赖', strpos($brandCss, '<script') === false);
+check('brand_page_css: 多次调用结果一致（static 缓存）', brand_page_css() === $brandCss);
+
+$pwHtml = password_page_html('abc12345', '密码错误，请重试');
+check('password_page_html: 内联共享品牌样式', strpos($pwHtml, $brandCss) !== false);
+check('password_page_html: 保留暗色适配与错误文案', strpos($pwHtml, 'prefers-color-scheme:dark') !== false && strpos($pwHtml, '密码错误，请重试') !== false);
+check('password_page_html: 保留品牌返回入口与 noindex', strpos($pwHtml, '返回短网址首页') !== false && strpos($pwHtml, 'noindex') !== false);
+check('password_page_html: 不含内联脚本', strpos($pwHtml, '<script') === false);
+check('password_page_html: 仍提交到当前 URL（空 action）', strpos($pwHtml, 'action=""') !== false);
+check('password_page_html: 无错误时不渲染错误提示', strpos(password_page_html('abc12345', ''), 'class="err"') === false);
+
+// Go 侧内联副本必须与 assets/brand.css 字节一致（build_assets.php 负责同步）
+$goCopy = dirname(__DIR__, 2) . '/backend/internal/handler/brand_page.css';
+check('brand_page.css: Go 侧副本存在', is_file($goCopy));
+if (is_file($goCopy)) {
+    check('brand_page.css: 与 assets/brand.css 字节一致', file_get_contents($goCopy) === $brandCss);
+}
+
+// nginx CSP 必须带这份 CSS 的 sha256，且不得再有 unsafe-inline
+$nginx = @file_get_contents(dirname(__DIR__, 2) . '/deploy/docker/web/nginx.conf');
+check('nginx.conf: 可读', is_string($nginx) && $nginx !== '');
+if (is_string($nginx) && $nginx !== '') {
+    $hash = 'sha256-' . base64_encode(hash('sha256', $brandCss, true));
+    check('nginx.conf: CSP 含品牌页样式 hash', strpos($nginx, $hash) !== false, $hash);
+    check("nginx.conf: style-src 不再含 'unsafe-inline'", strpos($nginx, "style-src 'self' 'unsafe-inline'") === false);
+    check("nginx.conf: CSP 禁止 object-src", strpos($nginx, "object-src 'none'") !== false);
+}
+
+// 静态页样式必须外置（404 / report / stats 不再自带 <style>）
+foreach (array('404.html', 'report.html', 'stats.php') as $page) {
+    $html = (string)@file_get_contents(dirname(__DIR__, 2) . '/' . $page);
+    check("$page: 不再含内联 <style> 块", strpos($html, '<style') === false);
+    check("$page: 引用外置样式表", strpos($html, 'assets/brand.min.css') !== false || strpos($html, 'assets/stats.min.css') !== false);
+}
+
+// 首页与站点页不应再有内联 style 属性（CSP 收紧后会被拦）
+foreach (array('index.html', 'site/index.html') as $page) {
+    $html = (string)@file_get_contents(dirname(__DIR__, 2) . '/' . $page);
+    check("$page: 无内联 style 属性", (bool)preg_match('/\sstyle\s*=\s*["\']/', $html) === false);
+}
+
 echo "\nSUMMARY passed=$passed failed=$failed\n";
 exit($failed > 0 ? 1 : 0);

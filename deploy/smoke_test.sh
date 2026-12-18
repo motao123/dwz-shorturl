@@ -145,6 +145,13 @@ fi
 api_headers=$(curl -sS -o /dev/null -D - "$BASE/admin/api/auth/me" | tr -d '\r')
 if printf '%s\n' "$api_headers" | grep -qiE '^cache-control:.*no-store'; then ok "admin API response Cache-Control: no-store"; else bad "admin API response Cache-Control: no-store"; fi
 if printf '%s\n' "$api_headers" | grep -qiE '^x-request-id: [0-9a-f]{32}'; then ok "nginx request id propagated to API response"; else bad "nginx request id propagated to API response"; fi
+# 13. P3-3: CSP must not allow inline styles any more; the shared brand CSS is
+# whitelisted by hash only, scripts stay self-hosted.
+csp=$(printf '%s\n' "$root_headers" | grep -i '^content-security-policy:' | head -1)
+if printf '%s' "$csp" | grep -qi "unsafe-inline"; then bad "CSP must not allow unsafe-inline"; else ok "CSP has no unsafe-inline"; fi
+if printf '%s' "$csp" | grep -qE "style-src 'self' 'sha256-[A-Za-z0-9+/]{43}='"; then ok "CSP style-src whitelists the shared brand CSS by hash"; else bad "CSP style-src must whitelist brand CSS by hash"; fi
+if printf '%s' "$csp" | grep -q "script-src 'self'"; then ok "CSP script-src restricted to 'self'"; else bad "CSP script-src restricted to 'self'"; fi
+if printf '%s' "$csp" | grep -q "object-src 'none'"; then ok "CSP object-src none"; else bad "CSP object-src none"; fi
 
 printf '\n== Result: %d passed, %d failed ==\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -280,7 +280,7 @@ async function handleLogout() {
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item disabled>
-                  <span class="mono" style="font-size: 12px">@{{ authStore.userInfo?.username }}</span>
+                  <span class="mono u-fs-12">@{{ authStore.userInfo?.username }}</span>
                 </el-dropdown-item>
                 <el-dropdown-item divided command="logout">
                   <el-icon><SwitchButton /></el-icon>退出登录

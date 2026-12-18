@@ -205,8 +205,7 @@ onMounted(loadAnomalies)
           v-model="userIdFilter"
           placeholder="按用户 ID 筛选"
           clearable
-          style="width: 160px"
-          class="mono"
+          class="mono u-w-160"
           @keyup.enter="search"
           @clear="search"
         />
@@ -215,7 +214,7 @@ onMounted(loadAnomalies)
           placeholder="操作类型"
           clearable
           filterable
-          style="width: 180px"
+          class="u-w-180"
           @change="search"
         >
           <el-option
@@ -232,7 +231,7 @@ onMounted(loadAnomalies)
           start-placeholder="开始日期"
           end-placeholder="结束日期"
           value-format="YYYY-MM-DD"
-          style="width: 250px"
+          class="u-w-250"
           @change="handleDateChange"
         />
         <el-button type="primary" :icon="Search" aria-label="按筛选条件查询审计日志" @click="search">

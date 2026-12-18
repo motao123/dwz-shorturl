@@ -241,7 +241,7 @@ function close() {
         </div>
         <div class="qr-row">
           <label>纠错级别</label>
-          <el-select v-model="level" size="small" style="width: 200px">
+          <el-select v-model="level" size="small" class="u-w-200">
             <el-option v-for="o in LEVEL_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
         </div>

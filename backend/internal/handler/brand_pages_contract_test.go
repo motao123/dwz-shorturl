@@ -1,35 +1,37 @@
 package handler
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 )
 
-// 品牌页（错误页 / 密码页）在 PHP（do.php + includes/function.php）与
-// Go（redirect.go）两条跳转路径上各有一份实现。两份实现**无法做到字节一致**
-// （Go 用反引号模板含真实换行，PHP 是单行拼接），因此这里锁定的是
-// 「可验证的结构契约」：同一套 CSS 变量、暗色适配、noindex、品牌入口。
+// 品牌页（错误页 / 密码页 / 举报结果页）在 PHP（do.php + includes/function.php +
+// report.php）与 Go（redirect.go）两条跳转路径上共用同一份 CSS：assets/brand.css。
 //
-// 任何一侧改动如果破坏了契约（例如暗色变量被删、noindex 被去掉、
-// 文案被改成笼统的 Not Found），这个测试会失败，避免两条路径悄悄漂移。
+// 这份 CSS 有三个消费者，必须字节一致：
+//   1. Go 通过 go:embed 内联 backend/internal/handler/brand_page.css；
+//   2. PHP 运行时读取 assets/brand.css（function.php brand_page_css()）；
+//   3. nginx CSP 的 style-src 用它的 sha256 作为唯一内联白名单
+//      （style-src 不再允许 'unsafe-inline'，见 P3-3）。
 //
-// 若日后改为共享模板（例如把样式抽成静态 CSS 由两侧引用），可把本测试
-// 升级为对产物的字节比对。
+// 因此这里的契约从「两份实现出现同样的变量名」升级为「同一份文本 + hash 一致」。
 
-// cssVars 是从两份实现中必须共同出现的品牌令牌。
-var brandPageCSSVars = []string{
-	"--ep-page:", "--ep-card:", "--ep-line:", "--ep-text:",
-	"--ep-dim:", "--ep-brand:", "--ep-brand-hover",
+var brandCSSVars = []string{
+	"--pg-page:", "--pg-card:", "--pg-line:", "--pg-text:", "--pg-dim:",
+	"--pg-brand:", "--pg-brand-fill:", "--pg-brand-fill-hover:",
+	"--pg-accent:", "--pg-input:", "--pg-ok:", "--pg-bad:",
 }
 
-var passwordPageCSSVars = []string{
-	"--pw-page:", "--pw-card:", "--pw-line:", "--pw-text:",
-	"--pw-dim:", "--pw-input:", "--pw-brand:", "--pw-brand-hover",
-}
-
+// phpSource 读取仓库内相对路径的源码文本（多个契约测试共用）。
 func phpSource(t *testing.T, rel string) string {
 	t.Helper()
 	root := filepath.Join("..", "..", "..")
@@ -40,97 +42,108 @@ func phpSource(t *testing.T, rel string) string {
 	return string(data)
 }
 
-// PHP 侧错误页必须包含与 Go 侧相同的品牌变量与暗色适配。
-func TestPHPErrorPageMatchesGoBrandContract(t *testing.T) {
-	php := phpSource(t, "do.php")
-	for _, v := range brandPageCSSVars {
-		if !strings.Contains(php, v) {
-			t.Errorf("do.php error page missing brand CSS var %q", v)
-		}
-	}
-	for _, want := range []string{"prefers-color-scheme:dark", "X-Robots-Tag: noindex", "返回首页"} {
-		if !strings.Contains(php, want) {
-			t.Errorf("do.php error page missing %q", want)
-		}
-	}
+func repoFile(t *testing.T, rel string) string { return phpSource(t, rel) }
 
-	goSrc := phpSource(t, filepath.Join("backend", "internal", "handler", "redirect.go"))
-	for _, v := range brandPageCSSVars {
-		if !strings.Contains(goSrc, v) {
-			t.Errorf("redirect.go error page missing brand CSS var %q", v)
-		}
+// assets/brand.css 与 Go 内联的副本必须字节一致（否则 PHP 与 Go 两侧页面观感漂移，
+// nginx 的 CSP hash 也只会对其中一侧生效，另一侧样式被浏览器拦掉）。
+func TestBrandPageCSSMatchesAssets(t *testing.T) {
+	src := repoFile(t, "assets/brand.css")
+	if brandPageCSS != src {
+		t.Fatalf("backend/internal/handler/brand_page.css 与 assets/brand.css 不一致；" +
+			"运行 php migrations/build_assets.php 同步")
 	}
-	for _, want := range []string{"prefers-color-scheme:dark", "noindex", "返回首页"} {
-		if !strings.Contains(goSrc, want) {
-			t.Errorf("redirect.go error page missing %q", want)
+	if len(src) == 0 {
+		t.Fatal("assets/brand.css is empty")
+	}
+}
+
+// nginx 的 CSP 以这份 CSS 的 sha256 为唯一内联白名单：改 CSS 忘了改 nginx，
+// 错误页/密码页在浏览器里就会裸奔（样式全被拦），必须由测试拦住。
+func TestBrandPageCSSHashMatchesNginxCSP(t *testing.T) {
+	conf := repoFile(t, filepath.Join("deploy", "docker", "web", "nginx.conf"))
+	if !strings.Contains(conf, brandPageCSSHash()) {
+		t.Fatalf("nginx.conf 的 CSP 缺少品牌页样式 hash %s（assets/brand.css 改动后需同步）", brandPageCSSHash())
+	}
+	if strings.Contains(conf, "style-src 'self' 'unsafe-inline'") {
+		t.Fatal("nginx.conf 的 style-src 不应再包含 'unsafe-inline'")
+	}
+}
+
+// 品牌页 CSS 必须提供暗色适配与语义色令牌（页面在暗色系统下不再是刺眼白卡）。
+func TestBrandPageCSSHasDarkModeAndTokens(t *testing.T) {
+	css := brandPageCSS
+	for _, want := range append(brandCSSVars, "prefers-color-scheme:dark", "--pg-shadow:") {
+		if !strings.Contains(css, want) {
+			t.Errorf("brand.css missing %q", want)
 		}
 	}
 }
 
-// PHP 侧密码页必须与 Go 侧共享同一套 --pw-* 变量、暗色适配与品牌入口。
-func TestPHPPasswordPageMatchesGoBrandContract(t *testing.T) {
-	php := phpSource(t, filepath.Join("includes", "function.php"))
-	for _, v := range passwordPageCSSVars {
-		if !strings.Contains(php, v) {
-			t.Errorf("function.php password page missing brand CSS var %q", v)
-		}
-	}
-	for _, want := range []string{"prefers-color-scheme:dark", "返回短网址首页"} {
-		if !strings.Contains(php, want) {
-			t.Errorf("function.php password page missing %q", want)
-		}
-	}
+// 错误页 / 密码页的实际响应体必须内联这份 CSS，并保留品牌化入口与 noindex。
+func TestBrandPagesInlineSharedCSS(t *testing.T) {
+	errBody := renderErrorPageForTest(t, errorPageExpired)
+	pwBody := renderPasswordPage("abc12345", "密码错误，请重试")
 
-	private := renderPasswordPage("abc12345", "")
-	for _, v := range passwordPageCSSVars {
-		if !strings.Contains(private, v) {
-			t.Errorf("Go password page missing brand CSS var %q", v)
+	for name, body := range map[string]string{"error": errBody, "password": pwBody} {
+		if !strings.Contains(body, brandPageCSS) {
+			t.Errorf("%s page does not inline the shared brand CSS", name)
+		}
+		if !strings.Contains(body, "prefers-color-scheme:dark") {
+			t.Errorf("%s page missing dark-mode block", name)
+		}
+		if !strings.Contains(body, "noindex") {
+			t.Errorf("%s page missing noindex", name)
+		}
+		if strings.Contains(body, "<script") {
+			t.Errorf("%s page must not contain inline scripts (CSP script-src 'self')", name)
 		}
 	}
-	if !strings.Contains(private, "返回短网址首页") {
-		t.Error("Go password page missing brand back-link")
+	if !strings.Contains(errBody, "返回首页") {
+		t.Error("error page missing brand back-link")
+	}
+	if !strings.Contains(pwBody, "返回短网址首页") {
+		t.Error("password page missing brand back-link")
 	}
 }
 
-// 错误页与密码页必须使用同一品牌色板。两份页面的深色值可以不同（深色本来就是
-// 深色），因此这里只比对**浅色基准值**：同一语义令牌（page/card/line/text/dim/
-// brand/brand-hover）在两个页面上的浅色取值必须一致，避免出现「错误页暗色适配
-// 但密码页仍是白底」这类漂移。
-func TestBrandPagesShareSamePalette(t *testing.T) {
-	redirect := phpSource(t, filepath.Join("backend", "internal", "handler", "redirect.go"))
-
-	valueRe := regexp.MustCompile(`(--(ep|pw)-[a-z-]+):(#[0-9a-fA-F]{3,8})`)
-
-	// 取每个变量在源码中的**首个**取值。无论是密码页还是错误页，其浅色 :root
-	// 声明都在自家 @media (prefers-color-scheme:dark) 之前，因此首次出现即浅色值。
-	firstLight := func(prefix string) map[string]string {
-		got := map[string]string{}
-		for _, m := range valueRe.FindAllStringSubmatch(redirect, -1) {
-			if !strings.HasPrefix(m[1], prefix) {
-				continue
-			}
-			name := strings.TrimPrefix(m[1], prefix)
-			if _, ok := got[name]; !ok {
-				got[name] = m[3]
-			}
-		}
-		return got
+// PHP 侧必须使用同一份 CSS（而不是各自拼一套变量），否则三端又漂移。
+func TestPHPBrandPagesUseSharedCSS(t *testing.T) {
+	fn := repoFile(t, filepath.Join("includes", "function.php"))
+	if !strings.Contains(fn, "function brand_page_css(") {
+		t.Fatal("includes/function.php 缺少 brand_page_css()")
 	}
-
-	errLight := firstLight("--ep-")
-	pwLight := firstLight("--pw-")
-	if len(errLight) == 0 || len(pwLight) == 0 {
-		t.Fatalf("failed to extract palettes: ep=%d pw=%d", len(errLight), len(pwLight))
+	if !strings.Contains(fn, "assets/brand.css") {
+		t.Fatal("brand_page_css() 必须读取 assets/brand.css")
 	}
-
-	for _, name := range []string{"page", "card", "line", "text", "dim", "brand", "brand-hover"} {
-		ep, okEp := errLight[name]
-		pw, okPw := pwLight[name]
-		if !okEp || !okPw {
-			continue
+	for _, rel := range []string{"do.php", "report.php"} {
+		src := repoFile(t, rel)
+		if !strings.Contains(src, "brand_page_css()") {
+			t.Errorf("%s 必须使用 brand_page_css() 共享样式", rel)
 		}
-		if ep != pw {
-			t.Errorf("palette drift for %q: error page=%s password page=%s", name, ep, pw)
+		if strings.Contains(src, ":root{--ep-") || strings.Contains(src, ":root{--p:") {
+			t.Errorf("%s 仍在页面里内联私有一份 CSS 变量，应改用 assets/brand.css", rel)
 		}
 	}
+}
+
+// 共享 CSS 的 hash 必须是 sha256-<base64>，与 nginx / CSP 规范一致。
+func TestBrandPageCSSHashFormat(t *testing.T) {
+	got := brandPageCSSHash()
+	if !regexp.MustCompile(`^sha256-[A-Za-z0-9+/]{43}=$`).MatchString(got) {
+		t.Fatalf("unexpected CSP hash format: %q", got)
+	}
+	sum := sha256.Sum256([]byte(brandPageCSS))
+	if want := "sha256-" + base64.StdEncoding.EncodeToString(sum[:]); got != want {
+		t.Fatalf("hash = %q, want %q", got, want)
+	}
+}
+
+// renderErrorPageForTest 触发一次错误页渲染并返回 HTML 响应体。
+func renderErrorPageForTest(t *testing.T, kind errorPageKind) string {
+	t.Helper()
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/abc12345", nil)
+	renderErrorPage(c, http.StatusGone, kind)
+	return w.Body.String()
 }

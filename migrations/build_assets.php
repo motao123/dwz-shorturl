@@ -25,6 +25,16 @@ $targets = array(
     'app.css'    => 'app.min.css',
     'app.js'     => 'app.min.js',
     'api.css'    => 'api.min.css',
+    'brand.css'  => 'brand.min.css',
+    'stats.css'  => 'stats.min.css',
+);
+
+// 品牌页样式（错误页 / 密码页 / 举报结果页 / 404）的唯一来源是 assets/brand.css。
+// Go 侧通过 go:embed 内联同一份文本（backend/internal/handler/brand_page.css），
+// PHP 侧直接读 assets/brand.css，nginx CSP 的 style-src 又以该内容的 sha256 为
+// 唯一内联白名单 —— 三处必须字节一致，这里在构建时把 Go 的副本同步过去。
+$brandSync = array(
+    'assets/brand.css' => 'backend/internal/handler/brand_page.css',
 );
 
 $checkOnly = in_array('--check', $argv, true);
@@ -123,6 +133,28 @@ function minify_js($js) {
 }
 
 $changed = false;
+foreach ($brandSync as $src => $dest) {
+    $srcPath = $root . '/' . $src;
+    $destPath = $root . '/' . $dest;
+    if (!is_file($srcPath)) {
+        fwrite(STDERR, "missing source: {$src}\n");
+        exit(1);
+    }
+    $body = file_get_contents($srcPath);
+    if ($checkOnly) {
+        $current = is_file($destPath) ? file_get_contents($destPath) : '';
+        if ($current !== $body) {
+            fwrite(STDERR, "stale: {$dest} (run: php migrations/build_assets.php)\n");
+            exit(1);
+        }
+        continue;
+    }
+    if (!is_file($destPath) || file_get_contents($destPath) !== $body) {
+        file_put_contents($destPath, $body);
+        fwrite(STDOUT, "synced {$src} -> {$dest}\n");
+    }
+}
+
 foreach ($targets as $src => $dest) {
     $srcPath = $assetsDir . '/' . $src;
     if (!is_file($srcPath)) {
@@ -163,7 +195,7 @@ if ($checkOnly) {
 
 // 把产物引用与内容哈希版本注入静态页面，彻底消除手工维护的 ?v=x.y.z 漂移。
 // 只替换 assets 引用，其他内容原样保留。
-$htmlFiles = array('index.html', 'api.html', 'stats.php');
+$htmlFiles = array('index.html', 'api.html', 'stats.php', 'report.html', '404.html');
 foreach ($htmlFiles as $htmlFile) {
     $htmlPath = $root . '/' . $htmlFile;
     if (!is_file($htmlPath)) continue;
@@ -176,6 +208,8 @@ foreach ($htmlFiles as $htmlFile) {
     $html = preg_replace('~\./assets/app\.min\.css(?:\?v=[^"\']*)?|\./assets/app\.css(?:\?v=[^"\']*)?~', './assets/app.min.css?v=' . $options['app.css'], $html);
     $html = preg_replace('~\./assets/app\.min\.js(?:\?v=[^"\']*)?|\./assets/app\.js(?:\?v=[^"\']*)?~', './assets/app.min.js?v=' . $options['app.js'], $html);
     $html = preg_replace('~\./assets/api\.min\.css(?:\?v=[^"\']*)?|\./assets/api\.css(?:\?v=[^"\']*)?~', './assets/api.min.css?v=' . $options['api.css'], $html);
+    $html = preg_replace('~\./assets/brand\.min\.css(?:\?v=[^"\']*)?|\./assets/brand\.css(?:\?v=[^"\']*)?~', './assets/brand.min.css?v=' . $options['brand.css'], $html);
+    $html = preg_replace('~\./assets/stats\.min\.css(?:\?v=[^"\']*)?|\./assets/stats\.css(?:\?v=[^"\']*)?~', './assets/stats.min.css?v=' . $options['stats.css'], $html);
     if ($html !== $original) {
         file_put_contents($htmlPath, $html);
         fwrite(STDOUT, "versioned: {$htmlFile}\n");

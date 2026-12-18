@@ -295,7 +295,7 @@ async function handleSubmit() {
         </el-col>
         <el-col :xs="24" :sm="12">
           <el-form-item label="有效期">
-            <el-select v-model="expireSel" placeholder="选择有效期" style="width: 100%" @change="setExpireSel">
+            <el-select v-model="expireSel" placeholder="选择有效期" class="u-w-full" @change="setExpireSel">
               <el-option v-if="isEdit" label="不修改（保留当前有效期）" :value="EXPIRE_UNCHANGED" />
               <el-option
                 v-for="opt in expireOptions"
@@ -317,7 +317,7 @@ async function handleSubmit() {
               value-format="YYYY-MM-DD HH:mm:ss"
               placeholder="立即生效"
               clearable
-              style="width: 100%"
+              class="u-w-full"
             />
           </el-form-item>
         </el-col>
@@ -345,7 +345,7 @@ async function handleSubmit() {
         </el-col>
         <el-col :xs="24" :sm="12">
           <el-form-item label="分组">
-            <el-select v-model="form.category_id" placeholder="选择分组" clearable style="width: 100%">
+            <el-select v-model="form.category_id" placeholder="选择分组" clearable class="u-w-full">
               <el-option v-for="c in URL_CATEGORIES" :key="c.id" :label="c.name" :value="c.id" />
             </el-select>
           </el-form-item>
@@ -357,7 +357,7 @@ async function handleSubmit() {
           v-model="form.domain_id"
           placeholder="默认域名"
           clearable
-          style="width: 100%"
+          class="u-w-full"
           :disabled="!activeDomains.length"
         >
           <el-option

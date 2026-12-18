@@ -103,7 +103,7 @@ function refTypeIcon(type: string): string {
             <el-table-column label="类型" min-width="120">
               <template #default="{ row }">
                 <span>{{ refTypeIcon(row.label) }}</span>
-                <span style="margin-left: 6px">{{ row.label }}</span>
+                <span class="u-ml-6">{{ row.label }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="clicks" label="次数" width="90" align="center" />
@@ -116,7 +116,7 @@ function refTypeIcon(type: string): string {
           <el-table v-if="stats.devices.length" :data="stats.devices" size="small">
             <el-table-column label="设备" min-width="120">
               <template #default="{ row }">
-                <span style="margin-right: 4px">{{ row.label === '手机' ? '📱' : row.label === '平板' ? '📲' : '💻' }}</span>
+                <span class="u-mr-4">{{ row.label === '手机' ? '📱' : row.label === '平板' ? '📲' : '💻' }}</span>
                 <span>{{ row.label }}</span>
               </template>
             </el-table-column>
@@ -144,7 +144,7 @@ function refTypeIcon(type: string): string {
             <el-table-column label="国家/地区" min-width="120">
               <template #default="{ row }">
                 <span>{{ countryFlag(row.label) }}</span>
-                <span style="margin-left: 6px">{{ countryName(row.label) }}</span>
+                <span class="u-ml-6">{{ countryName(row.label) }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="clicks" label="次数" width="90" align="center" />

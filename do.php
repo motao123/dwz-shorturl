@@ -173,25 +173,15 @@ function redirect_error($status, $message) {
     }
     $title = htmlspecialchars($page[1], ENT_QUOTES, 'UTF-8');
     $desc = htmlspecialchars($page[2], ENT_QUOTES, 'UTF-8');
+    // 样式统一来自 assets/brand.css（与 Go 侧 renderErrorPage 同一份文本，
+    // 且该文本的 sha256 是 nginx CSP style-src 的唯一内联白名单）。
     echo '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<title>' . $title . ' - 短网址</title>'
         . '<meta name="robots" content="noindex">'
         . '<meta name="referrer" content="no-referrer">'
-        . '<style>'
-        . ':root{--ep-page:#f2f5f7;--ep-card:#fff;--ep-line:#e4ecee;--ep-text:#16292b;--ep-dim:#5b6f76;--ep-brand:#0e6e75;--ep-brand-hover:#0a5a60}'
-        . '@media (prefers-color-scheme:dark){:root{--ep-page:#0d1b20;--ep-card:#122027;--ep-line:#23343b;--ep-text:#e6edf0;--ep-dim:#9aa9ae;--ep-brand:#12909a;--ep-brand-hover:#0e6e75}}'
-        . '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--ep-page);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ep-text)}'
-        . '.card{width:min(92vw,400px);background:var(--ep-card);border:1px solid var(--ep-line);border-radius:14px;padding:32px 26px;text-align:center;box-shadow:0 8px 30px rgba(14,110,117,.08)}'
-        . '.icon{font-size:36px;margin:0 0 10px}h1{font-size:18px;margin:0 0 10px;font-weight:700}'
-        . 'p{font-size:13.5px;line-height:1.7;color:var(--ep-dim);margin:0 0 22px}'
-        . '.actions{display:flex;gap:10px;flex-direction:column}'
-        . 'a.btn{display:block;padding:11px;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;background:var(--ep-brand);color:#fff}'
-        . 'a.btn:hover{background:var(--ep-brand-hover)}'
-        . 'a.btn.ghost{background:transparent;color:var(--ep-brand);border:1px solid var(--ep-line)}'
-        . '.slogan{margin-top:18px;font-size:12px;color:var(--ep-dim)}'
-        . '.trace{margin-top:12px;font-size:11px;line-height:1.5;color:var(--ep-dim);word-break:break-all}'
-        . '</style></head><body><div class="card">'
+        . '<style>' . brand_page_css() . '</style></head>'
+        . '<body class="brand-page"><div class="card">'
         . '<p class="icon">' . $page[0] . '</p>'
         . '<h1>' . $title . '</h1>'
         . '<p>' . $desc . '</p>'

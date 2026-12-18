@@ -853,35 +853,37 @@ function set_password_unlock_cookie($uid) {
     ));
 }
 
+/**
+ * 品牌页共享样式（错误页 / 密码页 / 举报结果页）：唯一来源 assets/brand.css。
+ *
+ * 与 Go 侧（backend/internal/handler/brand_page.css，go:embed 内联）字节一致，
+ * nginx CSP 又把这同一份文本的 sha256 作为 style-src 的唯一内联白名单，
+ * 三处同步由 tests 锁定（Go: BrandPageCSSMatchesAssets，PHP: function_test）。
+ * 读不到文件时返回空串（页面退化为无样式但可用的降级），绝不中断跳转。
+ */
+function brand_page_css() {
+    static $css = null;
+    if ($css !== null) return $css;
+    $path = __DIR__ . '/../assets/brand.css';
+    $raw = is_file($path) ? @file_get_contents($path) : '';
+    $css = is_string($raw) ? $raw : '';
+    return $css;
+}
+
 function password_page_html($uid, $err = '') {
     $title = $err !== '' ? $err : '请输入访问密码';
-    // 错误文案改由主题变量着色：#c0392b 在浅底是 5.44（达标）、在暗底只有 3.06（不达标），
-    // 而这个提示恰恰在两种主题下都会出现——写死一个色值必然修坏另一头（#54）。
     $msg = $err !== '' ? '<p class="err">' . htmlspecialchars($err, ENT_QUOTES) . '</p>' : '';
+    // 样式统一来自 assets/brand.css（与 Go 侧 renderPasswordPage 同一份文本），
+    // 不再各自拼一套 CSS 变量，避免两条跳转路径在暗色/品牌色上漂移。
+    // 表单提交到"当前 URL"而不是拼出来的 /<uid>：密码页就是在短链自身的路径上
+    // 渲染的，留空 action 让浏览器自己解析，子目录部署（/short/ab12cd）才不会
+    // 提交到根路径 404、导致该短链永久解不开（#48）。「返回首页」同理用 ./。
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        . '<title>' . htmlspecialchars($title, ENT_QUOTES) . '</title>'
-        . '<style>'
-        // 使用 CSS 变量定义主题，并跟随系统 prefers-color-scheme，
-        // 避免暗色环境下密码页仍是刺眼的白底（与全站暗色适配保持一致）。
-        . ':root{--pw-page:#f2f5f7;--pw-card:#fff;--pw-line:#e4ecee;--pw-text:#16292b;--pw-dim:#5b6f76;--pw-error:#b02a1f;--pw-input:#d3e0e3;--pw-brand:#0e6e75;--pw-brand-hover:#0a5a60}'
-        . '@media (prefers-color-scheme:dark){:root{--pw-page:#0d1b20;--pw-card:#122027;--pw-line:#23343b;--pw-text:#e6edf0;--pw-dim:#9aa9ae;--pw-error:#f4a09a;--pw-input:#31454d;--pw-brand:#12909a;--pw-brand-hover:#0e6e75}}'
-        . '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--pw-page);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--pw-text)}'
-        . '.card{width:min(92vw,360px);background:var(--pw-card);border:1px solid var(--pw-line);border-radius:14px;padding:28px 24px;box-shadow:0 8px 30px rgba(14,110,117,.08)}'
-        . '.lock{font-size:34px;text-align:center;margin:0 0 6px}h1{font-size:17px;text-align:center;margin:0 0 6px;font-weight:700}'
-        . '.sub{font-size:12.5px;text-align:center;color:var(--pw-dim);margin:0 0 18px}'
-        . '.err{font-size:13px;text-align:center;color:var(--pw-error);margin:0 0 14px}'
-        . 'input{width:100%;padding:11px 12px;border:1px solid var(--pw-input);border-radius:8px;font-size:15px;outline:none;background:var(--pw-card);color:var(--pw-text)}'
-        . 'input:focus{border-color:var(--pw-brand);box-shadow:0 0 0 3px rgba(14,110,117,.12)}'
-        . 'button{width:100%;margin-top:12px;padding:11px;background:var(--pw-brand);color:#fff;border:0;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer}'
-        . 'button:hover{background:var(--pw-brand-hover)}'
-        // 与 Go 侧 renderPasswordPage 保持同一品牌入口，避免两条跳转路径观感不一致。
-        . '.brand{display:block;margin-top:16px;text-align:center;font-size:12.5px;color:var(--pw-dim);text-decoration:none}'
-        . '.brand:hover{color:var(--pw-brand)}'
-        // 表单提交到"当前 URL"而不是拼出来的 /<uid>：密码页就是在短链自身的路径上
-        // 渲染的，留空 action 让浏览器自己解析，子目录部署（/short/ab12cd）才不会
-        // 提交到根路径 404、导致该短链永久解不开（#48）。「返回首页」同理用 ./。
-        . '</style></head><body><form class="card" method="post" action="">'
+        . '<title>' . htmlspecialchars($title, ENT_QUOTES) . ' - 短网址</title>'
+        . '<meta name="robots" content="noindex">'
+        . '<style>' . brand_page_css() . '</style></head>'
+        . '<body class="brand-page"><form class="card" method="post" action="">'
         . '<p class="lock">🔒</p><h1>此链接受密码保护</h1><p class="sub">请输入访问密码以继续</p>'
         . $msg
         . '<input type="password" name="password" placeholder="访问密码" required autofocus autocomplete="off">'

@@ -473,7 +473,7 @@ function formatExpire(row: ShortUrl): string {
           placeholder="搜索短码 / URL / 标题"
           :prefix-icon="Search"
           clearable
-          style="width: 250px"
+          class="u-w-250"
           @keyup.enter="handleSearch"
           @clear="handleSearch"
         />
@@ -481,7 +481,7 @@ function formatExpire(row: ShortUrl): string {
           v-model="statusFilter"
           placeholder="状态"
           clearable
-          style="width: 120px"
+          class="u-w-120"
           @change="handleSearch"
         >
           <el-option label="启用" :value="1" />
@@ -492,7 +492,7 @@ function formatExpire(row: ShortUrl): string {
           v-model="categoryFilter"
           placeholder="分组"
           clearable
-          style="width: 140px"
+          class="u-w-140"
           @change="handleSearch"
         >
           <el-option v-for="c in URL_CATEGORIES" :key="c.id" :label="c.name" :value="c.id" />
@@ -501,7 +501,7 @@ function formatExpire(row: ShortUrl): string {
           v-model="domainFilter"
           placeholder="域名"
           clearable
-          style="width: 160px"
+          class="u-w-160"
           @change="handleSearch"
         >
           <el-option v-for="d in domainOptions" :key="d.id" :label="d.domain" :value="d.id" />
@@ -513,7 +513,7 @@ function formatExpire(row: ShortUrl): string {
           start-placeholder="开始日期"
           end-placeholder="结束日期"
           value-format="YYYY-MM-DD"
-          style="width: 250px"
+          class="u-w-250"
           @change="handleSearch"
         />
         <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
@@ -752,13 +752,13 @@ function formatExpire(row: ShortUrl): string {
     <el-dialog v-model="batchEditVisible" title="批量修改短链" width="420px" :close-on-click-modal="false">
       <el-form label-position="top">
         <el-form-item label="状态（不修改请留空）">
-          <el-select v-model="batchStatus" placeholder="不修改" clearable style="width: 100%">
+          <el-select v-model="batchStatus" placeholder="不修改" clearable class="u-w-full">
             <el-option label="启用" :value="1" />
             <el-option label="禁用" :value="0" />
           </el-select>
         </el-form-item>
         <el-form-item label="有效期（不修改请选 0）">
-          <el-select v-model="batchExpire" style="width: 100%">
+          <el-select v-model="batchExpire" class="u-w-full">
             <el-option label="不修改" :value="0" />
             <el-option label="永久有效" :value="-1" />
             <el-option label="7 天" :value="7" />

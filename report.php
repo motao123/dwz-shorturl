@@ -267,32 +267,15 @@ function report_html_page($ok, $msg, $data = array(), $titleOverride = '') {
         }
         $ticketBlock .= '<ul class="lookup-list">' . $lines . '</ul>';
     }
+    // 样式统一来自 assets/brand.css（与 Go/PHP 其他品牌页同一份文本，
+    // 且该文本的 sha256 是 nginx CSP style-src 的唯一内联白名单）。
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<title>' . $safeTitle . ' - 短网址</title>'
         . '<meta name="robots" content="noindex,nofollow">'
         . '<meta name="referrer" content="no-referrer">'
-        . '<style>'
-        . ':root{--p:#f6f7f9;--c:#fff;--l:#e4e7ec;--t:#101828;--d:#667085;--b:#155eef;--bh:#0b44c4;--ok:#12805c;--bad:#d92d20}'
-        . '@media (prefers-color-scheme:dark){:root{--p:#0d1b20;--c:#111b24;--l:#23343b;--t:#e6edf3;--d:#98a6b3;--b:#2f6bf0;--bh:#4b82ff;--ok:#34d399;--bad:#f87171}}'
-        . '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--p);color:var(--t);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}'
-        . '.card{width:min(92vw,420px);background:var(--c);border:1px solid var(--l);border-radius:14px;padding:30px 26px;text-align:center;box-shadow:0 8px 30px rgba(16,24,40,.08)}'
-        . '.ic{font-size:34px;margin:0 0 10px}h1{font-size:18px;margin:0 0 10px}'
-        . 'p{font-size:13.5px;line-height:1.75;color:var(--d);margin:0 0 20px}'
-        . '.ok{color:var(--ok)}.bad{color:var(--bad)}'
-        . '.ticket{margin:0 0 18px;padding:10px 12px;border:1px dashed var(--l);border-radius:9px;font-size:13px;color:var(--t)}'
-        . '.ticket b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:1px}'
-        . '.ticket-hint{font-size:12px;color:var(--d)}'
-        . '.lookup-list{list-style:none;margin:0 0 18px;padding:0;text-align:left;font-size:13px}'
-        . '.lookup-list li{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--l)}'
-        . '.lookup-list li:last-child{border-bottom:0}'
-        . '.lookup-list span{color:var(--d);min-width:76px;flex:0 0 auto}'
-        . '.lookup-list b{font-weight:600;word-break:break-all}'
-        . '.acts{display:flex;flex-direction:column;gap:10px}'
-        . 'a{display:block;padding:11px;border-radius:9px;font-size:14px;font-weight:650;text-decoration:none}'
-        . 'a.primary{background:var(--b);color:#fff}a.primary:hover{background:var(--bh)}'
-        . 'a.ghost{border:1px solid var(--l);color:var(--t)}a.ghost:hover{border-color:var(--b);color:var(--b)}'
-        . '</style></head><body><div class="card">'
+        . '<style>' . brand_page_css() . '</style></head>'
+        . '<body class="brand-page"><div class="card">'
         . '<p class="ic">' . $icon . '</p><h1 class="' . ($ok ? 'ok' : 'bad') . '">' . $safeTitle . '</h1>'
         . '<p>' . $safeMsg . '</p>'
         . $ticketBlock

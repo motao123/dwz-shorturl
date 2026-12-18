@@ -118,15 +118,14 @@ onMounted(() => loadData(false))
         v-model.number="query.webhook_id"
         placeholder="Webhook ID"
         clearable
-        style="width: 140px"
-        class="mono"
+        class="mono u-w-140"
         @keyup.enter="handleSearch"
         @clear="handleSearch"
       />
-      <el-select v-model="query.event" placeholder="事件" clearable style="width: 200px" @change="handleSearch">
+      <el-select v-model="query.event" placeholder="事件" clearable class="u-w-200" @change="handleSearch">
         <el-option v-for="e in WEBHOOK_EVENTS" :key="e.value" :label="e.label" :value="e.value" />
       </el-select>
-      <el-select v-model="query.result" placeholder="投递结果" clearable style="width: 140px" @change="handleSearch">
+      <el-select v-model="query.result" placeholder="投递结果" clearable class="u-w-140" @change="handleSearch">
         <el-option label="成功" value="success" />
         <el-option label="失败" value="failed" />
       </el-select>
@@ -145,7 +144,7 @@ onMounted(() => loadData(false))
             <div class="detail">
               <div class="detail__head mono">PAYLOAD</div>
               <pre class="detail__json mono">{{ prettyPayload(row.payload) }}</pre>
-              <div v-if="row.response_body" class="detail__head mono" style="margin-top: 10px">RESPONSE</div>
+              <div v-if="row.response_body" class="detail__head mono u-mt-10">RESPONSE</div>
               <pre v-if="row.response_body" class="detail__resp mono">{{ row.response_body }}</pre>
             </div>
           </template>

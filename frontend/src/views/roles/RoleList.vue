@@ -238,7 +238,7 @@ onMounted(() => {
     </div>
 
     <section class="app-card">
-      <div v-if="!isMobile" class="app-table-wrap" style="padding-top: 16px">
+      <div v-if="!isMobile" class="app-table-wrap u-pt-16">
         <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="8" :widths="skeletonWidths" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
@@ -247,7 +247,7 @@ onMounted(() => {
               <div class="role-cell">
                 <span class="role-cell__badge mono">{{ row.name }}</span>
                 <el-tag v-if="row.is_system === 1" size="small" effect="dark" round class="role-cell__sys">
-                  <el-icon style="margin-right: 3px"><Lock /></el-icon>系统内置
+                  <el-icon class="u-mr-3"><Lock /></el-icon>系统内置
                 </el-tag>
               </div>
             </template>

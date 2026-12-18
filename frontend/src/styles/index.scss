@@ -98,6 +98,43 @@ body {
 
 /* ---------- 通用工具类 ---------- */
 
+/* 尺寸 / 间距工具类：替代模板里的内联 style（P3-3 收紧 CSP 后 style 属性会被
+   拦住，尺寸改由类名表达）。语义直白，避免为一次性宽度新建组件样式。 */
+.u-w-full { width: 100%; }
+.u-w-120 { width: 120px; }
+.u-w-130 { width: 130px; }
+.u-w-140 { width: 140px; }
+.u-w-160 { width: 160px; }
+.u-w-180 { width: 180px; }
+.u-w-200 { width: 200px; }
+.u-w-250 { width: 250px; }
+.u-w-260 { width: 260px; }
+.u-pt-16 { padding-top: 16px; }
+.u-mt-8 { margin-top: 8px; }
+.u-mt-10 { margin-top: 10px; }
+.u-mt-12 { margin-top: 12px; }
+.u-mt-14 { margin-top: 14px; }
+.u-ml-6 { margin-left: 6px; }
+.u-ml-8 { margin-left: 8px; }
+.u-mr-3 { margin-right: 3px; }
+.u-mr-4 { margin-right: 4px; }
+.u-fs-12 { font-size: 12px; }
+.u-dim { color: var(--el-text-color-secondary); }
+
+@media (max-width: 640px) {
+  /* 工具类宽度在窄屏收敛为铺满，与 app-toolbar 的移动端单列策略一致 */
+  .u-w-120,
+  .u-w-130,
+  .u-w-140,
+  .u-w-160,
+  .u-w-180,
+  .u-w-200,
+  .u-w-250,
+  .u-w-260 {
+    width: 100%;
+  }
+}
+
 .mono {
   font-family: var(--dwz-font-mono);
   letter-spacing: -0.01em;

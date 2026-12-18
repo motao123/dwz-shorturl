@@ -1453,7 +1453,7 @@ onMounted(async () => {
 
     <el-dialog v-model="closeVisible" title="注销账号" width="460px" align-center :close-on-click-modal="false">
       <p class="pw-hint">注销后：账号无法登录、全部登录令牌立即失效、该账号名下所有短链停止跳转。点击明细与审计记录保留，如需彻底删除请联系管理员。</p>
-      <el-form label-width="90px" style="margin-top: 14px">
+      <el-form label-width="90px" class="u-mt-14">
         <el-form-item label="当前密码">
           <el-input v-model="closeForm.password" type="password" show-password autocomplete="current-password" />
         </el-form-item>
@@ -1519,7 +1519,7 @@ onMounted(async () => {
           <span class="mono">{{ expiryLink?.short_url }}</span>
         </el-form-item>
         <el-form-item label="有效期">
-          <el-select v-model="expiryDays" style="width: 100%">
+          <el-select v-model="expiryDays" class="u-w-full">
             <el-option label="永久有效" :value="0" />
             <el-option label="1 天" :value="1" />
             <el-option label="7 天" :value="7" />
@@ -1613,7 +1613,7 @@ onMounted(async () => {
           <el-input v-model="editForm.group_name" placeholder="例如：活动 / 社媒 / 产品" maxlength="32" />
         </el-form-item>
         <el-form-item label="访问密码">
-          <el-select v-model="editForm.password_mode" style="width: 100%">
+          <el-select v-model="editForm.password_mode" class="u-w-full">
             <el-option
               :label="editLink?.has_password ? '保持当前密码' : '不设置访问密码'"
               value="keep"
@@ -1628,11 +1628,11 @@ onMounted(async () => {
             show-password
             maxlength="72"
             placeholder="输入新的访问密码（最多 72 字节）"
-            style="margin-top: 8px"
+            class="u-mt-8"
           />
         </el-form-item>
         <el-form-item label="有效期">
-          <el-select v-model="editForm.expire_days" style="width: 100%">
+          <el-select v-model="editForm.expire_days" class="u-w-full">
             <el-option label="保持原有效期不变" :value="-1" />
             <el-option label="永久有效" :value="0" />
             <el-option label="1 天" :value="1" />

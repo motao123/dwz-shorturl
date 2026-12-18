@@ -264,7 +264,7 @@ onMounted(() => loadData(false))
           placeholder="搜索链接 / 原因"
           :prefix-icon="Search"
           clearable
-          style="width: 260px"
+          class="u-w-260"
           @keyup.enter="() => { query.page = 1; loadData() }"
           @clear="() => { query.page = 1; loadData() }"
         />
@@ -272,7 +272,7 @@ onMounted(() => loadData(false))
           v-model="query.reviewed"
           placeholder="状态"
           clearable
-          style="width: 130px"
+          class="u-w-130"
           @change="() => { query.page = 1; loadData() }"
         >
           <el-option label="待审核" :value="0" />

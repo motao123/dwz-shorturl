@@ -546,28 +546,13 @@ func renderPasswordPage(uid, errMsg string) string {
 		title = safeErr
 		msg = `<p class="err">` + safeErr + `</p>`
 	}
-	// 与 PHP 侧 password_page_html 使用同一套 CSS 变量 + prefers-color-scheme，
-	// 保证两条跳转路径观感一致（暗色环境下不再出现刺眼白卡）。
+	// 样式来自共享的 assets/brand.css（见 brand_page_css.go），与 PHP 侧
+	// password_page_html 使用同一份文本；不再各自拼一份 CSS，避免两条跳转路径漂移。
 	return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>` + title + ` - 短网址</title>
 <meta name="robots" content="noindex">
-<style>
-:root{--pw-page:#f2f5f7;--pw-card:#fff;--pw-line:#e4ecee;--pw-text:#16292b;--pw-dim:#5b6f76;--pw-input:#d3e0e3;--pw-brand:#0e6e75;--pw-brand-hover:#0a5a60;--pw-danger:#b02a1f}
-@media (prefers-color-scheme:dark){:root{--pw-page:#0d1b20;--pw-card:#122027;--pw-line:#23343b;--pw-text:#e6edf0;--pw-dim:#9aa9ae;--pw-input:#31454d;--pw-brand:#12909a;--pw-brand-hover:#0e6e75;--pw-danger:#f87171}}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--pw-page);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--pw-text)}
-.card{width:min(92vw,360px);background:var(--pw-card);border:1px solid var(--pw-line);border-radius:14px;padding:28px 24px;box-shadow:0 8px 30px rgba(14,110,117,.08)}
-.lock{font-size:34px;text-align:center;margin:0 0 6px}
-h1{font-size:17px;text-align:center;margin:0 0 6px;font-weight:700}
-.sub{font-size:12.5px;text-align:center;color:var(--pw-dim);margin:0 0 18px}
-.err{color:var(--pw-danger);font-size:13px;margin:0 0 14px}
-input{width:100%;padding:11px 12px;border:1px solid var(--pw-input);border-radius:8px;font-size:15px;outline:none;background:var(--pw-card);color:var(--pw-text)}
-input:focus{border-color:var(--pw-brand);box-shadow:0 0 0 3px rgba(14,110,117,.12)}
-button{width:100%;margin-top:12px;padding:11px;background:var(--pw-brand);color:#fff;border:0;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer}
-button:hover{background:var(--pw-brand-hover)}
-.brand{display:block;margin-top:16px;text-align:center;font-size:12.5px;color:var(--pw-dim);text-decoration:none}
-.brand:hover{color:var(--pw-brand)}
-</style></head><body><form class="card" method="post" action="">
+<style>` + brandPageCSS + `</style></head><body class="brand-page"><form class="card" method="post" action="">
 <p class="lock">🔒</p><h1>此链接受密码保护</h1><p class="sub">请输入访问密码以继续</p>
 ` + msg + `<input type="password" name="password" placeholder="访问密码" required autofocus autocomplete="off">
 <button type="submit">解锁访问</button>
@@ -629,21 +614,7 @@ func renderErrorPage(c *gin.Context, status int, kind errorPageKind) {
 <title>` + html.EscapeString(title) + ` - 短网址</title>
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<style>
-:root{--ep-page:#f2f5f7;--ep-card:#fff;--ep-line:#e4ecee;--ep-text:#16292b;--ep-dim:#5b6f76;--ep-brand:#0e6e75;--ep-brand-hover:#0a5a60}
-@media (prefers-color-scheme:dark){:root{--ep-page:#0d1b20;--ep-card:#122027;--ep-line:#23343b;--ep-text:#e6edf0;--ep-dim:#9aa9ae;--ep-brand:#12909a;--ep-brand-hover:#0e6e75}}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--ep-page);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ep-text)}
-.card{width:min(92vw,400px);background:var(--ep-card);border:1px solid var(--ep-line);border-radius:14px;padding:32px 26px;text-align:center;box-shadow:0 8px 30px rgba(14,110,117,.08)}
-.icon{font-size:36px;margin:0 0 10px}
-h1{font-size:18px;margin:0 0 10px;font-weight:700}
-p{font-size:13.5px;line-height:1.7;color:var(--ep-dim);margin:0 0 22px}
-.actions{display:flex;gap:10px;flex-direction:column}
-a.btn{display:block;padding:11px;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;background:var(--ep-brand);color:#fff}
-a.btn:hover{background:var(--ep-brand-hover)}
-a.btn.ghost{background:transparent;color:var(--ep-brand);border:1px solid var(--ep-line)}
-.slogan{margin-top:18px;font-size:12px;color:var(--ep-dim)}
-.trace{margin-top:12px;font-size:11px;line-height:1.5;color:var(--ep-dim);word-break:break-all}
-</style></head><body><div class="card">
+<style>` + brandPageCSS + `</style></head><body class="brand-page"><div class="card">
 <p class="icon">` + icon + `</p>
 <h1>` + html.EscapeString(title) + `</h1>
 <p>` + html.EscapeString(desc) + `</p>

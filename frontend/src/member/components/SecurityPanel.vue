@@ -349,7 +349,7 @@ onMounted(reloadAll)
           {{ totpMode === 'disable' ? '关闭两步验证后，登录只需密码。' : '重新生成后，旧的恢复码全部失效。' }}
           请验证当前密码与动态验证码（或一个仍可用的恢复码）。
         </p>
-        <el-form label-width="86px" style="margin-top: 12px">
+        <el-form label-width="86px" class="u-mt-12">
           <el-form-item label="当前密码">
             <el-input v-model="totpPassword" type="password" show-password autocomplete="current-password" />
           </el-form-item>
