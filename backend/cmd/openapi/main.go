@@ -1,9 +1,15 @@
 // Command openapi emits an OpenAPI 3.0 description of the HTTP surface:
-//   - Go routes parsed from backend/internal/router/router.go (the same source
-//     Gin uses, so admin/member/public API paths cannot drift)
+//   - Go routes parsed from backend/internal/router/router.go via go/ast (so
+//     collection routes written as `group.GET("", …)` and multi-line
+//     middleware chains are captured, and paths cannot drift from Gin)
+//   - request schemas derived from the handler structs in
+//     backend/internal/handler (json tags + `binding` validation rules)
+//   - query parameters derived from each handler's c.Query/DefaultQuery calls
+//     and pkg.ParsePagination
+//   - auth requirements (admin cookie/Bearer + RBAC permission, member JWT,
+//     API key scope) read from the middleware chain
 //   - PHP front-end endpoints served by nginx (api.php / batch.php / do.php /
-//     report.php), which live outside the Gin router and used to be documented
-//     only in the hand-written api.html.
+//     report.php)
 //
 // The output is committed as /openapi.json and served by nginx; CI regenerates
 // it and fails if the committed file differs, so docs and code stay in lockstep.
@@ -20,12 +26,13 @@ import (
 )
 
 type operation struct {
-	Tags        []string       `json:"tags"`
-	Summary     string         `json:"summary"`
-	Description string         `json:"description,omitempty"`
-	Parameters  []parameter    `json:"parameters,omitempty"`
-	RequestBody map[string]any `json:"requestBody,omitempty"`
-	Responses   map[string]any `json:"responses"`
+	Tags        []string              `json:"tags"`
+	Summary     string                `json:"summary"`
+	Description string                `json:"description,omitempty"`
+	Parameters  []parameter           `json:"parameters,omitempty"`
+	RequestBody map[string]any        `json:"requestBody,omitempty"`
+	Responses   map[string]any        `json:"responses"`
+	Security    []map[string][]string `json:"security,omitempty"`
 }
 
 type parameter struct {
@@ -37,7 +44,6 @@ type parameter struct {
 }
 
 var (
-	routeRe = regexp.MustCompile(`(?m)^\s*(\w+)\.(GET|POST|PUT|PATCH|DELETE)\("([^"]+)"`)
 	paramRe = regexp.MustCompile(`:([a-zA-Z_][a-zA-Z0-9_]*)`)
 	braceRe = regexp.MustCompile(`\{([a-zA-Z_][a-zA-Z0-9_]*)\}`)
 )
@@ -99,10 +105,6 @@ func normalizePath(path string) string {
 	return paramRe.ReplaceAllString(path, "{$1}")
 }
 
-func okResp() map[string]any {
-	return map[string]any{"200": map[string]any{"description": "OK"}}
-}
-
 func errorResponses(codes ...string) map[string]any {
 	res := okResp()
 	for _, c := range codes {
@@ -139,15 +141,17 @@ func phpOperations() map[string]map[string]any {
 		Summary:     "单条生成短链（匿名或已登录会员）",
 		Description: "匿名建链返回一次性 claim_token（仅首次创建返回，用于会员中心认领）。已登录会员请求需带 CSRF token。",
 		RequestBody: formBody(map[string]any{
-			"url":      strProp("目标长网址（http/https）"),
-			"custom":   strProp("自定义短码（6-8 位 a-z 与 0-5）"),
-			"expire":   strProp("有效期天数：0/1/7/30/365"),
-			"password": strProp("访问密码（可选）"),
-			"domain":   strProp("绑定域名 ID（仅登录会员生效）"),
-			"format":   map[string]any{"type": "string", "enum": []string{"json", "txt"}},
-			"csrf":     strProp("登录会员会话 CSRF token"),
+			"url":        strProp("目标长网址（http/https）"),
+			"custom":     strProp("自定义短码（6-8 位 a-z 与 0-5）"),
+			"expire":     strProp("有效期天数：0/1/7/30/365"),
+			"password":   strProp("访问密码（可选）"),
+			"domain":     strProp("绑定域名 ID（仅登录会员生效）"),
+			"start_at":   strProp("生效时间（YYYY-MM-DD HH:mm:ss，可选）"),
+			"max_visits": strProp("最大访问次数 1–1000000（可选，1 即一次性链接）"),
+			"format":     map[string]any{"type": "string", "enum": []string{"json", "txt"}},
+			"csrf":       strProp("登录会员会话 CSRF token"),
 		}, []string{"url"}),
-		Responses: errorResponses("400", "403", "409", "422", "429"),
+		Responses: phpAPIResponses(),
 	}
 	batchPost := operation{
 		Tags:        []string{"public", "php"},
@@ -159,7 +163,19 @@ func phpOperations() map[string]map[string]any {
 			"domain":   strProp("绑定域名 ID（可选）"),
 			"csrf":     strProp("会话 CSRF token（必填）"),
 		}, []string{"urls", "csrf"}),
-		Responses: okResp(),
+		Responses: map[string]any{
+			"200": map[string]any{
+				"description": "逐条结果数组",
+				"content": map[string]any{"application/json": map[string]any{"schema": map[string]any{
+					"type":  "array",
+					"items": map[string]any{"$ref": "#/components/schemas/PHPBatchRow"},
+				}}},
+			},
+			"400": map[string]any{"description": "请求非法或超限（result 10010/10011）", "content": errJSON()},
+			"401": map[string]any{"description": "未登录 / 邮箱未验证", "content": errJSON()},
+			"403": map[string]any{"description": "CSRF 校验失败", "content": errJSON()},
+			"429": map[string]any{"description": "超出批量/频率上限", "content": errJSON()},
+		},
 	}
 	doGet := operation{
 		Tags:    []string{"public", "php"},
@@ -168,10 +184,11 @@ func phpOperations() map[string]map[string]any {
 			{Name: "uid", In: "query", Required: true, Description: "6-8 位短码", Schema: map[string]any{"type": "string", "pattern": "^[a-z0-5]{6,8}$"}},
 		},
 		Responses: map[string]any{
-			"200": map[string]any{"description": "密码保护短链返回解锁页"},
-			"302": map[string]any{"description": "跳转到目标地址"},
+			"200": map[string]any{"description": "密码保护短链返回解锁页（text/html）"},
+			"302": map[string]any{"description": "跳转到目标地址（Location）", "headers": map[string]any{"Location": map[string]any{"schema": map[string]any{"type": "string"}}}},
+			"403": map[string]any{"description": "短链尚未到生效时间"},
 			"404": map[string]any{"description": "短链不存在"},
-			"410": map[string]any{"description": "短链已过期或被停用"},
+			"410": map[string]any{"description": "已过期 / 被停用 / 目标非法 / 达到访问次数上限"},
 		},
 	}
 	reportPost := operation{
@@ -208,15 +225,42 @@ func phpOperations() map[string]map[string]any {
 	}
 }
 
-// ensurePathParams declares every {placeholder} in the path as a required
-// string parameter, so the generated document passes basic OpenAPI validators.
+func errJSON() map[string]any {
+	return map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/Error"}}}
+}
+
+func okResp() map[string]any {
+	return map[string]any{"200": map[string]any{"description": "OK"}}
+}
+
+// phpAPIResponses models api.php's JSON envelope (code/msg/result/short_url/state/claim_token).
+func phpAPIResponses() map[string]any {
+	jsonRef := map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/PHPShortUrlResult"}}}
+	content := map[string]any{}
+	for k, v := range jsonRef {
+		content[k] = v
+	}
+	content["text/plain"] = map[string]any{"schema": map[string]any{"type": "string"}}
+	return map[string]any{
+		"200": map[string]any{"description": "生成成功（format=txt 时返回纯文本短链）", "content": content},
+		"400": map[string]any{"description": "参数非法（URL / 自定义短码 / 有效期 / 密码）", "content": jsonRef},
+		"401": map[string]any{"description": "站点开启「仅注册使用」且访客未登录", "content": jsonRef},
+		"403": map[string]any{"description": "CSRF 校验失败 / 同源校验失败", "content": jsonRef},
+		"409": map[string]any{"description": "自定义短码已被占用 / 命中违规规则", "content": jsonRef},
+		"422": map[string]any{"description": "语义校验失败（如自定义短码格式）", "content": jsonRef},
+		"429": map[string]any{"description": "超出频率/配额限制", "content": jsonRef},
+	}
+}
+
 func ensurePathParams(op map[string]any, path string) {
 	names := braceRe.FindAllStringSubmatch(path, -1)
 	if len(names) == 0 {
 		return
 	}
 	existing := map[string]bool{}
-	if params, ok := op["parameters"].([]parameter); ok {
+	var params []parameter
+	if raw, ok := op["parameters"].([]parameter); ok {
+		params = raw
 		for _, p := range params {
 			if p.In == "path" {
 				existing[p.Name] = true
@@ -224,56 +268,68 @@ func ensurePathParams(op map[string]any, path string) {
 		}
 	} else if raw, ok := op["parameters"].([]any); ok {
 		for _, item := range raw {
-			if m, ok := item.(map[string]any); ok {
-				if m["in"] == "path" {
-					if n, ok := m["name"].(string); ok {
-						existing[n] = true
-					}
+			if m, ok := item.(map[string]any); ok && m["in"] == "path" {
+				if n, ok := m["name"].(string); ok {
+					existing[n] = true
 				}
 			}
 		}
 	}
-	var params []parameter
-	if raw, ok := op["parameters"].([]parameter); ok {
-		params = raw
-	}
 	for _, m := range names {
-		name := m[1]
-		if existing[name] {
+		if existing[m[1]] {
 			continue
 		}
 		params = append(params, parameter{
-			Name: name, In: "path", Required: true,
+			Name: m[1], In: "path", Required: true,
 			Schema: map[string]any{"type": "string"},
 		})
 	}
+	sort.Slice(params, func(i, j int) bool {
+		if params[i].In != params[j].In {
+			return params[i].In < params[j].In
+		}
+		return params[i].Name < params[j].Name
+	})
 	op["parameters"] = params
 }
 
-func specFromSource(src, version string) map[string]any {
+// specFromRouterFile builds the full document from router.go + the handler and
+// model packages.
+func specFromRouterFile(routerPath, version string) (map[string]any, error) {
+	root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(routerPath))))
+	data, err := os.ReadFile(routerPath)
+	if err != nil {
+		return nil, err
+	}
+	return specFromRouterSource(root, string(data), version)
+}
+
+// specFromRouterSource is the shared core: parse the router source text and
+// enrich it with the handler/model facts found under root.
+func specFromRouterSource(root, src, version string) (map[string]any, error) {
+	fset, file, err := parseRouterSource(src)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := loadHandlerIndex(root)
+	if err != nil {
+		return nil, err
+	}
+	fieldTypes := handlerFieldToType(fset, file)
+	routes := parseRoutes(fset, file)
+
 	paths := map[string]map[string]any{}
-	for _, m := range routeRe.FindAllStringSubmatch(src, -1) {
-		group, method, rawPath := m[1], strings.ToLower(m[2]), m[3]
-		prefix, ok := groupPrefix[group]
+	for _, rd := range routes {
+		prefix, ok := groupPrefix[rd.group]
 		if !ok {
 			continue
 		}
-		full := normalizePath(prefix + rawPath)
-		if full == "" {
-			continue
-		}
+		full := normalizePath(prefix + rd.path)
 		if _, exists := paths[full]; !exists {
 			paths[full] = map[string]any{}
 		}
-		tag := strings.TrimPrefix(strings.TrimPrefix(prefix, "/admin/api"), "/")
-		if tag == "" {
-			tag = "public"
-		}
-		op := map[string]any{
-			"tags":      []string{tag},
-			"summary":   strings.ToUpper(method) + " " + full,
-			"responses": okResp(),
-		}
+		method := strings.ToLower(rd.method)
+		op := buildOperation(rd, full, prefix, fieldTypes, idx)
 		ensurePathParams(op, full)
 		paths[full][method] = op
 	}
@@ -310,13 +366,450 @@ func specFromSource(src, version string) map[string]any {
 	return map[string]any{
 		"openapi": "3.0.3",
 		"info": map[string]any{
-			"title":       "DWZ ShortURL API",
-			"version":     version,
-			"description": "Go router paths + PHP front endpoints. Field-level guide: api.html; machine-readable spec: openapi.json.",
+			"title":   "DWZ ShortURL API",
+			"version": version,
+			"description": "Go router paths (with request/query/response schemas derived from the handlers) " +
+				"plus the PHP front-end endpoints. Field-level guide: api.html; machine-readable spec: openapi.json.",
 		},
 		"servers": []map[string]any{{"url": "/"}},
 		"paths":   ordered,
+		"components": map[string]any{
+			"schemas": defaultSchemas(),
+			"securitySchemes": map[string]any{
+				"adminCookie": map[string]any{
+					"type": "apiKey", "in": "cookie", "name": "dwz_admin_token",
+					"description": "管理台会话（HttpOnly Cookie，登录后由服务端下发）；亦可用 Authorization: Bearer <access_token>",
+				},
+				"memberJWT": map[string]any{
+					"type": "http", "scheme": "bearer", "bearerFormat": "JWT",
+					"description": "会员中心令牌（Cookie 或 Authorization: Bearer）",
+				},
+				"apiKey": map[string]any{
+					"type": "apiKey", "in": "header", "name": "X-API-Key",
+					"description": "对外 API 密钥（dwz_ 前缀）；也兼容 Authorization: Bearer <key>",
+				},
+			},
+		},
+	}, nil
+}
+
+// routeTag reproduces the tag scheme the committed openapi.json already uses
+// (the URL prefix under /admin/api, or the group path otherwise) so adding
+// schemas does not churn existing tags.
+func routeTag(prefix string) string {
+	tag := strings.TrimPrefix(strings.TrimPrefix(prefix, "/admin/api"), "/")
+	if tag == "" {
+		return "public"
 	}
+	return tag
+}
+
+// buildOperation turns one route declaration into an OpenAPI operation with
+// tags, auth, request body, query params, response schema and error responses.
+func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]string, idx *handlerIndex) map[string]any {
+	tag := routeTag(prefix)
+
+	op := map[string]any{
+		"tags":      []string{tag},
+		"summary":   strings.ToUpper(rd.method) + " " + full,
+		"responses": okResp(),
+	}
+
+	// auth: derived from the router group + the middleware chain
+	security := []map[string][]string{}
+	switch {
+	case rd.group == "admin" || rd.group == "auth" ||
+		prefix == "/admin/api/short-urls" || prefix == "/admin/api/domains" ||
+		prefix == "/admin/api/stats" || prefix == "/admin/api/users" ||
+		prefix == "/admin/api/members" || prefix == "/admin/api/violations" ||
+		prefix == "/admin/api/roles" || prefix == "/admin/api/configs" ||
+		prefix == "/admin/api/audit-logs" || prefix == "/admin/api/api-keys" ||
+		prefix == "/admin/api/webhooks":
+		// /admin/api/auth/* and /admin/api/domains/active are public by design
+		// (the router registers them before the auth middleware).
+		publicAdmin := strings.HasPrefix(full, "/admin/api/auth/") || full == "/admin/api/domains/active"
+		if !publicAdmin && rd.group != "admin" {
+			security = append(security, map[string][]string{"adminCookie": {}})
+		} else if publicAdmin {
+			security = append(security, map[string][]string{})
+		}
+	case prefix == "/public/api":
+		if strings.HasPrefix(full, "/public/api/report-status") {
+			security = append(security, map[string][]string{})
+		} else {
+			security = append(security, map[string][]string{"apiKey": {}})
+		}
+	case prefix == "/member/api":
+		publicMember := strings.HasPrefix(full, "/member/api/auth/")
+		if publicMember {
+			security = append(security, map[string][]string{})
+		} else {
+			security = append(security, map[string][]string{"memberJWT": {}})
+		}
+	default:
+		security = append(security, map[string][]string{})
+	}
+	op["security"] = security
+
+	// permission / scope description
+	authNote := ""
+	if rd.perm != "" {
+		authNote = "需要权限点 `" + rd.perm + "`。"
+	} else if rd.scope != "" {
+		authNote = "需要 API 密钥持有 scope `" + rd.scope + "`。"
+	} else if len(security) > 0 && len(security[0]) == 0 {
+		authNote = "公开端点，无需鉴权。"
+	} else if len(security) > 0 {
+		for k := range security[0] {
+			switch k {
+			case "adminCookie":
+				authNote = "需要管理员会话（Cookie dwz_admin_token 或 Bearer access_token）。"
+			case "memberJWT":
+				authNote = "需要会员令牌（Cookie 或 Bearer JWT）。"
+			case "apiKey":
+				authNote = "需要 API 密钥（X-API-Key 或 Bearer）。"
+			}
+		}
+	}
+
+	// handler facts: request struct, query params, failure codes
+	handlerFacts := lookupFacts(rd, fieldTypes, idx)
+	description := authNote
+	if handlerFacts != nil && handlerFacts.reqStruct != "" {
+		if sc, ok := idx.structs[handlerFacts.reqStruct]; ok {
+			body := jsonBody(sc)
+			op["requestBody"] = body
+			description = strings.TrimSpace(description + " 请求体：" + handlerFacts.reqStruct + "。")
+		}
+	}
+	if handlerFacts != nil && len(handlerFacts.query) > 0 {
+		var params []parameter
+		names := make([]string, 0, len(handlerFacts.query))
+		for n := range handlerFacts.query {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			params = append(params, parameter{
+				Name: n, In: "query",
+				Description: queryDocs[n],
+				Schema:      queryParamSchema(n),
+			})
+		}
+		op["parameters"] = params
+	}
+	if description != "" {
+		op["description"] = description
+	}
+
+	// responses: 200 envelope + the failure codes the handler actually emits
+	resp := okResp()
+	if doc := responseDoc(rd, idx, full); doc != nil {
+		resp["200"] = doc
+	}
+	if handlerFacts != nil {
+		codes := map[string]bool{}
+		for _, c := range handlerFacts.failures {
+			codes[c] = true
+		}
+		if rd.scope != "" {
+			codes["401"] = true
+			codes["403"] = true
+			codes["429"] = true
+		}
+		if sec, ok := security[0]["adminCookie"]; ok && sec != nil {
+			codes["401"] = true
+			codes["403"] = true
+		}
+		if _, ok := security[0]["memberJWT"]; ok {
+			codes["401"] = true
+			codes["429"] = true
+		}
+		sorted := make([]string, 0, len(codes))
+		for c := range codes {
+			sorted = append(sorted, c)
+		}
+		sort.Strings(sorted)
+		for _, c := range sorted {
+			if c == "200" {
+				continue
+			}
+			resp[c] = map[string]any{
+				"description": errorDescription(c),
+				"content":     errJSON(),
+			}
+		}
+	}
+	op["responses"] = resp
+	return op
+}
+
+func errorDescription(code string) string {
+	switch code {
+	case "400":
+		return "请求非法或参数校验失败（code 40000 / 42200）"
+	case "401":
+		return "未认证：缺少或无效的凭证（code 40100）"
+	case "403":
+		return "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+	case "404":
+		return "资源不存在（code 40400）"
+	case "409":
+		return "冲突：已存在同名资源 / 自定义短码被占用"
+	case "422":
+		return "语义校验失败（code 42200）"
+	case "429":
+		return "超出频率或配额限制（code 42900）"
+	case "500":
+		return "服务端错误（code 50000）"
+	case "503":
+		return "依赖不可用（DB / Redis）"
+	}
+	return "错误响应"
+}
+
+// jsonBody wraps a request struct as an application/json requestBody.
+func jsonBody(sc *structSchema) map[string]any {
+	return map[string]any{
+		"required": true,
+		"content": map[string]any{
+			"application/json": map[string]any{"schema": sc.jsonSchema()},
+		},
+	}
+}
+
+// lookupFacts finds handler facts for a route by matching the handler variable
+// (rd.handler's receiver field, e.g. "ShortUrl") to the Handlers struct field type
+// ("ShortUrlHandler") and the method name.
+func lookupFacts(rd routeDecl, fieldTypes map[string]string, idx *handlerIndex) *handlerFacts {
+	if rd.handler == "" {
+		return nil
+	}
+	parts := strings.SplitN(rd.handler, ".", 2)
+	if len(parts) != 2 {
+		return nil
+	}
+	field, method := parts[0], parts[1]
+	// Handlers struct field (ShortUrl) → concrete type (ShortUrlHandler), which
+	// is what the handler methods are indexed under.
+	if typ, ok := fieldTypes[field]; ok {
+		if f, ok := idx.byHandler[typ+"."+method]; ok {
+			return f
+		}
+	}
+	for _, key := range []string{field + "Handler." + method, field + "." + method} {
+		if f, ok := idx.byHandler[key]; ok {
+			return f
+		}
+	}
+	return nil
+}
+
+// responseDoc describes what a successful call returns, using the model struct
+// for the resource the handler operates on.
+func responseDoc(rd routeDecl, idx *handlerIndex, full string) map[string]any {
+	// paginated lists return the Paginated envelope
+	if rd.method == "GET" && isListRoute(rd, full) {
+		modelName := modelForRoute(full)
+		item := map[string]any{"type": "object"}
+		if modelName != "" {
+			if sc, ok := idx.models[modelName]; ok {
+				item = sc.jsonSchema()
+			}
+		}
+		return map[string]any{
+			"description": "分页列表",
+			"content": map[string]any{"application/json": map[string]any{"schema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"code": map[string]any{"type": "integer", "description": "0 = 成功"},
+					"msg":  map[string]any{"type": "string"},
+					"data": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"list":     map[string]any{"type": "array", "items": item},
+							"total":    map[string]any{"type": "integer"},
+							"page":     map[string]any{"type": "integer"},
+							"per_page": map[string]any{"type": "integer"},
+						},
+					},
+				},
+			}}},
+		}
+	}
+	modelName := modelForRoute(full)
+	if modelName != "" && rd.method != "DELETE" {
+		if sc, ok := idx.models[modelName]; ok {
+			data := map[string]any(sc.jsonSchema())
+			switch {
+			case isArrayResponse(rd, full):
+				data = map[string]any{"type": "array", "items": data}
+			case strings.Contains(full, "/security/sessions"):
+				// member sessions are wrapped as {"sessions": [...]}
+				data = map[string]any{"type": "object", "properties": map[string]any{
+					"sessions": map[string]any{"type": "array", "items": data},
+				}}
+			}
+			return map[string]any{
+				"description": "成功（统一信封 code / msg / data）",
+				"content": map[string]any{"application/json": map[string]any{"schema": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"code": map[string]any{"type": "integer", "description": "0 = 成功"},
+						"msg":  map[string]any{"type": "string"},
+						"data": data,
+					},
+				}}},
+			}
+		}
+	}
+	if rd.method == "DELETE" {
+		return map[string]any{"description": "删除成功（data 为 null）"}
+	}
+	return nil
+}
+
+// isArrayResponse reports whether a route's data payload is an array rather
+// than an object (trend points, recent/top lists, sessions, permissions…).
+func isArrayResponse(rd routeDecl, full string) bool {
+	if rd.method != "GET" {
+		return false
+	}
+	for _, suffix := range []string{"/stats/trend", "/stats/top", "/stats/recent", "/stats/countries",
+		"/stats/referrer-types", "/roles/{id}/permissions", "/permissions", "/security/sessions"} {
+		if strings.HasSuffix(full, suffix) {
+			return suffix != "/security/sessions"
+		}
+	}
+	return false
+}
+
+// isListRoute reports whether a GET route returns a paginated collection.
+func isListRoute(rd routeDecl, full string) bool {
+	segments := tokenizePath(rd.path)
+	return rd.method == "GET" && (len(segments) == 0 || rd.path == "")
+}
+
+// modelForRoute maps a URL to the model struct that describes its payload.
+func modelForRoute(full string) string {
+	switch {
+	case strings.Contains(full, "/short-urls"):
+		return "ShortUrl"
+	case strings.Contains(full, "/domains"):
+		return "Domain"
+	case strings.Contains(full, "/users"):
+		return "User"
+	case strings.Contains(full, "/members"), strings.Contains(full, "/member/api/links"), strings.Contains(full, "/member/api/me"):
+		return "Member"
+	case strings.Contains(full, "/violations"):
+		return "ViolationReview"
+	case strings.Contains(full, "/roles"):
+		return "Role"
+	case strings.Contains(full, "/configs"):
+		return "SystemConfig"
+	case strings.Contains(full, "/audit-logs"):
+		return "AuditLog"
+	case strings.Contains(full, "/api-keys"):
+		return "ApiKey"
+	case strings.Contains(full, "/webhooks"):
+		return "WebhookSub"
+	case strings.Contains(full, "/monitor/backup"):
+		return "BackupStatus"
+	case strings.Contains(full, "/monitor/partitions"):
+		return "PartitionStatus"
+	case strings.Contains(full, "/monitor/update-check"):
+		return "UpdateCheckResult"
+	case strings.Contains(full, "/monitor"):
+		return "MonitorStatus"
+	case strings.Contains(full, "/todo"):
+		return "TodoSummary"
+	case strings.Contains(full, "/stats/overview"):
+		return "OverviewResult"
+	case strings.Contains(full, "/stats/trend"), strings.Contains(full, "/stats/countries"), strings.Contains(full, "/stats/referrer-types"):
+		return "TrendPoint"
+	case strings.Contains(full, "/stats/top"), strings.Contains(full, "/stats/recent"):
+		return "ShortUrl"
+	case strings.Contains(full, "/stats/link/"):
+		return "LinkStatsResult"
+	case strings.Contains(full, "/member/api/summary"):
+		return "MemberSummary"
+	case strings.Contains(full, "/member/api/overview"):
+		return "MemberOverview"
+	case strings.Contains(full, "/member/api/security/sessions"):
+		return "MemberSession"
+	case strings.Contains(full, "/roles/{id}/permissions"), strings.HasSuffix(full, "/permissions"):
+		return "Permission"
+	}
+	return ""
+}
+
+// defaultSchemas are the envelopes and PHP payloads every endpoint shares.
+func defaultSchemas() map[string]any {
+	return map[string]any{
+		"Error": map[string]any{
+			"type":        "object",
+			"description": "统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状）",
+			"required":    []string{"code", "msg"},
+			"properties": map[string]any{
+				"code":   map[string]any{"type": "integer", "description": "业务码：0=成功，非 0 见 api.html「HTTP 状态码与业务错误码」"},
+				"msg":    map[string]any{"type": "string", "description": "面向用户的错误说明（已脱敏）"},
+				"data":   map[string]any{"type": "object", "description": "附加数据（仅少数场景，如 totp_required）"},
+				"result": map[string]any{"type": "integer", "description": "PHP 入口的兼容结果码（1 成功 / 其它失败）"},
+			},
+		},
+		"Paginated": map[string]any{
+			"type":        "object",
+			"description": "分页信封（pkg.Paginated）",
+			"required":    []string{"list", "total", "page", "per_page"},
+			"properties": map[string]any{
+				"list":     map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+				"total":    map[string]any{"type": "integer"},
+				"page":     map[string]any{"type": "integer"},
+				"per_page": map[string]any{"type": "integer"},
+			},
+		},
+		"PHPShortUrlResult": map[string]any{
+			"type":        "object",
+			"description": "api.php 的响应体",
+			"required":    []string{"code", "msg", "result"},
+			"properties": map[string]any{
+				"code":        map[string]any{"type": "string", "description": "短码（成功时）或空串"},
+				"msg":         map[string]any{"type": "string", "description": "短链地址或错误说明"},
+				"result":      map[string]any{"type": "integer", "description": "1=成功，其它为业务错误码"},
+				"short_url":   map[string]any{"type": "string", "description": "完整短链地址"},
+				"state":       map[string]any{"type": "string", "enum": []string{"created", "existing"}, "description": "created=新建，existing=复用已有"},
+				"claim_token": map[string]any{"type": "string", "description": "游客建链的一次性认领令牌（仅首次创建返回）"},
+			},
+		},
+		"PHPBatchRow": map[string]any{
+			"type":        "object",
+			"description": "batch.php 逐条结果",
+			"required":    []string{"url", "msg", "result"},
+			"properties": map[string]any{
+				"url":       map[string]any{"type": "string"},
+				"code":      map[string]any{"type": "string", "nullable": true},
+				"short_url": map[string]any{"type": "string"},
+				"msg":       map[string]any{"type": "string"},
+				"result":    map[string]any{"type": "integer"},
+			},
+		},
+	}
+}
+
+// specFromSource keeps the string-based entry point used by the unit tests: it
+// parses the router source text and enriches it with the handler / model facts
+// from the repository it runs in (empty facts when unavailable, so a snippet
+// still yields the paths themselves).
+func specFromSource(src, version string) map[string]any {
+	root, err := repoRoot()
+	if err != nil {
+		root = ""
+	}
+	spec, err := specFromRouterSource(root, src, version)
+	if err != nil {
+		return map[string]any{"openapi": "3.0.3", "paths": map[string]any{}}
+	}
+	return spec
 }
 
 func main() {
@@ -325,14 +818,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	src, err := os.ReadFile(filepath.Join(root, "backend", "internal", "router", "router.go"))
+	spec, err := specFromRouterFile(filepath.Join(root, "backend", "internal", "router", "router.go"), readVersion(root))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(specFromSource(string(src), readVersion(root))); err != nil {
+	if err := enc.Encode(spec); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

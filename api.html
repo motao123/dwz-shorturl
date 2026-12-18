@@ -63,6 +63,51 @@
     <li>部署在子目录时，所有路径自动适配相对 URL。</li>
   </ul>
 
+  <h2>机读规范：<code>openapi.json</code></h2>
+  <p>本页是给人读的字段级说明；机器可读的 OpenAPI 3.0 规范是 <a href="./openapi.json"><code>openapi.json</code></a>（随站点提供，由 <code>backend/cmd/openapi</code> 从路由表、handler 结构体与模型结构体生成；CI 校验仓库文件与生成结果一致，漂移即阻断）。</p>
+  <table>
+    <thead><tr><th>规范内容</th><th>来源（唯一真相）</th></tr></thead>
+    <tbody>
+      <tr><td>路径与 HTTP 方法</td><td><code>backend/internal/router/router.go</code>（AST 解析，含 <code>group.GET("", …)</code> 这类集合路由）</td></tr>
+      <tr><td>请求体字段、必填、范围</td><td>handler 的请求结构体 <code>json</code> tag 与 <code>binding</code> 规则（如 <code>required,min=1,max=64</code> → <code>minLength</code>/<code>maxLength</code>）</td></tr>
+      <tr><td>Query 参数</td><td>各 handler 里的 <code>c.Query</code> / <code>c.DefaultQuery</code> 与 <code>pkg.ParsePagination</code></td></tr>
+      <tr><td>鉴权方式与权限点</td><td>路由上的 <code>RequirePermission("&lt;resource&gt;", "&lt;action&gt;")</code> 与 <code>ScopeApiKey(middleware.Scope…)</code></td></tr>
+      <tr><td>错误响应</td><td>handler 里实际出现的 <code>pkg.Fail(...)</code> 状态码</td></tr>
+      <tr><td>响应结构</td><td><code>backend/internal/model</code> 与 <code>internal/service</code> 的结构体（<code>time.Time</code> 映射为 <code>date-time</code>）</td></tr>
+    </tbody>
+  </table>
+
+  <h3>鉴权方案（<code>components.securitySchemes</code>）</h3>
+  <table>
+    <thead><tr><th>方案</th><th>载体</th><th>用于</th></tr></thead>
+    <tbody>
+      <tr><td><code>adminCookie</code></td><td>Cookie <code>dwz_admin_token</code>（或 <code>Authorization: Bearer &lt;access_token&gt;</code>）</td><td><code>/admin/api/*</code>。除 <code>/admin/api/auth/login</code>、<code>/admin/api/auth/refresh</code>、<code>/admin/api/domains/active</code> 外都需要；每个端点还标注所需权限点，例如 <code>short_urls.read</code>、<code>monitor.read</code></td></tr>
+      <tr><td><code>memberJWT</code></td><td>会员令牌（Cookie 或 <code>Authorization: Bearer</code>）</td><td><code>/member/api/*</code>。除 <code>/member/api/auth/*</code> 的四个密码重置/邮箱验证接口外都需要；写操作另有同源（Origin/Referer）校验</td></tr>
+      <tr><td><code>apiKey</code></td><td>请求头 <code>X-API-Key: dwz_…</code>（兼容 <code>Authorization: Bearer</code>）</td><td><code>/public/api/*</code>。每个端点标明所需 scope：<code>short_urls.create</code> / <code>short_urls.batch</code> / <code>short_urls.read</code> / <code>short_urls.update</code> / <code>short_urls.delete</code>；<code>/public/api/report-status</code> 公开、无鉴权</td></tr>
+    </tbody>
+  </table>
+
+  <h3>公共响应信封（<code>components.schemas</code>）</h3>
+  <p>Go 侧所有接口返回同一信封 <code>{"code":0,"msg":"success","data":…}</code>；分页接口的 <code>data</code> 为 <code>{"list":[…],"total":N,"page":1,"per_page":20}</code>。错误信封 <code>Error</code> 为 <code>{"code":非0,"msg":"…"}</code>（个别场景带 <code>data</code>，例如需要两步验证时 <code>{"totp_required":true}</code>）。PHP 入口（<code>api.php</code> / <code>batch.php</code>）沿用 <code>{"code","msg","result"}</code> 形状，见下文字段表与规范里的 <code>PHPShortUrlResult</code> / <code>PHPBatchRow</code>。</p>
+
+  <h3>通用 Query 参数</h3>
+  <table>
+    <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>page</code></td><td>int</td><td>页码，从 1 开始（默认 1）</td></tr>
+      <tr><td><code>per_page</code></td><td>int</td><td>每页条数（默认 20，上限 100）</td></tr>
+      <tr><td><code>keyword</code></td><td>string</td><td>关键字模糊搜索（短码 / URL / 标题 / 用户名 / 邮箱，随资源而定）</td></tr>
+      <tr><td><code>status</code></td><td>int</td><td>状态过滤：短链 <code>1</code> 启用 / <code>0</code> 禁用 / <code>2</code> 已过期；用户与会员 <code>1</code> / <code>0</code></td></tr>
+      <tr><td><code>date_from</code> / <code>date_to</code></td><td>date</td><td>闭区间日期过滤（<code>YYYY-MM-DD</code>），<code>date_to</code> 含当天整天</td></tr>
+      <tr><td><code>include_deleted</code></td><td>boolean</td><td><code>1</code> 时包含回收站（软删除）中的短链</td></tr>
+      <tr><td><code>granularity</code></td><td>enum</td><td>统计聚合粒度：<code>hour</code> / <code>day</code> / <code>month</code>（默认 <code>day</code>）</td></tr>
+      <tr><td><code>days</code></td><td>int</td><td>统计窗口天数（未显式给 <code>date_from</code>/<code>date_to</code> 时生效，上限 3650）</td></tr>
+      <tr><td><code>created_by</code> / <code>member_id</code></td><td>int</td><td>按创建管理员 / 归属会员过滤短链</td></tr>
+      <tr><td><code>category_id</code> / <code>domain_id</code></td><td>int</td><td>按分组 / 域名过滤短链</td></tr>
+      <tr><td><code>sort</code> / <code>order</code></td><td>string</td><td>排序字段与方向（<code>asc</code> / <code>desc</code>）</td></tr>
+    </tbody>
+  </table>
+
   <h2>单条生成：<span class="method method-post">POST</span> api.php</h2>
 
   <h3>请求参数</h3>
@@ -229,6 +274,25 @@ https://example.com/c"</code></pre>
       <tr><td>500</td><td>服务内部错误</td><td>稍后重试；持续失败请查看后端日志</td></tr>
     </tbody>
   </table>
+
+  <h3>管理台短链接口的字段</h3>
+  <p>下列字段与 <code>openapi.json</code> 里的 <code>CreateShortUrlRequest</code> / <code>UpdateShortUrlRequest</code> / <code>ShortUrl</code> 一一对应；<code>PUT /admin/api/short-urls/:id</code> 对 <code>start_at</code> / <code>max_visits</code> 采用三态语义（不传 = 不改，<code>""</code> / <code>0</code> = 清除，值 = 设置）。</p>
+  <table>
+    <thead><tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>url</code> / <code>long_url</code></td><td>string</td><td>创建必填</td><td>目标长网址（http/https，≤2048 字节）</td></tr>
+      <tr><td><code>custom</code></td><td>string</td><td>否</td><td>自定义短码，6–8 位 <code>[a-z0-5]</code></td></tr>
+      <tr><td><code>title</code></td><td>string</td><td>否</td><td>标题 / 备注</td></tr>
+      <tr><td><code>expire_days</code></td><td>int</td><td>否</td><td>有效期天数，<code>0</code> 表示永久</td></tr>
+      <tr><td><code>domain_id</code></td><td>int</td><td>否</td><td>域名池中的域名 ID（不传用默认域名）</td></tr>
+      <tr><td><code>category_id</code></td><td>int</td><td>否</td><td>分组 ID</td></tr>
+      <tr><td><code>password</code></td><td>string</td><td>否</td><td>访问密码；<code>PUT</code> 里 <code>""</code> 表示清除密码</td></tr>
+      <tr><td><code>start_at</code></td><td>string</td><td>否</td><td>生效时间（<code>YYYY-MM-DD HH:MM:SS</code> 或 RFC3339）</td></tr>
+      <tr><td><code>max_visits</code></td><td>int</td><td>否</td><td>最大访问次数（1–1000000；1 = 一次性；不传 = 不限）</td></tr>
+      <tr><td><code>status</code></td><td>int</td><td>否</td><td><code>1</code> 启用 / <code>0</code> 禁用（<code>PUT</code> 时可选）</td></tr>
+    </tbody>
+  </table>
+  <p>批量接口：<code>POST /admin/api/short-urls/batch-create</code> 请求体 <code>{"urls":[…],"domain_id":…}</code>（条数上限取后台 <code>batch.max_urls</code>，默认 100、上限 1000）；<code>batch-delete</code> 为 <code>{"ids":[…]}</code>；<code>batch-update</code> 为 <code>{"ids":[…],"status":…,"expire_days":…}</code>；<code>import</code> 为 <code>{"format":"csv|json","content":"…","domain_id":…}</code>。</p>
 
   <h2>短链跳转：<span class="method method-get">GET</span> /{code}</h2>
 
