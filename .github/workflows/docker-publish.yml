@@ -1,0 +1,101 @@
+# ============================================================
+# 预构建镜像发布：把 init / backend / web 三个镜像推送到 GHCR
+#
+# 触发方式：
+#   - push tag v*：随版本发布自动构建，镜像标签同时写 vX.Y.Z 与 latest
+#   - workflow_dispatch：指定已有 tag 补发镜像（例如为 v1.2.0 补发）
+#
+# 镜像（均可公开拉取）：
+#   ghcr.io/motao123/dwz-shorturl-init
+#   ghcr.io/motao123/dwz-shorturl-backend
+#   ghcr.io/motao123/dwz-shorturl-web
+#
+# 凭据：只用 workflow 自带的 GITHUB_TOKEN（packages: write），仓库不存令牌。
+# 部署侧只需 Docker + docker-compose.deploy.yml，见 deploy/docker-oneclick.sh。
+# ============================================================
+name: docker-publish
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要构建并发布的发布标签（如 v1.2.0）'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-publish-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - slug: init
+            context: .
+            dockerfile: deploy/docker/Dockerfile.entrypoint
+          - slug: backend
+            context: backend
+            dockerfile: backend/Dockerfile
+          - slug: web
+            context: .
+            dockerfile: deploy/docker/Dockerfile.web
+    steps:
+      - name: 检出发布标签源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - name: 计算镜像名与标签
+        id: meta
+        env:
+          RELEASE_REF: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          ref="$RELEASE_REF"
+          if ! printf '%s' "$ref" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$'; then
+            echo "发布标签须形如 vX.Y.Z（收到：$ref）" >&2
+            exit 1
+          fi
+          prefix="$(printf 'ghcr.io/%s/dwz-shorturl' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "image=${prefix}-${{ matrix.slug }}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: 设置 Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 构建并推送 ${{ matrix.slug }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.ref }}
+            ${{ steps.meta.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.sha }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.ref }}
+          cache-from: type=gha,scope=${{ matrix.slug }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.slug }}
