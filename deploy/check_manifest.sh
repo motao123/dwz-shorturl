@@ -128,6 +128,39 @@ fi
 echo "流水线 stage 缩进一致性检查通过"
 
 # ------------------------------------------------------------
+# 浏览器回归 stage 必须自带 playwright 包（防回退）
+#
+# 背景：PR #80 的 test-gate 红在 `ModuleNotFoundError: No module named 'playwright'` ——
+# CNB 用的 `mcr.microsoft.com/playwright/python` 镜像官方文档写明**只含浏览器与系统
+# 依赖，不含 Python 包**，stage 直接 `python3 tests/ui/browser_regression.py` 必崩。
+# 断言两处（PR 与 master）都有同版本的 pip 安装行，且装的是镜像标签对应的版本：
+# 版本不一致时 playwright 会去 /ms-playwright 找不存在的浏览器 revision 而报
+# `Executable doesn't exist`，所以版本必须一起校验。
+# ------------------------------------------------------------
+if [ -f "$CNB_YML" ]; then
+  pip_n=$(grep -cE '^[[:space:]]*python3 -m pip install .*playwright==' "$CNB_YML" || true)
+  if [ "$pip_n" -ne 2 ]; then
+    echo ".cnb.yml 中「浏览器回归与 axe 无障碍门禁」stage 应在 PR 与 master 各装一次 playwright 包，实际 $pip_n 处" >&2
+    echo "  （playwright/python 镜像不含 Python 包，不装就 ModuleNotFoundError）" >&2
+    fail=1
+  fi
+  img_ver=$(grep -oE 'playwright/python:v[0-9.]+-noble' "$CNB_YML" | sed -E 's/.*v([0-9.]+)-noble/\1/' | sort -u)
+  pip_ver=$(grep -oE 'playwright==[0-9.]+' "$CNB_YML" | sed -E 's/playwright==//' | sort -u)
+  if [ -n "$img_ver" ] && [ "$img_ver" != "$pip_ver" ]; then
+    echo "playwright 包版本与镜像标签不一致：镜像 $img_ver，pip 安装 $pip_ver" >&2
+    echo "  （版本不一致 → 去找不存在的浏览器 revision → Executable doesn't exist）" >&2
+    fail=1
+  fi
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "部署门禁检查失败" >&2
+  exit 1
+fi
+
+echo "浏览器回归 playwright 包安装检查通过"
+
+# ------------------------------------------------------------
 # 演练镜像能力与脚本依赖的一致性（防回退）
 #
 # 背景：deploy/backup.sh 的旧档轮转用 `find ... -printf '%T@ %p\n'` 按 mtime 取

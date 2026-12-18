@@ -414,14 +414,16 @@
         # --- 浏览器回归 + axe 无障碍门禁（P3-4）-----------------------------
         # 复用上一阶段产出的 frontend/dist 与 frontend/node_modules/axe-core
         # （stage 之间共享工作区），因此这里不需要再 npm ci / npm run build。
-        # 镜像用 Playwright 官方的 Python 版 v1.63.0-noble：自带**版本匹配的**
-        # chromium / chromium-headless-shell（/ms-playwright）与全部系统依赖，
-        # 浏览器不用在 CI 里现装（省掉每次 ~150MB 下载 + apt 依赖安装）。
-        # ⚠️ 这个镜像里**只有浏览器，没有 Python 的 playwright 包**（构建期那个临时
-        # virtualenv 已被删掉：layers 里只剩 ms-playwright/ 与 /tmp 下的 wheel 白名单）。
-        # 所以必须 `pip install playwright`，且版本要与镜像标签一致 —— 版本不匹配时
-        # playwright 会去找 chromium-xxxx 找不到，报 "Executable doesn't exist"。
-        # 首次落地漏了这行，CI 直接 ModuleNotFoundError: No module named 'playwright'。
+        # 镜像用 Playwright 官方的 Python 版：自带与版本匹配的 chromium /
+        # chromium-headless-shell（/ms-playwright），**不在 CI 里现装浏览器**（那会
+        # 变成每次都要下载 ~150MB 的隐性成本，也让门禁依赖外网可用性）。
+        #
+        # ⚠️ 该镜像**不含** Python 版 playwright 包（官方文档：镜像只有浏览器与系统
+        # 依赖，"Playwright package/dependency is not included in the image and
+        # should be installed separately"）。PR #80 的 test-gate 就是因此红的：
+        # `ModuleNotFoundError: No module named 'playwright'`。
+        # 所以这里现装**同版本**的包（1.63.0 ↔ 镜像标签）：版本不一致时它会去
+        # /ms-playwright 找一个不存在的浏览器 revision，报 "Executable doesn't exist"。
         # 断言口径：browser_regression.py 内部跑 axe（critical/serious 必须为 0）。
         - name: 浏览器回归与 axe 无障碍门禁
           image: mcr.microsoft.com/playwright/python:v1.63.0-noble
@@ -431,11 +433,11 @@
             # 或者有人改了构建流程 —— 明确报错而不是让脚本以「缺依赖」莫名退出。
             test -f frontend/dist/index.html || { echo "缺少 frontend/dist（前端构建阶段未产出）"; exit 1; }
             test -f frontend/node_modules/axe-core/axe.min.js || { echo "缺少 axe-core（前端阶段未 npm ci）"; exit 1; }
-            # 镜像里的浏览器版本就是标签里的 1.63.0，Python 包必须同版本。
-            pip install --no-cache-dir --quiet playwright==1.63.0
-            # 运行期自检：两个依赖都真的可用再跑门禁（缺了立刻点名，
-            # 而不是跑到第一个 launch 才抛一屏 traceback 让人猜）。
-            python3 -c "from playwright.sync_api import sync_playwright as s; p=s().start(); exe=p.chromium.executable_path; p.stop(); import os; assert os.path.exists(exe), exe; print('chromium:', exe)"
+            # 镜像不带 Python 包，装与镜像同版本的 playwright（见上方说明）。
+            python3 -m pip install --break-system-packages --no-cache-dir --disable-pip-version-check playwright==1.63.0
+            # 自检：包能导入、版本与镜像自带的浏览器一致、Chromium 真实存在
+            # （缺就点名报错，不假通过；写成单行是为了不破坏 YAML 缩进）。
+            python3 -c "import importlib.metadata as md, json, os; from playwright.sync_api import sync_playwright as s; info='/ms-playwright/.docker-info'; got=md.version('playwright'); want=json.load(open(info))['driverVersion'] if os.path.exists(info) else None; assert want is None or got==want, f'playwright {got} 与镜像浏览器 {want} 不一致'; p=s().start(); exe=p.chromium.executable_path; p.stop(); assert os.path.exists(exe), f'Chromium 不存在: {exe}'; print('playwright', got, '+ Chromium', exe)"
             python3 tests/ui/browser_regression.py
 
         # --- Lighthouse 质量门禁（P3-4）-------------------------------------
@@ -825,14 +827,16 @@ master:
         # --- 浏览器回归 + axe 无障碍门禁（P3-4）-----------------------------
         # 复用上一阶段产出的 frontend/dist 与 frontend/node_modules/axe-core
         # （stage 之间共享工作区），因此这里不需要再 npm ci / npm run build。
-        # 镜像用 Playwright 官方的 Python 版 v1.63.0-noble：自带**版本匹配的**
-        # chromium / chromium-headless-shell（/ms-playwright）与全部系统依赖，
-        # 浏览器不用在 CI 里现装（省掉每次 ~150MB 下载 + apt 依赖安装）。
-        # ⚠️ 这个镜像里**只有浏览器，没有 Python 的 playwright 包**（构建期那个临时
-        # virtualenv 已被删掉：layers 里只剩 ms-playwright/ 与 /tmp 下的 wheel 白名单）。
-        # 所以必须 `pip install playwright`，且版本要与镜像标签一致 —— 版本不匹配时
-        # playwright 会去找 chromium-xxxx 找不到，报 "Executable doesn't exist"。
-        # 首次落地漏了这行，CI 直接 ModuleNotFoundError: No module named 'playwright'。
+        # 镜像用 Playwright 官方的 Python 版：自带与版本匹配的 chromium /
+        # chromium-headless-shell（/ms-playwright），**不在 CI 里现装浏览器**（那会
+        # 变成每次都要下载 ~150MB 的隐性成本，也让门禁依赖外网可用性）。
+        #
+        # ⚠️ 该镜像**不含** Python 版 playwright 包（官方文档：镜像只有浏览器与系统
+        # 依赖，"Playwright package/dependency is not included in the image and
+        # should be installed separately"）。PR #80 的 test-gate 就是因此红的：
+        # `ModuleNotFoundError: No module named 'playwright'`。
+        # 所以这里现装**同版本**的包（1.63.0 ↔ 镜像标签）：版本不一致时它会去
+        # /ms-playwright 找一个不存在的浏览器 revision，报 "Executable doesn't exist"。
         # 断言口径：browser_regression.py 内部跑 axe（critical/serious 必须为 0）。
         - name: 浏览器回归与 axe 无障碍门禁
           image: mcr.microsoft.com/playwright/python:v1.63.0-noble
@@ -842,11 +846,11 @@ master:
             # 或者有人改了构建流程 —— 明确报错而不是让脚本以「缺依赖」莫名退出。
             test -f frontend/dist/index.html || { echo "缺少 frontend/dist（前端构建阶段未产出）"; exit 1; }
             test -f frontend/node_modules/axe-core/axe.min.js || { echo "缺少 axe-core（前端阶段未 npm ci）"; exit 1; }
-            # 镜像里的浏览器版本就是标签里的 1.63.0，Python 包必须同版本。
-            pip install --no-cache-dir --quiet playwright==1.63.0
-            # 运行期自检：两个依赖都真的可用再跑门禁（缺了立刻点名，
-            # 而不是跑到第一个 launch 才抛一屏 traceback 让人猜）。
-            python3 -c "from playwright.sync_api import sync_playwright as s; p=s().start(); exe=p.chromium.executable_path; p.stop(); import os; assert os.path.exists(exe), exe; print('chromium:', exe)"
+            # 镜像不带 Python 包，装与镜像同版本的 playwright（见上方说明）。
+            python3 -m pip install --break-system-packages --no-cache-dir --disable-pip-version-check playwright==1.63.0
+            # 自检：包能导入、版本与镜像自带的浏览器一致、Chromium 真实存在
+            # （缺就点名报错，不假通过；写成单行是为了不破坏 YAML 缩进）。
+            python3 -c "import importlib.metadata as md, json, os; from playwright.sync_api import sync_playwright as s; info='/ms-playwright/.docker-info'; got=md.version('playwright'); want=json.load(open(info))['driverVersion'] if os.path.exists(info) else None; assert want is None or got==want, f'playwright {got} 与镜像浏览器 {want} 不一致'; p=s().start(); exe=p.chromium.executable_path; p.stop(); assert os.path.exists(exe), f'Chromium 不存在: {exe}'; print('playwright', got, '+ Chromium', exe)"
             python3 tests/ui/browser_regression.py
 
         # --- Lighthouse 质量门禁（P3-4）-------------------------------------
