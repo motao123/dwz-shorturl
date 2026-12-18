@@ -130,6 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
+    'update_tag': 'v1.2.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -351,7 +352,8 @@ def admin_route(route):
     if '/admin/api/webhooks/' in path and path.endswith('/rotate-secret'):
         return json_resp(route, {'id': 1, 'secret': state['webhook_secret'], 'secret_rotated_at': '2026-12-16T10:00:00Z'})
     if path.endswith('/admin/api/monitor/update-check'):
-        return json_resp(route, {'latest_tag': 'v1.2.0', 'release_url': 'https://github.com/motao123/dwz-shorturl/releases/tag/v1.2.0', 'published_at': '2026-12-18T00:00:00Z', 'checked_at': '2026-12-18T00:00:00Z', 'cached': False})
+        tag = state['update_tag']
+        return json_resp(route, {'latest_tag': tag, 'release_url': f'https://github.com/motao123/dwz-shorturl/releases/tag/{tag}', 'published_at': '2026-12-18T00:00:00Z', 'checked_at': '2026-12-18T00:00:00Z', 'cached': False})
     if path.endswith('/admin/api/monitor/backup'):
         return json_resp(route, BACKUP_CARD)
     if path.endswith('/admin/api/monitor'):
@@ -654,6 +656,19 @@ with sync_playwright() as p:
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
     check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.2.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
+    # 模拟远端出现新版本：卡片应给出醒目提示与手动更新命令，且不自动升级
+    state['update_tag'] = 'v1.9.0'
+    page.goto(BASE + '/admin/monitor', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    notice = page.locator('[data-testid="update-notice"]')
+    notice_text = notice.inner_text() if notice.count() else ''
+    check('管理台-监控: 检测到新版本时提示手动拉取更新', notice.count() == 1 and 'v1.9.0' in notice_text and '请手动拉取更新' in notice_text, notice_text[:160])
+    docker_cmd = page.locator('[data-testid="update-cmd-docker"]').inner_text() if notice.count() else ''
+    source_cmd = page.locator('[data-testid="update-cmd-source"]').inner_text() if notice.count() else ''
+    check('管理台-监控: 新版本提示包含 Docker 手动拉取命令', 'DWZ_IMAGE_TAG=v1.9.0' in docker_cmd and 'docker compose -f docker-compose.deploy.yml up -d --force-recreate init backend frontend' in docker_cmd, docker_cmd)
+    check('管理台-监控: 新版本提示包含源码手动拉取命令', source_cmd.strip() == 'git fetch --tags && git checkout v1.9.0', source_cmd)
+    state['update_tag'] = 'v1.2.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')

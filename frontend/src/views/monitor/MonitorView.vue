@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { copyText } from '@/utils/clipboard'
 import { Refresh, Cpu, Connection, DataBoard, Timer, Odometer, Files, Coin } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
@@ -54,6 +55,28 @@ const updateText = computed(() => {
   if (u.error) return `检查失败：${u.error}`
   return hasNewVersion.value ? `${u.latest_tag}（有新版本）` : `${u.latest_tag}（已是最新）`
 })
+/** 新版本标签（统一带 v 前缀，用于提示与手动更新命令） */
+const latestVersionTag = computed(() => {
+  const raw = (updateInfo.value?.latest_tag || '').trim()
+  if (!raw) return ''
+  return /^v/i.test(raw) ? raw : `v${raw}`
+})
+const dockerUpdateCommand = computed(() =>
+  latestVersionTag.value
+    ? `DWZ_IMAGE_TAG=${latestVersionTag.value} docker compose -f docker-compose.deploy.yml up -d --force-recreate init backend frontend`
+    : ''
+)
+const sourceUpdateCommand = computed(() =>
+  latestVersionTag.value ? `git fetch --tags && git checkout ${latestVersionTag.value}` : ''
+)
+async function copyUpdateCommand(command: string) {
+  try {
+    await copyText(command)
+    ElMessage.success('更新命令已复制')
+  } catch {
+    ElMessage.error('复制失败，请手动选择命令复制')
+  }
+}
 async function checkUpdate() {
   updateChecking.value = true
   try {
@@ -304,6 +327,27 @@ onBeforeUnmount(() => {
             <dd><a :href="updateInfo.release_url" target="_blank" rel="noopener">查看更新说明</a></dd>
           </div>
         </dl>
+        <el-alert
+          v-if="hasNewVersion"
+          type="warning"
+          show-icon
+          :closable="false"
+          class="update-alert"
+          data-testid="update-notice"
+        >
+          <template #title>检测到新版本 {{ latestVersionTag }}，请手动拉取更新</template>
+          <p class="update-alert__desc">系统不会自动升级。请按当前部署方式执行对应命令，完成迁移并重启服务：</p>
+          <div class="update-cmd">
+            <span class="update-cmd__label">Docker 镜像部署</span>
+            <code data-testid="update-cmd-docker">{{ dockerUpdateCommand }}</code>
+            <el-button link type="primary" size="small" @click="copyUpdateCommand(dockerUpdateCommand)">复制</el-button>
+          </div>
+          <div class="update-cmd">
+            <span class="update-cmd__label">源码部署</span>
+            <code data-testid="update-cmd-source">{{ sourceUpdateCommand }}</code>
+            <el-button link type="primary" size="small" @click="copyUpdateCommand(sourceUpdateCommand)">复制</el-button>
+          </div>
+        </el-alert>
         <p class="update-hint">更新检查经后端缓存 6 小时请求 GitHub Releases；仅提示，不会自动升级。</p>
       </section>
 
@@ -613,6 +657,40 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
   line-height: 1.55;
   color: var(--dwz-text-dim);
+}
+
+.update-alert {
+  margin-top: 12px;
+}
+
+.update-alert__desc {
+  margin: 4px 0 8px;
+  line-height: 1.55;
+}
+
+.update-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.update-cmd__label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
+
+.update-cmd code {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--dwz-surface-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+  word-break: break-all;
 }
 
 .update-hint a,
