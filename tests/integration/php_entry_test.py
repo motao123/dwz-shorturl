@@ -677,7 +677,7 @@ if guest_uid:
 
         if admin_token and report_id:
             r = req("PUT", f"/admin/api/violations/{report_id}/feedback",
-                    data={"result": "removed", "note": "已核实并停止该短链跳转", "notify": False},
+                    json_body={"result": "removed", "note": "已核实并停止该短链跳转", "notify": False},
                     token=admin_token)
             check("管理端：回填举报处理结果成功", r.status in (200, 201), f"{r.status} {r.text()[:200]}")
 
@@ -699,11 +699,11 @@ if guest_uid:
                   json.dumps(row2 or {}, ensure_ascii=False)[:220])
 
             # 非法参数被拒且不污染数据
-            r = req("PUT", f"/admin/api/violations/{report_id}/feedback", data={"result": "deleted"}, token=admin_token)
+            r = req("PUT", f"/admin/api/violations/{report_id}/feedback", json_body={"result": "deleted"}, token=admin_token)
             check("管理端：非法处理结果被拒 400/422", r.status in (400, 422), f"{r.status} {r.text()[:160]}")
-            r = req("PUT", "/admin/api/violations/999999/feedback", data={"result": "removed"}, token=admin_token)
+            r = req("PUT", "/admin/api/violations/999999/feedback", json_body={"result": "removed"}, token=admin_token)
             check("管理端：不存在的记录回填 404", r.status == 404, f"{r.status} {r.text()[:160]}")
-            r = req("PUT", f"/admin/api/violations/{report_id}/feedback", data={"result": "removed"})
+            r = req("PUT", f"/admin/api/violations/{report_id}/feedback", json_body={"result": "removed"})
             check("管理端：未授权回填被拒（401/403）", r.status in (401, 403), f"{r.status} {r.text()[:160]}")
 
             r = req("GET", "/admin/api/violations/notification-status", token=admin_token)
