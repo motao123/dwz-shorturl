@@ -367,9 +367,71 @@ elif [ -f "$CNB_YML" ]; then
   fi
 fi
 
+# ------------------------------------------------------------
+# 发布流程自动化的接线断言（P3-6）
+#
+# 发布脚本的两个判断最容易"改着改着就没了"：
+#   1) dry-run 必须不产生外部写入 —— 否则本地演练会真的建 Release；
+#   2) tag 的 annotated 判定必须真的查 ^{} 解引用 —— 否则轻量 tag 会被放过，
+#      而轻量 tag 在 GitHub Release 与 tag 归属上都会出问题。
+# 另外 release_drill.sh 要真的在两个平台的门禁里都跑（GitHub 侧
+# test-gate.yml 的 deploy-gate + CNB 侧两处 deploy-gate stage），
+# 只接一处 = 另一条流水线照常放行。
+# ------------------------------------------------------------
+RELEASE_SH="$ROOT/deploy/release.sh"
+RELEASE_DRILL="$ROOT/deploy/release_drill.sh"
+RELEASE_WF="$ROOT/.github/workflows/release.yml"
+GH_TEST_GATE="$ROOT/.github/workflows/test-gate.yml"
+
+for f in "$RELEASE_SH" "$RELEASE_DRILL" "$RELEASE_WF"; do
+  [ -f "$f" ] || { echo "缺少 P3-6 发布流程文件：$f" >&2; fail=1; }
+done
+
+if [ -f "$RELEASE_SH" ]; then
+  # 1) 必须有 dry-run 闸门：gh release create/edit 只在 DRY_RUN=0 时才放行。
+  grep -qE '^DRY_RUN=0$' "$RELEASE_SH"     || { echo "deploy/release.sh 未定义 DRY_RUN 开关（--dry-run 是发布脚本的硬要求）" >&2; fail=1; }
+  if ! grep -qE 'if \[ "\$DRY_RUN" = 1 \]' "$RELEASE_SH"; then
+    echo "deploy/release.sh 未在写动作前判断 DRY_RUN：dry-run 可能真的创建 Release" >&2
+    fail=1
+  fi
+  # 2) annotated tag 判定：必须读 ^{} 解引用（本地与远端各一份）。
+  grep -qF '^{commit}' "$RELEASE_SH"     || { echo "deploy/release.sh 未做 tag ^{commit} 解引用：annotated tag 判定会失效" >&2; fail=1; }
+  grep -qF 'refs/tags/$tag^{}' "$RELEASE_SH"     || { echo "deploy/release.sh 未读远端 refs/tags/<tag>^{}：轻量 tag 会被静默放过" >&2; fail=1; }
+  # 3) 不得内联令牌（凭据一律来自 gh / cnb / git 自身）。
+  if grep -nE 'ghp_|gho_|GITHUB_TOKEN=[A-Za-z0-9]|Authorization: *Bearer +[A-Za-z0-9]' "$RELEASE_SH" "$RELEASE_WF" 2>/dev/null; then
+    echo "发布脚本/工作流里出现硬编码令牌：凭据必须来自 gh / cnb / git 或 secrets" >&2
+    fail=1
+  fi
+  # 4) 发布说明必须来自 CHANGELOG（单一真源），不得在脚本里另写一份。
+  grep -q 'CHANGELOG.md' "$RELEASE_SH"     || { echo "deploy/release.sh 未从 CHANGELOG.md 取发布说明" >&2; fail=1; }
+fi
+
+if [ -f "$RELEASE_WF" ]; then
+  # tag v* 推送必须是触发器，否则"发布自动化"退化成手工点按钮。
+  grep -qE '^  push:$' "$RELEASE_WF" && grep -qE "^      - 'v\*'\$" "$RELEASE_WF"     || { echo ".github/workflows/release.yml 未在 push tag 'v*' 时触发" >&2; fail=1; }
+  # 发布 Release 需要 contents: write；缺了这一步会在最后一步 403。
+  grep -qE '^  contents: write$' "$RELEASE_WF"     || { echo ".github/workflows/release.yml 缺少 permissions: contents: write（创建 Release 会 403）" >&2; fail=1; }
+  # 必须取全历史，否则本地读不出 annotated tag 对象。
+  grep -qE '^          fetch-depth: 0$' "$RELEASE_WF"     || { echo ".github/workflows/release.yml 未设 fetch-depth: 0：annotated tag 类型判不出来" >&2; fail=1; }
+  # 说明一律走 --print-notes（tag 与 package.json 版本一致性同时被校验）。
+  grep -qF -- '--print-notes' "$RELEASE_WF"     || { echo ".github/workflows/release.yml 未用 deploy/release.sh --print-notes 提取发布说明" >&2; fail=1; }
+fi
+
+# 5) release.sh 的 dry-run 与本地预检要真的在 CI 里跑（两个平台各至少一处）。
+if [ -f "$CNB_YML" ]; then
+  n_cnb=$(grep -cE '^[[:space:]]*bash[[:space:]]+deploy/release_drill\.sh[[:space:]]*$' "$CNB_YML" || true)
+  [ "$n_cnb" -eq 2 ]     || { echo ".cnb.yml 中调用 deploy/release_drill.sh 的 stage 应为 2 个（PR 与 master 都要覆盖），实际 $n_cnb 个" >&2; fail=1; }
+  n_dry=$(grep -cE '^[[:space:]]*bash[[:space:]]+deploy/release\.sh[[:space:]]+--local-only[[:space:]]+--dry-run[[:space:]]*$' "$CNB_YML" || true)
+  [ "$n_dry" -eq 2 ]     || { echo ".cnb.yml 中 deploy/release.sh --local-only --dry-run 预检应为 2 处，实际 $n_dry 处" >&2; fail=1; }
+fi
+if [ -f "$GH_TEST_GATE" ]; then
+  grep -qF 'deploy/release_drill.sh' "$GH_TEST_GATE"     || { echo ".github/workflows/test-gate.yml 未运行 deploy/release_drill.sh（GitHub 侧门禁与 CNB 不对等）" >&2; fail=1; }
+fi
+
 if [ "$fail" -ne 0 ]; then
   echo "部署门禁检查失败" >&2
   exit 1
 fi
 
 echo "演练镜像能力与脚本依赖一致性检查通过"
+echo "发布流程自动化接线检查通过（dry-run 闸门 / annotated tag 解引用 / Release 工作流 / 双平台演练）"

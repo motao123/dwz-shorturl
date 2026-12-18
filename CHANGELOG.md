@@ -5,7 +5,7 @@
 
 ## 未发布（P3 批次）
 
-管理台移动端收尾、三端视觉规范收敛、CSP 收紧（移除 `style-src 'unsafe-inline'`）、OpenAPI schema 细化。
+管理台移动端收尾、三端视觉规范收敛、CSP 收紧（移除 `style-src 'unsafe-inline'`）、OpenAPI schema 细化、发布流程自动化。
 
 ### 功能 — 管理台剩余页面移动端适配（P3-1）
 - 用户、域名、注册用户、系统配置（含变更历史）、统计、监控六个管理台页面补齐 ≤640px 布局：用户/域名/注册用户切换为卡片视图（保留骨架屏与空态），系统配置的变更历史改为可回滚卡片、统计页筛选条铺满与图表收窄、监控页栅格单列 + 键值行纵向排布。
@@ -25,6 +25,19 @@
 - **Vue + Element Plus 无需放开 `unsafe-inline`**：其动态尺寸（对话框宽、popper 定位、表格列宽）走 CSSOM（`el.style.x`），CSP 只拦 `style` 属性与 `<style>` 元素、不拦 CSSOM；回归在收紧后的 CSP 响应头下跑完整流程，无控制台错误。
 - nginx CSP 增加 `object-src 'none'`；`deploy/selfcheck.sh`（新增 4 项）与 `deploy/smoke_test.sh`（新增 4 项）断言无 `unsafe-inline`、`style-src` 只允许 brand hash、`script-src` 仅 `'self'`、`object-src 'none'`。
 - 测试：Go `brand_pages_contract_test.go` 重写为「三端同一份文本 + hash 与 nginx 一致」；PHP `tests/php/function_test.php` 63 → 95 项（品牌页共享样式、Go 副本一致、nginx hash、静态页无内联 `<style>`、首页无内联 style）；浏览器回归 95 → 99 项（收紧 CSP 下桌面/移动端零违规、模板无内联 style）。
+
+### 运维 — 发布流程自动化（P3-6）
+- 新增 `deploy/release.sh`（本地与 CI 复用）：`--dry-run` 只打印计划与校验结果、不产生外部写入；正式执行会创建/更新 GitHub Release。四步校验任一失败即非零退出 ——
+  1) **版本一致性**：`frontend/package.json` 的 `version` == `openapi.json` 的 `info.version` == `CHANGELOG.md` 对应 tag 段落，且目标 tag 形如 `vX.Y.Z` 并与版本号相等；本地 tag 必须是 **annotated tag**（轻量 tag 直接判失败）；
+  2) **三远端一致性**：`cnb` / `github` / `gitee` 的 `master`、annotated tag 对象（tag object）与 `^{}` 解引用 commit 三者逐一对齐；远端 tag 缺 `^{}` 解引用（即轻量 tag）单独报错；
+  3) **CI 汇总**：GitHub Actions（`gh run list --commit`）与 CNB（`cnb build get-build-logs --sha`）按**工作流/构建取最近一次**结论（历史失败只提示不算失败），工具或远端不可用时**明确打印跳过原因**而非静默当成功；
+  4) **GitHub Release**：说明取自 `CHANGELOG.md` 对应版本段落，已存在走 `gh release edit`、不存在走 `gh release create --notes-file --verify-tag`，不重复创建。
+- 远端地址按 `git remote -v` 的 URL 域名自动识别，可用 `DWZ_REMOTE_CNB` / `DWZ_REMOTE_GITHUB` / `DWZ_REMOTE_GITEE` 覆盖成远端名或仓库 URL；**不含任何硬编码令牌**（凭据全部来自 `gh` / `cnb` / `git` 自身）。另有 `--local-only`（只做本地校验）、`--skip-ci`、`--skip-release`、`--strict`、`--print-notes=vX.Y.Z` 开关，`-h` 打印全部用法。
+- 新增 `.github/workflows/release.yml`：tag `v*` 推送后自动跑同一套校验并创建/更新 GitHub Release（`permissions: contents: write` + `GITHUB_TOKEN`，`fetch-depth: 0` 以读取 annotated tag 对象，发布说明经 `deploy/release.sh --print-notes` 提取）；`workflow_dispatch` 可指定 tag 做只校验不发布的演练。cnb / gitee 属可选镜像：配了仓库 Variables 才核验，不配则打印跳过原因。
+- 新增 `deploy/release_drill.sh` 演练（31 项断言，不联网）：临时裸仓库 + 假 `gh` 覆盖三远端一致、单远端轻量 tag、单远端 master 漂移、tag 与版本号不一致、CHANGELOG 缺段落、`--print-notes` 裁剪、无 `gh` 只打印计划、有 `gh` 的 dry-run 不写入且不改工作区、Release 已存在走 `edit` 不重复创建、Release 不存在走 `create --notes-file`、远端缺失时 `--strict` 判失败等场景。
+- 门禁接线：CNB `.cnb.yml` 两条 `deploy-gate`（PR 与 master）与 GitHub `test-gate.yml` 的 `deploy-gate` 均加入 `release.sh` / `release_drill.sh` 的 `bash -n` + `shellcheck --severity=warning`，并跑 `release_drill.sh` 与 `release.sh --local-only --dry-run`；`deploy/check_manifest.sh` 新增发布接线断言（dry-run 闸门存在、`^{commit}` 与 `refs/tags/<tag>^{}` 解引用未被删、无内联令牌、Release 工作流的 `push tag v*` 触发/`contents: write`/`fetch-depth: 0`/`--print-notes` 齐备、双平台各 2 处调用）。
+- `README.md` 新增「发布流程（维护者）」一节（四步校验、开关表、远端解析与凭据说明、发版顺序）并在 CI 工作流表登记 `release.yml`。
+- 不变量：本批次**不改动** Go / 前端 / PHP 测试与既有 CI 门禁；发布脚本只读版本号与 CHANGELOG，不生成、不改写 `openapi.json` 与静态资源。
 
 ### 文档 / 契约 — OpenAPI schema 细化（P3-5）
 - `backend/cmd/openapi` 改用 `go/ast` 解析 `router.go`：修复集合路由（`group.GET("", …)`）被行正则静默丢弃的缺陷，**17 个列表 / 创建端点**（`/admin/api/short-urls`、`/admin/api/configs`、`/admin/api/users` 等）首次进入规范（107 → 117 path、123 → 140 operation）。
