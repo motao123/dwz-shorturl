@@ -135,7 +135,10 @@ def login_admin(page):
     page.goto(BASE + '/admin/login', wait_until='networkidle')
     page.fill('input[placeholder="用户名"]', ADMIN_USER)
     page.fill('input[placeholder="密码"]', ADMIN_PASS)
-    deadline = time.time() + 150
+    # 限流计数器每次请求都会重申 TTL（backend/internal/pkg/ratelimit.go 的 AllowN），
+    # 所以被拒后必须保持 ≥1 分钟完全不再请求，让 key 自然过期；短间隔轮询重试
+    # 反而会不断把窗口续期，永远出不去。最多等两个完整窗口。
+    deadline = time.time() + 200
     last_status = 0
     while True:
         with page.expect_response(
@@ -150,8 +153,8 @@ def login_admin(page):
         if time.time() >= deadline:
             print(f'管理员登录持续被限流（429）：{resp.text()[:160]}', file=sys.stderr)
             break
-        # 窗口 1 分钟：等 15s 后再试（最多等到 deadline）
-        page.wait_for_timeout(15000)
+        print('管理员登录触发跨套件 IP 限流（429），等待 65s 窗口过期后重试', file=sys.stderr)
+        page.wait_for_timeout(65000)
     if last_status != 200:
         print(f'管理员登录响应 {last_status}：{resp.text()[:200]}', file=sys.stderr)
     page.wait_for_url(re.compile(r'/admin/(dashboard|short-urls)'), timeout=25000)
