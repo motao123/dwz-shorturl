@@ -624,7 +624,7 @@ bash deploy/release.sh --dry-run && bash deploy/release.sh
 | `dependency-risk-check` | PR | **增量**依赖风险门禁：只拦本次 PR 新引入的 High/Critical 漏洞与高风险 License，存量告警不阻断 |
 | `test-gate` | PR / push `master` | Go / PHP / 前端单测与构建、部署脚本与清单门禁，以及 P3-4 的**浏览器回归（含 axe）**与 **Lighthouse 质量门禁**两个独立 stage |
 
-> P3-4 新增的两个 stage 用 Playwright 官方镜像（`mcr.microsoft.com/playwright/python` 与 `.../playwright`），**镜像自带 Python Playwright 与版本匹配的 Chromium**，不在 CI 里现装浏览器。CNB 的 test-gate 流水线里 Go/PHP/前端/回归/Lighthouse 各 stage 共享同一份工作区，所以浏览器回归与 Lighthouse 直接复用前端 stage 产出的 `frontend/dist`（以及前端 stage `npm ci` 装好的 `axe-core`）。
+> P3-4 新增的两个 stage 用 Playwright 官方镜像（`mcr.microsoft.com/playwright/python` 与 `.../playwright`），**镜像自带版本匹配的 Chromium**，不在 CI 里现装浏览器。注意 Python 版镜像**不含** Python `playwright` 包（官方文档明说包要单独装），所以该 stage 会先 `pip install playwright==1.63.0`（与镜像标签同版本，版本不一致会找不到对应 revision 的浏览器），再自检「包能导入 + Chromium 存在」才跑回归。CNB 的 test-gate 流水线里 Go/PHP/前端/回归/Lighthouse 各 stage 共享同一份工作区，所以浏览器回归与 Lighthouse 直接复用前端 stage 产出的 `frontend/dist`（以及前端 stage `npm ci` 装好的 `axe-core`）。
 
 配套机制：
 

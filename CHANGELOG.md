@@ -78,7 +78,8 @@
 **CI 接入**
 - GitHub `test-gate.yml`：新增独立 `lighthouse` job（构建前端 → `tests/lighthouse` 的 `npm ci` → 用 Playwright 预装的 Chromium 跑门禁 → 上传报告 artifact）；前端 job 的浏览器回归现在也断言 axe。
 - GitHub `e2e.yml`：跑 `deploy/e2e.sh` 前显式安装 Python Playwright + Chromium（脚本内部的真实后端 E2E 需要真浏览器）。
-- CNB `.cnb.yml`（PR 与 master 两条流水线同步）：test-gate 新增两个 stage —— 「浏览器回归与 axe 无障碍门禁」（`mcr.microsoft.com/playwright/python`，自带 Python Playwright + Chromium）与「Lighthouse 质量门禁」（`mcr.microsoft.com/playwright`，自带 Node 24 + Chromium），两者复用前端 stage 产出的 `frontend/dist` 与 `axe-core`，并在脚本开头自检产物存在（缺则明确报错，不假通过）。
+- CNB `.cnb.yml`（PR 与 master 两条流水线同步）：test-gate 新增两个 stage —— 「浏览器回归与 axe 无障碍门禁」（`mcr.microsoft.com/playwright/python`，自带与版本匹配的 Chromium）与「Lighthouse 质量门禁」（`mcr.microsoft.com/playwright`，自带 Node 24 + Chromium），两者复用前端 stage 产出的 `frontend/dist` 与 `axe-core`，并在脚本开头自检产物存在（缺则明确报错，不假通过）。
+- **修复（PR #80 test-gate 红）**：`mcr.microsoft.com/playwright/python:v1.63.0-noble` **不含 Python `playwright` 包**（官方文档：镜像只有浏览器与系统依赖，包需自行安装），stage 里 `python3 tests/ui/browser_regression.py` 直接 `ModuleNotFoundError: No module named 'playwright'`。两处浏览器回归 stage 现改为 `pip install --break-system-packages playwright==1.63.0`（与镜像标签同版本，版本不一致会去找不存在的浏览器 revision 而报 `Executable doesn't exist`），并加一条自检：包可导入 + 版本 == `/ms-playwright/.docker-info` 的 `driverVersion` + `p.chromium.executable_path` 真实存在，任一不满足就点名报错退出。`deploy/check_manifest.sh` 新增断言：两处 stage 各有一条 `pip install ... playwright==`，且包版本与镜像标签一致（防回退）。
 - 文档：README 补「无障碍（axe）与 Lighthouse 门禁」「真实后端 Playwright E2E」两节（含本地运行命令、阈值表、环境缺依赖时的退出码约定）与 CI 表格。
 
 ## 未发布（P2 收尾批次）
