@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.2.2',
+    'update_tag': 'v1.3.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -160,6 +160,10 @@ TODO = {
 }
 CONFIGS = [
     {'id': 1, 'config_key': 'site.name', 'config_value': 'Verify Site', 'value_type': 'string', 'description': '站点名称', 'is_public': 1, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 2, 'config_key': 'site.icp', 'config_value': '陕ICP备00000000号', 'value_type': 'string', 'description': 'ICP 备案号', 'is_public': 1, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 3, 'config_key': 'seo.title', 'config_value': '测试站点标题', 'value_type': 'string', 'description': '首页 title', 'is_public': 1, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 4, 'config_key': 'seo.description', 'config_value': '测试 SEO 描述', 'value_type': 'string', 'description': '首页描述', 'is_public': 1, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 5, 'config_key': 'seo.keywords', 'config_value': '短网址,短链接', 'value_type': 'string', 'description': '首页关键词', 'is_public': 1, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
 ]
 DOMAINS = [
     {'id': 1, 'domain': 'verify-ssl.example.com', 'scheme': 'https', 'name': 'verify', 'project': 'verify', 'status': 1, 'priority': 1, 'dns_status': 'ok', 'ssl_status': 'expiring', 'ssl_expire_at': '2026-12-26T10:00:00Z', 'last_checked_at': '2026-12-16T10:00:00Z', 'link_count': 3, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z'},
@@ -578,6 +582,11 @@ with sync_playwright() as p:
     page.wait_for_timeout(1000)
     check('管理台-命令面板: 搜索并跳转系统配置', '/configs' in page.url, page.url)
 
+    # config page: SEO / site settings groups are visible and grouped first
+    page.wait_for_timeout(400)
+    cfg_text = page.locator('.config-groups').inner_text()
+    check('管理台-配置: 站点信息与 SEO 分组及配置项展示', '站点信息' in cfg_text and 'SEO 与分享' in cfg_text and 'seo.title' in cfg_text and 'seo.description' in cfg_text, cfg_text[:200])
+    check('管理台-配置: SEO 长描述使用多行输入框', page.locator('.config-row textarea').count() >= 2)
     # config history + rollback
     page.locator('.el-tabs__item', has_text='变更历史').click()
     page.wait_for_timeout(700)
@@ -609,6 +618,8 @@ with sync_playwright() as p:
     check('管理台-API Key: 列表展示 IP 白名单列', 'IP 白名单' in page.locator('.el-table').inner_text() and '203.0.113.10' in page.locator('.el-table').inner_text())
     page.locator('.app-page__head button', has_text='创建密钥').click()
     page.wait_for_timeout(400)
+    overlay = page.locator('.el-overlay:has(.el-dialog)').last.bounding_box()
+    check('管理台-弹窗: 遮罩覆盖完整视口（不被页面内容高度截断）', bool(overlay) and overlay['height'] >= page.viewport_size['height'] - 2 and overlay['y'] <= 1, str(overlay))
     page.locator('.el-dialog input[placeholder*="小程序"]').fill('回归测试密钥')
     page.locator('.el-dialog input[placeholder*="203.0.113.10"]').fill('127.0.0.1')
     page.locator('.el-dialog__footer button', has_text='创建密钥').click()
@@ -655,7 +666,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.2.2' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.3.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v1.9.0'
@@ -668,7 +679,12 @@ with sync_playwright() as p:
     source_cmd = page.locator('[data-testid="update-cmd-source"]').inner_text() if notice.count() else ''
     check('管理台-监控: 新版本提示包含 Docker 手动拉取命令', 'DWZ_IMAGE_TAG=v1.9.0' in docker_cmd and 'docker compose -f docker-compose.deploy.yml up -d --force-recreate init backend frontend' in docker_cmd, docker_cmd)
     check('管理台-监控: 新版本提示包含源码手动拉取命令', source_cmd.strip() == 'git fetch --tags && git checkout v1.9.0', source_cmd)
-    state['update_tag'] = 'v1.2.2'
+    # layout: state cards 4-across, update card full-width, command block not squeezed into a narrow column
+    info_box = page.locator('.monitor-card').first.bounding_box()
+    update_box = page.locator('.monitor-card--update').bounding_box()
+    notice_box = notice.bounding_box()
+    check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
+    state['update_tag'] = 'v1.3.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')

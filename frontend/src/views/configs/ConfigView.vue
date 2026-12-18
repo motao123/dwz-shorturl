@@ -25,11 +25,12 @@ const edits = ref<Record<string, string>>({})
 const dirtyKeys = ref<Set<string>>(new Set())
 
 const GROUP_LABELS: Record<string, string> = {
+  site: '站点信息',
+  seo: 'SEO 与分享',
   shorturl: '短链规则',
   batch: '批量生成',
   member: '会员策略',
   stats: '统计页面',
-  site: '站点信息',
   url: '短链规则',
   security: '安全策略',
   rate: '限流策略',
@@ -38,6 +39,14 @@ const GROUP_LABELS: Record<string, string> = {
   storage: '存储配置',
   other: '其他'
 }
+
+/** 长文本配置项：用多行输入避免 SEO 描述/关键词在单行里截断 */
+const LONG_TEXT_KEYS = new Set([
+  'seo.description',
+  'seo.keywords',
+  'seo.og_description',
+  'site.copyright'
+])
 
 /** 取值有限的配置项渲染为下拉框（值 -> 展示文案） */
 const ENUM_OPTIONS: Record<string, { value: string; label: string }[]> = {
@@ -334,6 +343,16 @@ onMounted(() => {
                       class="mono"
                       placeholder="JSON"
                       :aria-label="`${item.config_key} 的 JSON 值`"
+                      @input="(v: string) => onEdit(item.config_key, v)"
+                    />
+                  </template>
+                  <template v-else-if="LONG_TEXT_KEYS.has(item.config_key)">
+                    <el-input
+                      v-model="edits[item.config_key]"
+                      type="textarea"
+                      :rows="2"
+                      resize="vertical"
+                      :aria-label="`${item.config_key} 的配置值`"
                       @input="(v: string) => onEdit(item.config_key, v)"
                     />
                   </template>

@@ -192,10 +192,13 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* 页面骨架：头部 + 内容卡片 */
+/* 页面骨架：头部 + 内容卡片
+   动效仅用透明度：带 transform 的祖先会成为 fixed 定位包含块，把
+   Element Plus 的 .el-overlay 锁在内容高度内（弹窗打开时遮罩只盖住上半屏、
+   页面底部露出未遮罩的空白），这也是各页弹窗位置异常的根因。 */
 .app-page {
   padding: 22px 26px 30px;
-  animation: dwz-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: dwz-page-fade 0.24s ease both;
 }
 
 .app-page__head {
@@ -535,14 +538,12 @@ body {
 
 /* ---------- 动效 ---------- */
 
-@keyframes dwz-rise {
+@keyframes dwz-page-fade {
   from {
     opacity: 0;
-    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 

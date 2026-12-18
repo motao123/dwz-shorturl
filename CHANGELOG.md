@@ -3,6 +3,36 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.3.0 — 2026-12-18
+
+管理台布局修复与站点 SEO 配置补齐。
+
+### 修复
+- **弹窗遮罩/居中异常**：`.app-page` 入场动画此前带 `transform`，会成为固定定位包含块，把 Element Plus 的 `.el-overlay` 限制在内容高度内——弹窗遮罩只盖住上半屏、底部露出未遮罩空白且弹窗位置偏上。改为纯透明度动画后，所有管理台/会员端弹窗的遮罩覆盖完整视口并正确居中。
+- **系统监控页排版**：状态卡改为桌面端 4 列、中等屏 2 列、移动端 1 列；「版本与更新」改为整行宽卡，手动更新命令以独立命令块展示并支持复制，不再在窄列中逐字折行；键值行长文本可换行，不再撑破卡片。
+- **静态页品牌**：首页静态回退值、404、API 文档与 Web App Manifest 去除上游品牌残留，统一为可配置的站点名称/版权。
+
+### 新增：站点信息与 SEO 设置
+- 新增迁移 `backend/migrations/add_site_seo_config.sql`（幂等，`INSERT IGNORE`），为 `system_configs` 种入 18 项公开配置（`site.name` / `site.icp` / `site.police_icp` / `site.contact_email` / `site.copyright` / `seo.title` / `seo.description` / `seo.keywords` / `seo.og_title` / `seo.og_description` / `seo.og_image` / `seo.robots` / `seo.twitter_card` / `seo.baidu_verify` / `seo.google_verify` / `seo.bing_verify` / `seo.baidu_tongji_id` / `seo.ga_id`）。
+- 管理台「系统配置」新增置顶的「站点信息」「SEO 与分享」分组，长描述/关键词使用多行输入；保存即生效并通过配置变更历史留痕。
+- 首页 `index.php` 读取上述配置动态输出：`title`、`meta description`、`meta keywords`、`robots`、canonical、Open Graph、Twitter Card、WebApplication JSON-LD、百度/Google/Bing 站长验证、百度统计/GA（留空不加载脚本）、页脚版权/ICP/公安备案/联系邮箱（留空自动移除占位），并对所有输出做 HTML 转义。
+- 分库种子 `deploy/scripts/seed.sql` 同步上述默认配置；`deploy/selfcheck.sh` 检查迁移 12 项与 18 项 SEO/站点配置，`deploy/ci_migrate_drill.sh` 覆盖配置行缺失后的修复演练。
+
+## v1.3.0 — 2026-12-18
+
+管理台布局修复与站点 SEO 配置补齐。
+
+### 修复
+- **弹窗遮罩/居中异常**：`.app-page` 入场动画此前带 `transform`，会成为固定定位包含块，把 Element Plus 的 `.el-overlay` 限制在内容高度内——弹窗遮罩只盖住上半屏、底部露出未遮罩空白且弹窗位置偏上。改为纯透明度动画后，所有管理台/会员端弹窗的遮罩覆盖完整视口并正确居中。
+- **系统监控页排版**：状态卡改为桌面端 4 列、中等屏 2 列、移动端 1 列；「版本与更新」改为整行宽卡，手动更新命令以独立命令块展示并支持复制，不再在窄列中逐字折行；键值行长文本可换行，不再撑破卡片。
+- **静态页品牌**：首页静态回退值、404、API 文档与 Web App Manifest 去除上游品牌残留，统一为可配置的站点名称/版权。
+
+### 新增：站点信息与 SEO 设置
+- 新增迁移 `backend/migrations/add_site_seo_config.sql`（幂等，`INSERT IGNORE`），为 `system_configs` 种入 18 项公开配置（`site.name` / `site.icp` / `site.police_icp` / `site.contact_email` / `site.copyright` / `seo.title` / `seo.description` / `seo.keywords` / `seo.og_title` / `seo.og_description` / `seo.og_image` / `seo.robots` / `seo.twitter_card` / `seo.baidu_verify` / `seo.google_verify` / `seo.bing_verify` / `seo.baidu_tongji_id` / `seo.ga_id`）。
+- 管理台「系统配置」新增置顶的「站点信息」「SEO 与分享」分组，长描述/关键词使用多行输入；保存即生效并通过配置变更历史留痕。
+- 首页 `index.php` 读取上述配置动态输出：`title`、`meta description`、`meta keywords`、`robots`、canonical、Open Graph、Twitter Card、WebApplication JSON-LD、百度/Google/Bing 站长验证、百度统计/GA（留空不加载脚本）、页脚版权/ICP/公安备案/联系邮箱（留空自动移除占位），并对所有输出做 HTML 转义。
+- 分库种子 `deploy/scripts/seed.sql` 同步上述默认配置；`deploy/selfcheck.sh` 检查迁移 12 项与 18 项 SEO/站点配置，`deploy/ci_migrate_drill.sh` 覆盖配置行缺失后的修复演练。
+
 ## v1.2.2 — 2026-12-18
 
 - 发布信息与文档同步：README 中的部署标签示例更新至 `v1.2.2`；运行时行为与 `v1.2.1` 一致（无功能变更）。

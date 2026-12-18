@@ -80,7 +80,24 @@ INSERT INTO system_configs (config_key, config_value, value_type, description, i
 ('short_url.cache_ttl', '3600', 'int', 'Redis缓存TTL(秒)', 0),
 ('ssrf.enabled', 'true', 'bool', '是否启用SSRF防护', 0),
 ('stats.click_log_retention_days', '90', 'int', '点击日志保留天数', 0),
-('site.name', '短网址管理', 'string', '站点名称', 1),
+('site.name', 'DWZ 短网址', 'string', '站点名称（用于分享卡片站点名与结构化数据）', 1),
 -- site.public_base_url 故意留空：种子数据里写上游维护者的域名，等于让每个新装
 -- 实例默认把自己的短链指向别人的站点（#20）。部署后请在后台「系统配置」里填自己的域。
-('site.public_base_url', '', 'string', '短链公开基础URL（部署后必须填写自己的域名）', 1);
+('site.public_base_url', '', 'string', '短链公开基础URL（部署后必须填写自己的域名）', 1),
+('site.icp', '', 'string', 'ICP 备案号（如 陕ICP备xxxxxxxx号；留空则页脚不显示备案行）', 1),
+('site.police_icp', '', 'string', '公安备案号（选填）', 1),
+('site.contact_email', '', 'string', '联系/举报邮箱（页脚展示 mailto 链接，选填）', 1),
+('site.copyright', '© 2020–2026 DWZ ShortURL', 'string', '页脚版权文案', 1),
+('seo.title', '短网址生成 - 免费在线缩短链接', 'string', '首页 title（同时用于 og:title / twitter:title 缺省值）', 1),
+('seo.description', '免费专业的网址缩短服务，支持自定义短码、有效期、访问密码、二维码与批量生成。注册即用，秒级生成，永久有效。', 'string', '首页描述（meta description / og:description / 结构化数据）', 1),
+('seo.keywords', '缩短网址,网址压缩,网址缩短,短网址,短域名,短地址,短URL,免费缩短网址,短链接生成器,短网址生成,免费缩址,域名伪装,域名转向,网站推广,短链接,长网址变短网址', 'string', '首页关键词（meta keywords）', 1),
+('seo.og_title', '', 'string', '分享标题（OG/Twitter，留空沿用 seo.title）', 1),
+('seo.og_description', '', 'string', '分享描述（OG/Twitter，留空沿用 seo.description）', 1),
+('seo.og_image', '/assets/og-cover.png', 'string', '分享卡片图片 URL 或站内路径（建议 1200×630）', 1),
+('seo.robots', 'index, follow, max-image-preview:large', 'string', '首页 robots 指令', 1),
+('seo.twitter_card', 'summary_large_image', 'string', 'Twitter Card 类型', 1),
+('seo.baidu_verify', '', 'string', '百度站长验证 content 值（完整 codeva- 串）', 1),
+('seo.google_verify', '', 'string', 'Google Search Console 验证 content 值', 1),
+('seo.bing_verify', '', 'string', 'Bing Webmaster 验证 content 值', 1),
+('seo.baidu_tongji_id', '', 'string', '百度统计 ID（留空不加载）', 1),
+('seo.ga_id', '', 'string', 'Google Analytics Measurement ID（如 G-XXXXXXX）', 1);

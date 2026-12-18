@@ -185,17 +185,23 @@ if cid=$(dc ps -q mysql 2>/dev/null | head -1) && [ -n "$cid" ]; then
     dc exec -T -e DWZ_SQL="$1" mysql sh -c \
       'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --default-character-set=utf8mb4 -uroot -N -B "$MYSQL_DATABASE" -e "$DWZ_SQL"' 2>/dev/null | tr -d '\r' || true
   }
-  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql','add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_violation_feedback.sql','add_audit_log_retention.sql','add_link_limits.sql','php/add_member_security.sql')")
-  if [ "$mig" = "11" ]; then
-    pass "关键迁移均已记录（11/11）"
+  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql','add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_violation_feedback.sql','add_audit_log_retention.sql','add_link_limits.sql','php/add_member_security.sql','add_site_seo_config.sql')")
+  if [ "$mig" = "12" ]; then
+    pass "关键迁移均已记录（12/12）"
   else
-    fail "关键迁移缺失（$mig/11）：请运行 backend/cmd/migrate -config <backend config> -migrations backend/migrations"
+    fail "关键迁移缺失（$mig/12）：请运行 backend/cmd/migrate -config <backend config> -migrations backend/migrations"
   fi
   cols=$(db_q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='webhooks' AND COLUMN_NAME='secret_rotated_at') OR (TABLE_NAME='short_urls' AND COLUMN_NAME IN ('claim_token_hash','start_at','max_visits','visit_count')) OR (TABLE_NAME='violation_reviews' AND COLUMN_NAME IN ('uid','detail','contact','ticket','feedback_result','feedback_note','notify_status')) OR (TABLE_NAME='members' AND COLUMN_NAME IN ('totp_secret','totp_enabled','totp_recovery_codes','totp_enabled_at')) OR (TABLE_NAME='member_sessions' AND COLUMN_NAME='session_id'))")
   if [ "$cols" = "17" ]; then
     pass "Webhook/游客认领/举报反馈/链接限制/会员两步验证与会话字段齐全（17/17）"
   else
     fail "关键列缺失（$cols/17）：请执行迁移"
+  fi
+  seo_cfg=$(db_q "SELECT COUNT(*) FROM system_configs WHERE config_key IN ('site.name','site.icp','site.police_icp','site.contact_email','site.copyright','seo.title','seo.description','seo.keywords','seo.og_title','seo.og_description','seo.og_image','seo.robots','seo.twitter_card','seo.baidu_verify','seo.google_verify','seo.bing_verify','seo.baidu_tongji_id','seo.ga_id')")
+  if [ "$seo_cfg" = "18" ]; then
+    pass "站点信息与 SEO 配置项齐全（18/18）"
+  else
+    fail "站点/SEO 配置缺失（$seo_cfg/18）：请运行迁移 add_site_seo_config.sql"
   fi
 else
   warn "未找到 mysql 容器，跳过数据库迁移检查"

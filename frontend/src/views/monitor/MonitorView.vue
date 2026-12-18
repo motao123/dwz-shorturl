@@ -284,11 +284,11 @@ onBeforeUnmount(() => {
 
     <!-- 首屏骨架：与真实卡片结构（标题 + 3/4/1 行键值 + 表格）同尺寸 -->
     <div v-if="isFirstLoad" class="monitor-grid" role="status" aria-busy="true" aria-label="监控数据加载中">
-      <section class="app-card"><CardSkeleton :lines="3" title-width="84px" /></section>
-      <section class="app-card"><CardSkeleton :lines="4" title-width="72px" /></section>
-      <section class="app-card"><CardSkeleton :lines="1" title-width="60px" /></section>
-      <section class="app-card"><CardSkeleton :lines="1" title-width="84px" /></section>
-      <section class="app-card wide"><CardSkeleton :lines="4" title-width="120px" /></section>
+      <section class="app-card monitor-card"><CardSkeleton :lines="3" title-width="84px" /></section>
+      <section class="app-card monitor-card"><CardSkeleton :lines="3" title-width="60px" /></section>
+      <section class="app-card monitor-card"><CardSkeleton :lines="1" title-width="60px" /></section>
+      <section class="app-card monitor-card"><CardSkeleton :lines="1" title-width="72px" /></section>
+      <section class="app-card wide monitor-card"><CardSkeleton :lines="4" title-width="120px" /></section>
       <section class="app-card wide">
         <TableSkeleton header :rows="8" :widths="cronSkeletonWidths" />
       </section>
@@ -304,7 +304,7 @@ onBeforeUnmount(() => {
       <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
 
       <!-- 系统信息 -->
-      <section class="app-card">
+      <section class="app-card monitor-card">
         <h3 class="card-title"><el-icon><Cpu /></el-icon>系统信息</h3>
         <dl class="kv">
           <div><dt>运行时长</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.uptime }}</dd></div>
@@ -313,8 +313,58 @@ onBeforeUnmount(() => {
         </dl>
       </section>
 
-      <!-- 版本与更新 -->
-      <section class="app-card">
+      <!-- 数据库 -->
+      <section class="app-card monitor-card">
+        <h3 class="card-title">
+          <el-icon><DataBoard /></el-icon>数据库
+          <el-tag
+            :type="status.db?.healthy ? 'success' : 'danger'"
+            size="small"
+            round
+            :aria-label="`数据库状态：${status.db?.healthy ? '正常' : '异常'}`"
+          >
+            {{ status.db?.healthy ? '正常' : '异常' }}
+          </el-tag>
+        </h3>
+        <dl class="kv">
+          <div><dt>连接数</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.open_conns ?? 0 }}</dd></div>
+          <div><dt>使用中</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.in_use ?? 0 }}</dd></div>
+          <div><dt>空闲</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.idle ?? 0 }}</dd></div>
+          <div v-if="status.db?.error"><dt>错误</dt><dd>{{ status.db.error }}</dd></div>
+        </dl>
+      </section>
+
+      <!-- Redis -->
+      <section class="app-card monitor-card">
+        <h3 class="card-title">
+          <el-icon><Connection /></el-icon>Redis
+          <el-tag
+            :type="status.redis?.healthy ? 'success' : 'danger'"
+            size="small"
+            round
+            :aria-label="`Redis 状态：${status.redis?.healthy ? '正常' : '异常'}`"
+          >
+            {{ status.redis?.healthy ? '正常' : '异常' }}
+          </el-tag>
+        </h3>
+        <dl class="kv">
+          <div v-if="status.redis?.error"><dt>错误</dt><dd>{{ status.redis.error }}</dd></div>
+          <div v-else><dt>状态</dt><dd>连接正常</dd></div>
+        </dl>
+      </section>
+
+      <!-- 点击队列 -->
+      <section class="app-card monitor-card">
+        <h3 class="card-title">
+          <el-icon><Odometer /></el-icon>点击队列
+        </h3>
+        <dl class="kv">
+          <div><dt>待处理</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.queue?.pending ?? 0 }}</dd></div>
+        </dl>
+      </section>
+
+      <!-- 版本与更新：整行宽卡，避免提醒命令在窄列里被逐字挤断 -->
+      <section class="app-card wide monitor-card monitor-card--update">
         <h3 class="card-title">
           <el-icon><Refresh /></el-icon>版本与更新
           <el-tag v-if="hasNewVersion" type="warning" size="small" round>可升级</el-tag>
@@ -338,67 +388,21 @@ onBeforeUnmount(() => {
           <template #title>检测到新版本 {{ latestVersionTag }}，请手动拉取更新</template>
           <p class="update-alert__desc">系统不会自动升级。请按当前部署方式执行对应命令，完成迁移并重启服务：</p>
           <div class="update-cmd">
-            <span class="update-cmd__label">Docker 镜像部署</span>
+            <div class="update-cmd__head">
+              <span class="update-cmd__label">Docker 镜像部署</span>
+              <el-button link type="primary" size="small" @click="copyUpdateCommand(dockerUpdateCommand)">复制</el-button>
+            </div>
             <code data-testid="update-cmd-docker">{{ dockerUpdateCommand }}</code>
-            <el-button link type="primary" size="small" @click="copyUpdateCommand(dockerUpdateCommand)">复制</el-button>
           </div>
           <div class="update-cmd">
-            <span class="update-cmd__label">源码部署</span>
+            <div class="update-cmd__head">
+              <span class="update-cmd__label">源码部署</span>
+              <el-button link type="primary" size="small" @click="copyUpdateCommand(sourceUpdateCommand)">复制</el-button>
+            </div>
             <code data-testid="update-cmd-source">{{ sourceUpdateCommand }}</code>
-            <el-button link type="primary" size="small" @click="copyUpdateCommand(sourceUpdateCommand)">复制</el-button>
           </div>
         </el-alert>
         <p class="update-hint">更新检查经后端缓存 6 小时请求 GitHub Releases；仅提示，不会自动升级。</p>
-      </section>
-
-      <!-- 数据库 -->
-      <section class="app-card">
-        <h3 class="card-title">
-          <el-icon><DataBoard /></el-icon>数据库
-          <el-tag
-            :type="status.db?.healthy ? 'success' : 'danger'"
-            size="small"
-            round
-            :aria-label="`数据库状态：${status.db?.healthy ? '正常' : '异常'}`"
-          >
-            {{ status.db?.healthy ? '正常' : '异常' }}
-          </el-tag>
-        </h3>
-        <dl class="kv">
-          <div><dt>连接数</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.open_conns ?? 0 }}</dd></div>
-          <div><dt>使用中</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.in_use ?? 0 }}</dd></div>
-          <div><dt>空闲</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.idle ?? 0 }}</dd></div>
-          <div v-if="status.db?.error"><dt>错误</dt><dd>{{ status.db.error }}</dd></div>
-        </dl>
-      </section>
-
-      <!-- Redis -->
-      <section class="app-card">
-        <h3 class="card-title">
-          <el-icon><Connection /></el-icon>Redis
-          <el-tag
-            :type="status.redis?.healthy ? 'success' : 'danger'"
-            size="small"
-            round
-            :aria-label="`Redis 状态：${status.redis?.healthy ? '正常' : '异常'}`"
-          >
-            {{ status.redis?.healthy ? '正常' : '异常' }}
-          </el-tag>
-        </h3>
-        <dl class="kv">
-          <div v-if="status.redis?.error"><dt>错误</dt><dd>{{ status.redis.error }}</dd></div>
-          <div v-else><dt>状态</dt><dd>连接正常</dd></div>
-        </dl>
-      </section>
-
-      <!-- 点击队列 -->
-      <section class="app-card">
-        <h3 class="card-title">
-          <el-icon><Odometer /></el-icon>点击队列
-        </h3>
-        <dl class="kv">
-          <div><dt>待处理</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.queue?.pending ?? 0 }}</dd></div>
-        </dl>
       </section>
 
 <!-- click_logs 分区覆盖率 -->
@@ -579,12 +583,17 @@ onBeforeUnmount(() => {
 <style scoped>
 .monitor-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
+  align-items: start;
 }
 
 .monitor-grid .wide {
   grid-column: 1 / -1;
+}
+
+.monitor-card {
+  min-width: 0;
 }
 
 .card-title {
@@ -607,14 +616,25 @@ onBeforeUnmount(() => {
 
 .kv div {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 12px;
   padding: 8px 0;
   border-bottom: 1px solid var(--dwz-line);
 }
 
 .kv div:last-child {
   border-bottom: none;
+}
+
+.kv dt {
+  flex: 0 0 auto;
+}
+
+.kv dd {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .kv dt {
@@ -664,33 +684,43 @@ onBeforeUnmount(() => {
 }
 
 .update-alert__desc {
-  margin: 4px 0 8px;
+  margin: 4px 0 10px;
   line-height: 1.55;
 }
 
 .update-cmd {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 8px;
+  background: var(--dwz-surface);
+}
+
+.update-cmd__head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 6px;
+  margin-bottom: 4px;
 }
 
 .update-cmd__label {
-  flex: 0 0 auto;
-  font-size: 12px;
-  color: var(--dwz-text-dim);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dwz-ink);
 }
 
 .update-cmd code {
-  flex: 1 1 260px;
-  min-width: 0;
-  padding: 4px 8px;
-  border-radius: 4px;
+  display: block;
+  padding: 6px 8px;
+  border-radius: 6px;
   background: var(--dwz-surface-2);
-  font-size: 11.5px;
-  line-height: 1.5;
-  word-break: break-all;
+  color: var(--dwz-ink);
+  font-family: var(--dwz-font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .update-hint a,
@@ -698,6 +728,13 @@ onBeforeUnmount(() => {
   color: var(--dwz-petrol);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* 中等宽度：状态卡 2×2，更新提醒与其余宽卡仍占整行 */
+@media (max-width: 1180px) {
+  .monitor-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ≤640px：单列卡片、键值行纵向排布，长值可折行，不产生横向溢出 */

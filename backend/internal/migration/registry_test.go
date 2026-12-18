@@ -244,6 +244,8 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		// P2-2: report feedback columns ALTER violation_reviews and query ticket,
 		// so they must land after the report intake fields exist.
 		{"add_violation_report_fields.sql", "add_violation_feedback.sql"},
+		// site/SEO default rows depend on system_configs (schema.sql) and the ops catalog.
+		{"add_ops_config_catalog.sql", "add_site_seo_config.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]

@@ -152,6 +152,9 @@ assert_col violation_reviews feedback_result
 assert_col violation_reviews feedback_note
 assert_col violation_reviews notify_status
 assert_col webhook_queue status
+# 站点/SEO 默认配置（配置行而不是列）：迁移后必须存在
+seo_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key IN ('site.name','site.icp','site.police_icp','site.contact_email','site.copyright','seo.title','seo.description','seo.keywords','seo.og_title','seo.og_description','seo.og_image','seo.robots','seo.twitter_card','seo.baidu_verify','seo.google_verify','seo.bing_verify','seo.baidu_tongji_id','seo.ga_id')")
+[ "$seo_cfg" = "18" ] || { echo "站点/SEO 配置项缺失（$seo_cfg/18）：add_site_seo_config.sql 未生效"; fail=1; }
 
 echo "--- 断言：权限点与角色授权与 router 一致"
 assert_perm() {
@@ -201,13 +204,15 @@ $MYSQL -e "
   DELETE rp FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
     WHERE p.resource IN ('api_keys','webhooks') AND p.action = 'update';
   DELETE FROM permissions WHERE resource IN ('api_keys','webhooks') AND action = 'update';
+  DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title');
   DELETE FROM schema_migrations WHERE version IN (
     'fix_webhook_secret_column.sql',
     'add_guest_claim_token.sql',
     'add_api_key_webhook_update_permissions.sql',
     'add_link_limits.sql',
     'php/add_member_security.sql',
-    'add_violation_feedback.sql'
+    'add_violation_feedback.sql',
+    'add_site_seo_config.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {
@@ -217,6 +222,8 @@ assert_col webhooks secret_rotated_at
 assert_col short_urls claim_token_hash
 assert_perm api_keys update
 assert_perm webhooks update
+seo_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key IN ('site.name','seo.title')")
+[ "$seo_cfg" = "2" ] || { echo "修复迁移后站点/SEO 配置未恢复（$seo_cfg/2）"; fail=1; }
 n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.name='admin' AND p.resource IN ('api_keys','webhooks') AND p.action='update'")
 [ "$n" = "2" ] || { echo "修复迁移后 admin 未重新拿到 update 权限（$n 条）"; fail=1; }
 n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.name='viewer' AND p.action IN ('update','create','revoke') AND p.resource IN ('api_keys','webhooks')")
