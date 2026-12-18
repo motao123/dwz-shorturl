@@ -1,0 +1,13 @@
+{
+  "name": "dwz-quality-gate",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Lighthouse 质量门禁的依赖（与 frontend 的依赖隔离，避免把 lighthouse 的传递依赖带进生产前端与 npm audit）",
+  "type": "module",
+  "engines": {
+    "node": ">=20 <26"
+  },
+  "dependencies": {
+    "lighthouse": "^13.9.0"
+  }
+}

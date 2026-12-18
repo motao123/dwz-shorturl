@@ -85,3 +85,21 @@ BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
   python3 tests/integration/php_entry_test.py
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
   python3 tests/integration/member_security_test.py
+
+# P3-4：真实后端栈的浏览器端到端测试（Playwright）。
+# 跑在真实 nginx + PHP + Go + MySQL + Redis 上：管理台登录建链并跟一次 302、
+# 会员注册登录建链看概览、举报提交与查询、以及收紧后的 CSP 下零控制台错误。
+# 缺 Playwright 时脚本以 2 退出并打印安装命令 —— 这里**不静默跳过**：
+# 端到端门禁"看起来通过"比"红"更危险（见 .cnb.yml 里同类教训）。
+if [ "${E2E_SKIP_BROWSER:-0}" = "1" ]; then
+  echo "== E2E: 跳过真实后端浏览器 E2E（E2E_SKIP_BROWSER=1） =="
+else
+  if ! python3 -c 'import playwright' >/dev/null 2>&1; then
+    echo "缺少 Python Playwright（真实后端浏览器 E2E 需要）：" >&2
+    echo "  python3 -m pip install playwright && python3 -m playwright install --with-deps chromium" >&2
+    exit 2
+  fi
+  echo "== E2E: 真实后端 Playwright 端到端 =="
+  BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
+    python3 tests/e2e/real_backend_e2e.py
+fi

@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""真实后端栈的 Playwright 端到端测试（P3-4）。
+
+与 tests/ui/browser_regression.py 的区别：那份用 mock API 覆盖交互分支，
+**不碰真实后端**；这份跑在真实运行的 Compose 栈上（nginx + PHP + Go + MySQL +
+Redis），从浏览器里真登录、真建链、真跳转，任何一环后端回归都会在这里暴露。
+
+运行方式（deploy/e2e.sh 会自动调用）：
+    BASE_URL=http://localhost:18088 ADMIN_PASSWORD=... \\
+        python3 tests/e2e/real_backend_e2e.py
+
+覆盖：
+  1. 管理台登录 → 创建短链 → 列表可见 → 短链跳转生效
+  2. 会员注册/登录 → 会员中心可见 → 创建短链 / 查看概览
+  3. 举报提交（含查询编号）与查询
+  4. 真实页面在收紧后的 CSP 下无控制台错误、关键安全响应头在位
+
+退出码：0 全部通过；1 有断言失败；2 环境缺依赖（未装 Playwright 等）。
+测试可重复运行：用户名 / 邮箱 / 目标 URL 全部带时间戳 + 随机后缀，
+同一条短链重复提交不会与上一次冲突。
+"""
+import json
+import os
+import random
+import re
+import string
+import sys
+import time
+from urllib.parse import urlparse
+
+BASE = os.environ.get('BASE_URL', 'http://localhost:18088').rstrip('/')
+ADMIN_USER = os.environ.get('ADMIN_USERNAME', 'admin')
+ADMIN_PASS = os.environ.get('ADMIN_PASSWORD', '')
+CHROME = os.environ.get('CHROME', '')
+
+# 每次运行唯一：时间戳 + 随机串，避免与上一次运行的数据冲突
+SUFFIX = '%d%s' % (int(time.time()), ''.join(random.choices(string.ascii_lowercase + string.digits, k=4)))
+
+passed = 0
+failed = 0
+failures = []
+
+
+def check(name, cond, detail=''):
+    global passed, failed
+    if cond:
+        passed += 1
+        print(f'PASS  {name}')
+    else:
+        failed += 1
+        failures.append(f'{name} — {detail}')
+        print(f'FAIL  {name} — {detail}')
+
+
+def skip(name, reason):
+    print(f'SKIP  {name} — {reason}')
+
+
+if not ADMIN_PASS:
+    print('缺 ADMIN_PASSWORD（deploy/e2e.sh 会传入）', file=sys.stderr)
+    raise SystemExit(2)
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    print('未安装 Playwright：python3 -m pip install playwright && python3 -m playwright install chromium',
+          file=sys.stderr)
+    raise SystemExit(2)
+
+# 与 deploy/docker/web/nginx.conf 一致的 CSP 观察器：任何 style/script 违规都会被记下来。
+# 页面本身在严格 CSP 下运行（无 unsafe-inline），所以任何新增的内联写法都会在这里抓现行。
+CSP_WATCH = """
+window.__cspViolations = [];
+document.addEventListener('securitypolicyviolation', e => {
+  const t = e.target || {};
+  const cls = (t.className && typeof t.className === 'string') ? t.className.slice(0, 60) : '';
+  window.__cspViolations.push(e.effectiveDirective + ' :: ' + (t.tagName || '?') + '.' + cls);
+}, true);
+"""
+
+console_errors = []
+
+# 预期内的失败响应白名单：(状态码, URL 片段, 原因)。
+# 判「页面有没有控制台错误」时，这几条按设计就会出现，不算缺陷；
+# 白名单之外任何 4xx/5xx 响应都会被记为失败，避免「端口写错」这种问题被吞掉。
+ALLOWED_FAILURES = [
+    (401, '/admin/api/auth/me', '未登录时登录页会用 /auth/me 探测会话，按设计返回 401'),
+    (400, '/member/api/auth/send-verification', 'E2E 栈不配 SMTP，注册后自动发验证邮件返回 400 属预期'),
+    (404, '/favicon.ico', '浏览器自动请求站点根 /favicon.ico；页面已声明 ./assets/favicon.svg'),
+]
+ALLOWED_FAILURES_HIT = set()
+
+
+def is_allowed_failure(status, url):
+    for code, frag, _reason in ALLOWED_FAILURES:
+        if status == code and frag in url:
+            return True
+    return False
+
+
+def watch(page, label):
+    """接上控制台 / 页面异常 / 失败响应收集器。
+
+    浏览器对 4xx 响应会额外打一条 "Failed to load resource" 控制台错误 —— 那条
+    由 response 监听单独判定（能否对上白名单），这里跳过它，避免同一件事记两遍。
+    """
+    def on_console(msg):
+        if msg.type != 'error':
+            return
+        if msg.text.startswith('Failed to load resource'):
+            return
+        console_errors.append(f'{label} console: {msg.text}')
+
+    def on_response(resp):
+        if resp.status < 400:
+            return
+        if is_allowed_failure(resp.status, resp.url):
+            ALLOWED_FAILURES_HIT.add(f'{resp.status} {resp.url.split("?")[0]}')
+            return
+        console_errors.append(f'{label} http {resp.status}: {resp.url}')
+
+    page.on('console', on_console)
+    page.on('response', on_response)
+    page.on('pageerror', lambda e: console_errors.append(f'{label} pageerror: {e}'))
+
+
+def login_admin(page):
+    """管理台登录：填用户名/密码 → 提交 → 等跳转到仪表盘。"""
+    page.goto(BASE + '/admin/login', wait_until='networkidle')
+    page.fill('input[placeholder="用户名"]', ADMIN_USER)
+    page.fill('input[placeholder="密码"]', ADMIN_PASS)
+    page.locator('button.submit').click()
+    page.wait_for_url(re.compile(r'/admin/(dashboard|short-urls)'), timeout=20000)
+    page.wait_for_load_state('networkidle')
+
+
+def create_admin_link(page, target):
+    """在管理台短链页新建一条短链，返回 {uid, short_url}（从接口响应里取）。"""
+    page.goto(BASE + '/admin/short-urls', wait_until='networkidle')
+    page.wait_for_selector('.app-page__head', timeout=15000)
+    with page.expect_response(lambda r: '/admin/api/short-urls' in r.url and r.request.method == 'POST', timeout=20000) as resp_info:
+        page.locator('.app-page__head button', has_text='新建').first.click()
+        page.wait_for_selector('.el-dialog', timeout=10000)
+        page.fill('.el-dialog input[placeholder*="very/long/path"]', target)
+        page.locator('.el-dialog__footer button', has_text='创建短链').click()
+    resp = resp_info.value
+    body = resp.json() if resp.status == 200 else {}
+    data = body.get('data') or {}
+    return {'uid': data.get('uid') or data.get('code') or '', 'short_url': data.get('short_url') or '', 'status': resp.status, 'raw': body}
+
+
+def goto_member_tab(page, text):
+    page.locator('.member-tab', has_text=text).click()
+    page.wait_for_timeout(600)
+
+
+with sync_playwright() as p:
+    launch_args = {'headless': True, 'args': ['--no-sandbox', '--disable-dev-shm-usage']}
+    if CHROME:
+        launch_args['executable_path'] = CHROME
+    browser = p.chromium.launch(**launch_args)
+
+    # ============================================================
+    # 1. 管理台：登录 → 创建短链 → 列表可见 → 跳转生效
+    # ============================================================
+    ctx = browser.new_context(viewport={'width': 1440, 'height': 1000})
+    ctx.add_init_script(CSP_WATCH)
+    page = ctx.new_page()
+    watch(page, 'admin')
+
+    page.goto(BASE + '/admin/login', wait_until='networkidle')
+    check('管理台: 登录页可用（真实 nginx 下 SPA 入口 200）', page.locator('input[placeholder="用户名"]').count() == 1, page.url)
+
+    login_admin(page)
+    check('管理台: 管理员登录成功并进入仪表盘', '/admin/dashboard' in page.url, page.url)
+    check('管理台: 登录后 /auth/me 会话生效（侧栏显示用户名）',
+          bool(page.locator('.layout__aside').inner_text().strip()), page.locator('.layout__aside').inner_text()[:80])
+
+    admin_target = f'https://example.com/e2e-admin-{SUFFIX}'
+    created = create_admin_link(page, admin_target)
+    admin_uid = created['uid']
+    check('管理台: 创建短链接口 200 且返回短码', created['status'] == 200 and bool(admin_uid), f"{created['status']} {created['raw']}")
+    if admin_uid:
+        # 列表可见：按新建的短码搜索，行里出现该短码
+        page.goto(BASE + '/admin/short-urls', wait_until='networkidle')
+        page.fill('.app-toolbar input[placeholder*="搜索短码"]', admin_uid)
+        page.locator('.app-toolbar button', has_text='查询').click()
+        page.wait_for_timeout(900)
+        list_text = page.locator('.app-table-wrap').inner_text() if page.locator('.app-table-wrap').count() else ''
+        check('管理台: 新建短链在列表中可见', admin_uid in list_text, list_text[:160])
+        # 跳转生效：不是 /admin/api 接口断言，而是浏览器真跟一次 302
+        resp = page.request.get(f'{BASE}/{admin_uid}', max_redirects=0)
+        loc = resp.headers.get('location', '')
+        check('管理台: 短链跳转生效（302 -> 目标地址）', resp.status in (301, 302) and loc == admin_target, f'{resp.status} {loc}')
+    else:
+        skip('管理台: 列表可见与跳转断言', '未创建出短链')
+
+    # 真实响应头：收紧后的 CSP 与关键安全头在位
+    hdr = page.request.get(BASE + '/admin/login')
+    headers = {k.lower(): v for k, v in hdr.headers.items()}
+    csp = headers.get('content-security-policy', '')
+    check('响应头: CSP 存在且 script-src 为 self', "script-src 'self'" in csp, csp[:160])
+    check('响应头: CSP 无 style-src unsafe-inline', "style-src" in csp and "'unsafe-inline'" not in csp.split('style-src')[1].split(';')[0], csp[:200])
+    check('响应头: 关键安全头齐全（nosniff / SAMEORIGIN / Referrer-Policy）',
+          headers.get('x-content-type-options') == 'nosniff'
+          and headers.get('x-frame-options', '').upper() == 'SAMEORIGIN'
+          and bool(headers.get('referrer-policy')), str({k: headers.get(k) for k in ('x-content-type-options', 'x-frame-options', 'referrer-policy')}))
+    viol = sorted(set(page.evaluate('window.__cspViolations || []')))
+    check('CSP: 管理台真实页面无 style/script 违规', not viol, str(viol[:5]))
+
+    # ============================================================
+    # 2. 会员端：注册 → 登录 → 会员中心 → 建链 / 概览
+    # ============================================================
+    mctx = browser.new_context(viewport={'width': 1280, 'height': 1000})
+    mctx.add_init_script(CSP_WATCH)
+    mp = mctx.new_page()
+    watch(mp, 'member')
+
+    username = ('e2e' + SUFFIX)[:24]
+    email = f'{username}@example.com'
+    password = 'Passw0rd!' + SUFFIX[:4]
+
+    mp.goto(BASE + '/member/login', wait_until='networkidle')
+    check('会员端: 登录页可用', mp.locator('.login-card').count() == 1, mp.url)
+
+    # 注册：切到「注册」页签 → 填三个字段 → 勾选同意 → 提交
+    mp.locator('.el-tabs__item', has_text='注册').click()
+    mp.wait_for_timeout(300)
+    mp.fill('input[placeholder="用户名"]', username)
+    mp.fill('input[placeholder="邮箱"]', email)
+    mp.fill('input[placeholder="密码"]', password)
+    # 点 .el-checkbox__input 而不是整个 .el-checkbox：后者的文字里嵌着
+    # 《用户协议》《隐私政策》两个链接，点在中心会落到链接上（新开标签页），
+    # 复选框根本没勾上，提交时报「请先阅读并同意…」。
+    mp.locator('.el-checkbox__input').first.click()
+    mp.locator('button.submit').click()
+    mp.wait_for_url(re.compile(r'/member/(?!login)'), timeout=20000)
+    mp.wait_for_load_state('networkidle')
+    mp.wait_for_timeout(800)
+    check('会员端: 注册成功并自动登录进入会员中心', '/member/login' not in mp.url, mp.url)
+    check('会员端: 概览页渲染 3 个指标卡', mp.locator('.summary-card').count() == 3, str(mp.locator('.summary-card').count()))
+
+    member_target = f'https://example.com/e2e-member-{SUFFIX}'
+    mp.fill('.create-row input[placeholder="粘贴长网址"]', member_target)
+    mp.fill('.create-row input[placeholder="标题（可选）"]', 'E2E ' + SUFFIX)
+    with mp.expect_response(lambda r: '/member/api/links' in r.url and r.request.method == 'POST', timeout=20000) as mresp_info:
+        mp.locator('.create-row button.el-button--primary', has_text='创建').click()
+    mbody = mresp_info.value.json() if mresp_info.value.status == 200 else {}
+    mdata = mbody.get('data') or {}
+    member_uid = mdata.get('uid') or ''
+    check('会员端: 创建短链成功并展示短链', bool(member_uid) and mp.locator('.create-result').count() == 1,
+          f"{mresp_info.value.status} {mbody}")
+    if mp.locator('.el-dialog__footer button').count():
+        mp.locator('.el-dialog__footer button', has_text='关闭').last.click()
+        mp.wait_for_timeout(300)
+
+    goto_member_tab(mp, '我的短链')
+    mt = mp.locator('.desktop-table').inner_text() if mp.locator('.desktop-table').count() else ''
+    check('会员端: 新建短链出现在我的短链列表', bool(member_uid) and member_uid in mt, mt[:160])
+    goto_member_tab(mp, '数据中心')
+    mp.wait_for_timeout(900)
+    # 新会员还没有点击数据：趋势图区显示空状态（.trend-col 为 0 是正常的），
+    # 关键断言是「页面没被 null 数组打崩、KPI 正常渲染」——
+    # 这里曾真实抓到一个缺陷：/member/api/overview 空数据时返回 null 数组，
+    # 前端 overview.trend.length 直接 TypeError 把整个标签页打成白屏。
+    mp.locator('.data-kpi').first.wait_for(state='visible', timeout=15000)
+    data_center_ok = mp.locator('.data-kpi').count() == 3 and mp.locator('.member-shell').count() == 1
+    check('会员端: 数据中心渲染 KPI 卡（空数据不崩，趋势区走空状态）',
+          data_center_ok and (mp.locator('.trend-col').count() >= 1 or mp.locator('.data-block .el-empty').count() >= 1),
+          f"kpi={mp.locator('.data-kpi').count()} trend={mp.locator('.trend-col').count()}")
+    goto_member_tab(mp, '账户设置')
+    check('会员端: 账户设置渲染', mp.locator('.account-item').count() >= 1, str(mp.locator('.account-item').count()))
+
+    if member_uid:
+        r = mp.request.get(f'{BASE}/{member_uid}', max_redirects=0)
+        check('会员端: 会员创建的短链跳转生效', r.status in (301, 302) and r.headers.get('location', '') == member_target,
+              f"{r.status} {r.headers.get('location','')}")
+
+    # 退出后用同一个账号再登录一次（验证真实登录路径，而不只是注册自动登录）
+    mp.locator('button', has_text='退出').first.click()
+    mp.wait_for_url(re.compile(r'/member/login'), timeout=15000)
+    mp.wait_for_timeout(300)
+    mp.fill('input[placeholder="用户名"]', username)
+    mp.fill('input[placeholder="密码"]', password)
+    mp.locator('button.submit').click()
+    mp.wait_for_url(re.compile(r'/member/(?!login)'), timeout=20000)
+    mp.wait_for_timeout(700)
+    check('会员端: 退出后重新登录成功', '/member/login' not in mp.url, mp.url)
+
+    viol = sorted(set(mp.evaluate('window.__cspViolations || []')))
+    check('CSP: 会员端真实页面无 style/script 违规', not viol, str(viol[:5]))
+
+    # ============================================================
+    # 3. 举报表单：提交 → 拿到查询编号 → 查询到状态
+    # ============================================================
+    rctx = browser.new_context(viewport={'width': 1280, 'height': 1000})
+    rctx.add_init_script(CSP_WATCH)
+    rp = rctx.new_page()
+    watch(rp, 'report')
+    rp.goto(BASE + '/report.html', wait_until='networkidle')
+    check('举报页: static report.html 可访问且含表单', rp.locator('#report-target').count() == 1)
+
+    # 举报对象必须是真实存在的短码（否则 report.php 返回 10026），用刚建的管理台短码
+    reported_uid = admin_uid or member_uid
+    if reported_uid:
+        rp.fill('#report-target', reported_uid)
+        rp.select_option('#report-reason', '诈骗钓鱼')
+        rp.fill('#report-detail', f'E2E 自动化举报 {SUFFIX}')
+        rp.fill('#report-contact', 'e2e@example.com')
+        rp.locator('.report-form button[type=submit]').first.click()
+        rp.wait_for_load_state('domcontentloaded')
+        page_text = rp.locator('body').inner_text()
+        ticket_match = re.search(r'([A-Z0-9]{12,20})', page_text)
+        check('举报页: 提交成功页返回处理说明', '举报' in page_text, page_text[:160])
+        ticket = ''
+        m = re.search(r'查询编号[：:]\s*([A-Z0-9]{8,32})', page_text)
+        if m:
+            ticket = m.group(1)
+        check('举报页: 提交后返回查询编号', bool(ticket), page_text[:200])
+        if ticket:
+            q = rp.request.get(f'{BASE}/report.php?ticket={ticket}&format=json')
+            qbody = {}
+            try:
+                qbody = q.json()
+            except Exception:
+                qbody = {}
+            check('举报页: 凭查询编号可查到处理状态', q.status == 200 and qbody.get('result') == 1 and bool((qbody.get('data') or {}).get('status')),
+                  f'{q.status} {qbody}')
+        # 未带编号的 GET 应回到表单页
+        rp.goto(BASE + '/report.php', wait_until='domcontentloaded')
+        check('举报页: GET /report.php 回到说明与表单页', 'report' in rp.url.lower() and rp.locator('form').count() >= 1, rp.url)
+        viol = sorted(set(rp.evaluate('window.__cspViolations || []')))
+        check('CSP: 举报页无 style/script 违规', not viol, str(viol[:5]))
+    else:
+        skip('举报提交与查询', '没有可用于举报的真实短码')
+
+    rctx.close()
+    mctx.close()
+    ctx.close()
+    browser.close()
+
+print('\nSUMMARY passed=%d failed=%d' % (passed, failed))
+if failures:
+    print('FAILURES:')
+    for f in failures:
+        print(' -', f)
+print('CONSOLE_ERRORS', console_errors)
+if failed or console_errors:
+    raise SystemExit(1)

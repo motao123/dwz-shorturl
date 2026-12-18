@@ -500,7 +500,19 @@ func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview,
 	if days != 30 {
 		days = 7
 	}
-	res := &MemberOverview{Days: days}
+	// 每个切片都先初始化为空切片而不是 nil：Go 的 nil 切片序列化成 JSON 的
+	// `null`，前端 `overview.trend.length` / `v-for="p in overview.trend"` 会直接
+	// TypeError 把整个数据中心页面打成白屏（数据为空的新会员必现）。
+	// 契约上这些字段是「数组」，空的时候必须是 []。
+	res := &MemberOverview{
+		Days:          days,
+		Trend:         []MemberTrendPoint{},
+		Top:           []MemberTopLink{},
+		ReferrerTypes: []MemberDevice{},
+		Devices:       []MemberDevice{},
+		Browsers:      []MemberDevice{},
+		Countries:     []MemberDevice{},
+	}
 	if s.db == nil {
 		return res, nil
 	}

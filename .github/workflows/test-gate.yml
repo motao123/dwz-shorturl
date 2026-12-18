@@ -110,7 +110,51 @@ jobs:
           python3 -m pip install --user playwright
           python3 -m playwright install --with-deps chromium
       - name: 浏览器回归（管理台 + 会员端，含移动端/无障碍断言）
+        # 含 P3-4 的 axe 无障碍扫描（critical/serious 违规必须为 0），
+        # 依赖 frontend/node_modules/axe-core（离线 devDependency，不拉 CDN）。
         run: python3 tests/ui/browser_regression.py
+
+  # ---------- Lighthouse 质量门禁（P3-4）----------
+  # 独立成 job：它要和上面的前端构建产物共用同一份 dist，但依赖（lighthouse）
+  # 装在 tests/lighthouse 下，与 frontend 的依赖与 npm audit 隔离。
+  # accessibility / best-practices 是硬门禁，performance / seo 只做观察阈值。
+  lighthouse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            tests/lighthouse/package-lock.json
+      - name: 构建前端产物
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: 安装 Lighthouse 依赖
+        working-directory: tests/lighthouse
+        run: npm ci --no-audit --no-fund
+      - name: Lighthouse 门禁（accessibility / best-practices）
+        # Lighthouse 需要 Chromium：用 Playwright 预装的那一份，通过 CHROME_PATH 指过去。
+        run: |
+          python3 -m pip install --user playwright
+          python3 -m playwright install --with-deps chromium
+          # 用一行 python 取 Playwright 预装的 Chromium 路径（多行 python 会破坏
+          # 这个 run 块的 YAML 缩进，别改成 heredoc / 多行）。
+          CHROME_PATH=$(python3 -c "from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()")
+          export CHROME_PATH
+          test -x "$CHROME_PATH"
+          node tests/lighthouse/quality-gate.mjs
+      - name: 上传 Lighthouse 摘要
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-summary
+          path: /tmp/lighthouse-*.json
+          if-no-files-found: ignore
 
   # ---------- 部署脚本与清单门禁 ----------
   deploy-gate:

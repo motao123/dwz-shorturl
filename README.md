@@ -427,13 +427,49 @@ BASE_URL=http://localhost:8088 ADMIN_PASSWORD='你的密码' bash deploy/smoke_t
 
 冒烟覆盖（39 项）：健康检查、登录与 HttpOnly Cookie、`/auth/me`、权限种子、建链、Go/PHP 双路径跳转（含 `/r/:code`）、深度扫描与审计清理任务、统计 CSV 导出（含 BOM）、手动验证邮箱路由、首页、SPA 入口 `Cache-Control: no-cache`、安全响应头齐全、HTTP 不发送 HSTS、API `no-store` 与 nginx 请求编号、CSP 无 `unsafe-inline`（`style-src` 仅带品牌页样式 hash、`script-src 'self'`、`object-src 'none'`）。`deploy/e2e.sh` 还会运行 `deploy/selfcheck.sh` 与两套 HTTP 级集成测试：`tests/integration/f1_f4_test.py`（61 项）经 nginx + PHP + Go 验证游客短链认领令牌、密码短链解锁跳转、全新部署 Webhook 建表列与内网目标拦截、同秒登录不被会话水位线误杀、反代下 Cookie 的 Secure 判定、CSV 导出防公式注入、API Key/Webhook 更新类操作的权限粒度、生效时间（403）与最大访问次数/一次性（410，双路径共享原子计数、清除恢复、参数校验）；`tests/integration/php_entry_test.py`（130 项）直接打 PHP 前台五个入口（`member.php` / `api.php` / `batch.php` / `do.php` / `report.php`），覆盖会话 Cookie 属性、CSRF 与限流、注册/登录/改密/改邮箱/注销、游客认领令牌只随首次创建返回且仅以哈希落库、密码短链双路径解锁与 Cookie 互通、过期/禁用/删除双路径一致（统一 410）、批量去重与超限报错、注销联动停用短链并即时失效跳转缓存、违法举报校验/入库/去重/蜜罐/限流及管理端可见、PHP 与 Go 错误页展示与响应头一致的请求编号、PHP `api.php` 建链的生效时间/最大访问次数落库与双路径执行。test-gate 里另有一道 `deploy/ci_migrate_drill.sh`：起空库跑**真实的** `cmd/migrate`（顺序由迁移注册表决定，不是写死的手工 import），再断言那些「顺序错了就会被静默跳过」的列与权限点确实存在。`deploy/e2e.sh` 使用独立项目名与端口（默认 18088），不影响正在运行的实例。
 
-浏览器回归在 `tests/ui/browser_regression.py`（99 项，Playwright + mock API，覆盖管理台、会员端、暗色主题、监控版本与更新卡、用户/域名/注册用户/系统配置/统计/监控与角色/API Key/Webhook/审计/短链/违规审查移动端卡片、无障碍基础断言，以及**在收紧后的 CSP 响应头下**跑完整流程并断言零 style/script 违规）：
+浏览器回归在 `tests/ui/browser_regression.py`（112 项，Playwright + mock API，覆盖管理台、会员端、暗色主题、监控版本与更新卡、用户/域名/注册用户/系统配置/统计/监控与角色/API Key/Webhook/审计/短链/违规审查移动端卡片、无障碍基础断言，**axe 无障碍扫描**（P3-4），以及**在收紧后的 CSP 响应头下**跑完整流程并断言零 style/script 违规）：
 
 ```bash
-cd frontend && npm run build && cd ..
+cd frontend && npm ci && npm run build && cd ..
 python3 -m pip install playwright && python3 -m playwright install chromium
 python3 tests/ui/browser_regression.py
 ```
+
+### 无障碍（axe）与 Lighthouse 门禁（P3-4）
+
+**axe**：`browser_regression.py` 末尾的「axe 无障碍扫描」段落对管理台（登录 / 仪表盘 / 短链列表 / 注册用户 / 系统配置 / 系统监控）与会员端（登录 / 概览 / 账户设置）共 11 个页面状态（含暗色模式）注入 `axe-core` 并断言 **critical + serious 违规节点为 0**。`axe-core` 来自 `frontend` 的 devDependency（`frontend/node_modules/axe-core/axe.min.js`，随 `package-lock.json` 锁版本），**不依赖外网 CDN**；注入走 `page.evaluate`（不是 `add_script_tag`），因此不会在严格 CSP 下产生一条内联脚本违规。豁免清单 `AXE_EXEMPTIONS` 为空且只允许 moderate/minor 级别，登记时必须写「原因 + 数量上限」，超出上限同样判失败。
+
+**Lighthouse**：`tests/lighthouse/quality-gate.mjs` 对构建产物（`frontend/dist`）起本地静态服务（`tests/lighthouse/static-server.mjs`，与浏览器回归同一套 SPA 路由语义、API 路径一律 401 而不是回落 index.html），用 `lighthouse` 检查管理台登录页 / 管理台仪表盘 / 会员端登录页：
+
+| 类别 | 阈值 | 性质 |
+|------|------|------|
+| `accessibility` | ≥ 95 | 硬门禁（与 P3-3/P3-4 直接相关） |
+| `best-practices` | ≥ 93 | 硬门禁 |
+| `performance` | ≥ 70 | 观察阈值：静态站点，只防断崖式劣化，不卡 90+ |
+| `seo` | ≥ 80 | 观察阈值 |
+
+```bash
+cd frontend && npm run build && cd ..
+cd tests/lighthouse && npm ci && cd ../..
+# CHROME_PATH 不设时会自动探测（Playwright 预装目录 → PATH 上的 chrome/chromium）
+CHROME_PATH=/usr/bin/chromium node tests/lighthouse/quality-gate.mjs
+# 可选：LH_REPORT_DIR=/tmp/lh LH_SUMMARY_FILE=/tmp/lh-summary.json 落盘完整报告与摘要
+# 可选：LH_MIN_ACCESSIBILITY=98 覆盖阈值；LH_REPORT_DIR 之外的变量见脚本头部注释
+```
+
+门禁跑在**真实浏览器**里，不是静态检查：本轮它抓到并修掉的问题包括 Element Plus 的 `:root` 默认调色板盖回设计令牌（运行时按钮取到 `#409eff`、白字对比度只有 2.78:1，管理台 `--el-color-primary` 明明写了 `var(--dwz-petrol)`）、会员端登录页整页没有 `<main>` 地标、登录页页脚 10px 说明文字用 `#9cb1b6`（2.2:1）。
+
+> 环境缺 Node 依赖或缺 Chromium 时，`quality-gate.mjs` 以 **exit 2** 退出并打印该装什么 —— 它不会「静默通过」。两个 CI 平台都把这一步排成独立 job/stage，所以缺环境是红灯而不是绿。
+
+**真实后端 Playwright E2E**（`tests/e2e/real_backend_e2e.py`，26 项）：与上面两份 mock/静态回归不同，这份跑在**真实运行的 Compose 栈**上（nginx + PHP + Go + MySQL + Redis），`BASE_URL` 指向它即可：
+
+```bash
+BASE_URL=http://localhost:18088 ADMIN_PASSWORD=<管理员密码> \
+  python3 tests/e2e/real_backend_e2e.py
+# 已内置在 deploy/e2e.sh 末尾（真栈起好后自动跑）；要跳过设 E2E_SKIP_BROWSER=1
+```
+
+覆盖：管理台登录 → 创建短链 → 列表可见 → 短链跳转生效（真跟一次 302）→ 收紧后 CSP/安全响应头在位 → 会员注册/登录 → 会员中心概览 → 创建短链 → 数据中心（空数据不崩）→ 账户设置 → 退出再登录 → 举报提交拿到查询编号并自查状态 → 全程零未预期控制台错误。用户名/邮箱/目标 URL 都带时间戳 + 随机后缀，可重复运行。它在本轮真实抓到一个**只有接真后端才暴露**的缺陷：`/member/api/overview` 在会员还没有点击数据时把 `trend`/`top`/… 序列化成 `null`（Go 的 nil 切片），会员端数据中心 `overview.trend.length` 直接 TypeError 白屏 —— 已在 `backend/internal/service/member_api.go` 的构造点初始化成空切片，并补 `TestMemberOverviewEmptyFieldsAreArraysNotNull` 锁住 JSON 形状。
 
 CSP 已收紧为 `style-src 'self' 'sha256-<assets/brand.css 的哈希>'`（无 `unsafe-inline`）：品牌页（短链错误页 / 密码页 / 举报结果页 / 404）的样式统一来自 `assets/brand.css`，Go 侧 `go:embed` 同一份文本、PHP 侧 `brand_page_css()` 读取同一文件、nginx 以该内容 sha256 作唯一内联白名单；管理台与会员中心不做内联样式（Vue/Element Plus 的动态尺寸走 CSSOM，不受 CSP 限制）。改 `assets/brand.css` 后运行 `php migrations/build_assets.php` 同步 Go 副本，并同步 `deploy/docker/web/nginx.conf` 的 hash（Go/PHP 两侧测试会拦住漂移）。
 
@@ -514,8 +550,8 @@ cd backend && go build -o migrate ./cmd/migrate && ./migrate -status
 
 | 工作流 | 触发 | 作用 |
 |--------|------|------|
-| `test-gate.yml` | push `master` / PR | Go vet/单测 + `govulncheck`、`openapi.json` 一致性、PHP 8.2 全量语法、前端单测/构建 + `npm audit` + Playwright 浏览器回归（管理台 + 会员端）、部署脚本与清单门禁 |
-| `e2e.yml` | 手动 / 每日夜间 / tag `v*` | 在带 Docker 的 runner 上执行 `deploy/e2e.sh`：整栈启动、冒烟与集成测试 |
+| `test-gate.yml` | push `master` / PR | Go vet/单测 + `govulncheck`、`openapi.json` 一致性、PHP 8.2 全量语法、前端单测/构建 + `npm audit` + Playwright 浏览器回归（管理台 + 会员端，含 **axe 无障碍扫描**）、**Lighthouse 质量门禁**（`lighthouse` job）、部署脚本与清单门禁 |
+| `e2e.yml` | 手动 / 每日夜间 / tag `v*` | 在带 Docker 的 runner 上执行 `deploy/e2e.sh`：整栈启动、冒烟与集成测试，末尾跑**真实后端 Playwright E2E**（`tests/e2e/real_backend_e2e.py`） |
 | `pages.yml` | push 到 `site/` 或手动 | 构建宣传站并发布到 GitHub Pages |
 
 > 首次启用：仓库 **Settings → Pages → Source 选择 "GitHub Actions"**，之后每次 push `site/` 目录修改都会自动重新发布。
@@ -525,6 +561,9 @@ cd backend && go build -o migrate ./cmd/migrate && ./migrate -status
 | 流水线 | 触发 | 作用 |
 |--------|------|------|
 | `dependency-risk-check` | PR | **增量**依赖风险门禁：只拦本次 PR 新引入的 High/Critical 漏洞与高风险 License，存量告警不阻断 |
+| `test-gate` | PR / push `master` | Go / PHP / 前端单测与构建、部署脚本与清单门禁，以及 P3-4 的**浏览器回归（含 axe）**与 **Lighthouse 质量门禁**两个独立 stage |
+
+> P3-4 新增的两个 stage 用 Playwright 官方镜像（`mcr.microsoft.com/playwright/python` 与 `.../playwright`），**镜像自带 Python Playwright 与版本匹配的 Chromium**，不在 CI 里现装浏览器。CNB 的 test-gate 流水线里 Go/PHP/前端/回归/Lighthouse 各 stage 共享同一份工作区，所以浏览器回归与 Lighthouse 直接复用前端 stage 产出的 `frontend/dist`（以及前端 stage `npm ci` 装好的 `axe-core`）。
 
 配套机制：
 

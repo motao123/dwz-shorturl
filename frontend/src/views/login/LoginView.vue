@@ -455,7 +455,9 @@ async function handleLogin() {
   text-align: center;
   font-size: 10px;
   letter-spacing: 0.12em;
-  color: #9cb1b6;
+  /* 10px 的页脚说明文字：原先 #9cb1b6 在浅底上只有 2.2:1（Lighthouse
+     color-contrast 判红），换成 --dwz-text-dim（#667085，4.8:1）。 */
+  color: var(--dwz-text-dim);
 }
 
 /* 小屏：隐藏品牌侧 */

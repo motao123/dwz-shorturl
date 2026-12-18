@@ -281,6 +281,7 @@ onMounted(() => loadData(false))
         <el-select
           v-model="query.status"
           placeholder="状态"
+          aria-label="按状态筛选"
           clearable
           class="toolbar-select"
           @change="() => { query.page = 1; loadData() }"

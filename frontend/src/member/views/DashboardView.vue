@@ -1141,13 +1141,13 @@ onMounted(async () => {
               @keyup.enter="handleSearch"
               @clear="handleSearch"
             />
-            <el-select v-model="statusFilter" placeholder="状态" clearable class="status-select" @change="handleSearch">
+            <el-select v-model="statusFilter" placeholder="状态" aria-label="按状态筛选" clearable class="status-select" @change="handleSearch">
               <el-option label="有效" value="active" />
               <el-option label="即将过期" value="expiring" />
               <el-option label="已过期" value="expired" />
               <el-option label="已禁用" value="disabled" />
             </el-select>
-            <el-input v-model="groupFilter" placeholder="分组筛选" clearable class="group-filter-input" @keyup.enter="handleSearch" @clear="handleSearch" />
+            <el-input v-model="groupFilter" placeholder="分组筛选" aria-label="按分组筛选" clearable class="group-filter-input" @keyup.enter="handleSearch" @clear="handleSearch" />
             <el-button type="primary" @click="handleSearch">搜索</el-button>
             <el-button type="warning" plain @click="handleRenewExpiring">一键续期</el-button>
             <el-button @click="handleExport">导出 CSV</el-button>
@@ -1284,9 +1284,26 @@ onMounted(async () => {
             <h2>数据中心</h2>
             <p class="card-desc">本人全部短链的点击趋势、来源与地域分布</p>
           </div>
-          <div class="data-range" role="tablist" aria-label="统计周期">
-            <button type="button" class="range-btn" :class="{ on: overviewDays === 7 }" @click="switchOverviewDays(7)">近 7 天</button>
-            <button type="button" class="range-btn" :class="{ on: overviewDays === 30 }" @click="switchOverviewDays(30)">近 30 天</button>
+          <!-- 这里是二选一的时间范围按钮组，不是 tab 面板（没有 tabpanel 对应），
+               标成 role=tablist 会被 axe 判 aria-required-children；用 radiogroup
+               如实表达「一组互斥选项」的语义。 -->
+          <div class="data-range" role="radiogroup" aria-label="统计周期">
+            <button
+              type="button"
+              class="range-btn"
+              role="radio"
+              :aria-checked="overviewDays === 7"
+              :class="{ on: overviewDays === 7 }"
+              @click="switchOverviewDays(7)"
+            >近 7 天</button>
+            <button
+              type="button"
+              class="range-btn"
+              role="radio"
+              :aria-checked="overviewDays === 30"
+              :class="{ on: overviewDays === 30 }"
+              @click="switchOverviewDays(30)"
+            >近 30 天</button>
           </div>
         </div>
         <div v-if="overviewLoading && !overview" class="data-loading">加载中…</div>

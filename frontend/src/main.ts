@@ -8,6 +8,8 @@ import '@/styles/element-services.scss'
 import 'nprogress/nprogress.css'
 import '@/styles/index.scss'
 
+import { installElementPlusA11yFallback } from '@/utils/a11y'
+
 import App from './App.vue'
 import router from './router'
 import { initTheme } from '@/stores/theme'
@@ -22,5 +24,7 @@ const app = createApp(App)
 // 中文 locale 由 App.vue 的 ElConfigProvider 注入。
 app.use(createPinia())
 app.use(router)
+
+installElementPlusA11yFallback()
 
 app.mount('#app')

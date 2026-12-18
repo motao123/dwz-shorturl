@@ -471,6 +471,7 @@ function formatExpire(row: ShortUrl): string {
         <el-input
           v-model="keyword"
           placeholder="搜索短码 / URL / 标题"
+          aria-label="搜索短码 / URL / 标题"
           :prefix-icon="Search"
           clearable
           class="u-w-250"
@@ -480,6 +481,7 @@ function formatExpire(row: ShortUrl): string {
         <el-select
           v-model="statusFilter"
           placeholder="状态"
+          aria-label="按状态筛选"
           clearable
           class="u-w-120"
           @change="handleSearch"
@@ -491,6 +493,7 @@ function formatExpire(row: ShortUrl): string {
         <el-select
           v-model="categoryFilter"
           placeholder="分组"
+          aria-label="按分组筛选"
           clearable
           class="u-w-140"
           @change="handleSearch"
@@ -500,6 +503,7 @@ function formatExpire(row: ShortUrl): string {
         <el-select
           v-model="domainFilter"
           placeholder="域名"
+          aria-label="按域名筛选"
           clearable
           class="u-w-160"
           @change="handleSearch"
@@ -752,13 +756,13 @@ function formatExpire(row: ShortUrl): string {
     <el-dialog v-model="batchEditVisible" title="批量修改短链" width="420px" :close-on-click-modal="false">
       <el-form label-position="top">
         <el-form-item label="状态（不修改请留空）">
-          <el-select v-model="batchStatus" placeholder="不修改" clearable class="u-w-full">
+          <el-select v-model="batchStatus" placeholder="不修改" aria-label="批量修改状态" clearable class="u-w-full">
             <el-option label="启用" :value="1" />
             <el-option label="禁用" :value="0" />
           </el-select>
         </el-form-item>
         <el-form-item label="有效期（不修改请选 0）">
-          <el-select v-model="batchExpire" class="u-w-full">
+          <el-select v-model="batchExpire" aria-label="批量修改有效期" class="u-w-full">
             <el-option label="不修改" :value="0" />
             <el-option label="永久有效" :value="-1" />
             <el-option label="7 天" :value="7" />

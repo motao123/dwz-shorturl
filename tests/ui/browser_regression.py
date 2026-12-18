@@ -442,6 +442,91 @@ document.addEventListener('securitypolicyviolation', e => {
 }, true);
 """
 
+# ============================================================
+# P3-4：axe 无障碍检查
+#
+# axe-core 走前端 devDependency（frontend/node_modules/axe-core/axe.min.js）而不是
+# 外网 CDN —— CI / 本地离线都能复现同一份规则集，规则版本随 package-lock 锁定。
+# 判定口径：只把 critical / serious 当失败（moderate / minor 只打印，
+# 见下方 AXE_EXEMPTIONS 的实现原因），并要求它们在关键页面为 0。
+# ============================================================
+AXE_PATH = os.path.join(REPO, 'frontend', 'node_modules', 'axe-core', 'axe.min.js')
+if not os.path.isfile(AXE_PATH):
+    raise SystemExit(f'axe-core 未安装：{AXE_PATH}（先运行 cd frontend && npm ci）')
+AXE_SRC = open(AXE_PATH, encoding='utf-8').read()
+
+# 豁免清单：rule id -> (允许的最大节点数, 原因)。
+# 故意只允许 moderate/minor 级别的规则；critical/serious 一律不允许豁免，
+# 出现即失败（下面的断言会单独断言「critical/serious 计数为 0」）。
+# 空字典 = 当前没有任何豁免；新增豁免必须写清原因与上限，不能只写「先放过」。
+AXE_EXEMPTIONS: dict[str, tuple[int, str]] = {}
+
+AXE_RUN_JS = """async (tags) => {
+  if (typeof axe === 'undefined') return { error: 'axe-core 未注入' };
+  const res = await axe.run(document, {
+    resultTypes: ['violations'],
+    runOnly: { type: 'tag', values: tags }
+  });
+  return {
+    violations: res.violations.map(v => ({
+      id: v.id, impact: v.impact, help: v.help,
+      nodes: v.nodes.map(n => ({
+        target: (n.target || []).join(' '),
+        html: (n.html || '').slice(0, 140),
+        summary: (n.any || []).map(a => a.message).join(' | ').slice(0, 240)
+      }))
+    }))
+  };
+}"""
+
+AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+
+
+def axe_load(page):
+    """把 axe-core 注入当前页面（离线，来自 frontend/node_modules）。
+
+    用 page.evaluate 而不是 add_script_tag：后者会插入 <script>，
+    本回归开着严格 CSP（script-src 'self'），内联脚本会被拦成一条控制台错误。
+    """
+    page.evaluate(AXE_SRC)
+
+
+def axe_scan(page):
+    """在当前页面跑 axe，返回 (blocking, exempted)。
+
+    blocking: 未豁免的 critical/serious 违规节点数（断言必须为 0）
+    exempted: 已按 AXE_EXEMPTIONS 放行的 moderate/minor 节点数（超上限仍算 blocking）
+    """
+    result = page.evaluate(AXE_RUN_JS, AXE_TAGS)
+    if result.get('error'):
+        raise RuntimeError(result['error'])
+    blocking = []
+    exempted = []
+    for v in result['violations']:
+        impact = v.get('impact') or 'minor'
+        rule = v['id']
+        nodes = v['nodes']
+        if impact in ('critical', 'serious'):
+            blocking.append((rule, impact, len(nodes), nodes[:2]))
+            continue
+        cap, reason = AXE_EXEMPTIONS.get(rule, (0, '未登记豁免'))
+        if len(nodes) > cap:
+            blocking.append((f'{rule}(豁免上限 {cap})', impact, len(nodes), nodes[:2]))
+        else:
+            exempted.append((rule, len(nodes), reason))
+    return blocking, exempted
+
+
+def axe_check(page, label):
+    """跑一次 axe 并断言：critical/serious 为 0，豁免项不超上限。"""
+    blocking, exempted = axe_scan(page)
+    detail = '; '.join(f'{r} [{i}] n={n} {ns[0]["target"] if ns else ""}' for r, i, n, ns in blocking)
+    check(f'无障碍(axe)-{label}: critical/serious 违规为 0', not blocking, detail)
+    for rule, n, reason in exempted:
+        check(f'无障碍(axe)-{label}: 豁免 {rule} 不超上限（{n} 项，{reason}）', True)
+    return blocking
+
+
 errors = []
 with sync_playwright() as p:
     launch_kwargs = {'headless': True, 'args': ['--no-sandbox']}
@@ -873,6 +958,83 @@ with sync_playwright() as p:
     mem_viol = sorted(set(mm.evaluate('window.__cspViolations || []')))
     check('会员端-CSP: 严格 CSP 下无 style/script 违规', not mem_viol, str(mem_viol[:5]))
     ctx.close()
+
+    # ============================================================
+    # P3-4: axe 无障碍扫描（管理台关键页 + 会员端关键页）
+    #
+    # 复用上面的静态服务与 API mock：页面、状态与前面的交互回归完全一致，
+    # 断言口径是「critical / serious 违规节点数为 0」（moderate 只登记豁免）。
+    # ============================================================
+    axe_ctx = browser.new_context(viewport={'width': 1440, 'height': 1000})
+    axe_ctx.add_init_script(CSP_WATCH)
+    ap = axe_ctx.new_page()
+    ap.on('console', lambda msg: errors.append('axe console: ' + msg.text) if msg.type == 'error' else None)
+    ap.on('pageerror', lambda e: errors.append('axe pageerror: ' + str(e)))
+    ap.route('**/admin/api/**', admin_route)
+
+    # 管理台登录页（未登录态）
+    ap.goto(BASE + '/admin/login', wait_until='networkidle')
+    ap.wait_for_timeout(600)
+    axe_load(ap)
+    axe_check(ap, '管理台登录页')
+
+    admin_axe_pages = [
+        ('/admin/dashboard', '管理台仪表盘'),
+        ('/admin/short-urls', '管理台短链列表'),
+        ('/admin/members', '管理台注册用户'),
+        ('/admin/configs', '管理台系统配置'),
+        ('/admin/monitor', '管理台系统监控'),
+    ]
+    for path, label in admin_axe_pages:
+        ap.goto(BASE + path, wait_until='networkidle')
+        ap.wait_for_timeout(900)
+        axe_load(ap)
+        axe_check(ap, label)
+    # 暗色模式同样要过 axe：语义色在暗底上是另一套值（如主色 #6ea0ff 配白字只有
+    # 2.58:1），亮色过不代表暗色过 —— 本轮就是这么抓到暗色主按钮与配置项类型标签的。
+    ap.locator('button[aria-label="切换主题"]').click()
+    ap.wait_for_timeout(400)
+    for path, label in [('/admin/dashboard', '管理台仪表盘（暗色）'), ('/admin/configs', '管理台系统配置（暗色）')]:
+        ap.goto(BASE + path, wait_until='networkidle')
+        ap.wait_for_timeout(700)
+        axe_load(ap)
+        axe_check(ap, label)
+    ap.locator('button[aria-label="切换主题"]').click()
+    ap.wait_for_timeout(300)
+
+    # P3-3 + P3-4：严格 CSP 下注入 axe 不应产生任何 CSP 违规
+    axe_viol = sorted(set(ap.evaluate('window.__cspViolations || []')))
+    check('管理台-CSP: 注入 axe 后仍无 style/script 违规', not axe_viol, str(axe_viol[:5]))
+    axe_ctx.close()
+
+    # 会员端（登录页 / 概览 / 账户设置）
+    mctx = browser.new_context(viewport={'width': 1280, 'height': 1000})
+    mctx.add_init_script(CSP_WATCH)
+    mx = mctx.new_page()
+    mx.on('console', lambda msg: errors.append('axe member console: ' + msg.text) if msg.type == 'error' else None)
+    mx.on('pageerror', lambda e: errors.append('axe member pageerror: ' + str(e)))
+    mx.route('**/member.php', member_route)
+    mx.route('**/member/api/**', member_route)
+    mx.route('**/admin/api/**', member_route)
+
+    # 会员登录页：先清掉会话，走未登录分支
+    mx.goto(BASE + '/member/login', wait_until='networkidle')
+    mx.wait_for_timeout(700)
+    axe_load(mx)
+    axe_check(mx, '会员端登录页')
+
+    mx.goto(BASE + '/member/', wait_until='networkidle')
+    mx.wait_for_timeout(900)
+    axe_load(mx)
+    axe_check(mx, '会员端概览')
+    mx.locator('.member-tab', has_text='账户设置').click()
+    mx.wait_for_timeout(600)
+    axe_load(mx)
+    axe_check(mx, '会员端账户设置')
+    mem_axe_viol = sorted(set(mx.evaluate('window.__cspViolations || []')))
+    check('会员端-CSP: 注入 axe 后仍无 style/script 违规', not mem_axe_viol, str(mem_axe_viol[:5]))
+    mctx.close()
+
     browser.close()
 
 srv.shutdown()

@@ -252,7 +252,7 @@ onBeforeUnmount(() => {
         type="primary"
         :icon="Refresh"
         :loading="loading"
-        aria-label="刷新系统监控数据"
+        aria-label="刷新（系统监控数据）"
         @click="handleRefresh"
       >
         刷新<span v-if="refreshing" class="dwz-silent__dot" aria-hidden="true" />
@@ -375,7 +375,7 @@ onBeforeUnmount(() => {
             type="warning"
             plain
             :loading="partitionBusy"
-            aria-label="补齐缺失的点击日志分区至目标月"
+            aria-label="补齐分区（补齐缺失的点击日志分区至目标月）"
             @click="handleEnsurePartitions"
           >
             补齐分区

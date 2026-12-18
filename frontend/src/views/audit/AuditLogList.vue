@@ -212,6 +212,7 @@ onMounted(loadAnomalies)
         <el-select
           v-model="actionFilter"
           placeholder="操作类型"
+          aria-label="按操作类型筛选"
           clearable
           filterable
           class="u-w-180"

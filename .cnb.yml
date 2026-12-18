@@ -397,6 +397,37 @@
             # 生产与开发依赖的已知漏洞门禁（当前 0；新增高危依赖会在这里被拦住）。
             npm audit
 
+        # --- 浏览器回归 + axe 无障碍门禁（P3-4）-----------------------------
+        # 复用上一阶段产出的 frontend/dist 与 frontend/node_modules/axe-core
+        # （stage 之间共享工作区），因此这里不需要再 npm ci / npm run build。
+        # 镜像用 Playwright 官方的 Python 版：自带 Python Playwright 与版本匹配的
+        # chromium / chromium-headless-shell，**不在 CI 里现装浏览器**（那会变成
+        # 每次都要下载 ~150MB 的隐性成本，也让门禁依赖外网可用性）。
+        # 断言口径：browser_regression.py 内部跑 axe（critical/serious 必须为 0）。
+        - name: 浏览器回归与 axe 无障碍门禁
+          image: mcr.microsoft.com/playwright/python:v1.63.0-noble
+          script: |
+            set -e
+            # 依赖自检：产物与 axe-core 不在就说明上一阶段没把工作区留下，
+            # 或者有人改了构建流程 —— 明确报错而不是让脚本以「缺依赖」莫名退出。
+            test -f frontend/dist/index.html || { echo "缺少 frontend/dist（前端构建阶段未产出）"; exit 1; }
+            test -f frontend/node_modules/axe-core/axe.min.js || { echo "缺少 axe-core（前端阶段未 npm ci）"; exit 1; }
+            python3 tests/ui/browser_regression.py
+
+        # --- Lighthouse 质量门禁（P3-4）-------------------------------------
+        # 用 Playwright 的 Node 版镜像：自带 Node 24 与 Chromium（/ms-playwright），
+        # Lighthouse 通过 CHROME_PATH 自动探测到它。门禁本体是
+        # tests/lighthouse/quality-gate.mjs：对构建产物起本地静态服务，断言
+        # accessibility / best-practices 不低于阈值（performance / seo 只做观察）。
+        # 依赖装在 tests/lighthouse 下，与 frontend 的依赖和 npm audit 隔离。
+        - name: Lighthouse 质量门禁
+          image: mcr.microsoft.com/playwright:v1.63.0-noble
+          script: |
+            set -e
+            test -f frontend/dist/index.html || { echo "缺少 frontend/dist（前端构建阶段未产出）"; exit 1; }
+            npm --prefix tests/lighthouse ci --no-audit --no-fund
+            node tests/lighthouse/quality-gate.mjs
+
 # 直接推送到 master（含合入后的结果）也要跑测试门禁：
 # PR 门禁只覆盖「提 PR 的路径」，直接 push 或合并后的 master 需要一个兜底，
 # 否则红灯仍然可能只存在于 master 而无人知晓。
@@ -749,6 +780,37 @@ master:
             npm run build
             # 生产与开发依赖的已知漏洞门禁（当前 0；新增高危依赖会在这里被拦住）。
             npm audit
+
+        # --- 浏览器回归 + axe 无障碍门禁（P3-4）-----------------------------
+        # 复用上一阶段产出的 frontend/dist 与 frontend/node_modules/axe-core
+        # （stage 之间共享工作区），因此这里不需要再 npm ci / npm run build。
+        # 镜像用 Playwright 官方的 Python 版：自带 Python Playwright 与版本匹配的
+        # chromium / chromium-headless-shell，**不在 CI 里现装浏览器**（那会变成
+        # 每次都要下载 ~150MB 的隐性成本，也让门禁依赖外网可用性）。
+        # 断言口径：browser_regression.py 内部跑 axe（critical/serious 必须为 0）。
+        - name: 浏览器回归与 axe 无障碍门禁
+          image: mcr.microsoft.com/playwright/python:v1.63.0-noble
+          script: |
+            set -e
+            # 依赖自检：产物与 axe-core 不在就说明上一阶段没把工作区留下，
+            # 或者有人改了构建流程 —— 明确报错而不是让脚本以「缺依赖」莫名退出。
+            test -f frontend/dist/index.html || { echo "缺少 frontend/dist（前端构建阶段未产出）"; exit 1; }
+            test -f frontend/node_modules/axe-core/axe.min.js || { echo "缺少 axe-core（前端阶段未 npm ci）"; exit 1; }
+            python3 tests/ui/browser_regression.py
+
+        # --- Lighthouse 质量门禁（P3-4）-------------------------------------
+        # 用 Playwright 的 Node 版镜像：自带 Node 24 与 Chromium（/ms-playwright），
+        # Lighthouse 通过 CHROME_PATH 自动探测到它。门禁本体是
+        # tests/lighthouse/quality-gate.mjs：对构建产物起本地静态服务，断言
+        # accessibility / best-practices 不低于阈值（performance / seo 只做观察）。
+        # 依赖装在 tests/lighthouse 下，与 frontend 的依赖和 npm audit 隔离。
+        - name: Lighthouse 质量门禁
+          image: mcr.microsoft.com/playwright:v1.63.0-noble
+          script: |
+            set -e
+            test -f frontend/dist/index.html || { echo "缺少 frontend/dist（前端构建阶段未产出）"; exit 1; }
+            npm --prefix tests/lighthouse ci --no-audit --no-fund
+            node tests/lighthouse/quality-gate.mjs
 
 # ============================================================
 # 独立验证环境：推送 verify/p1p2 分支时触发。

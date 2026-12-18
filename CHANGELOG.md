@@ -5,7 +5,7 @@
 
 ## 未发布（P3 批次）
 
-管理台移动端收尾、三端视觉规范收敛、CSP 收紧（移除 `style-src 'unsafe-inline'`）、OpenAPI schema 细化。
+管理台移动端收尾、三端视觉规范收敛、CSP 收紧（移除 `style-src 'unsafe-inline'`）、OpenAPI schema 细化、axe / Lighthouse 质量门禁与真实后端 Playwright E2E。
 
 ### 功能 — 管理台剩余页面移动端适配（P3-1）
 - 用户、域名、注册用户、系统配置（含变更历史）、统计、监控六个管理台页面补齐 ≤640px 布局：用户/域名/注册用户切换为卡片视图（保留骨架屏与空态），系统配置的变更历史改为可回滚卡片、统计页筛选条铺满与图表收窄、监控页栅格单列 + 键值行纵向排布。
@@ -32,6 +32,41 @@
 - 响应结构取自 `model` / `service` 结构体（分页信封、数组、`{sessions:[…]}` 包装、`time.Time` → `date-time`）；规范**不含**任何密钥 / 哈希字段（有测试断言）。
 - 每个端点声明 `security` 与所需权限点 / API Key scope；新增 `components.securitySchemes`（`adminCookie` / `memberJWT` / `apiKey`）与 `components.schemas`（`Error` / `Paginated` / `PHPShortUrlResult` / `PHPBatchRow`）；错误响应按 handler 实际 `pkg.Fail` 状态码逐个生成。
 - `api.html` 新增「机读规范」「鉴权方案」「公共响应信封」「通用 Query 参数」「管理台短链接口的字段」五节，与 `openapi.json` 同源；新增测试断言文档里写的字段与 Query 参数都出现在规范中。
+
+### 测试 / 质量门禁 — axe、Lighthouse 与真实后端 Playwright E2E（P3-4）
+
+**axe 无障碍检查**
+- `tests/ui/browser_regression.py` 新增「axe 无障碍扫描」段落：管理台（登录 / 仪表盘 / 短链列表 / 注册用户 / 系统配置 / 系统监控，含**暗色模式**下的仪表盘与系统配置）与会员端（登录 / 概览 / 账户设置）共 11 个页面状态注入 `axe-core` 4.14 并断言 **critical + serious 违规节点数为 0**（回归 99 → 112 项）。暗色单独扫一遍是必要的：语义色在暗底上是另一套值，亮色过不代表暗色过。
+- `axe-core` 走 `frontend` 的 devDependency（随 `package-lock.json` 锁版本），**离线可复现，不依赖外网 CDN**；注入用 `page.evaluate` 而不是 `add_script_tag`，因此不会在严格 CSP 下多出一条内联脚本违规（回归里有专门断言）。
+- `frontend/src/utils/a11y.ts`（Element Plus 分页条数下拉的 `aria-label` 补救）配 `utils/__tests__/a11y.spec.ts`（4 项，前端单测 102 → 106）。
+- 豁免清单 `AXE_EXEMPTIONS`（`rule → 允许节点上限 + 原因`）当前为空，且**只允许 moderate/minor 级别**：critical/serious 出现即失败，豁免超额同样判失败。
+- 检查出的问题**全部修复**（不是靠豁免绕过）：
+  - Element Plus 的 `:root { --el-color-primary: #409eff }` 在产物里加载更晚，把 `index.scss` 里的 `--el-color-primary: var(--dwz-petrol)` 整段盖了回来 —— 运行时按钮实际是默认蓝白字（对比度 2.78:1）。改用 `html:root:not(.dark)` 提升特异性，并把 `success/warning/danger/error/info` 换成与 `--dwz-good/warn/bad` 同族的可读值（前景色与自身 light-9 浅底组合均 ≥ 4.5:1）。
+  - 占位符文字 `--el-text-color-placeholder` 默认 `#a8abb2`（白底 2.3:1）改为 `#6b7280`（4.8:1）；新增 `--dwz-text-dim-strong` 供压在浅底上的小字号（配置项类型标签，原 4.44:1 → 5.7:1）；`--dwz-amber-deep` 由 `#d13a23` 收敛为 `#c9331c`（在 `--dwz-coral-soft` 上 4.8:1），待办角标由 `--dwz-amber` 改用 `--dwz-amber-deep`。
+  - 侧栏菜单的 `el-menu-item-group`（渲染 `<li><div/><ul><li role=menuitem>`）嵌在 `<ul role=menubar>` 里构成 `aria-required-children` / `aria-required-parent`（1+14 节点），改为 `role="presentation"` 的分组标题与菜单项同级。
+  - 筛选用的 `el-select` / 配置项 `el-input` 补 `aria-label`；`el-pagination` 的每页条数下拉（Element Plus 不接受外部 `aria-label`）由 `frontend/src/utils/a11y.ts` 的窄作用域 MutationObserver 补齐；按钮 `aria-label` 与可见文案对齐（`label-content-name-mismatch`）。
+  - 会员端数据中心的周期切换原本标成 `role="tablist"` 但没有对应 tabpanel，改为 `role="radiogroup"`。
+  - 会员端登录页补 `<main>` 地标（Lighthouse `landmark-one-main`）；登录页两处低对比小字（管理台页脚 `#9cb1b6`、会员端副标题 `#9aa7aa`）改用令牌。
+  - 暗色模式两处（只有单独扫暗色才会暴露）：`--dwz-petrol` 在暗色是浅蓝 `#6ea0ff`，配白字仅 2.58:1 —— `html.dark` 下把 `--el-color-white` / `--el-button-text-color` 改为深墨 `#0b1017`（7.25:1），`quick-btn` 前景改跟 `--el-color-white`；配置项类型标签写死的浅底 `#eef3f4` 改用 `color-mix(currentColor 12%)`，否则暗色下浅底配浅字掉到 1.64:1。
+
+**Lighthouse 门禁**
+- 新增 `tests/lighthouse/`：`quality-gate.mjs`（门禁本体）+ `static-server.mjs`（本地静态服务，与浏览器回归同一套 SPA 路由；API 路径统一回 401 而不是回落 index.html，否则前端路由守卫会误判为已登录、转去审 403 页）+ 独立的 `package.json` / `package-lock.json`（`lighthouse` 13.x 装在 `tests/lighthouse` 下，与 `frontend` 的依赖和 `npm audit` 隔离）。
+- 目标页面：管理台登录页 / 管理台仪表盘 / 会员端登录页。**硬门禁** `accessibility ≥ 95`、`best-practices ≥ 93`；`performance ≥ 70`、`seo ≥ 80` 为观察阈值（静态站点分数易抖动，不设 0 分阈值也不卡 90+）。
+- Chromium 自动探测（`CHROME_PATH`/`CHROME` → `PLAYWRIGHT_BROWSERS_PATH` 下的 `chromium-*` → PATH 上的 chrome/chromium），找不到以 **exit 2** 明确报错并给出安装命令，**不静默跳过**；支持 `LH_REPORT_DIR` / `LH_SUMMARY_FILE` 落盘完整 JSON 与摘要，`LH_MIN_*` 覆盖阈值。
+- 本轮实测：accessibility 91 → 100、best-practices 96~100（修复前 `color-contrast` 与 `landmark-one-main` 均为 0 分）。
+
+**真实后端 Playwright E2E**
+- 新增 `tests/e2e/real_backend_e2e.py`（26 项），`BASE_URL` 指向真实运行的 Compose 栈（nginx + PHP + Go + MySQL + Redis），已接入 `deploy/e2e.sh` 末尾（缺 Playwright 以 exit 2 明确提示，`E2E_SKIP_BROWSER=1` 可显式跳过）。
+- 覆盖：管理台登录 → 创建短链（接口 200 + 短码）→ 列表可见 → 真跟一次 302 跳到目标地址；收紧后的 CSP 与关键安全响应头在位；会员注册 → 自动登录 → 概览指标卡 → 创建短链 → 我的短链可见 → 数据中心（空数据不崩）→ 账户设置 → 退出后再登录；举报表单提交 → 拿到查询编号 → 凭编号查到处理状态 → 无编号 GET 回到表单页；全程零未预期控制台错误（4xx 白名单只有 `auth/me` 的未登录 401、无 SMTP 的验证邮件 400、站点根 favicon 404 三条，且各自写明原因）。
+- 用户名 / 邮箱 / 目标 URL 都带时间戳 + 随机后缀，可重复运行（已实测连续两次全绿）。
+- **真实栈抓到的缺陷**：`/member/api/overview` 在会员没有任何点击数据时把 `trend`/`top`/`referrer_types`/`devices`/`browsers`/`countries` 序列化成 `null`（Go nil 切片），会员端数据中心 `overview.trend.length` 直接 TypeError 白屏 —— mock 回归永远看不到这个问题。已在 `member_api.go` 的构造点初始化为空切片，并补 `internal/service/member_overview_test.go`（锁 JSON 形状 + 锁构造点）防止回退。
+- 举报提交用真实存在的短码（脚本建链后取其短码），避免 `report.php` 的「短链不存在」分支误判。
+
+**CI 接入**
+- GitHub `test-gate.yml`：新增独立 `lighthouse` job（构建前端 → `tests/lighthouse` 的 `npm ci` → 用 Playwright 预装的 Chromium 跑门禁 → 上传报告 artifact）；前端 job 的浏览器回归现在也断言 axe。
+- GitHub `e2e.yml`：跑 `deploy/e2e.sh` 前显式安装 Python Playwright + Chromium（脚本内部的真实后端 E2E 需要真浏览器）。
+- CNB `.cnb.yml`（PR 与 master 两条流水线同步）：test-gate 新增两个 stage —— 「浏览器回归与 axe 无障碍门禁」（`mcr.microsoft.com/playwright/python`，自带 Python Playwright + Chromium）与「Lighthouse 质量门禁」（`mcr.microsoft.com/playwright`，自带 Node 24 + Chromium），两者复用前端 stage 产出的 `frontend/dist` 与 `axe-core`，并在脚本开头自检产物存在（缺则明确报错，不假通过）。
+- 文档：README 补「无障碍（axe）与 Lighthouse 门禁」「真实后端 Playwright E2E」两节（含本地运行命令、阈值表、环境缺依赖时的退出码约定）与 CI 表格。
 
 ## 未发布（P2 收尾批次）
 

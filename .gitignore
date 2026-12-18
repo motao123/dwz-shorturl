@@ -82,3 +82,9 @@ __pycache__/
 
 # 验证流水线里 go build 产出的二进制（CI 与本地演练共用）
 verify-bin/
+
+# ============================================================
+# Lighthouse 质量门禁的依赖（P3-4）：与 frontend 的 node_modules 独立，
+# 只有 package.json / package-lock.json 入库（CI 里 npm ci 还原）。
+# ============================================================
+tests/lighthouse/node_modules/

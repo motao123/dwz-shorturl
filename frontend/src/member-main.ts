@@ -6,6 +6,8 @@ import '@/styles/element/index.scss'
 import '@/styles/element-services.scss'
 import '@/styles/index.scss'
 
+import { installElementPlusA11yFallback } from '@/utils/a11y'
+
 import App from './member/App.vue'
 import router from './member/router'
 import { initTheme } from '@/stores/theme'
@@ -17,4 +19,6 @@ initTheme()
 const app = createApp(App)
 app.use(createPinia())
 app.use(router)
+installElementPlusA11yFallback()
+
 app.mount('#app')

@@ -271,6 +271,7 @@ onMounted(() => loadData(false))
         <el-select
           v-model="query.reviewed"
           placeholder="状态"
+          aria-label="按审核状态筛选"
           clearable
           class="u-w-130"
           @change="() => { query.page = 1; loadData() }"

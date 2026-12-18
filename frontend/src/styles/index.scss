@@ -12,7 +12,7 @@
   --dwz-petrol: #155eef;       // 主操作色（兼容旧命名）
   --dwz-petrol-strong: #0b44c4;
   --dwz-amber: #f0553d;        // 信号强调色（兼容旧命名）
-  --dwz-amber-deep: #d13a23;
+  --dwz-amber-deep: #c9331c;  // 信号色文字档：在 --dwz-coral-soft 上 4.8:1（#d13a23 只有 4.39）
   --dwz-paper: #f6f7f9;        // 内容底
   --dwz-surface: #ffffff;
   --dwz-surface-2: #f8fafc;
@@ -21,6 +21,7 @@
   --dwz-line: #e4e7ec;
   --dwz-text: #101828;
   --dwz-text-dim: #667085;
+  --dwz-text-dim-strong: #57606d;  // 压在浅底（#eef3f4）上仍需 ≥4.5:1 的小字号文字档（5.7:1）
   --dwz-good: #12805c;
   --dwz-warn: #b54708;
   --dwz-bad: #d92d20;
@@ -64,16 +65,67 @@
     'Helvetica Neue', Arial, sans-serif;
   --dwz-font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
 
-  /* Element Plus 主题覆盖 */
-  --el-color-primary: var(--dwz-petrol);
-  --el-color-primary-dark-2: var(--dwz-petrol-strong);
-  --el-color-primary-light-3: #4c83f4;
-  --el-color-primary-light-5: #7aa1f7;
-  --el-color-primary-light-7: #a8c0fa;
-  --el-color-primary-light-8: #c0d2fc;
-  --el-color-primary-light-9: #e8effe;
+  /* Element Plus 主题覆盖：写在下方 html:root:not(.dark) 里，原因见那里的说明 */
   --el-font-family: var(--dwz-font-body);
   --el-border-radius-base: 8px;
+}
+
+/* ============================================================
+   Element Plus 变量优先级（P3-4）
+   Element Plus 组件级 CSS（按需注入的 element-plus-*.css）在产物里的加载顺序
+   晚于本文件，且同样用 `:root` 声明 --el-color-primary: #409eff 等默认调色板，
+   「后写者赢」把它整段盖了回来：运行时按钮实际取到的是 Element Plus 默认蓝
+   #409eff，白字对比度只有 2.78:1（WCAG AA 要求 4.5:1），axe / Lighthouse 的
+   color-contrast 因此红成一片，而设计令牌看起来"明明写了"。
+   这里用 html:root:not(.dark)（0,2,1）压过 :root 与 Element Plus 的 html.dark，
+   把语义色真正落到令牌上：每个前景色与其浅底（light-9）组合的对比度都 ≥ 4.5:1
+   （实测值见行尾注释）。刻意排除 .dark：暗色下留用 Element Plus 暗色调色板
+   （其亮色系语义色在深底上对比度 5~7:1），避免把浅色值带进暗色模式。
+   ============================================================ */
+html:root:not(.dark) {
+  --el-color-primary: var(--dwz-petrol);                  /* #ffffff on #155eef = 5.41 */
+  --el-color-primary-dark-2: var(--dwz-petrol-strong);
+  --el-color-primary-light-3: #5b8ef4;
+  --el-color-primary-light-5: #8aaef7;
+  --el-color-primary-light-7: #b9cffa;
+  --el-color-primary-light-8: #d0dffc;
+  --el-color-primary-light-9: #e8effd;
+  /* 语义色不用 Element Plus 的默认调色板：它的 #67c23a / #e6a23c / #f56c6c
+     在浅底标签上只有 2.0~2.8:1，读不清；换成与 --dwz-good/warn/bad 同族、
+     与自身浅底组合 ≥ 4.5:1 的值（浅底由 Element Plus 的 light-9 生成）。 */
+  --el-color-success: #0f6b4c;                            /* on #e7f0ed = 6.0 */
+  --el-color-success-light-3: #579782;
+  --el-color-success-light-5: #87b5a6;
+  --el-color-success-light-7: #b7d3c9;
+  --el-color-success-light-8: #cfe1db;
+  --el-color-success-light-9: #e7f0ed;
+  --el-color-warning: #b54708;                            /* on #f8ede6 = 4.7 */
+  --el-color-warning-light-3: #cb7e52;
+  --el-color-warning-light-5: #daa384;
+  --el-color-warning-light-7: #e9c8b5;
+  --el-color-warning-light-8: #f0dace;
+  --el-color-warning-light-9: #f8ede6;
+  --el-color-danger: #b42318;                             /* on #f8e9e8 = 5.6 */
+  --el-color-danger-light-3: #ca655d;
+  --el-color-danger-light-5: #da918c;
+  --el-color-danger-light-7: #e8bdba;
+  --el-color-danger-light-8: #f0d3d1;
+  --el-color-danger-light-9: #f8e9e8;
+  --el-color-error: #b42318;
+  --el-color-error-light-3: #ca655d;
+  --el-color-error-light-5: #da918c;
+  --el-color-error-light-7: #e8bdba;
+  --el-color-error-light-8: #f0d3d1;
+  --el-color-error-light-9: #f8e9e8;
+  --el-color-info: #5d6670;                               /* on #eff0f1 = 5.1 */
+  --el-color-info-light-3: #8e949b;
+  --el-color-info-light-5: #aeb2b8;
+  --el-color-info-light-7: #ced1d4;
+  --el-color-info-light-8: #dfe0e2;
+  --el-color-info-light-9: #eff0f1;
+  /* 占位符文字：Element Plus 默认 #a8abb2 在白底上只有 2.3:1（axe 判 serious），
+     换成 #6b7280 —— 白底 4.8:1、纸面 #f6f7f9 4.5:1。 */
+  --el-text-color-placeholder: #6b7280;
 }
 
 * {
@@ -546,6 +598,7 @@ html.dark {
   --dwz-line: #223041;
   --dwz-text: #e6edf3;
   --dwz-text-dim: #98a2b3;
+  --dwz-text-dim-strong: #b6c0cc;
   --dwz-ink: #e6edf3;
   --dwz-ink-2: #f4f8fb;
   --dwz-ink-bg: #1b2430;
@@ -574,6 +627,12 @@ html.dark {
   --el-text-color-regular: #cbd5e1;
   --el-text-color-secondary: #98a2b3;
   --el-mask-color: rgba(0, 0, 0, 0.65);
+
+  /* 暗色下主操作色是浅蓝 #6ea0ff，白字压在上面只有 2.58:1（axe serious）。
+     暗底上的浅色按钮必须配深色前景，反过来才对：用页面底色 #0b1017 作前景，
+     对比度 7.25:1。--el-color-white 被 el-button 用来写白字，这里一并覆盖。 */
+  --el-color-white: #0b1017;
+  --el-button-text-color: #0b1017;
 }
 
 html.dark body {

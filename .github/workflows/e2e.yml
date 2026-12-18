@@ -37,5 +37,14 @@ jobs:
           docker version
           docker compose version
 
+      # P3-4：deploy/e2e.sh 末尾会跑「真实后端 Playwright 端到端」——
+      # 栈是真的（nginx + PHP + Go + MySQL + Redis），浏览器也得是真的。
+      - name: 安装 Python Playwright + Chromium
+        run: |
+          python3 -m pip install --user playwright
+          python3 -m playwright install --with-deps chromium
+          python3 -c "import playwright; print('playwright ok')"
+
       - name: 全栈 Compose E2E（隔离项目，自动清理）
+        # 真实后端 E2E 已内置在 deploy/e2e.sh 里（不设 E2E_SKIP_BROWSER，强制真跑）。
         run: bash deploy/e2e.sh

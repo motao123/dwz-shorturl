@@ -232,12 +232,19 @@ async function handleLogout() {
         class="layout__menu"
         @select="handleMenuSelect"
       >
-        <el-menu-item-group v-for="group in visibleMenus" :key="group.title" :title="group.title">
+        <!-- 分组标题不再用 el-menu-item-group：它渲染 <li><div/><ul><li role=menuitem>，
+             直接嵌在 el-menu 的 <ul role=menubar> 里立刻构成两处 axe 违规
+             （aria-required-children / aria-required-parent，各 1+14 个节点）。
+             改成把分组标题作为 role=presentation 的兄弟节点，菜单项直接挂在 menubar 下。 -->
+        <template v-for="group in visibleMenus" :key="group.title">
+          <li v-if="!appStore.sidebarCollapsed" class="layout__menu-group" role="presentation">
+            {{ group.title }}
+          </li>
           <el-menu-item v-for="item in group.entries" :key="item.path" :index="item.path">
             <el-icon><component :is="item.icon" /></el-icon>
             <template #title><span>{{ item.title }}</span></template>
           </el-menu-item>
-        </el-menu-item-group>
+        </template>
       </el-menu>
 
       <div v-show="!appStore.sidebarCollapsed" class="aside-foot mono">
@@ -260,7 +267,7 @@ async function handleLogout() {
         </div>
 
         <div class="header-right">
-          <button class="search-trigger" type="button" aria-label="搜索页面或功能" @click="openPalette">
+          <button class="search-trigger" type="button" aria-label="搜索页面 / 功能 ⌘K" @click="openPalette">
             <el-icon :size="15"><Search /></el-icon>
             <span class="search-trigger__text">搜索页面 / 功能</span>
             <kbd class="mono">⌘K</kbd>
@@ -388,13 +395,14 @@ html.dark .brand__mark { background: var(--dwz-text); color: var(--dwz-paper); }
   --el-menu-active-color: var(--dwz-petrol);
   --el-menu-item-height: 38px;
 }
-.layout__menu :deep(.el-menu-item-group__title) {
+.layout__menu-group {
   padding: 12px 10px 4px;
   font-family: var(--dwz-font-mono);
   font-size: 9px;
   letter-spacing: 0.14em;
   color: var(--dwz-text-dim);
   text-transform: uppercase;
+  list-style: none;
 }
 .layout__menu :deep(.el-menu-item) {
   border-radius: 8px;
@@ -496,7 +504,9 @@ html.dark .brand__mark { background: var(--dwz-text); color: var(--dwz-paper); }
   border: 1px solid var(--dwz-petrol);
   border-radius: 8px;
   background: var(--dwz-petrol);
-  color: #fff;
+  /* 前景跟着 --el-color-white 走：亮色是白（#155eef 上 5.41:1），
+     暗色下令牌把它改成深墨（#6ea0ff 上 7.25:1）—— 浅色主色配白字只有 2.58:1。 */
+  color: var(--el-color-white, #fff);
   font-size: 12px;
   font-weight: 650;
   cursor: pointer;

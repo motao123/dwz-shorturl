@@ -160,7 +160,9 @@ async function handleForgot() {
     <button class="theme-toggle" :aria-label="themeStore.dark ? '切换到浅色主题' : '切换到深色主题'" :title="themeStore.dark ? '切换到浅色' : '切换到深色'" @click="themeStore.toggle()">
       <el-icon :size="17"><component :is="themeStore.dark ? Sunny : Moon" /></el-icon>
     </button>
-    <div class="login-card">
+    <!-- 用 <main> 包住登录卡片：登录页此前整页没有 main 地标，
+         读屏用户无法跳到主内容，Lighthouse 的 landmark-one-main 也会扣分。 -->
+    <main class="login-card">
       <h1 class="brand">短网址 <span>· 会员中心</span></h1>
       <el-tabs v-model="mode" stretch>
         <el-tab-pane label="登录" name="login" />
@@ -224,7 +226,7 @@ async function handleForgot() {
       </el-form>
 
       <p class="foot"><a href="/">← 返回首页</a></p>
-    </div>
+    </main>
   </div>
 </template>
 
@@ -278,7 +280,9 @@ async function handleForgot() {
 
 .brand span {
   font-size: 13px;
-  color: #9aa7aa;
+  /* #9aa7aa 在白底上只有 2.5:1（Lighthouse color-contrast 判红）；
+     用 --dwz-text-dim（#667085，4.97:1）。 */
+  color: var(--dwz-text-dim);
   font-weight: 400;
 }
 

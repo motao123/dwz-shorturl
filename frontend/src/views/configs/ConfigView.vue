@@ -261,8 +261,8 @@ onMounted(() => {
         <p class="app-page__desc">修改后点击「保存全部」生效，带 <span class="dirty-dot"></span> 标记的为未保存项</p>
       </div>
       <div class="head-actions">
-        <el-button :icon="Refresh" aria-label="重新加载系统配置" @click="loadConfigs">刷新</el-button>
-        <el-button :disabled="!dirtyCount" aria-label="放弃未保存的系统配置修改" @click="resetAll">
+        <el-button :icon="Refresh" aria-label="刷新（重新加载系统配置）" @click="loadConfigs">刷新</el-button>
+        <el-button :disabled="!dirtyCount" aria-label="还原修改（放弃未保存的系统配置修改）" @click="resetAll">
           还原修改
         </el-button>
         <el-button
@@ -309,6 +309,7 @@ onMounted(() => {
                   <template v-if="ENUM_OPTIONS[item.config_key]">
                     <el-select
                       :model-value="edits[item.config_key]"
+                      :aria-label="`${item.config_key} 的配置值`"
                       @change="(v: unknown) => { edits[item.config_key] = String(v); onEdit(item.config_key, String(v)) }"
                     >
                       <el-option
@@ -332,6 +333,7 @@ onMounted(() => {
                       :rows="3"
                       class="mono"
                       placeholder="JSON"
+                      :aria-label="`${item.config_key} 的 JSON 值`"
                       @input="(v: string) => onEdit(item.config_key, v)"
                     />
                   </template>
@@ -339,6 +341,7 @@ onMounted(() => {
                     <el-input
                       v-model="edits[item.config_key]"
                       :class="{ mono: item.value_type === 'int' }"
+                      :aria-label="`${item.config_key} 的配置值`"
                       @input="(v: string) => onEdit(item.config_key, v)"
                     >
                       <template v-if="item.is_public === 1" #suffix>
@@ -537,8 +540,12 @@ onMounted(() => {
   margin-left: 8px;
   padding: 1px 7px;
   border-radius: 5px;
-  background: #eef3f4;
-  color: var(--dwz-text-dim);
+  /* 底色不能写死 #eef3f4：暗色模式下这条浅底会留在页面上，
+     而文字跟着令牌变成浅色，对比度掉到 1.64:1（axe serious）。 */
+  background: color-mix(in srgb, var(--dwz-text-dim) 12%, transparent);
+  /* --dwz-text-dim（#667085）压在这个浅底上只有 4.44:1，10px 也不够；
+     用深一档的 --dwz-text-dim-strong（5.7:1）。 */
+  color: var(--dwz-text-dim-strong);
   font-size: 10px;
   letter-spacing: 0.05em;
 }

@@ -291,6 +291,7 @@ function sslDaysLeft(expireAt: string): number {
         <el-select
           v-model="statusFilter"
           placeholder="状态"
+          aria-label="按状态筛选"
           clearable
           class="toolbar-select"
           @change="loadData"

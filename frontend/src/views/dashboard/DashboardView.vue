@@ -425,7 +425,9 @@ onMounted(reload)
   padding: 0 10px;
   border-radius: 999px;
   background: var(--dwz-coral-soft);
-  color: var(--dwz-amber);
+  /* 用 --dwz-amber-deep 而不是 --dwz-amber：后者（#f0553d）压在 --dwz-coral-soft
+     上只有 3.14:1，11px 粗体也不够 4.5:1；深一档在同样底色上是 4.7:1。 */
+  color: var(--dwz-amber-deep);
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
