@@ -87,6 +87,7 @@ ALLOWED_FAILURES = [
     (401, '/admin/api/auth/me', '未登录时登录页会用 /auth/me 探测会话，按设计返回 401'),
     (400, '/member/api/auth/send-verification', 'E2E 栈不配 SMTP，注册后自动发验证邮件返回 400 属预期'),
     (404, '/favicon.ico', '浏览器自动请求站点根 /favicon.ico；页面已声明 ./assets/favicon.svg'),
+    (429, '/admin/api/auth/login', '此前 smoke / f1_f4 / php_entry / member_security 套件也登录过管理员，叠加触发管理员登录 IP 限流（10 次/分钟）；脚本等待窗口滑过后重试，不绕过限流'),
 ]
 ALLOWED_FAILURES_HIT = set()
 
@@ -125,12 +126,35 @@ def watch(page, label):
 
 
 def login_admin(page):
-    """管理台登录：填用户名/密码 → 提交 → 等跳转到仪表盘。"""
+    """管理台登录：填用户名/密码 → 提交 → 等跳转到仪表盘。
+
+    该套件在 e2e.sh 中排在其它集成测试之后，它们会各自登录管理员；管理员登录
+    接口按 IP 限流 10 次/分钟（middleware.RateLimitByIP(admin-login)），累加后
+    可能刚好撞窗返回 429。这里按产品的限流语义等待窗口滑过再重试，不绕过限流。
+    """
     page.goto(BASE + '/admin/login', wait_until='networkidle')
     page.fill('input[placeholder="用户名"]', ADMIN_USER)
     page.fill('input[placeholder="密码"]', ADMIN_PASS)
-    page.locator('button.submit').click()
-    page.wait_for_url(re.compile(r'/admin/(dashboard|short-urls)'), timeout=20000)
+    deadline = time.time() + 150
+    last_status = 0
+    while True:
+        with page.expect_response(
+            lambda r: '/admin/api/auth/login' in r.url and r.request.method == 'POST',
+            timeout=20000,
+        ) as resp_info:
+            page.locator('button.submit').click()
+        resp = resp_info.value
+        last_status = resp.status
+        if resp.status != 429:
+            break
+        if time.time() >= deadline:
+            print(f'管理员登录持续被限流（429）：{resp.text()[:160]}', file=sys.stderr)
+            break
+        # 窗口 1 分钟：等 15s 后再试（最多等到 deadline）
+        page.wait_for_timeout(15000)
+    if last_status != 200:
+        print(f'管理员登录响应 {last_status}：{resp.text()[:200]}', file=sys.stderr)
+    page.wait_for_url(re.compile(r'/admin/(dashboard|short-urls)'), timeout=25000)
     page.wait_for_load_state('networkidle')
 
 
