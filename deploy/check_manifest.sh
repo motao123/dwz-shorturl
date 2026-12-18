@@ -448,6 +448,9 @@ if [ -f "$RELEASE_WF" ]; then
   grep -qE '^          fetch-depth: 0$' "$RELEASE_WF"     || { echo ".github/workflows/release.yml 未设 fetch-depth: 0：annotated tag 类型判不出来" >&2; fail=1; }
   # 说明一律走 --print-notes（tag 与 package.json 版本一致性同时被校验）。
   grep -qF -- '--print-notes' "$RELEASE_WF"     || { echo ".github/workflows/release.yml 未用 deploy/release.sh --print-notes 提取发布说明" >&2; fail=1; }
+  # checkout 按 tag 触发时可能只落轻量本地 tag：必须从 origin 按 refspec 把 tag 对象拉回来。
+  grep -qF 'git fetch --force --no-tags origin "+refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"' "$RELEASE_WF" \
+    || { echo ".github/workflows/release.yml 未从 origin 重新拉取 annotated tag 对象：tag 触发时自检会误判为轻量 tag" >&2; fail=1; }
 fi
 
 # 5) release.sh 的 dry-run 与本地预检要真的在 CI 里跑（两个平台各至少一处）。

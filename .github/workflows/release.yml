@@ -71,6 +71,10 @@ jobs:
 
       - name: 本地 tag 自证（必须是 annotated tag）
         run: |
+          # actions/checkout 按 tag 触发检出时，本地 refs/tags/<tag> 可能是指向
+          # commit 的轻量引用（它按 commit SHA 拉取，丢掉 tag 对象）；这里按
+          # refspec 从 origin 重新拉一次 tag 引用，恢复 annotated tag 对象后再判定。
+          git fetch --force --no-tags origin "+refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
           type="$(git cat-file -t "refs/tags/$RELEASE_TAG")"
           echo "tag $RELEASE_TAG 的对象类型 = $type"
           test "$type" = tag || {
