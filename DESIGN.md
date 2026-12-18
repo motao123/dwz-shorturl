@@ -1,23 +1,33 @@
 # DWZ 短网址 · 设计基线
 
-> 本文件上半部分曾是自动生成的设计体系模板（Shadcn 黑白色板 + Geist/Fira Code 字体），
-> 与仓库里真正生效的样式已经漂移：管理台用的是「深墨青 + 琥珀」色板与 Manrope/JetBrains Mono，
-> 主站页面另有一套 `assets/tokens.css`。两套样式各自演化，文档里却写着第三套（Shadcn），
-> 于是"按文档改"必然改错文件。
-> 现在这里只记录**事实**，并指明每套 token 的唯一来源。
+> 本文件曾长期是自动生成的设计体系模板（Shadcn 黑白色板 + Geist/Fira Code 字体），与仓库里
+> 真正生效的样式早已漂移（"按文档改"必然改错文件）。现在这里只记录**事实**：两套 token 的
+> 唯一来源、三端共用的语义色与圆角口径、以及内联样式的替代方案。
 
 ## Token 事实表（唯一来源）
 
 | 载体 | 文件 | 主要 token | 用于 |
 | --- | --- | --- | --- |
-| 管理台 / 会员中心 | `frontend/src/styles/index.scss` | `--dwz-petrol: #0e6e75`（主操作）、`--dwz-ink: #0c2a30`（侧栏底）、`--dwz-amber: #f5a623`（强调）、`--dwz-paper: #f2f5f7`（内容底）、`--dwz-line`、`--dwz-text` | Vue3 管理台（`frontend/`） |
-| 主站 / 文档页 / 统计页 | `assets/tokens.css` | `--ink`、`--accent: #111827`、`--surface`、`--line`、`--success`、`--danger` | `index.html`、`api.html`、`stats.php` 等 PHP/静态页 |
+| 管理台 / 会员中心 | `frontend/src/styles/index.scss` | `--dwz-petrol`（主操作）、`--dwz-amber`（强调）、`--dwz-ink` / `--dwz-text`（文字）、`--dwz-paper` / `--dwz-surface`（底/面）、`--dwz-line`（描边）、`--dwz-good/warn/bad` + `-soft` / `--dwz-warn-line` | Vue3 管理台与会员中心（`frontend/`） |
+| 主站 / 文档页 / 统计页 / 品牌页 | `assets/tokens.css`、`assets/brand.css` | `--ink`、`--brand` / `--accent`、`--surface`、`--line`、`--success` / `--warning` / `--danger`（+ `-soft` / `--warning-line`）、`--code-block-*`、`--invert-*`；品牌页另有 `--pg-*` | `index.html`、`api.html`、`stats.php`、`404.html`、错误页/密码页/举报结果页 |
 
-- 字体：管理台正文 `Manrope` → `PingFang SC` 回退；短码/数字 `JetBrains Mono`（见 `--dwz-font-body` / `--dwz-font-mono`）。
-- 两套 token 的命名刻意不同（`--dwz-*` 与裸名 `--ink/--accent`），因为它们服务两套构建产物，
-  互不 import。**新增页面请沿用所在产物的那一套，不要跨用**；需要统一时以本表为准。
-- 语义色两端一致：成功 `#16a34a`、警告 `#d97706`、危险 `#dc2626`。
-- 无障碍基线：WCAG 2.2 AA、键盘可达、`:focus-visible` 可见，暗色模式由 `html.dark` 覆写。
+- 字体：管理台与前台共用系统字体栈（`--dwz-font-body` / `--font-sans`：MiSans → HarmonyOS Sans SC → Manrope → PingFang SC 回退）；短码/数字 `JetBrains Mono`（`--dwz-font-mono` / `--font-mono`）。
+- 两套 token 命名不同（`--dwz-*` 与裸名 `--ink/--brand`），因为服务两套构建产物，互不 import。**新增页面请沿用所在产物的那一套，不要跨用**。
+- **三端语义色与圆角已对齐（P3-2）**：成功 `#12805c` / 警告 `#b54708` / 危险 `#d92d20`（暗色 `#3ccb97` / `#f5a524` / `#f97066`，两端同值）；圆角 8 / 12 / 14（管理台 `--dwz-radius-*` 与前台 `--radius-*` 同值）。暗色语义色由令牌自动切换，页面不再写 `html.dark .xxx { background: #... }` 这类私有覆盖。
+- 无障碍基线：WCAG 2.2 AA、键盘可达、`:focus-visible` 可见；管理台/会员端暗色由 `html.dark` 覆写，前台暗色由 `prefers-color-scheme` 覆写。
+
+## 尺寸工具类（替代内联 style）
+
+模板里禁止写内联 `style` 属性：CSP 已收紧为 `style-src 'self' 'sha256-<assets/brand.css>'`，内联属性会被浏览器拦掉（Vue/Element Plus 通过 CSSOM 写入的 `--el-*` 变量不受影响）。一次性尺寸/间距统一走 `frontend/src/styles/index.scss` 的 `.u-*` 工具类：
+
+| 类 | 作用 | 窄屏（≤640px） |
+| --- | --- | --- |
+| `.u-w-full` | `width: 100%` | 不变 |
+| `.u-w-120` … `.u-w-260` | 固定宽度（120/130/140/160/180/200/250/260px） | 收敛为 `100%` |
+| `.u-pt-16` / `.u-mt-8..14` / `.u-ml-6..8` / `.u-mr-3..4` | 间距 | 不变 |
+| `.u-fs-12` / `.u-dim` | 字号 / 次要文字色 | 不变 |
+
+新增尺寸需求请优先复用上表；确需新值时在 `index.scss` 的同一段追加，不要在模板里写回内联样式。
 
 ## 加载态规范（骨架屏 / 遮罩 / 静默刷新）
 

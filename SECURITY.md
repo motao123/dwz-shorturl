@@ -52,6 +52,12 @@
 - **`jwt.member_secret` 现在是必填项**。留空或使用占位值会直接拒绝启动：它与
   PHP 侧 `$member_secret` 必须是同一个随机值，否则会员中心全部 401、带密码的短链
   无法解锁。源码部署用 `cd backend && go run ./cmd/genkeys` 同时生成两侧可粘贴的值。
+- **CSP 已移除 `style-src 'unsafe-inline'`**（P3-3）。品牌页（短链错误页 / 密码页 /
+  举报结果页）内联的 `<style>` 是 `assets/brand.css` 的原文，仅凭它的 sha256 在白名单里
+  放行；其余页面样式全部外置为 `.min.css`。自定义模板若在页面里写内联 `style="…"`
+  或 `<style>`，会被浏览器拦掉——改用类名（管理台见 `DESIGN.md` 的 `.u-*` 工具类）。
+  改 `assets/brand.css` 后必须运行 `php migrations/build_assets.php` 同步 Go 副本，并
+  更新 `deploy/docker/web/nginx.conf` 的 hash（Go/PHP 两侧测试会拦住漂移）。
 - **`stats.export` 权限已随统计导出接口一起恢复**（v1.0.0 曾因"有权限位但无接口校验"
   而移除）。`/admin/api/stats/export` 现在按该权限校验，迁移会把权限授给所有已有
   `stats.read` 的角色。

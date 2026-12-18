@@ -3,6 +3,36 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## 未发布（P3 批次）
+
+管理台移动端收尾、三端视觉规范收敛、CSP 收紧（移除 `style-src 'unsafe-inline'`）、OpenAPI schema 细化。
+
+### 功能 — 管理台剩余页面移动端适配（P3-1）
+- 用户、域名、注册用户、系统配置（含变更历史）、统计、监控六个管理台页面补齐 ≤640px 布局：用户/域名/注册用户切换为卡片视图（保留骨架屏与空态），系统配置的变更历史改为可回滚卡片、统计页筛选条铺满与图表收窄、监控页栅格单列 + 键值行纵向排布。
+- 卡片视图保留全部关键信息与行操作（用户：编辑/重置密码/2FA/删除；域名：勾选 + 编辑/检测/删除，勾选后批量启用/停用可用；注册用户：禁用/验证邮箱/重置密码/登录设备/重置 2FA/删除）。
+- 头部批量按钮在窄屏换行铺满，不再被挤出视口；工具栏筛选宽度改由类名（`.toolbar-search` / `.toolbar-select`）表达。
+- `tests/ui/browser_regression.py` 73 → 95 项：上述六页卡片视图、关键内容与操作可见、无横向溢出、监控栅格单列、头部按钮不溢出。
+
+### 样式 — 三端视觉规范收敛（P3-2）
+- 新增语义令牌 `--dwz-good-soft` / `--dwz-warn-soft` / `--dwz-warn-line` / `--dwz-bad-soft`、深色块 `--dwz-ink-block` / `--dwz-ink-block-2`；暗色下 `--dwz-good/warn/bad` 与前台 `assets/tokens.css` 同值（`#3ccb97` / `#f5a524` / `#f97066`），页面不再各写一份。
+- 圆角统一 8 / 12 / 14（管理台 `--dwz-radius-*` 与前台 `--radius-*` 同值）；前台新增 `--code-block-*`、`--invert-*` 令牌，代码块与联系区块不再硬编码颜色。
+- 删除冗余的 `html.dark` 局部覆盖（状态条、账号图标、审计异常横幅、验证横幅等改由令牌驱动）；`--radius-lg` 由 18 收敛为 14，卡片圆角三端一致。
+
+### 安全 — 收紧 CSP，移除 `style-src 'unsafe-inline'`（P3-3）
+- 品牌页（短链错误页 / 密码页 / 举报结果页 / 404）样式统一到单一来源 `assets/brand.css`：Go 侧 `go:embed` 同一份文本（`internal/handler/brand_page.css`，由 `build_assets.php` 同步并有测试锁定），PHP 侧 `brand_page_css()` 读取同一文件，nginx CSP 的 `style-src` 以该内容 sha256 作**唯一**内联白名单。
+- `404.html` / `report.html` / `stats.php` 的 `<style>` 抽取为 `assets/brand.min.css` 与 `assets/stats.min.css`；首页与 `site/index.html` 的内联 `style` 属性改为类名。
+- 管理台 / 会员中心模板移除 21 处内联 `style`，改用 `.u-*` 尺寸与间距工具类（窄屏收敛为铺满）。
+- **Vue + Element Plus 无需放开 `unsafe-inline`**：其动态尺寸（对话框宽、popper 定位、表格列宽）走 CSSOM（`el.style.x`），CSP 只拦 `style` 属性与 `<style>` 元素、不拦 CSSOM；回归在收紧后的 CSP 响应头下跑完整流程，无控制台错误。
+- nginx CSP 增加 `object-src 'none'`；`deploy/selfcheck.sh`（新增 4 项）与 `deploy/smoke_test.sh`（新增 4 项）断言无 `unsafe-inline`、`style-src` 只允许 brand hash、`script-src` 仅 `'self'`、`object-src 'none'`。
+- 测试：Go `brand_pages_contract_test.go` 重写为「三端同一份文本 + hash 与 nginx 一致」；PHP `tests/php/function_test.php` 63 → 95 项（品牌页共享样式、Go 副本一致、nginx hash、静态页无内联 `<style>`、首页无内联 style）；浏览器回归 95 → 99 项（收紧 CSP 下桌面/移动端零违规、模板无内联 style）。
+
+### 文档 / 契约 — OpenAPI schema 细化（P3-5）
+- `backend/cmd/openapi` 改用 `go/ast` 解析 `router.go`：修复集合路由（`group.GET("", …)`）被行正则静默丢弃的缺陷，**17 个列表 / 创建端点**（`/admin/api/short-urls`、`/admin/api/configs`、`/admin/api/users` 等）首次进入规范（107 → 117 path、123 → 140 operation）。
+- 请求体 schema 取自 handler 请求结构体的 `json` tag 与 `binding` 规则（`required` → `required`，`min=/max=` → `minLength`/`maxLength`/`minimum`/`maximum`，`email`/`url` → `format`，`oneof=` → `enum`）；query 参数取自 `c.Query`/`c.DefaultQuery`、`pkg.ParsePagination` 与包级辅助函数（`parseShortUrlFilters` 由 List/Export 共享）。
+- 响应结构取自 `model` / `service` 结构体（分页信封、数组、`{sessions:[…]}` 包装、`time.Time` → `date-time`）；规范**不含**任何密钥 / 哈希字段（有测试断言）。
+- 每个端点声明 `security` 与所需权限点 / API Key scope；新增 `components.securitySchemes`（`adminCookie` / `memberJWT` / `apiKey`）与 `components.schemas`（`Error` / `Paginated` / `PHPShortUrlResult` / `PHPBatchRow`）；错误响应按 handler 实际 `pkg.Fail` 状态码逐个生成。
+- `api.html` 新增「机读规范」「鉴权方案」「公共响应信封」「通用 Query 参数」「管理台短链接口的字段」五节，与 `openapi.json` 同源；新增测试断言文档里写的字段与 Query 参数都出现在规范中。
+
 ## 未发布（P2 收尾批次）
 
 批量二维码导出、举报处理结果反馈、监控页备份与恢复演练展示。
