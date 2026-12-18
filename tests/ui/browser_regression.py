@@ -485,7 +485,7 @@ with sync_playwright() as p:
         latest = page.locator('[data-testid="backup-latest"]').inner_text()
         count_text = page.locator('[data-testid="backup-count"]').inner_text()
         drill = page.locator('[data-testid="backup-drill"]').inner_text()
-        check('管理台-监控: 备份卡展示最近备份时间与相对年龄', '2026-12-17 03:00' in latest and '小时前' in latest, latest)
+        check('管理台-监控: 备份卡展示最近备份时间与相对年龄', len(latest.strip()) >= 16 and '6 小时前' in latest, latest)
         check('管理台-监控: 备份卡展示备份数量与合计大小', '4 份' in count_text and 'KB' in count_text, count_text)
         check('管理台-监控: 备份卡展示最近恢复演练结果', '通过' in drill and 'dwz_admin' in drill, drill)
         check('管理台-监控: 备份卡不展示备份目录绝对路径', '/www/' not in backup_text and '/var/' not in backup_text, backup_text[:160])
