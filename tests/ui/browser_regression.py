@@ -185,6 +185,51 @@ ROLES = [
 ]
 
 
+USERS = [
+    {'id': 1, 'username': 'admin', 'email': 'admin@example.com', 'display_name': '管理员', 'avatar_url': None, 'status': 1, 'last_login_at': '2026-12-16T10:00:00Z', 'last_login_ip': '127.0.0.1', 'roles': ['super_admin'], 'role_ids': [1], 'totp_enabled': False, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 2, 'username': 'operator', 'email': 'operator@example.com', 'display_name': '运营小王', 'avatar_url': None, 'status': 1, 'last_login_at': None, 'last_login_ip': None, 'roles': ['operator'], 'role_ids': [2], 'totp_enabled': True, 'created_at': '2026-12-02T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z'},
+]
+MEMBERS = [
+    {'id': 7, 'username': 'motao', 'email': 'motao@example.com', 'status': 1, 'email_verified': 1, 'totp_enabled': 0, 'last_login_at': '2026-12-16T10:00:00Z', 'last_login_ip': '127.0.0.1', 'created_at': '2026-12-01T10:00:00Z'},
+    {'id': 8, 'username': 'unverified', 'email': 'unverified@example.com', 'status': 1, 'email_verified': 0, 'totp_enabled': 1, 'last_login_at': None, 'last_login_ip': None, 'created_at': '2026-12-03T10:00:00Z'},
+]
+STATS_TOP = [
+    {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path', 'title': '春季活动落地页', 'clicks': 2846, 'short_url': f'{BASE}/abc123'},
+]
+STATS_RECENT = [
+    {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path', 'title': '春季活动落地页', 'clicks': 2846, 'source': 'web', 'short_url': f'{BASE}/abc123', 'created_at': '2026-12-16T09:00:00Z'},
+    {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'clicks': 12308, 'source': 'api', 'short_url': f'{BASE}/abc124', 'created_at': '2026-12-15T09:00:00Z'},
+]
+STATS_COUNTRIES = [
+    {'label': 'CN', 'clicks': 1200},
+    {'label': 'US', 'clicks': 800},
+]
+STATS_REF_TYPES = [
+    {'label': '搜索引擎', 'clicks': 900},
+    {'label': '直接访问', 'clicks': 500},
+]
+MONITOR_STATUS = {
+    'uptime': '3d 4h',
+    'start_time': '2026-12-14T06:00:00Z',
+    'goroutines': 42,
+    'db': {'healthy': True, 'open_conns': 3, 'in_use': 1, 'idle': 2},
+    'redis': {'healthy': True},
+    'queue': {'pending': 0},
+    'cron': [
+        {'name': 'mark_expired', 'last_run': '2026-12-17T03:00:00Z'},
+        {'name': 'ensure_partitions', 'last_run': '2026-12-17T03:00:00Z'},
+    ],
+    'partitions': {
+        'table': 'click_logs', 'available': True,
+        'months': ['p202612', 'p202701'], 'earliest_month': 'p202612', 'latest_month': 'p202701',
+        'required_month': 'p202702', 'behind_months': 1, 'pending_months': ['p202702'],
+        'future_rows': 0, 'total_rows': 1000, 'future_ratio': 0.0, 'has_future': False,
+        'healthy': True, 'last_run_at': '2026-12-17T03:00:00Z', 'created_last_run': 0,
+        'consecutive_failures': 0, 'failing': False, 'alert_level': 'ok', 'alerts': [],
+    },
+    'backup': None,
+}
+
 # P2-3：监控页「备份与恢复演练」卡片的数据（后端只下发派生事实，不含绝对路径）。
 BACKUP_CARD = {
     'configured': True,
@@ -222,8 +267,22 @@ def admin_route(route):
         return json_resp(route, {'total_urls': 12480, 'total_clicks': 86201, 'today_new': 36, 'today_clicks': 8620, 'active_rate': 72.4})
     if path.endswith('/admin/api/stats/trend'):
         return json_resp(route, [{'label': f'12-{d}', 'clicks': 800 + d * 20, 'new_urls': 3} for d in range(10, 17)])
+    if path.endswith('/admin/api/stats/top'):
+        return json_resp(route, STATS_TOP)
+    if path.endswith('/admin/api/stats/recent'):
+        return json_resp(route, STATS_RECENT)
+    if path.endswith('/admin/api/stats/countries'):
+        return json_resp(route, STATS_COUNTRIES)
+    if path.endswith('/admin/api/stats/referrer-types'):
+        return json_resp(route, STATS_REF_TYPES)
+    if path.endswith('/admin/api/stats/export'):
+        return route.fulfill(status=200, content_type='text/csv; charset=utf-8', body='label,clicks\n12-16,800\n')
     if path.endswith('/admin/api/roles') and method == 'GET':
         return json_resp(route, ROLES)
+    if path.endswith('/admin/api/users') and method == 'GET':
+        return paginated(route, USERS)
+    if path.endswith('/admin/api/members') and method == 'GET':
+        return paginated(route, MEMBERS)
     if path.endswith('/admin/api/configs') and method == 'GET':
         return json_resp(route, CONFIGS)
     if path.endswith('/admin/api/configs') and method == 'PUT':
@@ -275,7 +334,9 @@ def admin_route(route):
     if path.endswith('/admin/api/monitor/backup'):
         return json_resp(route, BACKUP_CARD)
     if path.endswith('/admin/api/monitor'):
-        return json_resp(route, {'backup': BACKUP_CARD})
+        payload = dict(MONITOR_STATUS)
+        payload['backup'] = BACKUP_CARD
+        return json_resp(route, payload)
     return json_resp(route, None)
 
 
@@ -529,6 +590,76 @@ with sync_playwright() as p:
         m.wait_for_timeout(800)
         cnt = m.locator(sel).count()
         check(f'管理台-移动端: {label}页切换为卡片视图', cnt >= min_count and not m.locator('.app-table-wrap').is_visible() and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'), f'{path} cards={cnt}')
+
+    # P3-1: 剩余管理台页面（用户 / 域名 / 会员 / 系统配置 / 统计 / 监控）≤640px 移动端
+    mobile_pages_rest = [
+        ('/admin/users', '.user-mobile .user-card', 2, '用户'),
+        ('/admin/domains', '.domain-mobile .domain-card', 1, '域名'),
+        ('/admin/members', '.member-mobile .member-card', 2, '注册用户'),
+    ]
+    for path, sel, min_count, label in mobile_pages_rest:
+        m.goto(BASE + path, wait_until='networkidle')
+        m.wait_for_timeout(800)
+        cnt = m.locator(sel).count()
+        check(f'管理台-移动端: {label}页切换为卡片视图', cnt >= min_count and not m.locator('.app-table-wrap').is_visible() and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'), f'{path} cards={cnt}')
+    # 用户：卡片保留账号信息与全部行操作
+    m.goto(BASE + '/admin/users', wait_until='networkidle')
+    m.wait_for_timeout(800)
+    u_text = m.locator('.user-mobile').inner_text()
+    check('管理台-移动端: 用户卡片保留账号/角色/最近登录', 'admin' in u_text and 'admin@example.com' in u_text and '超级管理员' in u_text and '最近登录' in u_text, u_text[:160])
+    check('管理台-移动端: 用户卡片保留全部操作', all(t in u_text for t in ('编辑', '重置密码', '删除')) and ('2FA' in u_text), u_text[:200])
+    # 域名：勾选后批量启用/停用可用（行为与桌面端一致）
+    m.goto(BASE + '/admin/domains', wait_until='networkidle')
+    m.wait_for_timeout(800)
+    d_text = m.locator('.domain-mobile').inner_text()
+    check('管理台-移动端: 域名卡片保留域名/健康/证书到期', 'verify-ssl.example.com' in d_text and 'DNS' in d_text and 'SSL' in d_text and '2026-12-26' in d_text, d_text[:160])
+    check('管理台-移动端: 域名卡片保留编辑/检测/删除', all(t in d_text for t in ('编辑', '检测', '删除')), d_text[:160])
+    check('管理台-移动端: 域名单选前批量按钮禁用', m.locator('.head-actions button', has_text='批量启用').is_disabled())
+    m.locator('.domain-card .el-checkbox').first.click()
+    m.wait_for_timeout(250)
+    check('管理台-移动端: 勾选域名卡片后批量按钮可用', m.locator('.head-actions button', has_text='批量启用').is_enabled())
+    # 注册用户：卡片保留验证/两步验证状态与全部操作
+    m.goto(BASE + '/admin/members', wait_until='networkidle')
+    m.wait_for_timeout(800)
+    mem_text = m.locator('.member-mobile').inner_text()
+    check('管理台-移动端: 注册用户卡片保留邮箱验证与两步验证状态', '邮箱已验证' in mem_text and '邮箱未验证' in mem_text and '两步验证已开启' in mem_text, mem_text[:200])
+    check('管理台-移动端: 注册用户卡片保留禁用/重置密码/登录设备/删除', all(t in mem_text for t in ('禁用', '重置密码', '登录设备', '删除')), mem_text[:200])
+    m.locator('.member-card button', has_text='登录设备').first.click()
+    m.wait_for_timeout(500)
+    check('管理台-移动端: 会员登录设备弹窗可在窄屏打开', m.locator('.el-dialog__title', has_text='登录设备').count() == 1 and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    m.locator('.el-dialog__footer button', has_text='关闭').last.click()
+    m.wait_for_timeout(300)
+
+    # 系统配置：单列配置行 + 变更历史卡片可回滚
+    m.goto(BASE + '/admin/configs', wait_until='networkidle')
+    m.wait_for_timeout(800)
+    check('管理台-移动端: 系统配置页无横向溢出且展示配置项', m.locator('.config-row').count() >= 1 and 'site.name' in m.locator('.config-groups').inner_text() and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    m.locator('.el-tabs__item', has_text='变更历史').click()
+    m.wait_for_timeout(700)
+    check('管理台-移动端: 配置变更历史切换为卡片视图', m.locator('.history-mobile .history-item').count() >= 1 and not m.locator('.history-card .el-table').count() and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    h_text = m.locator('.history-mobile').inner_text()
+    check('管理台-移动端: 变更历史卡片保留键/前值/后值与回滚', 'site.name' in h_text and 'Changed Site' in h_text and '回滚到此' in h_text, h_text[:160])
+
+    # 统计：图表页窄屏无溢出、筛选与图表/紧凑表保留
+    m.goto(BASE + '/admin/stats', wait_until='networkidle')
+    m.wait_for_timeout(1200)
+    check('管理台-移动端: 统计页无横向溢出', not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    check('管理台-移动端: 统计页保留筛选与图表卡片', m.locator('.filter-bar').count() == 1 and m.locator('.chart-card').count() >= 3 and m.locator('.recent .recent__uid').count() >= 1)
+    check('管理台-移动端: 统计页筛选控件在窄屏铺满', m.evaluate("() => { const w = document.querySelector('.filter-bar .filter-range'); return !!w && w.getBoundingClientRect().width >= document.documentElement.clientWidth - 40; }"))
+
+    # 监控：单列卡片、键值行不溢出
+    m.goto(BASE + '/admin/monitor', wait_until='networkidle')
+    m.wait_for_timeout(900)
+    check('管理台-移动端: 监控页无横向溢出且卡片单列', not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth') and m.locator('.monitor-grid .app-card').count() >= 6)
+    check('管理台-移动端: 监控页保留备份卡与定时任务', m.locator('[data-testid="backup-card"]').count() == 1 and m.locator('.el-table__row').count() >= 2)
+    m_cols = m.evaluate("() => getComputedStyle(document.querySelector('.monitor-grid')).gridTemplateColumns.split(' ').length")
+    check('管理台-移动端: 监控页栅格收敛为单列', m_cols == 1, f'cols={m_cols}')
+    # 窄屏头部操作区按钮换行铺满
+    m.goto(BASE + '/admin/domains', wait_until='networkidle')
+    m.wait_for_timeout(700)
+    overflow_btns = m.evaluate("() => [...document.querySelectorAll('.head-actions button')].filter(b => b.getBoundingClientRect().right > document.documentElement.clientWidth + 1).length")
+    check('管理台-移动端: 头部批量按钮不被挤出视口', overflow_btns == 0, f'overflow={overflow_btns}')
+
     ctx.close()
 
     # ============================================================

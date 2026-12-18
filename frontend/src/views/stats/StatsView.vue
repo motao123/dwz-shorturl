@@ -335,7 +335,7 @@ onMounted(() => {
             { text: '近 30 天', value: () => [dayjs().subtract(29, 'day').toDate(), new Date()] },
             { text: '近 90 天', value: () => [dayjs().subtract(89, 'day').toDate(), new Date()] }
           ]"
-          style="width: 260px"
+          class="filter-range"
           @change="handleFilterChange"
         />
         <el-button :icon="Refresh" circle aria-label="刷新" title="刷新" @click="reload" />
@@ -413,7 +413,7 @@ onMounted(() => {
             <el-table-column label="国家/地区" min-width="140">
               <template #default="{ row }">
                 <span>{{ countryFlag(row.label) }}</span>
-                <span style="margin-left: 6px">{{ countryName(row.label) }}</span>
+                <span class="dist-name">{{ countryName(row.label) }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="clicks" label="次数" width="90" align="center" />
@@ -433,7 +433,7 @@ onMounted(() => {
             <el-table-column label="类型" min-width="120">
               <template #default="{ row }">
                 <span>{{ refTypeIcon(row.label) }}</span>
-                <span style="margin-left: 6px">{{ row.label }}</span>
+                <span class="dist-name">{{ row.label }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="clicks" label="次数" width="90" align="center" />
@@ -599,5 +599,40 @@ onMounted(() => {
 .mini-btn:hover {
   color: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
+}
+
+/* 地域分布 / 来源类型的国家名与图标间距（原为内联 style，CSP 收紧后改为类名） */
+.dist-name {
+  margin-left: 6px;
+}
+
+/* ≤640px：筛选条与紧凑表格收缩，保证无横向溢出 */
+@media (max-width: 640px) {
+  .filter-bar {
+    gap: 8px;
+    width: 100%;
+  }
+  .filter-bar .filter-range {
+    width: 100% !important;
+  }
+  .filter-bar .el-radio-group {
+    flex: 1 1 auto;
+  }
+  .chart-card {
+    padding: 14px 12px 10px;
+  }
+  .chart-card__head {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .recent {
+    font-size: 12px;
+  }
+  .recent td {
+    padding: 7px 4px;
+  }
+  .recent__src {
+    display: none;
+  }
 }
 </style>

@@ -798,6 +798,54 @@ html.dark .mini-btn--danger:hover:not(:disabled) {
   .app-toolbar .el-date-editor .el-range-input { font-size: 12px; }
 }
 
+/* ---------- P3-1：管理台剩余页面移动端适配（≤640px） ----------
+   工具栏筛选控件改用类名而非内联 width，桌面端保持原宽度，窄屏由容器单列化；
+   `style-src` 收紧后这些宽度也不能再写成内联 style（见 P3-3）。 */
+.app-toolbar .toolbar-search {
+  width: 260px;
+}
+.app-toolbar .toolbar-select {
+  width: 130px;
+}
+
+@media (max-width: 640px) {
+  .app-toolbar .toolbar-search,
+  .app-toolbar .toolbar-select {
+    width: 100%;
+  }
+
+  /* 头部操作区（批量按钮 / 主操作）换行铺满，避免按钮被挤到视口之外 */
+  .head-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .head-actions > .el-button {
+    flex: 1 1 auto;
+    margin-left: 0;
+  }
+
+  /* 卡片内的键值行：窄屏改为上下排布，长值可折行 */
+  .kv > div,
+  .mobile-card__meta {
+    flex-wrap: wrap;
+  }
+  .kv dt {
+    flex: none;
+  }
+  .kv dd {
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  /* 图表固定高度在窄屏收窄，避免一屏只剩图表 */
+  .chart-box {
+    height: 260px;
+  }
+  .chart-box--bar {
+    height: 300px;
+  }
+}
+
 /* 通用移动端卡片列表（短链管理 / 违规审核等） */
 .mobile-cards {
   display: grid;

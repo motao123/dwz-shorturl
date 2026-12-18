@@ -47,6 +47,8 @@ const {
   hasLoaded,
   refreshing,
   perPage,
+  isMobile,
+  pagerLayout,
   search: handleSearch,
   reload: loadData,
   handlePageChange,
@@ -347,14 +349,14 @@ onMounted(() => {
           placeholder="搜索用户名 / 邮箱 / 昵称"
           :prefix-icon="Search"
           clearable
-          style="width: 260px"
+          class="toolbar-search"
           @keyup.enter="handleSearch"
           @clear="handleSearch"
         />
         <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
       </div>
 
-      <div class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
+      <div v-if="!isMobile" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
         <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
@@ -439,13 +441,58 @@ onMounted(() => {
         </el-table>
       </div>
 
+      <!-- 移动端卡片（≤640px）：保留账号信息、角色与全部行操作 -->
+      <div v-if="isMobile" class="mobile-cards user-mobile dwz-silent" aria-label="用户卡片列表">
+        <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
+        <TableSkeleton v-if="showSkeleton" :rows="4" :widths="['100%']" />
+        <template v-else>
+          <div v-for="row in rows" :key="row.id" class="mobile-card user-card">
+            <div class="mobile-card__head">
+              <span class="user-cell__avatar">{{ (row.display_name || row.username).slice(0, 1).toUpperCase() }}</span>
+              <span class="user-cell__name">{{ row.username }}</span>
+              <span class="spacer"></span>
+              <el-tag :type="USER_STATUS[row.status as 0 | 1]?.type ?? 'info'" size="small" round>
+                {{ USER_STATUS[row.status as 0 | 1]?.label ?? '未知' }}
+              </el-tag>
+            </div>
+            <div class="mobile-card__title">{{ row.display_name || '—' }}</div>
+            <div class="mobile-card__url mono">{{ row.email }}</div>
+            <div class="mobile-card__meta">
+              <template v-if="row.roles?.length">
+                <el-tag
+                  v-for="r in row.roles"
+                  :key="r"
+                  size="small"
+                  effect="plain"
+                  round
+                  class="role-tag"
+                  :class="{ 'role-tag--super': r === 'super_admin' }"
+                >
+                  {{ roleDisplayName(r) }}
+                </el-tag>
+              </template>
+              <span v-else>未分配角色</span>
+              <span v-if="row.last_login_at" class="mono">最近登录 {{ dayjs(row.last_login_at).format('YYYY-MM-DD HH:mm') }}</span>
+              <span v-else>从未登录</span>
+            </div>
+            <div class="mobile-card__ops">
+              <el-button size="small" @click="openEdit(row as AdminUser)">编辑</el-button>
+              <el-button size="small" @click="handleResetPassword(row as AdminUser)">重置密码</el-button>
+              <el-button size="small" @click="openTotp(row as AdminUser)">{{ row.totp_enabled ? '2FA 管理' : '开启 2FA' }}</el-button>
+              <el-button size="small" type="danger" plain @click="handleRemove(row as AdminUser)">删除</el-button>
+            </div>
+          </div>
+          <el-empty v-if="!loading && !rows.length" description="暂无用户数据" />
+        </template>
+      </div>
+
       <div class="app-pager">
         <el-pagination
           :current-page="page.page.value"
           :page-size="page.perPage.value"
           :total="total"
           :page-sizes="page.perPageOptions"
-          :layout="page.pagerLayout.value"
+          :layout="pagerLayout"
           :disabled="loading || refreshing"
           background
           @current-change="handlePageChange"

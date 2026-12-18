@@ -21,6 +21,9 @@ import {
 } from '@/api/members'
 import { USER_STATUS } from '@/utils/constants'
 import TableSkeleton from '@/components/TableSkeleton.vue'
+import { useResponsive } from '@/composables/useResponsive'
+
+const { isMobile } = useResponsive()
 
 /** 首屏加载：仅此时展示骨架屏 */
 const loading = ref(false)
@@ -271,7 +274,7 @@ onMounted(() => loadData(false))
           placeholder="搜索用户名 / 邮箱"
           :prefix-icon="Search"
           clearable
-          style="width: 260px"
+          class="toolbar-search"
           @keyup.enter="() => { query.page = 1; loadData() }"
           @clear="() => { query.page = 1; loadData() }"
         />
@@ -279,7 +282,7 @@ onMounted(() => loadData(false))
           v-model="query.status"
           placeholder="状态"
           clearable
-          style="width: 130px"
+          class="toolbar-select"
           @change="() => { query.page = 1; loadData() }"
         >
           <el-option label="正常" :value="1" />
@@ -288,7 +291,7 @@ onMounted(() => loadData(false))
         <el-button type="primary" :icon="Search" @click="query.page = 1; loadData()">查询</el-button>
       </div>
 
-      <div class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
+      <div v-if="!isMobile" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
         <!-- 首屏骨架：行数取 page-size，尺寸与真实表格一致，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
         <!-- 静默刷新指示：翻页/筛选不再整表遮罩 -->
@@ -386,13 +389,59 @@ onMounted(() => loadData(false))
         </el-table>
       </div>
 
+      <!-- 移动端卡片（≤640px）：保留会员信息、验证状态与全部行操作 -->
+      <div v-if="isMobile" class="mobile-cards member-mobile dwz-silent" aria-label="注册用户卡片列表">
+        <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
+        <TableSkeleton v-if="showSkeleton" :rows="4" :widths="['100%']" />
+        <template v-else>
+          <div v-for="row in rows" :key="row.id" class="mobile-card member-card">
+            <div class="mobile-card__head">
+              <span class="user-cell__avatar">{{ row.username.slice(0, 1).toUpperCase() }}</span>
+              <span class="user-cell__name">{{ row.username }}</span>
+              <span class="user-cell__sub mono">#{{ row.id }}</span>
+              <span class="spacer"></span>
+              <el-tag :type="USER_STATUS[row.status as 0 | 1]?.type ?? 'info'" size="small" round>
+                {{ USER_STATUS[row.status as 0 | 1]?.label ?? '未知' }}
+              </el-tag>
+            </div>
+            <div class="mobile-card__url mono">{{ row.email }}</div>
+            <div class="mobile-card__meta">
+              <el-tag :type="row.email_verified === 1 ? 'success' : 'info'" size="small" effect="light" round>
+                {{ row.email_verified === 1 ? '邮箱已验证' : '邮箱未验证' }}
+              </el-tag>
+              <el-tag :type="row.totp_enabled === 1 ? 'success' : 'info'" size="small" effect="light" round>
+                {{ row.totp_enabled === 1 ? '两步验证已开启' : '两步验证未开启' }}
+              </el-tag>
+              <span v-if="row.last_login_at" class="mono">最近登录 {{ dayjs(row.last_login_at).format('YYYY-MM-DD HH:mm') }}</span>
+              <span v-else>从未登录</span>
+              <span class="mono">注册 {{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
+            </div>
+            <div class="mobile-card__ops">
+              <el-button size="small" @click="handleToggleStatus(row as Member)">{{ row.status === 1 ? '禁用' : '启用' }}</el-button>
+              <el-button
+                size="small"
+                :disabled="row.email_verified === 1"
+                @click="handleVerifyEmail(row as Member)"
+              >
+                {{ row.email_verified === 1 ? '已验证' : '验证邮箱' }}
+              </el-button>
+              <el-button size="small" @click="handleResetPassword(row as Member)">重置密码</el-button>
+              <el-button size="small" @click="openSessions(row as Member)">登录设备</el-button>
+              <el-button v-if="row.totp_enabled === 1" size="small" @click="handleResetTotp(row as Member)">重置 2FA</el-button>
+              <el-button size="small" type="danger" plain @click="handleRemove(row as Member)">删除</el-button>
+            </div>
+          </div>
+          <el-empty v-if="!loading && !rows.length" description="暂无注册用户" />
+        </template>
+      </div>
+
       <div class="app-pager">
         <el-pagination
           v-model:current-page="query.page"
           v-model:page-size="query.per_page"
           :total="total"
           :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
+          :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
           :disabled="isBusy"
           background
           @current-change="() => loadData()"

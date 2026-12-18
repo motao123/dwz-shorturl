@@ -621,4 +621,34 @@ onBeforeUnmount(() => {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* ≤640px：单列卡片、键值行纵向排布，长值可折行，不产生横向溢出 */
+@media (max-width: 640px) {
+  .monitor-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .card-title {
+    flex-wrap: wrap;
+    font-size: 14px;
+  }
+  .card-title .el-tag {
+    margin-left: 0;
+  }
+  .partition-fix {
+    margin-left: 0;
+  }
+  .kv div {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .kv dd {
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .kv dt {
+    font-size: 12px;
+  }
+}
 </style>

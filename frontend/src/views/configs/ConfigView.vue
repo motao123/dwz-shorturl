@@ -8,6 +8,10 @@ import { Refresh, Check, Operation, Clock } from '@element-plus/icons-vue'
 import { getAllConfigs, batchUpdateConfigs, getConfigHistory, rollbackConfig, type ConfigItem, type ConfigHistoryItem } from '@/api/configs'
 import { runTask } from '@/api/monitor'
 import CardSkeleton from '@/components/CardSkeleton.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
+import { useResponsive } from '@/composables/useResponsive'
+
+const { isMobile } = useResponsive()
 
 const loading = ref(false)
 /** 首次加载是否完成：首屏用卡片骨架，此后不再整块遮罩（见 DESIGN.md 加载态规范） */
@@ -358,7 +362,7 @@ onMounted(() => {
             </div>
             <el-button :icon="Clock" :loading="historyLoading" @click="loadHistory">刷新历史</el-button>
           </div>
-          <el-table v-loading="historyLoading" :data="history" row-key="id" stripe>
+          <el-table v-if="!isMobile" v-loading="historyLoading" :data="history" row-key="id" stripe>
             <el-table-column label="时间" width="170">
               <template #default="{ row }">
                 <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm:ss') }}</span>
@@ -388,6 +392,28 @@ onMounted(() => {
               <el-empty description="暂无配置变更记录" :image-size="70" />
             </template>
           </el-table>
+
+          <!-- 移动端卡片（≤640px）：逐条配置变更 + 回滚操作 -->
+          <div v-if="isMobile" v-loading="historyLoading" class="mobile-cards history-mobile" aria-label="配置变更记录卡片列表">
+            <TableSkeleton v-if="historyLoading && !history.length" :rows="3" :widths="['100%']" />
+            <template v-else>
+              <div v-for="row in history" :key="row.id" class="mobile-card history-item">
+                <div class="mobile-card__head">
+                  <code class="mono history-key">{{ row.config_key }}</code>
+                  <span class="spacer"></span>
+                  <span class="mono history-time">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm:ss') }}</span>
+                </div>
+                <div class="mobile-card__meta history-diff">
+                  <div><span class="history-label">修改前</span><span class="mono history-val">{{ row.old_value || '（空）' }}</span></div>
+                  <div><span class="history-label">修改后</span><span class="mono history-val">{{ row.new_value || '（空）' }}</span></div>
+                </div>
+                <div class="mobile-card__ops">
+                  <el-button size="small" plain :loading="rollingBack === row.id" @click="handleRollback(row as ConfigHistoryItem)">回滚到此</el-button>
+                </div>
+              </div>
+              <el-empty v-if="!historyLoading && !history.length" description="暂无配置变更记录" :image-size="70" />
+            </template>
+          </div>
         </div>
       </el-tab-pane>
 
@@ -612,4 +638,54 @@ onMounted(() => {
 .history-sub { margin: 4px 0 0; font-size: 12px; color: var(--dwz-text-dim); }
 .history-key { font-size: 12px; color: var(--dwz-petrol); }
 .history-val { font-size: 12px; color: var(--dwz-text-dim); word-break: break-all; }
+
+/* 移动端变更历史卡片（≤640px） */
+.history-time { font-size: 11px; color: var(--dwz-text-dim); }
+.history-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+.history-diff > div {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+}
+.history-label {
+  flex: none;
+  font-size: 11px;
+  color: var(--dwz-text-dim);
+}
+
+@media (max-width: 640px) {
+  .head-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .head-actions > .el-button {
+    flex: 1 1 auto;
+    margin-left: 0;
+  }
+  .config-group__head {
+    padding: 12px 14px;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .config-row {
+    padding: 12px 14px;
+  }
+  .history-card {
+    padding: 14px 12px;
+  }
+  .history-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .ops-grid {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

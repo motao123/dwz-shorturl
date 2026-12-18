@@ -17,6 +17,9 @@ import {
   type DomainPayload
 } from '@/api/domains'
 import TableSkeleton from '@/components/TableSkeleton.vue'
+import { useResponsive } from '@/composables/useResponsive'
+
+const { isMobile } = useResponsive()
 
 const loading = ref(false)
 /** 首次加载是否完成：首屏骨架 → 内容，此后不再整表遮罩（见 DESIGN.md 加载态规范） */
@@ -223,6 +226,21 @@ async function handleBatchStatus(status: number) {
   }
 }
 
+/* ---------------- 移动端卡片勾选 ---------------- */
+
+/** 卡片视图没有表格 selection 列，这里维护同一份 selected，批量按钮行为不变 */
+function toggleCardSelect(row: Domain, checked: boolean) {
+  const next = new Map<number, Domain>()
+  for (const r of selected.value) next.set(r.id, r)
+  if (checked) next.set(row.id, row)
+  else next.delete(row.id)
+  selected.value = [...next.values()]
+}
+
+function isSelected(row: Domain): boolean {
+  return selected.value.some((r) => r.id === row.id)
+}
+
 onMounted(loadData)
 
 /** 证书剩余天数：负数表示已过期 */
@@ -268,13 +286,13 @@ function sslDaysLeft(expireAt: string): number {
           placeholder="搜索域名 / 备注"
           :prefix-icon="Search"
           clearable
-          style="width: 260px"
+          class="toolbar-search"
         />
         <el-select
           v-model="statusFilter"
           placeholder="状态"
           clearable
-          style="width: 130px"
+          class="toolbar-select"
           @change="loadData"
         >
           <el-option label="启用" :value="1" />
@@ -283,8 +301,8 @@ function sslDaysLeft(expireAt: string): number {
         </el-select>
       </div>
 
-      <!-- 表格 -->
-      <div class="app-table-wrap">
+      <!-- 表格（桌面端） -->
+      <div v-if="!isMobile" class="app-table-wrap">
         <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="8" :widths="skeletonWidths" />
         <el-table
@@ -391,6 +409,54 @@ function sslDaysLeft(expireAt: string): number {
             <el-empty description="暂无域名数据，点击右上角「添加域名」配置第一个域名" />
           </template>
         </el-table>
+      </div>
+
+      <!-- 移动端卡片（≤640px）：域名、健康状态、证书到期与全部行操作 -->
+      <div v-if="isMobile" class="mobile-cards domain-mobile" aria-label="域名卡片列表">
+        <TableSkeleton v-if="showSkeleton" :rows="4" :widths="['100%']" />
+        <template v-else>
+          <div v-for="row in filteredRows" :key="row.id" class="mobile-card domain-card">
+            <div class="mobile-card__head">
+              <el-checkbox
+                :model-value="isSelected(row as Domain)"
+                aria-label="选择域名"
+                @change="(v: string | number | boolean) => toggleCardSelect(row as Domain, Boolean(v))"
+              />
+              <span class="domain mono">{{ row.domain }}</span>
+              <span class="spacer"></span>
+              <el-tag :type="STATUS_MAP[row.status as 0 | 1 | 2]?.type ?? 'info'" size="small" effect="light" round>
+                {{ STATUS_MAP[row.status as 0 | 1 | 2]?.label ?? '未知' }}
+              </el-tag>
+            </div>
+            <div v-if="row.name" class="mobile-card__title">{{ row.name }}</div>
+            <div class="mobile-card__meta">
+              <span class="mono">协议 {{ row.scheme }}</span>
+              <span>项目 {{ row.project || '-' }}</span>
+              <span class="mono">优先级 {{ row.priority }}</span>
+              <span class="mono">链接数 {{ row.link_count ?? 0 }}</span>
+            </div>
+            <div class="mobile-card__meta">
+              <el-tag :type="CHECK_MAP[row.dns_status]?.type ?? 'info'" size="small" effect="plain" round>
+                DNS {{ CHECK_MAP[row.dns_status]?.label ?? '-' }}
+              </el-tag>
+              <el-tag :type="CHECK_MAP[row.ssl_status]?.type ?? 'info'" size="small" effect="plain" round>
+                SSL {{ CHECK_MAP[row.ssl_status]?.label ?? '-' }}
+              </el-tag>
+              <template v-if="row.ssl_expire_at">
+                <span class="mono ssl-date">{{ dayjs(row.ssl_expire_at).format('YYYY-MM-DD') }}</span>
+                <span v-if="sslDaysLeft(row.ssl_expire_at) <= 30" class="ssl-warn" :class="{ 'ssl-warn--expired': sslDaysLeft(row.ssl_expire_at) < 0 }">
+                  {{ sslDaysLeft(row.ssl_expire_at) < 0 ? '已过期' : `${sslDaysLeft(row.ssl_expire_at)} 天后到期` }}
+                </span>
+              </template>
+            </div>
+            <div class="mobile-card__ops">
+              <el-button size="small" @click="openEdit(row as Domain)">编辑</el-button>
+              <el-button size="small" @click="handleCheck(row as Domain)">检测</el-button>
+              <el-button size="small" type="danger" plain @click="handleRemove(row as Domain)">删除</el-button>
+            </div>
+          </div>
+          <el-empty v-if="!loading && !filteredRows.length" description="暂无域名数据，点击右上角「添加域名」配置第一个域名" />
+        </template>
       </div>
     </section>
 
