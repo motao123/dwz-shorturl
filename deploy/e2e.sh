@@ -99,6 +99,14 @@ else
     echo "  python3 -m pip install playwright && python3 -m playwright install --with-deps chromium" >&2
     exit 2
   fi
+  # 套件共用同一来源 IP（127.0.0.1）：前面的集成测试会按设计耗尽举报提交（10 次/小时）、
+  # 管理员登录（10 次/分钟）等限流额度，而这些限流是产品正确行为、不应放宽。
+  # 这里只在一次性隔离栈上清空 rl:* 桶（Redis 仅存限流/黑名单/缓存），让浏览器 E2E
+  # 从干净配额开始；生产部署不受影响。
+  echo "== E2E: 重置隔离栈限流桶（跨套件 IP 隔离） =="
+  docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" exec -T redis \
+    sh -c 'for k in $(REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --scan --pattern "rl:*"); do REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli DEL "$k" >/dev/null; done'
+
   echo "== E2E: 真实后端 Playwright 端到端 =="
   BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
     python3 tests/e2e/real_backend_e2e.py
