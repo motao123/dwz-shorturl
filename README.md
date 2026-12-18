@@ -95,12 +95,12 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 **一键脚本：**
 
 ```bash
-mkdir -p dwz-shorturl && cd dwz-shorturl
-curl -fsSLO https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh
-bash docker-oneclick.sh --url=https://s.example.com --tag=v1.2.0
+# 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
+bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
+  --url=https://s.example.com --tag=v1.2.0
 ```
 
-脚本会自动准备 `docker-compose.deploy.yml` 与 `.env`，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.2.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.2.0`。
 
 **等价手动步骤：**
 

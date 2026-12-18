@@ -206,7 +206,6 @@ echo "==================================================="
 
 if printf '%s' "$PUBLIC_URL" | grep -Eq 'localhost|127\.0\.0\.1'; then
   echo
-  echo "[提示] 当前 PUBLIC_BASE_URL=$PUBLIC_URL 仅适合本机访问。对外部署请改为真实域名或公网地址后重新执行："
-  echo "       cd $TARGET_DIR && bash $0 --url=https://你的域名"
-  echo "       （或编辑 .env 后执行 docker compose -f $COMPOSE_FILE up -d --force-recreate init backend frontend）"
+  echo "[提示] 当前 PUBLIC_BASE_URL=$PUBLIC_URL 仅适合本机访问。对外部署请修改 $TARGET_DIR/.env 中的 PUBLIC_BASE_URL 为真实域名/地址，然后执行："
+  echo "       cd $TARGET_DIR && docker compose -f $COMPOSE_FILE up -d --force-recreate init backend frontend"
 fi
