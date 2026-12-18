@@ -166,12 +166,17 @@ jobs:
       - name: 部署脚本静态检查 + 清单一致性 + 一键部署可行性
         run: |
           set -e
-          for f in deploy/backup.sh deploy/restore.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy.sh ops/one_click_migrate.sh; do
+          for f in deploy/backup.sh deploy/restore.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy/release.sh deploy/release_drill.sh deploy.sh ops/one_click_migrate.sh; do
             echo "--- bash -n $f"; bash -n "$f"
             echo "--- shellcheck $f"; shellcheck --severity=warning "$f"
           done
 
           echo "--- 部署清单一致性"; bash deploy/check_manifest.sh
+
+          # 发布流程自动化（P3-6）：与 CNB 的 deploy-gate 跑同一份演练，
+          # 两个平台的门禁必须对等（改一处请同步另一处）。
+          echo "--- 发布脚本演练"; bash deploy/release_drill.sh
+          echo "--- 发布脚本本地预检"; bash deploy/release.sh --local-only --dry-run
 
           echo "--- 一键部署构建可行性断言"
           if grep -E '^[[:space:]]*COPY[[:space:]]+backend/dist/migrate-docker' deploy/docker/Dockerfile.entrypoint; then

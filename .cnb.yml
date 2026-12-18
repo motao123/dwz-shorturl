@@ -74,7 +74,7 @@
             done
             bash --version | head -1
             shellcheck --version | grep -E '^version:'
-            for f in deploy/backup.sh deploy/restore.sh deploy/ci_backup_drill.sh deploy/ci_migrate_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy.sh ops/one_click_migrate.sh; do
+            for f in deploy/backup.sh deploy/restore.sh deploy/ci_backup_drill.sh deploy/ci_migrate_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy/release.sh deploy/release_drill.sh deploy.sh ops/one_click_migrate.sh; do
               echo "--- bash -n $f"
               bash -n "$f"
               echo "--- shellcheck $f"
@@ -188,6 +188,20 @@
               || { echo "演练脚本未在 mysqld 命令行显式 --skip-networking=0：Alpine mariadb 默认关 TCP，备份/恢复必连不上"; exit 1; }
             grep -q 'port: 3306' "$drill_script" \
               || { echo "演练脚本缺少 TCP 端口自证（socket 就绪不代表 TCP 在听）"; exit 1; }
+
+            # 发布流程自动化（P3-6）：发布脚本的校验逻辑全是"对着远端说话"的
+            # （三远端 ls-remote / annotated tag 解引用 / GitHub Release），
+            # 不演练就只能等真发版那天才发现判断写错了 —— 而那天出错代价最高。
+            # 演练用本地裸仓库 + 假 gh 复现 8 类场景（一致、轻量 tag、master 漂移、
+            # 版本不一致、缺 CHANGELOG 段落、无 gh、dry-run 不写入、Release edit/create），
+            # 脚本静态检查（bash -n / shellcheck）也在演练内部再跑一遍。
+            echo "--- 发布脚本演练（deploy/release_drill.sh）"
+            bash deploy/release_drill.sh
+
+            # dry-run 还必须能在**本仓库**上跑通（版本号 / CHANGELOG 段落 / 本地 tag
+            # 自洽）：只做本地校验，不联网、不写外部状态。
+            echo "--- 发布脚本本地预检（release.sh --local-only --dry-run）"
+            bash deploy/release.sh --local-only --dry-run
 
             echo "部署门禁通过"
     - name: dependency-risk-check
@@ -487,7 +501,7 @@ master:
             done
             bash --version | head -1
             shellcheck --version | grep -E '^version:'
-            for f in deploy/backup.sh deploy/restore.sh deploy/ci_backup_drill.sh deploy/ci_migrate_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy.sh ops/one_click_migrate.sh; do
+            for f in deploy/backup.sh deploy/restore.sh deploy/ci_backup_drill.sh deploy/ci_migrate_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy/release.sh deploy/release_drill.sh deploy.sh ops/one_click_migrate.sh; do
               echo "--- bash -n $f"
               bash -n "$f"
               echo "--- shellcheck $f"
@@ -601,6 +615,20 @@ master:
               || { echo "演练脚本未在 mysqld 命令行显式 --skip-networking=0：Alpine mariadb 默认关 TCP，备份/恢复必连不上"; exit 1; }
             grep -q 'port: 3306' "$drill_script" \
               || { echo "演练脚本缺少 TCP 端口自证（socket 就绪不代表 TCP 在听）"; exit 1; }
+
+            # 发布流程自动化（P3-6）：发布脚本的校验逻辑全是"对着远端说话"的
+            # （三远端 ls-remote / annotated tag 解引用 / GitHub Release），
+            # 不演练就只能等真发版那天才发现判断写错了 —— 而那天出错代价最高。
+            # 演练用本地裸仓库 + 假 gh 复现 8 类场景（一致、轻量 tag、master 漂移、
+            # 版本不一致、缺 CHANGELOG 段落、无 gh、dry-run 不写入、Release edit/create），
+            # 脚本静态检查（bash -n / shellcheck）也在演练内部再跑一遍。
+            echo "--- 发布脚本演练（deploy/release_drill.sh）"
+            bash deploy/release_drill.sh
+
+            # dry-run 还必须能在**本仓库**上跑通（版本号 / CHANGELOG 段落 / 本地 tag
+            # 自洽）：只做本地校验，不联网、不写外部状态。
+            echo "--- 发布脚本本地预检（release.sh --local-only --dry-run）"
+            bash deploy/release.sh --local-only --dry-run
 
             echo "部署门禁通过"
     - name: test-gate

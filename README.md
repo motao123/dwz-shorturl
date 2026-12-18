@@ -530,6 +530,66 @@ cd backend && go build -o migrate ./cmd/migrate && ./migrate -status
 - 备份请在升级前单独做一次：`bash deploy/backup.sh`，恢复演练脚本 `deploy/restore.sh`。
 - 安全修复**只随 tag 发布**。如果你在用旧版本而无法升级，请通过 [SECURITY.md](SECURITY.md) 的渠道联系，说明你受影响的版本号。
 
+### 发布流程（维护者）
+
+发布动作收在一条脚本里 `deploy/release.sh`，**本地与 CI 共用同一份判断**
+（GitHub Actions `.github/workflows/release.yml` 只负责触发与凭据）：
+
+```bash
+# 1) 先干跑：只打印计划与校验结果，不产生任何外部写入
+bash deploy/release.sh --dry-run
+# 2) 确认无误再正式执行（创建/更新 GitHub Release）
+bash deploy/release.sh
+```
+
+脚本做四件事，任一失败即非零退出：
+
+| 步骤 | 校验内容 |
+|---|---|
+| 版本一致性 | `frontend/package.json` == `openapi.json` 的 `info.version` == `CHANGELOG.md` 对应版本段落；tag（`vX.Y.Z`）与版本号一致，且必须是 **annotated tag**（`git tag -a`） |
+| 三远端一致性 | `cnb` / `github` / `gitee` 三个远端的 `master`、annotated tag 对象、`^{}` 解引用 commit 逐一对齐 |
+| CI 汇总 | GitHub Actions（`gh run list`）与 CNB（`cnb build get-build-logs`）该 commit 的构建状态；**工具或远端不可用时明确标注跳过原因**，不静默当成功 |
+| GitHub Release | 用 `gh release create --notes-file` 创建，说明取自 `CHANGELOG.md` 对应版本段落；已存在则 `edit`（不重复创建） |
+
+常用开关：
+
+| 参数 | 作用 |
+|---|---|
+| `--dry-run` | 只打印计划与校验结果，不写外部状态；没有 `gh` 时也能量计划 |
+| `--tag=vX.Y.Z` | 指定 tag（默认 `v<frontend/package.json version>`） |
+| `--local-only` | 只做本地校验（版本号 / CHANGELOG 段落 / 本地 tag），不联网 |
+| `--skip-ci` / `--skip-release` | 分别跳过 CI 汇总 / Release 动作（离线演练用） |
+| `--strict` | 把"跳过项"（远端未配置、工具缺失）也算失败，CI 上可打开 |
+| `--print-notes=vX.Y.Z` | 只把该版本的 CHANGELOG 段落打到 stdout（CI 提取发布说明用） |
+
+远端解析：按 `git remote -v` 的 URL 域名自动识别（`cnb.cool` / `github.com` /
+`gitee.com`），也可用 `DWZ_REMOTE_CNB` / `DWZ_REMOTE_GITHUB` / `DWZ_REMOTE_GITEE`
+覆盖成远端名或仓库 URL。**脚本不含任何硬编码令牌**：GitHub 侧走 `gh` 自身的
+凭据（`GH_TOKEN` 或 `gh auth login`），CNB 侧走 `cnb` CLI 的登录态，git 侧走
+git 自身的凭据。
+
+演练（不联网、用临时裸仓库 + 假 `gh` 覆盖 31 项断言）：
+
+```bash
+bash deploy/release_drill.sh
+```
+
+正式发一版的顺序：
+
+```bash
+# 1) 先把版本号与 CHANGELOG 段落改好（package.json / openapi.json / CHANGELOG.md）
+# 2) 打 annotated tag 并推到三个远端
+git tag -a v1.1.7 -m "release v1.1.7"
+git push cnb v1.1.7 && git push github v1.1.7 && git push gitee v1.1.7
+# 3) 干跑确认三远端一致 → 正式执行（或让 CI 的 release.yml 自动做）
+bash deploy/release.sh --dry-run && bash deploy/release.sh
+```
+
+> tag `v*` 推送到 GitHub 后，`.github/workflows/release.yml` 会自动重跑同一套
+> 校验（三远端一致性 + CHANGELOG 提取）并创建/更新 GitHub Release，幂等可重入。
+> 想一并核验 cnb / gitee 时，在仓库 Variables 里配 `DWZ_REMOTE_CNB` /
+> `DWZ_REMOTE_GITEE`（值为仓库 URL）；不配则打印跳过原因。
+
 ---
 
 ## 📖 文档
@@ -550,8 +610,9 @@ cd backend && go build -o migrate ./cmd/migrate && ./migrate -status
 
 | 工作流 | 触发 | 作用 |
 |--------|------|------|
-| `test-gate.yml` | push `master` / PR | Go vet/单测 + `govulncheck`、`openapi.json` 一致性、PHP 8.2 全量语法、前端单测/构建 + `npm audit` + Playwright 浏览器回归（管理台 + 会员端，含 **axe 无障碍扫描**）、**Lighthouse 质量门禁**（`lighthouse` job）、部署脚本与清单门禁 |
+| `test-gate.yml` | push `master` / PR | Go vet/单测 + `govulncheck`、`openapi.json` 一致性、PHP 8.2 全量语法、前端单测/构建 + `npm audit` + Playwright 浏览器回归（管理台 + 会员端，含 **axe 无障碍扫描**）、**Lighthouse 质量门禁**（`lighthouse` job）、部署脚本与清单门禁（含发布脚本演练 `deploy/release_drill.sh`） |
 | `e2e.yml` | 手动 / 每日夜间 / tag `v*` | 在带 Docker 的 runner 上执行 `deploy/e2e.sh`：整栈启动、冒烟与集成测试，末尾跑**真实后端 Playwright E2E**（`tests/e2e/real_backend_e2e.py`） |
+| `release.yml` | tag `v*` 推送 / 手动 | 发布自动化：三远端一致性核验 + 从 CHANGELOG 提取发布说明 + 创建/更新 GitHub Release（`deploy/release.sh`） |
 | `pages.yml` | push 到 `site/` 或手动 | 构建宣传站并发布到 GitHub Pages |
 
 > 首次启用：仓库 **Settings → Pages → Source 选择 "GitHub Actions"**，之后每次 push `site/` 目录修改都会自动重新发布。
