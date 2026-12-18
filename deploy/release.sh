@@ -90,8 +90,16 @@ skip() {
 # --- 版本号读取 -----------------------------------------------------------
 pkg_version() {
   [ -f "$ROOT/frontend/package.json" ] || return 1
-  sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
-    "$ROOT/frontend/package.json" | head -n 1
+  # 用 awk 直接读文件（不走 | head 早退管道）：set -o pipefail 下生产者可能
+  # 收到 SIGPIPE 把正常脚本打成 exit 141。
+  awk '
+    /^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"/ {
+      line = $0
+      sub(/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"/, "", line)
+      sub(/".*/, "", line)
+      print line
+      exit
+    }' "$ROOT/frontend/package.json"
 }
 
 openapi_version() {
@@ -140,8 +148,10 @@ fi
 
 # --- 远端解析 -------------------------------------------------------------
 detect_remote() { # $1 = URL 关键字（如 github.com）
+  # awk 不提前 exit：必须把 git 的输出全部读掉，否则 git 可能因管道关闭收到
+  # SIGPIPE，在 pipefail 下让整条命令失败。
   git -C "$ROOT" remote -v 2>/dev/null \
-    | awk -v kw="$1" '$3 == "(fetch)" && index($2, kw) > 0 { print $1; exit }'
+    | awk -v kw="$1" '$3 == "(fetch)" && index($2, kw) > 0 && !found { print $1; found = 1 }'
 }
 
 remote_url() { # $1 = 远端名或 URL
@@ -202,7 +212,7 @@ NOTES="$(changelog_notes "$TAG" || true)"
 if [ -z "$NOTES" ]; then
   err "CHANGELOG.md 缺少 $TAG 的版本段落（标题形如：## $TAG — YYYY-MM-DD）"
 else
-  note "CHANGELOG 段落 = $(printf '%s\n' "$NOTES" | wc -l | tr -d ' ') 行，首行：$(printf '%s\n' "$NOTES" | head -n 1)"
+  note "CHANGELOG 段落 = $(printf '%s\n' "$NOTES" | wc -l | tr -d ' ') 行，首行：$(printf '%s\n' "$NOTES" | awk 'NR == 1 { print }')"
 fi
 
 TAG_COMMIT=""
@@ -231,9 +241,9 @@ else
     R_MASTER=""; R_TAGOBJ=""; R_TAGCOMMIT=""
     out="$(git -C "$ROOT" ls-remote "$remote" refs/heads/master \
       "refs/tags/$tag" "refs/tags/$tag^{}" 2>/dev/null)" || return 1
-    R_MASTER="$(printf '%s\n' "$out" | awk -v p='refs/heads/master' '$2 == p { print $1; exit }')"
-    R_TAGOBJ="$(printf '%s\n' "$out" | awk -v p="refs/tags/$tag" '$2 == p { print $1; exit }')"
-    R_TAGCOMMIT="$(printf '%s\n' "$out" | awk -v p="refs/tags/$tag^{}" '$2 == p { print $1; exit }')"
+    R_MASTER="$(printf '%s\n' "$out" | awk -v p='refs/heads/master' '$2 == p && !found { print $1; found = 1 }')"
+    R_TAGOBJ="$(printf '%s\n' "$out" | awk -v p="refs/tags/$tag" '$2 == p && !found { print $1; found = 1 }')"
+    R_TAGCOMMIT="$(printf '%s\n' "$out" | awk -v p="refs/tags/$tag^{}" '$2 == p && !found { print $1; found = 1 }')"
     return 0
   }
 
@@ -359,7 +369,7 @@ ci_github() {
   if ! out="$(gh run list --repo "$slug" --commit "$RELEASE_SHA" --limit 20 \
       --json workflowName,status,conclusion \
       --jq '.[] | [.workflowName, .status, .conclusion] | @tsv' 2>&1)"; then
-    skip "GitHub Actions 状态（gh 查询失败：$(printf '%s' "$out" | head -n 1)）"
+    skip "GitHub Actions 状态（gh 查询失败：$(printf '%s' "$out" | awk 'NR == 1 { print }')）"
     return 0
   fi
   note "GitHub Actions 仓库：$slug@${RELEASE_SHA:0:8}"
@@ -380,7 +390,7 @@ ci_cnb() {
   slug="$(slug_from_url "$(remote_url "$remote")")"
   if ! out="$(cnb build get-build-logs --repo "$slug" --sha "$RELEASE_SHA" \
       --page-size 20 -v 2>&1)"; then
-    skip "CNB 构建状态（cnb 查询失败：$(printf '%s' "$out" | head -n 1)）"
+    skip "CNB 构建状态（cnb 查询失败：$(printf '%s' "$out" | awk 'NR == 1 { print }')）"
     return 0
   fi
   if ! printf '%s\n' "$out" | grep -q '"status": 200'; then
