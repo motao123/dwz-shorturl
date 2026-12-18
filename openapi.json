@@ -145,7 +145,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Field-level guide: api.html; machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.2.0"
+    "version": "1.2.1"
   },
   "openapi": "3.0.3",
   "paths": {
