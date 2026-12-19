@@ -177,8 +177,9 @@ for tbl in short_urls domains api_keys webhooks audit_logs; do
 done
 ws_default=$($MYSQL -e "SELECT COUNT(*) FROM workspaces WHERE id=1 AND status=1")
 [ "$ws_default" = "1" ] || { echo "默认工作区缺失：add_workspaces.sql 未生效"; fail=1; }
-ws_members=$($MYSQL -e "SELECT COUNT(*) FROM workspace_members WHERE workspace_id=1")
-[ "$ws_members" -ge 1 ] || { echo "存量管理员未加入默认工作区"; fail=1; }
+# 空库没有存量 users，成员回填自然为 0；只要存在用户，就必须都已加入默认工作区。
+ws_missing=$($MYSQL -e "SELECT COUNT(*) FROM users u LEFT JOIN workspace_members wm ON wm.user_id=u.id AND wm.workspace_id=1 WHERE u.deleted_at IS NULL AND wm.id IS NULL")
+[ "$ws_missing" = "0" ] || { echo "存量管理员未加入默认工作区（$ws_missing 个）"; fail=1; }
 assert_col webhook_jobs payload
 assert_col webhook_jobs locked_until
 step_up_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key='security.admin_step_up'")
@@ -282,6 +283,8 @@ ws_tbls=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_
 [ "$ws_tbls" = "3" ] || { echo "修复迁移后工作区/队列数据表未恢复（$ws_tbls/3）"; fail=1; }
 ws_default=$($MYSQL -e "SELECT COUNT(*) FROM workspaces WHERE id=1 AND status=1")
 [ "$ws_default" = "1" ] || { echo "修复迁移后默认工作区未恢复"; fail=1; }
+ws_missing=$($MYSQL -e "SELECT COUNT(*) FROM users u LEFT JOIN workspace_members wm ON wm.user_id=u.id AND wm.workspace_id=1 WHERE u.deleted_at IS NULL AND wm.id IS NULL")
+[ "$ws_missing" = "0" ] || { echo "修复迁移后仍有存量管理员未加入默认工作区（$ws_missing 个）"; fail=1; }
 step_up_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key='security.admin_step_up'")
 [ "$step_up_cfg" = "1" ] || { echo "修复迁移后高风险操作二次验证配置未恢复（$step_up_cfg/1）"; fail=1; }
 n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.name='admin' AND p.resource IN ('api_keys','webhooks') AND p.action='update'")
