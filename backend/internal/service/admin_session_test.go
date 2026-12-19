@@ -144,7 +144,10 @@ func newTestAdminSessionService(t *testing.T) (*adminSessionService, *fakeAdminS
 	rev := &fakeSessionRevoker{}
 	svc := NewAdminSessionService(repo, nil, nil).(*adminSessionService)
 	svc.rev = rev
-	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	// Align the injected clock with wall time: blacklistRows uses time.Now()
+	// to cap jti TTLs, so a hard-coded past "now" makes future expiries look
+	// already expired and hides refresh-jti blacklisting.
+	now := time.Now()
 	svc.now = func() time.Time { return now }
 	return svc, repo, rev, &now
 }
