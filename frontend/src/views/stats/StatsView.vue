@@ -314,7 +314,6 @@ onMounted(() => {
       <div>
         <h1 class="app-page__title">
           统计分析
-          <small>ANALYTICS · 趋势 / Top 榜 / 最近创建</small>
         </h1>
       </div>
       <div class="filter-bar">
@@ -360,7 +359,7 @@ onMounted(() => {
       <section class="app-card chart-card">
         <header class="chart-card__head">
           <h3 class="chart-card__title">热门 Top 10</h3>
-          <span class="chart-card__sub mono">BY CLICKS</span>
+          <span class="chart-card__sub">按点击量排序</span>
         </header>
         <div v-loading="topLoading" class="chart-box chart-box--bar">
           <VChart v-if="Object.keys(topOption).length" :option="topOption" autoresize class="chart" />
@@ -372,7 +371,7 @@ onMounted(() => {
       <section class="app-card chart-card">
         <header class="chart-card__head">
           <h3 class="chart-card__title">最近创建</h3>
-          <span class="chart-card__sub mono">RECENT 20</span>
+          <span class="chart-card__sub">最近 20 条</span>
         </header>
         <div v-loading="recentLoading" class="recent-wrap">
           <table class="recent">
@@ -406,7 +405,7 @@ onMounted(() => {
       <section class="app-card chart-card">
         <header class="chart-card__head">
           <h3 class="chart-card__title">地域分布</h3>
-          <span class="chart-card__sub mono">近 30 天 · TOP 12</span>
+          <span class="chart-card__sub">近 30 天 · 前 12 名</span>
         </header>
         <div v-loading="geoLoading" class="dist-wrap">
           <el-table v-if="countryRows.length" :data="countryRows" size="small">
@@ -426,7 +425,7 @@ onMounted(() => {
       <section class="app-card chart-card">
         <header class="chart-card__head">
           <h3 class="chart-card__title">来源类型</h3>
-          <span class="chart-card__sub mono">近 30 天</span>
+          <span class="chart-card__sub">近 30 天</span>
         </header>
         <div v-loading="geoLoading" class="dist-wrap">
           <el-table v-if="refTypeRows.length" :data="refTypeRows" size="small">

@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.6.0',
+    'update_tag': 'v1.7.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -578,26 +578,35 @@ with sync_playwright() as p:
     page.keyboard.press('Control+k')
     page.wait_for_timeout(300)
     check('管理台-命令面板: Ctrl+K 打开', page.locator('.palette').count() == 1)
+    palette_text = page.locator('.palette').inner_text()
+    check('管理台-命令面板: 不向界面展示内部路由路径', '/configs' not in palette_text and '/dashboard' not in palette_text, palette_text[:160])
     page.fill('.palette__search input', '系统配置')
     page.wait_for_timeout(200)
     page.keyboard.press('Enter')
     page.wait_for_timeout(1000)
     check('管理台-命令面板: 搜索并跳转系统配置', '/configs' in page.url, page.url)
 
-    # config page: SEO / site settings groups are visible and grouped first
+    # config page: 只展示中文设置名，不暴露配置键名/类型
     page.wait_for_timeout(400)
     cfg_text = page.locator('.config-groups').inner_text()
-    check('管理台-配置: 站点信息与 SEO 分组及配置项展示', '站点信息' in cfg_text and 'SEO 与分享' in cfg_text and 'seo.title' in cfg_text and 'seo.description' in cfg_text, cfg_text[:200])
+    check('管理台-配置: 站点信息与 SEO 分组及中文设置名展示',
+          '站点信息' in cfg_text and 'SEO 与分享' in cfg_text and '站点名称' in cfg_text and '首页标题' in cfg_text and '首页描述' in cfg_text,
+          cfg_text[:200])
+    check('管理台-配置: 界面不出现内部配置键名与值类型（site.contact_email / string）',
+          'site.name' not in cfg_text and 'seo.title' not in cfg_text and 'site.contact_email' not in cfg_text and 'string' not in cfg_text,
+          cfg_text[:200])
     check('管理台-配置: SEO 长描述使用多行输入框', page.locator('.config-row textarea').count() >= 2)
     # config history + rollback
     page.locator('.el-tabs__item', has_text='变更历史').click()
     page.wait_for_timeout(700)
     check('管理台-配置历史: 历史表格显示记录', page.locator('.history-card .el-table__row').count() >= 1, str(page.locator('.history-card .el-table__row').count()))
-    page.locator('.history-card .el-table__row button', has_text='回滚到此').first.click()
+    hist_text = page.locator('.history-card').inner_text()
+    check('管理台-配置历史: 设置项显示中文名称而非内部键名', '站点名称' in hist_text and 'site.name' not in hist_text, hist_text[:180])
+    page.locator('.history-card .el-table__row button', has_text='恢复此值').first.click()
     page.wait_for_timeout(300)
-    page.locator('.el-message-box__btns button', has_text='确认回滚').click()
+    page.locator('.el-message-box__btns button', has_text='确认恢复').click()
     page.wait_for_timeout(700)
-    check('管理台-配置回滚: 调用回滚接口并提示', state['rollback_called'] and page.locator('.el-message').count() > 0, f"called={state['rollback_called']}")
+    check('管理台-配置恢复: 调用回滚接口并提示', state['rollback_called'] and page.locator('.el-message').count() > 0, f"called={state['rollback_called']}")
 
     # audit logs anomalies + export
     page.goto(BASE + '/admin/audit-logs', wait_until='networkidle')
@@ -669,7 +678,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.6.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.7.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v1.9.0'
@@ -689,7 +698,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.6.0'
+    state['update_tag'] = 'v1.7.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -885,15 +894,19 @@ with sync_playwright() as p:
     m.locator('.el-dialog__footer button', has_text='关闭').last.click()
     m.wait_for_timeout(300)
 
-    # 系统配置：单列配置行 + 变更历史卡片可回滚
+    # 系统配置：单列配置行 + 变更历史卡片可恢复
     m.goto(BASE + '/admin/configs', wait_until='networkidle')
     m.wait_for_timeout(800)
-    check('管理台-移动端: 系统配置页无横向溢出且展示配置项', m.locator('.config-row').count() >= 1 and 'site.name' in m.locator('.config-groups').inner_text() and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    m_cfg_text = m.locator('.config-groups').inner_text()
+    check('管理台-移动端: 系统配置页无横向溢出且展示中文设置项',
+          m.locator('.config-row').count() >= 1 and '站点名称' in m_cfg_text and 'site.name' not in m_cfg_text
+          and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'),
+          m_cfg_text[:160])
     m.locator('.el-tabs__item', has_text='变更历史').click()
     m.wait_for_timeout(700)
     check('管理台-移动端: 配置变更历史切换为卡片视图', m.locator('.history-mobile .history-item').count() >= 1 and not m.locator('.history-card .el-table').count() and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
     h_text = m.locator('.history-mobile').inner_text()
-    check('管理台-移动端: 变更历史卡片保留键/前值/后值与回滚', 'site.name' in h_text and 'Changed Site' in h_text and '回滚到此' in h_text, h_text[:160])
+    check('管理台-移动端: 变更历史卡片保留设置名/前值/后值与恢复按钮', '站点名称' in h_text and 'Changed Site' in h_text and '恢复此值' in h_text and 'site.name' not in h_text, h_text[:160])
 
     # 统计：图表页窄屏无溢出、筛选与图表/紧凑表保留
     m.goto(BASE + '/admin/stats', wait_until='networkidle')

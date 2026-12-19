@@ -109,7 +109,6 @@ async function copy(text: string) {
       <div>
         <h1 class="app-page__title">
           API 文档
-          <small>API DOCS · 开放平台接口</small>
         </h1>
         <p class="app-page__desc">通过 API 密钥调用公开接口，程序化创建短链</p>
       </div>

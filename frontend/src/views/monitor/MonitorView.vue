@@ -267,7 +267,6 @@ onBeforeUnmount(() => {
       <div>
         <h1 class="app-page__title">
           系统监控
-          <small>MONITOR · 服务健康与后台任务</small>
         </h1>
         <p class="app-page__desc">数据库 · Redis · 点击队列 · 定时任务</p>
       </div>

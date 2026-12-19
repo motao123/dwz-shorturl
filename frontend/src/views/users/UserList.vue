@@ -335,7 +335,6 @@ onMounted(() => {
       <div>
         <h1 class="app-page__title">
           用户管理
-          <small>USERS · 后台管理员账户</small>
         </h1>
         <p class="app-page__desc">共 {{ total }} 个管理员账户</p>
       </div>

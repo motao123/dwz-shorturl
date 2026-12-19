@@ -265,7 +265,6 @@ onMounted(() => loadData(false))
       <div>
         <h1 class="app-page__title">
           注册用户
-          <small>MEMBERS · 公网注册用户</small>
         </h1>
         <p class="app-page__desc">共 {{ total }} 个注册用户</p>
       </div>

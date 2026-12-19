@@ -255,7 +255,6 @@ function sslDaysLeft(expireAt: string): number {
       <div>
         <h1 class="app-page__title">
           域名管理
-          <small>DOMAINS · 短链域名池配置</small>
         </h1>
         <p class="app-page__desc">共 {{ rows.length }} 个域名</p>
       </div>

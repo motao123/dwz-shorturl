@@ -184,7 +184,6 @@ onMounted(loadAnomalies)
       <div>
         <h1 class="app-page__title">
           审计日志
-          <small>AUDIT LOGS · 仅追加 · 默认保留 180 天（可配置）</small>
         </h1>
         <p class="app-page__desc">共 {{ total.toLocaleString() }} 条操作记录</p>
       </div>
@@ -248,9 +247,9 @@ onMounted(loadAnomalies)
           <el-table-column type="expand">
             <template #default="{ row }">
               <div class="detail">
-                <div class="detail__head mono">操作详情快照 DETAIL</div>
+                <div class="detail__head">操作详情快照</div>
                 <pre class="detail__json mono">{{ formatDetail(row.detail) }}</pre>
-                <div v-if="row.user_agent" class="detail__ua mono">UA · {{ row.user_agent }}</div>
+                <div v-if="row.user_agent" class="detail__ua">浏览器标识：{{ row.user_agent }}</div>
               </div>
             </template>
           </el-table-column>
@@ -311,7 +310,7 @@ onMounted(loadAnomalies)
             <details v-if="row.detail || row.user_agent" class="audit-more">
               <summary>查看详情</summary>
               <pre v-if="row.detail" class="detail__json mono">{{ formatDetail(row.detail) }}</pre>
-              <div v-if="row.user_agent" class="detail__ua mono">UA · {{ row.user_agent }}</div>
+              <div v-if="row.user_agent" class="detail__ua">浏览器标识：{{ row.user_agent }}</div>
             </details>
           </div>
           <el-empty v-if="!loading && !refreshing && !rows.length" description="暂无审计日志" />
