@@ -13,6 +13,9 @@ import (
 type Counter interface {
 	IncrBy(ctx context.Context, key string, n int64) (int64, error)
 	Expire(ctx context.Context, key string, ttl time.Duration) (bool, error)
+	// TTL returns the remaining lifetime of key. Like Redis TTL it reports a
+	// negative duration when the key has no expiry (-1) or does not exist (-2).
+	TTL(ctx context.Context, key string) (time.Duration, error)
 	Delete(ctx context.Context, key string) error
 	Get(ctx context.Context, key string) (int64, error)
 }
@@ -27,6 +30,10 @@ func (c redisCounter) IncrBy(ctx context.Context, key string, n int64) (int64, e
 
 func (c redisCounter) Expire(ctx context.Context, key string, ttl time.Duration) (bool, error) {
 	return c.rdb.Expire(ctx, key, ttl).Result()
+}
+
+func (c redisCounter) TTL(ctx context.Context, key string) (time.Duration, error) {
+	return c.rdb.TTL(ctx, key).Result()
 }
 
 func (c redisCounter) Delete(ctx context.Context, key string) error {
@@ -67,14 +74,19 @@ func (r *RateLimiter) Allow(ctx context.Context, key string, max int, window tim
 // AllowN atomically consumes cost tokens for key within the window. A max <= 0
 // means unlimited.
 //
-// B8 hardening:
-//   - The window TTL is (re)set on EVERY increment, not only on the first one.
-//     EXPIRE is idempotent and cheap; setting it unconditionally guarantees a
-//     key can never end up without an expiry (which would otherwise permanently
-//     ban the key after a Redis restart or a key deletion that lost the TTL).
+// The window is a FIXED window anchored at the first request, matching the PHP
+// file-lock limiter (includes/function.php rate_limit) so both stacks give the
+// same verdict for the same request sequence:
+//   - The TTL is only established when the counter has no expiry yet (first
+//     increment). Later requests never extend it, so a client that keeps
+//     retrying cannot hold its own window open indefinitely; once `window` has
+//     elapsed since the first attempt Redis drops the key and the budget resets.
+//   - A counter found without an expiry (lost EXPIRE, legacy key) gets its TTL
+//     re-established immediately (B8 hardening), so it can never become a
+//     permanent ban.
 //   - When the request is over the limit the cost is refunded, so rejected
-//     requests no longer consume budget and block subsequent legitimate calls
-//     within the same window.
+//     requests do not consume budget needed by later legitimate calls within
+//     the same window (PHP likewise does not persist the count on rejection).
 func (r *RateLimiter) AllowN(ctx context.Context, key string, max, cost int, window time.Duration) (bool, error) {
 	if max <= 0 {
 		return true, nil
@@ -87,8 +99,18 @@ func (r *RateLimiter) AllowN(ctx context.Context, key string, max, cost int, win
 	if err != nil {
 		return false, err
 	}
-	// 无论是否为窗口首次自增，都重申 TTL，确保计数器不会永不过期。
-	_, _ = r.counter.Expire(ctx, ckey, window)
+	// Anchor/repaired the expiry: TTL < 0 means "no expiry" (-1) or "missing"
+	// (-2). A live key with a positive TTL is left untouched so its fixed
+	// window is never extended by subsequent requests.
+	if ttl, terr := r.counter.TTL(ctx, ckey); terr != nil {
+		// TTL introspection failed: fall back to anchoring on the first
+		// increment only rather than refreshing on every request.
+		if n == int64(cost) {
+			_, _ = r.counter.Expire(ctx, ckey, window)
+		}
+	} else if ttl < 0 {
+		_, _ = r.counter.Expire(ctx, ckey, window)
+	}
 	if n <= int64(max) {
 		return true, nil
 	}

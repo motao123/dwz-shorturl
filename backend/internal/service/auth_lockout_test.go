@@ -186,6 +186,9 @@ func (m *memCounter) IncrBy(_ context.Context, key string, n int64) (int64, erro
 func (m *memCounter) Expire(_ context.Context, key string, _ time.Duration) (bool, error) {
 	return true, nil
 }
+func (m *memCounter) TTL(_ context.Context, _ string) (time.Duration, error) {
+	return -1 * time.Second, nil
+}
 func (m *memCounter) Delete(_ context.Context, key string) error {
 	delete(m.counts, key)
 	return nil

@@ -74,7 +74,7 @@
             done
             bash --version | head -1
             shellcheck --version | grep -E '^version:'
-            for f in deploy/backup.sh deploy/restore.sh deploy/ci_backup_drill.sh deploy/ci_migrate_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy/release.sh deploy/release_drill.sh deploy.sh ops/one_click_migrate.sh; do
+            for f in deploy/backup.sh deploy/restore.sh deploy/e2e.sh deploy/e2e_restore_drill.sh deploy/ci_backup_drill.sh deploy/ci_migrate_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy/release.sh deploy/release_drill.sh deploy.sh ops/one_click_migrate.sh; do
               echo "--- bash -n $f"
               bash -n "$f"
               echo "--- shellcheck $f"
@@ -519,7 +519,7 @@ master:
             done
             bash --version | head -1
             shellcheck --version | grep -E '^version:'
-            for f in deploy/backup.sh deploy/restore.sh deploy/ci_backup_drill.sh deploy/ci_migrate_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy/release.sh deploy/release_drill.sh deploy.sh ops/one_click_migrate.sh; do
+            for f in deploy/backup.sh deploy/restore.sh deploy/e2e.sh deploy/e2e_restore_drill.sh deploy/ci_backup_drill.sh deploy/ci_migrate_drill.sh deploy/check_manifest.sh deploy/check_internal_docs.sh deploy/release.sh deploy/release_drill.sh deploy.sh ops/one_click_migrate.sh; do
               echo "--- bash -n $f"
               bash -n "$f"
               echo "--- shellcheck $f"

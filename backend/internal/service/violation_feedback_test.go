@@ -149,6 +149,9 @@ func (c *countingCounter) IncrBy(_ context.Context, key string, n int64) (int64,
 func (c *countingCounter) Expire(context.Context, string, time.Duration) (bool, error) {
 	return true, nil
 }
+func (c *countingCounter) TTL(context.Context, string) (time.Duration, error) {
+	return -1 * time.Second, nil
+}
 func (c *countingCounter) Delete(context.Context, string) error       { return nil }
 func (c *countingCounter) Get(context.Context, string) (int64, error) { return 0, nil }
 

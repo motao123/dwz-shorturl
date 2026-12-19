@@ -37,6 +37,18 @@ func (f *fakeCounter) Expire(_ context.Context, key string, ttl time.Duration) (
 	return true, nil
 }
 
+// TTL mirrors Redis: negative when the key has no expiry (-1) or is missing /
+// already expired (-2), positive remaining lifetime otherwise.
+func (f *fakeCounter) TTL(_ context.Context, key string) (time.Duration, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	exp, ok := f.ttl[key]
+	if !ok || time.Now().After(exp) {
+		return -2 * time.Second, nil
+	}
+	return time.Until(exp), nil
+}
+
 func (f *fakeCounter) Get(_ context.Context, key string) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -176,29 +188,65 @@ func TestAllowN_OverLimit_RefundsCost(t *testing.T) {
 	_ = fc
 }
 
-// TestAllowN_TTLSetOnEveryCall: the window TTL is refreshed on every increment,
-// so a key can never lose its expiry and become permanently banned (B8).
-func TestAllowN_TTLSetOnEveryCall(t *testing.T) {
+// TestAllowN_FixedWindow_TTLAnchoredOnFirstRequest: the TTL is set once when
+// the counter gains its expiry and never refreshed by later requests. A client
+// that keeps hammering must not extend its own window (matches PHP's fixed
+// window anchored at the first request).
+func TestAllowN_FixedWindow_TTLAnchoredOnFirstRequest(t *testing.T) {
 	rl, fc := newTestLimiter()
 	ctx := context.Background()
-	if ok, _ := rl.Allow(ctx, "ip:ttl", 10, time.Minute); !ok {
+	if ok, _ := rl.Allow(ctx, "ip:fixed", 2, time.Minute); !ok {
 		t.Fatalf("first request should be allowed")
 	}
-	// Simulate the TTL being lost (e.g. Redis restart losing TTL on the key).
 	fc.mu.Lock()
-	delete(fc.ttl, "rl:ip:ttl")
-	countBefore := fc.counts["rl:ip:ttl"]
+	firstExpiry := fc.ttl["rl:ip:fixed"]
 	fc.mu.Unlock()
-	// A subsequent call must re-establish the TTL.
-	if ok, _ := rl.Allow(ctx, "ip:ttl", 10, time.Minute); !ok {
+	if firstExpiry.IsZero() {
+		t.Fatal("first request must set the window TTL")
+	}
+
+	// Wait so a refreshed TTL would visibly differ from the first one.
+	time.Sleep(15 * time.Millisecond)
+	if ok, _ := rl.Allow(ctx, "ip:fixed", 2, time.Minute); !ok {
+		t.Fatalf("second request should be allowed")
+	}
+	for i := 0; i < 3; i++ {
+		if ok, _ := rl.Allow(ctx, "ip:fixed", 2, time.Minute); ok {
+			t.Fatalf("over-limit retry %d should be rejected", i+1)
+		}
+	}
+	fc.mu.Lock()
+	afterExpiry := fc.ttl["rl:ip:fixed"]
+	fc.mu.Unlock()
+	if !afterExpiry.Equal(firstExpiry) {
+		t.Fatalf("window TTL must not slide: first=%v after=%v", firstExpiry, afterExpiry)
+	}
+}
+
+// TestAllowN_RepairsMissingTTL: a counter found without an expiry (lost EXPIRE,
+// legacy key) must get its TTL re-established without resetting its count, so
+// it can never become a permanent ban (B8).
+func TestAllowN_RepairsMissingTTL(t *testing.T) {
+	rl, fc := newTestLimiter()
+	ctx := context.Background()
+	if ok, _ := rl.Allow(ctx, "ip:repair", 10, time.Minute); !ok {
+		t.Fatalf("first request should be allowed")
+	}
+	// Simulate Redis losing the TTL on an existing key.
+	fc.mu.Lock()
+	delete(fc.ttl, "rl:ip:repair")
+	countBefore := fc.counts["rl:ip:repair"]
+	fc.mu.Unlock()
+
+	if ok, _ := rl.Allow(ctx, "ip:repair", 10, time.Minute); !ok {
 		t.Fatalf("second request should be allowed")
 	}
 	fc.mu.Lock()
-	_, hasTTL := fc.ttl["rl:ip:ttl"]
-	countAfter := fc.counts["rl:ip:ttl"]
+	_, hasTTL := fc.ttl["rl:ip:repair"]
+	countAfter := fc.counts["rl:ip:repair"]
 	fc.mu.Unlock()
 	if !hasTTL {
-		t.Fatalf("TTL must be re-established on every call")
+		t.Fatalf("TTL must be re-established for a key without expiry")
 	}
 	if countAfter != countBefore+1 {
 		t.Fatalf("counter should advance by 1, got %d -> %d", countBefore, countAfter)

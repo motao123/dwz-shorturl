@@ -36,6 +36,10 @@ func (m *memCounter) Expire(_ context.Context, _ string, _ time.Duration) (bool,
 	return true, nil
 }
 
+func (m *memCounter) TTL(_ context.Context, _ string) (time.Duration, error) {
+	return -1 * time.Second, nil
+}
+
 func (m *memCounter) Delete(_ context.Context, key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

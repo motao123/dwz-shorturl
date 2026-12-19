@@ -233,6 +233,13 @@ function public_short_url($uid, $domain_id = null) {
  * 不同用途必须带不同前缀：桶文件名只取 md5($key)，所以 #17 里匿名建链、会员注册、
  * 会员登录三处都传裸 real_ip()，共用同一个桶，三条各不相同的限额互相挤占。
  *
+ * 窗口语义（与 Go 侧 pkg.RateLimiter 保持一致，改一处请同步另一处）：
+ *   - 固定窗口：窗口从本轮首次请求的 start 开始计时，到期后整桶清零；
+ *     被拒请求既不计入 count，也不重置 start，因此持续重试不能把窗口无限顺延。
+ *   - 超额不退让：count + cost > max 时本次不消耗额度，后续较小 cost 的请求仍可用剩余额度。
+ *   - max <= 0 视为不限流（与 Go AllowN 的 max<=0 约定一致）。
+ *   - cost <= 0 按 1 计。
+ *
  * 返回三态，调用方要显式决定故障时怎么取舍（#18）：
  *   true  放行
  *   false 超出限额
@@ -241,6 +248,7 @@ function public_short_url($uid, $domain_id = null) {
  * 看到「请求过于频繁，请稍后再试」——一个冒充用户行为的系统故障，且无从绕行。
  */
 function rate_limit($key, $max = 20, $window = 60, $cost = 1) {
+    if ((int)$max <= 0) return true;
     global $rate_limit_dir;
     $dir = isset($rate_limit_dir) && is_string($rate_limit_dir) && $rate_limit_dir !== '' ? $rate_limit_dir : ROOT . 'logs/ratelimit';
     if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) return null;

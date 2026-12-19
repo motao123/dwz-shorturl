@@ -45,6 +45,22 @@ jobs:
           python3 -m playwright install --with-deps chromium
           python3 -c "import playwright; print('playwright ok')"
 
-      - name: 全栈 Compose E2E（隔离项目，自动清理）
+      - name: 安装恢复演练所需 MySQL 客户端
+        run: |
+          if ! command -v mysql >/dev/null 2>&1 || ! command -v mysqldump >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq default-mysql-client
+          fi
+          mysql --version
+          mysqldump --version
+
+      - name: 全栈 Compose E2E（隔离项目，自动清理；含恢复演练 + k6 基线）
         # 真实后端 E2E 已内置在 deploy/e2e.sh 里（不设 E2E_SKIP_BROWSER，强制真跑）。
+        # 额外开启：
+        #   E2E_RESTORE_DRILL=1  在隔离栈真实 MySQL 上跑 backup.sh → restore.sh --check
+        #   E2E_LOAD_TEST=1      用 grafana/k6 跑 tests/load/k6_baseline.js（阈值即门禁）
+        env:
+          E2E_RESTORE_DRILL: "1"
+          E2E_LOAD_TEST: "1"
+          E2E_DRILL_DB_PORT: "18089"
         run: bash deploy/e2e.sh

@@ -240,5 +240,44 @@ check('home_render: 未配置统计 ID 时移除整段脚本', strpos($rendered,
 check('home_render: 页脚输出版权/备案/联系邮箱并转义', strpos($rendered, 'seo-filing') !== false && strpos($rendered, '陕ICP备00000000号') !== false && strpos($rendered, 'mailto:hi@example.com') !== false);
 check('home_render: JSON-LD 含站点名与配置域名', strpos($rendered, '测试站点') !== false && strpos($rendered, 'https://links.example.com/') !== false && strpos($rendered, '"@type":"WebApplication"') !== false);
 
+// ---- rate_limit：文件锁固定窗口语义（与 Go pkg.RateLimiter 对齐）----
+$rlDir = sys_get_temp_dir() . '/dwz-rl-test-' . getmypid() . '-' . bin2hex(random_bytes(4));
+$rate_limit_dir = $rlDir;
+$rlKey = 'ut-fixed:' . bin2hex(random_bytes(4));
+$rlFile = $rlDir . '/' . md5($rlKey) . '.rl';
+check('rate_limit: 首次放行', rate_limit($rlKey, 2, 60) === true);
+check('rate_limit: 窗口内第二次放行', rate_limit($rlKey, 2, 60) === true);
+check('rate_limit: 超过上限拒绝', rate_limit($rlKey, 2, 60) === false);
+$rlRaw = json_decode((string)@file_get_contents($rlFile), true);
+check('rate_limit: 被拒不消耗额度且窗口起点不变', is_array($rlRaw) && (int)$rlRaw['count'] === 2 && isset($rlRaw['start']));
+$rlStart = is_array($rlRaw) ? (int)$rlRaw['start'] : 0;
+// 模拟窗口已经到期（start 早于 window 之前）：下一次请求重置为 1 并放行。
+$rlStaleStart = time() - 61;
+file_put_contents($rlFile, json_encode(array('start' => $rlStaleStart, 'count' => 2)));
+check('rate_limit: 窗口到期后重置并放行', rate_limit($rlKey, 2, 60) === true);
+$rlAfter = json_decode((string)@file_get_contents($rlFile), true);
+check('rate_limit: 重置后窗口起点刷新且计数为 1', is_array($rlAfter) && (int)$rlAfter['count'] === 1 && (int)$rlAfter['start'] > $rlStaleStart && (int)$rlAfter['start'] >= $rlStart, json_encode($rlAfter));
+// cost：一次消耗多个额度；剩余不足时整体拒绝且计数不变。
+$rlCostKey = 'ut-cost:' . bin2hex(random_bytes(4));
+$rlCostFile = $rlDir . '/' . md5($rlCostKey) . '.rl';
+check('rate_limit: cost 一次消耗多个额度', rate_limit($rlCostKey, 5, 60, 3) === true);
+check('rate_limit: cost 剩余额度不足时拒绝', rate_limit($rlCostKey, 5, 60, 3) === false);
+$rlCostRaw = json_decode((string)@file_get_contents($rlCostFile), true);
+check('rate_limit: cost 被拒后计数保持不变', is_array($rlCostRaw) && (int)$rlCostRaw['count'] === 3, json_encode($rlCostRaw));
+check('rate_limit: 被拒后剩余额度仍可被较小 cost 使用', rate_limit($rlCostKey, 5, 60, 2) === true);
+rate_limit_reset($rlCostKey);
+check('rate_limit: reset 清除计数后可重新使用完整额度', rate_limit($rlCostKey, 5, 60, 3) === true);
+// max<=0 与 Go AllowN 一致：不限流，且无需写文件。
+$rlUnlimitedKey = 'ut-unlimited:' . bin2hex(random_bytes(4));
+$rlUnlimitedOk = true;
+for ($i = 0; $i < 50; $i++) {
+    if (rate_limit($rlUnlimitedKey, 0, 60) !== true) { $rlUnlimitedOk = false; break; }
+}
+check('rate_limit: max<=0 视为不限流（不创建桶文件）', $rlUnlimitedOk && !is_file($rlDir . '/' . md5($rlUnlimitedKey) . '.rl'));
+// 清理临时目录
+foreach ((glob($rlDir . '/*.rl') ?: array()) as $rlF) { @unlink((string)$rlF); }
+@rmdir($rlDir);
+$rate_limit_dir = '';
+
 echo "\nSUMMARY passed=$passed failed=$failed\n";
 exit($failed > 0 ? 1 : 0);

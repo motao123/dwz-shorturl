@@ -54,6 +54,10 @@
   令牌写入 `sessionStorage`；会员写接口继续由 Origin/Referer 同源校验保护。登出、
   改密、改邮箱、注销账号会同时清除该 Cookie。依赖 JSON 中 `token` 字段的第三方脚本
   需改为携带 Cookie，或从登录响应的 `Set-Cookie` 提取后以 `Authorization: Bearer` 调用。
+- **限流窗口统一为固定窗口（首次请求锚定）**。Go Redis 限流器不再在每次请求时刷新
+  TTL：窗口从本轮首次请求开始计时，持续重试不会把窗口无限顺延；超额请求退还本次
+  额度且不占用后续合法请求预算。PHP 侧 `rate_limit()` 的 `max <= 0` 与 Go 一致按
+  不限流处理。两边口径现已一致，调整限流参数或语义时需同步修改两处并更新测试。
 - **`jwt.member_secret` 现在是必填项**。留空或使用占位值会直接拒绝启动：它与
   PHP 侧 `$member_secret` 必须是同一个随机值，否则会员中心全部 401、带密码的短链
   无法解锁。源码部署用 `cd backend && go run ./cmd/genkeys` 同时生成两侧可粘贴的值。

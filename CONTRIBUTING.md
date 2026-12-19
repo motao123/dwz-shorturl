@@ -46,6 +46,7 @@ PHP 前台（`/`、`/member/`、`/api.html`）在 Docker Web 镜像内由 nginx 
 | 首屏体积/契约 | `node ops/check_version_sync.mjs`、`node ops/check_api_docs.mjs`、`node ops/check_bundle_size.mjs` | 版本同源、`api.html`↔`openapi.json`、会员/管理入口首屏 gzip 预算 |
 | 全栈 E2E | `bash deploy/e2e.sh`（需 Docker） | 起隔离 compose，跑自检、smoke、PHP 入口、会员安全、真实后端 Playwright |
 | 迁移/发布演练 | `bash deploy/ci_migrate_drill.sh`、`bash deploy/release_drill.sh` | 迁移幂等/修复、发布脚本 dry-run |
+| 压测基线 / 恢复演练（可选） | `E2E_LOAD_TEST=1 E2E_RESTORE_DRILL=1 bash deploy/e2e.sh`（宿主需 `mysql`/`mysqldump`） | 隔离栈上跑 `tests/load/k6_baseline.js`（redirect 30 RPS + home 5 RPS，阈值即门禁）与 `deploy/e2e_restore_drill.sh`（备份→`restore.sh --check`→截断残档防护）；GitHub `e2e.yml` 默认开启 |
 
 新增页面/列表页时请同时在 `tests/ui/browser_regression.py` 补布局断言（至少覆盖桌面 1440 与移动 390；宽表再加 850 与 1280）。
 

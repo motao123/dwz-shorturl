@@ -207,12 +207,10 @@ func CheckURLViolation(rawURL string) ViolationResult {
 		return ViolationResult{Status: ViolationBlocked, Reason: "cloud metadata address is not allowed"}
 	}
 
-	// TODO: fetch the page and keyword-scan its body (async deep detection).
-	// The synchronous check below only inspects the URL itself.
-	_ = lower
-
-	// Exact / suffix domain blacklist. One snapshot for the whole check, so a
-	// concurrent hot reload can never make this URL's verdict mix two rule sets.
+	// Synchronous checks intentionally inspect only the URL itself (no network
+	// I/O on the create/redirect hot path). Page-body keyword scanning runs
+	// asynchronously in CronService.scanViolationsDeep via ScanPageBody (SSRF-safe
+	// client + bounded batch, results go to the review queue, never auto-block).
 	rules := currentViolationRules()
 	if host != "" {
 		for _, d := range rules.suffixes {
