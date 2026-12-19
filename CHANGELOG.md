@@ -3,6 +3,29 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.6.0 — 2026-12-19
+
+限流窗口语义跨语言统一、k6 压测基线与 GitHub 侧备份恢复演练接入 E2E 门禁（无数据库迁移）。
+
+### 限流语义统一（PHP ↔ Go）
+- **固定窗口统一为「首次请求锚定」**：Go `pkg.RateLimiter` 此前每次请求都刷新 Redis TTL（被拒重试会把窗口无限顺延，与 PHP 文件锁口径不一致）。现在仅在计数器没有过期时间时写入 TTL（`Counter.TTL` 判定 `<0`），窗口从本轮首次请求起算、到期整桶清零；后续请求（含被拒重试）不再续期。
+- **保留 B8 自愈**：发现无 TTL 的计数器（丢失 EXPIRE / 旧键）立即补设窗口 TTL，不会变成永久封禁；超额请求继续退还本次 cost，不占用同窗口后续合法请求额度（与 PHP 被拒不写计数一致）。
+- **PHP `rate_limit()` 对齐**：`max <= 0` 与 Go `AllowN` 一致按不限流处理（不创建桶文件）；头注释写明固定窗口 / 超额不退让 / cost<=0 按 1 计等跨语言契约，改一处需同步另一处。
+- **测试**：Go 新增 `TestAllowN_FixedWindow_TTLAnchoredOnFirstRequest`（连打被拒不延长 TTL）与 `TestAllowN_RepairsMissingTTL`（丢 TTL 自愈且计数不清零），全部 Counter 测试替身补齐 `TTL`；PHP 单测新增 12 项覆盖固定窗口、超限不扣费、窗口过期重置、cost、`rate_limit_reset` 与 `max<=0` 不限流。
+
+### 压测基线（k6）
+- 新增 `tests/load/k6_baseline.js`：`setup` 用管理员登录建一条唯一短链并预热，两个只读场景并发压测——`redirect`（`GET /<uid>`，30 RPS、15s，期望 302）与 `home`（`GET /`，5 RPS、15s，期望 200）；阈值即门禁（checks >99%、`http_req_failed` <1%、redirect p95<400ms / p99<1000ms、home p95<1000ms）。
+- `deploy/e2e.sh` 新增可选阶段 `E2E_LOAD_TEST=1`：压测前重置隔离栈限流桶，`docker run --network <project>_dwz-net grafana/k6:latest` 以 `http://frontend` 为基址执行脚本，任一阈值超限即非零退出。
+
+### GitHub E2E 恢复演练
+- 新增 `deploy/e2e_restore_drill.sh`：在隔离栈真实 MySQL 上创建两个演练库并导入 `schema.sql` / `public_schema.sql`，执行 `deploy/backup.sh` 产出双库 dump，再以 `deploy/restore.sh --check` 导回临时库比对表数量，断言 `restore_drill.json` 为 `pass`、覆盖两库且不含口令/绝对路径，并验证截断 dump 被拒绝。
+- `deploy/e2e.sh` 新增可选阶段 `E2E_RESTORE_DRILL=1`：临时 compose override 把隔离栈 MySQL 暴露到 `127.0.0.1:$E2E_DRILL_DB_PORT`（默认 18089），复用宿主 `flock/gzip` 与 MySQL 客户端执行演练；`deploy/e2e.sh` 抽取 `dc()` / `reset_rate_limits()` helper，compose 调用统一走该封装。
+- GitHub `e2e.yml` 自动安装 `default-mysql-client`（缺失时）并以 `E2E_RESTORE_DRILL=1`、`E2E_LOAD_TEST=1` 跑完整 E2E；`test-gate.yml` 与 `.cnb.yml` 两处 shellcheck 清单纳入 `deploy/e2e.sh`、`deploy/e2e_restore_drill.sh`。
+
+### 其他
+- 清理 `backend/internal/pkg/violation.go` 过期 TODO 注释：正文深度检测已由 `CronService.scanViolationsDeep`（`ScanPageBody`，每 6 小时轮换批次、SSRF-safe、仅入审核队列不自动封禁）异步实现，同步路径只做 URL 规则检查。
+- 文档：`CONTRIBUTING.md` 补充可选 E2E 阶段与 k6 基线/恢复演练入口；`SECURITY.md` 增加限流窗口行为变化说明。
+
 ## v1.5.0 — 2026-12-19
 
 会员登录凭据彻底迁移到 HttpOnly + SameSite Cookie，JavaScript 不再接触会员 JWT（无数据库迁移）。

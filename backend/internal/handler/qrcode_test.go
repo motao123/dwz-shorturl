@@ -53,6 +53,13 @@ func (c *qrTestCounter) IncrBy(_ context.Context, key string, n int64) (int64, e
 func (c *qrTestCounter) Expire(context.Context, string, time.Duration) (bool, error) {
 	return true, nil
 }
+
+// TTL reports "no expiry" so the limiter treats this fake as an in-memory
+// counter whose window never advances; the tests here only exercise cost math.
+func (c *qrTestCounter) TTL(context.Context, string) (time.Duration, error) {
+	return -1 * time.Second, nil
+}
+
 func (c *qrTestCounter) Delete(_ context.Context, key string) error       { delete(c.n, key); return nil }
 func (c *qrTestCounter) Get(_ context.Context, key string) (int64, error) { return c.n[key], nil }
 

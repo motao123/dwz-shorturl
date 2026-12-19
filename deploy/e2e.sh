@@ -10,12 +10,50 @@ cd "$ROOT"
 
 PROJECT="dwz-e2e-$$"
 PORT="${E2E_PORT:-18088}"
+DRILL_DB_PORT="${E2E_DRILL_DB_PORT:-18089}"
 TMPDIR_E2E="$(mktemp -d)"
 # The compose file must live at the repo root: `build.context: .` and
 # `dockerfile: deploy/docker/...` are resolved relative to the compose file.
 COMPOSE_FILE="$ROOT/.e2e-compose.$$.yaml"
 ADMIN_PASS="$(python3 -c 'import secrets;print(secrets.token_urlsafe(18))')"
-trap 'docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" down -v --remove-orphans >/dev/null 2>&1 || true; rm -f "$COMPOSE_FILE"; rm -rf "$TMPDIR_E2E"' EXIT
+
+# Optional stages (off by default so local runs stay fast):
+#   E2E_RESTORE_DRILL=1  publish MySQL to 127.0.0.1:$DRILL_DB_PORT and run
+#                        deploy/e2e_restore_drill.sh (needs host mysql/mysqldump)
+#   E2E_LOAD_TEST=1      pull grafana/k6 and run tests/load/k6_baseline.js
+EXTRA_COMPOSE_ARGS=()
+if [ "${E2E_RESTORE_DRILL:-0}" = "1" ]; then
+  cat > "$TMPDIR_E2E/drill-compose.yaml" <<EOF
+services:
+  mysql:
+    ports:
+      - "127.0.0.1:${DRILL_DB_PORT}:3306"
+EOF
+  EXTRA_COMPOSE_ARGS=(-f "$TMPDIR_E2E/drill-compose.yaml")
+fi
+
+dc() {
+  docker compose -p "$PROJECT" -f "$COMPOSE_FILE" \
+    ${EXTRA_COMPOSE_ARGS[@]+"${EXTRA_COMPOSE_ARGS[@]}"} \
+    --env-file "$TMPDIR_E2E/.env" "$@"
+}
+
+reset_rate_limits() {
+  # 套件共用同一来源 IP（127.0.0.1）：集成/浏览器用例会按设计耗尽举报提交、
+  # 管理员登录、会员登录等限流额度，而这些限流是产品正确行为、不应放宽。
+  # 这里只在一次性隔离栈上清空两类限流桶，让下一阶段从干净配额开始。
+  dc exec -T redis \
+    sh -c 'for k in $(REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --scan --pattern "rl:*"); do REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli DEL "$k" >/dev/null; done'
+  dc exec -T frontend \
+    sh -c 'rm -f /var/www/dwz/logs/ratelimit/*.rl'
+}
+
+cleanup_e2e() {
+  dc down -v --remove-orphans >/dev/null 2>&1 || true
+  rm -f "$COMPOSE_FILE"
+  rm -rf "$TMPDIR_E2E"
+}
+trap cleanup_e2e EXIT
 
 # container_name is pinned in the shipped compose file; strip it so the E2E
 # project can run alongside a real deployment.
@@ -44,16 +82,16 @@ SMTP_SSL=true
 EOF
 
 echo "== E2E: building isolated stack (project=$PROJECT, port=$PORT) =="
-docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" up -d --build >/dev/null
+dc up -d --build >/dev/null
 
 echo "== E2E: waiting for init =="
 for i in $(seq 1 120); do
-  state=$(docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" ps -a --format '{{.Name}} {{.Status}}' 2>/dev/null | grep -- '-init-' | head -1 || true)
+  state=$(dc ps -a --format '{{.Name}} {{.Status}}' 2>/dev/null | grep -- '-init-' | head -1 || true)
   case "$state" in
     *"Exited (0)"*) break ;;
     *"Exited (1)"*|*"Exited (2)"*)
       echo "init failed:" >&2
-      docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" logs init >&2
+      dc logs init >&2
       exit 1 ;;
   esac
   [ "$i" -eq 120 ] && { echo "init timeout" >&2; exit 1; }
@@ -65,8 +103,8 @@ for i in $(seq 1 60); do
   if curl -fsS "http://localhost:$PORT/health" >/dev/null 2>&1; then break; fi
   [ "$i" -eq 60 ] && {
     echo "backend timeout" >&2
-    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" ps -a >&2 || true
-    docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" logs --tail=60 >&2 || true
+    dc ps -a >&2 || true
+    dc logs --tail=60 >&2 || true
     exit 1
   }
   sleep 1
@@ -104,12 +142,45 @@ else
   # 而这些限流是产品正确行为、不应放宽。这里只在一次性隔离栈上清空两类限流桶，
   # 让浏览器 E2E 从干净配额开始；生产部署不受影响。
   echo "== E2E: 重置隔离栈限流额度（跨套件 IP 隔离） =="
-  docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" exec -T redis \
-    sh -c 'for k in $(REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --scan --pattern "rl:*"); do REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli DEL "$k" >/dev/null; done'
-  docker compose -p "$PROJECT" -f "$COMPOSE_FILE" --env-file "$TMPDIR_E2E/.env" exec -T frontend \
-    sh -c 'rm -f /var/www/dwz/logs/ratelimit/*.rl'
+  reset_rate_limits
 
   echo "== E2E: 真实后端 Playwright 端到端 =="
   BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
     python3 tests/e2e/real_backend_e2e.py
+fi
+
+# 备份→恢复演练（可选；GitHub Actions e2e.yml 置 E2E_RESTORE_DRILL=1）：
+# 在隔离栈的真实 MySQL 上证明备份能被恢复（CNB 侧由 deploy/ci_backup_drill.sh 覆盖）。
+if [ "${E2E_RESTORE_DRILL:-0}" = "1" ]; then
+  echo "== E2E: 备份→恢复演练（隔离栈 MySQL @ 127.0.0.1:$DRILL_DB_PORT） =="
+  for bin in mysql mysqldump mysqladmin flock gzip; do
+    command -v "$bin" >/dev/null 2>&1 || {
+      echo "缺少宿主命令 $bin（恢复演练需要 MySQL 客户端）；Ubuntu 可安装 default-mysql-client" >&2
+      exit 2
+    }
+  done
+  ROOT_PW="$(sed -n 's/^MYSQL_ROOT_PASSWORD=//p' "$TMPDIR_E2E/.env")"
+  for i in $(seq 1 30); do
+    if MYSQL_PWD="$ROOT_PW" mysqladmin -h127.0.0.1 -P"$DRILL_DB_PORT" -uroot --protocol=TCP ping >/dev/null 2>&1; then
+      break
+    fi
+    [ "$i" -eq 30 ] && { echo "宿主侧连不上隔离栈 MySQL 127.0.0.1:$DRILL_DB_PORT" >&2; exit 1; }
+    sleep 1
+  done
+  DB_HOST=127.0.0.1 DB_PORT="$DRILL_DB_PORT" DB_ROOT_PASS="$ROOT_PW" \
+    bash deploy/e2e_restore_drill.sh
+fi
+
+# k6 压测基线（可选；GitHub Actions e2e.yml 置 E2E_LOAD_TEST=1）：
+# 只压只读热路径（redirect 30 RPS + home 5 RPS，各 15s），阈值见脚本 thresholds。
+if [ "${E2E_LOAD_TEST:-0}" = "1" ]; then
+  echo "== E2E: 重置隔离栈限流额度（压测干净配额） =="
+  reset_rate_limits
+  echo "== E2E: k6 压测基线（redirect 30 RPS + home 5 RPS，15s） =="
+  docker run --rm --network "${PROJECT}_dwz-net" \
+    -v "$ROOT/tests/load:/scripts:ro" \
+    -e BASE_URL=http://frontend \
+    -e ADMIN_USERNAME=admin \
+    -e ADMIN_PASSWORD="$ADMIN_PASS" \
+    grafana/k6:latest run /scripts/k6_baseline.js
 fi

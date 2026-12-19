@@ -51,6 +51,9 @@ func (failingCounter) IncrBy(_ context.Context, _ string, _ int64) (int64, error
 func (failingCounter) Expire(_ context.Context, _ string, _ time.Duration) (bool, error) {
 	return false, errors.New("redis: connection refused")
 }
+func (failingCounter) TTL(_ context.Context, _ string) (time.Duration, error) {
+	return 0, errors.New("redis: connection refused")
+}
 func (failingCounter) Delete(_ context.Context, _ string) error {
 	return errors.New("redis: connection refused")
 }
