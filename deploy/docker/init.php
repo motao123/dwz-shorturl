@@ -277,6 +277,19 @@ if ($exists && !$resetAdmin) {
         } else {
             logLine('未找到 super_admin 角色，跳过授权（请检查 seed 数据）', true);
         }
+
+        // 加入默认工作区（add_workspaces.sql 建表并写入 id=1 的默认工作区）。
+        // 新装时迁移先于管理员创建执行，迁移里的存量回填看不到这个账号，
+        // 缺少这一行会让默认工作区的成员列表为空。
+        $stmt = mysqli_prepare($link,
+            "INSERT IGNORE INTO workspace_members (workspace_id, user_id, role, created_at, updated_at) VALUES (1, ?, 'owner', NOW(), NOW())");
+        mysqli_stmt_bind_param($stmt, 'i', $adminId);
+        if (mysqli_stmt_execute($stmt)) {
+            logLine("已将 {$adminUser} 加入默认工作区（owner）");
+        } else {
+            logLine('加入默认工作区失败：' . mysqli_stmt_error($stmt), true);
+        }
+        mysqli_stmt_close($stmt);
     }
 }
 

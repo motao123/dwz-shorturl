@@ -53,6 +53,13 @@ type WorkspaceService interface {
 	// AddUserToDefaultWorkspace gives newly created administrators access to the
 	// default workspace so they can start working immediately.
 	AddUserToDefaultWorkspace(userID uint64) error
+	// EnsureDefaultWorkspaceMembers repairs fresh installs where the first
+	// administrator was provisioned by init.php / createadmin after the
+	// migrations ran: the default workspace then has no members at all. It
+	// only acts while the default workspace is empty — a state that cannot be
+	// reached legitimately (the last owner can never be removed) — so it is
+	// safe to call on every boot and never resurrects removed members.
+	EnsureDefaultWorkspaceMembers() (int64, error)
 }
 
 type workspaceService struct {
@@ -422,4 +429,18 @@ func (s *workspaceService) AddUserToDefaultWorkspace(userID uint64) error {
 		return nil
 	}
 	return err
+}
+
+func (s *workspaceService) EnsureDefaultWorkspaceMembers() (int64, error) {
+	if s.repo == nil {
+		return 0, nil
+	}
+	n, err := s.repo.CountMembers(DefaultWorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		return 0, nil
+	}
+	return s.repo.BackfillMembers(DefaultWorkspaceID)
 }

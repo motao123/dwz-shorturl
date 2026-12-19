@@ -30,6 +30,11 @@ type WorkspaceRepo interface {
 	RemoveMember(workspaceID, userID uint64) (int64, error)
 	CountMembers(workspaceID uint64) (int64, error)
 	CountOwners(workspaceID uint64) (int64, error)
+	// BackfillMembers adds every non-deleted user without a membership in
+	// workspaceID (administrators as owner, everyone else as member), mirroring
+	// the backfill in migration add_workspaces.sql. It is idempotent
+	// (INSERT IGNORE) and returns how many rows were inserted.
+	BackfillMembers(workspaceID uint64) (int64, error)
 }
 
 type workspaceRepo struct {
@@ -246,4 +251,24 @@ func (r *workspaceRepo) CountOwners(workspaceID uint64) (int64, error) {
 	var n int64
 	err := r.db.Model(&model.WorkspaceMember{}).Where("workspace_id = ? AND role = 'owner'", workspaceID).Count(&n).Error
 	return n, err
+}
+
+func (r *workspaceRepo) BackfillMembers(workspaceID uint64) (int64, error) {
+	if r.db == nil {
+		return 0, errors.New("database unavailable")
+	}
+	// Same role rule as migration add_workspaces.sql: super_admin / admin become
+	// owners, everybody else a plain member. INSERT IGNORE keeps concurrent
+	// starts safe (the unique key on workspace_id+user_id drops duplicates).
+	res := r.db.Exec(`
+INSERT IGNORE INTO workspace_members (workspace_id, user_id, role, created_at, updated_at)
+SELECT ?, u.id,
+  IF(EXISTS(
+    SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+    WHERE ur.user_id = u.id AND r.name IN ('super_admin', 'admin')
+  ), 'owner', 'member'),
+  NOW(), NOW()
+FROM users u
+WHERE u.deleted_at IS NULL`, workspaceID)
+	return res.RowsAffected, res.Error
 }

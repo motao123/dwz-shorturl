@@ -122,10 +122,26 @@ func (f *fakeRoleRepo) GetUserPermissions(userID uint64) ([]model.Permission, er
 func (f *fakeRoleRepo) FindAllPermissions() ([]model.Permission, error)              { return nil, nil }
 func (f *fakeRoleRepo) RolesOfUser(userID uint64) ([]model.Role, error)              { return nil, nil }
 
+// fakeWorkspaceMembership records the default-workspace membership granted to
+// a provisioned administrator, so tests can assert a fresh install leaves the
+// default workspace with a member.
+type fakeWorkspaceMembership struct {
+	added []model.WorkspaceMember
+	err   error
+}
+
+func (f *fakeWorkspaceMembership) AddMember(m *model.WorkspaceMember) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.added = append(f.added, *m)
+	return nil
+}
+
 func newTestProvisioner() (*provisioner, *fakeUserRepo) {
 	users := newFakeUserRepo()
 	roles := &fakeRoleRepo{superAdmin: &model.Role{ID: 1, Name: "super_admin"}}
-	return newAdminProvisioner(users, roles), users
+	return newAdminProvisioner(users, roles, &fakeWorkspaceMembership{}), users
 }
 
 // A fresh database must get an account whose hash matches the supplied password,
@@ -204,7 +220,7 @@ func TestProvisionResetsExistingWithReset(t *testing.T) {
 func TestProvisionFailsWhenRoleSeedMissing(t *testing.T) {
 	users := newFakeUserRepo()
 	roles := &fakeRoleRepo{missing: true}
-	p := newAdminProvisioner(users, roles)
+	p := newAdminProvisioner(users, roles, &fakeWorkspaceMembership{})
 
 	if _, err := p.provision("admin", "admin@example.com", "SomePassword1", "", false); err == nil {
 		t.Fatal("expected an error when the super_admin role is missing")
@@ -231,4 +247,41 @@ func TestProvisionNeverStoresPlaintext(t *testing.T) {
 // the value really is a bcrypt hash rather than some other encoding.
 func bcryptCost(hash string) (int, error) {
 	return bcrypt.Cost([]byte(hash))
+}
+
+// A fresh install runs migrations before any account exists, so
+// add_workspaces.sql's backfill cannot see the first administrator. createadmin
+// must therefore make the new account an owner of the default workspace itself,
+// otherwise the console member dialog shows 暂无成员.
+func TestProvisionAddsAdminToDefaultWorkspaceAsOwner(t *testing.T) {
+	users := newFakeUserRepo()
+	roles := &fakeRoleRepo{superAdmin: &model.Role{ID: 1, Name: "super_admin"}}
+	members := &fakeWorkspaceMembership{}
+	p := newAdminProvisioner(users, roles, members)
+
+	if _, err := p.provision("admin", "admin@example.com", "CorrectHorse123", "系统管理员", false); err != nil {
+		t.Fatalf("provision failed: %v", err)
+	}
+	u := users.users["admin"]
+	if len(members.added) != 1 {
+		t.Fatalf("expected exactly one default workspace membership, got %+v", members.added)
+	}
+	m := members.added[0]
+	if m.WorkspaceID != 1 || m.UserID != u.ID || m.Role != "owner" {
+		t.Fatalf("unexpected default membership: %+v (admin id %d)", m, u.ID)
+	}
+}
+
+// If the membership insert fails (e.g. workspace_members missing because
+// migrations did not run), provisioning must surface the error instead of
+// silently leaving an administrator without access.
+func TestProvisionFailsWhenDefaultMembershipFails(t *testing.T) {
+	users := newFakeUserRepo()
+	roles := &fakeRoleRepo{superAdmin: &model.Role{ID: 1, Name: "super_admin"}}
+	members := &fakeWorkspaceMembership{err: errors.New("workspace_members missing")}
+	p := newAdminProvisioner(users, roles, members)
+
+	if _, err := p.provision("admin", "admin@example.com", "CorrectHorse123", "系统管理员", false); err == nil {
+		t.Fatal("expected an error when the default workspace membership cannot be written")
+	}
 }
