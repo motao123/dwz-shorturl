@@ -101,7 +101,10 @@ jobs:
       - name: npm ci / test / build
         working-directory: frontend
         run: |
-  <h3>批量：<span class="method method-post">POST</span> /public/api/v1/short-urls/batch</h3>
+          node ../ops/check_version_sync.mjs
+          node ../ops/check_api_docs.mjs
+          node ../ops/check_api_artifacts.mjs
+          npm ci --no-audit --no-fund
           npm test
           npm run build
           node ../ops/check_bundle_size.mjs
