@@ -12,10 +12,12 @@ import (
 )
 
 type fakeWorkspaceRepo struct {
-	workspaces []model.Workspace
-	members    []model.WorkspaceMember
-	nextWS     uint64
-	nextMem    uint64
+	workspaces    []model.Workspace
+	members       []model.WorkspaceMember
+	nextWS        uint64
+	nextMem       uint64
+	backfillCalls int
+	backfillUsers int64
 }
 
 func newFakeWorkspaceRepo() *fakeWorkspaceRepo {
@@ -161,6 +163,19 @@ func (f *fakeWorkspaceRepo) CountOwners(workspaceID uint64) (int64, error) {
 		}
 	}
 	return n, nil
+}
+
+func (f *fakeWorkspaceRepo) BackfillMembers(workspaceID uint64) (int64, error) {
+	f.backfillCalls++
+	var added int64
+	for i := int64(0); i < f.backfillUsers; i++ {
+		f.nextMem++
+		f.members = append(f.members, model.WorkspaceMember{
+			ID: f.nextMem, WorkspaceID: workspaceID, UserID: uint64(100 + i), Role: WorkspaceRoleOwner,
+		})
+		added++
+	}
+	return added, nil
 }
 
 type workspaceUserRepo struct {
@@ -344,5 +359,39 @@ func TestWorkspaceAddMemberValidation(t *testing.T) {
 	// Sanity check error strings are user-facing Chinese, not empty.
 	if !strings.Contains(ErrWorkspaceNameRequired.Error(), "工作区") {
 		t.Fatal("workspace error messages must stay localized")
+	}
+}
+
+// A fresh deployment creates its first administrator after the migrations ran
+// (init.php / createadmin), so the default workspace can end up with zero
+// members. The boot-time repair must backfill it once and never touch a
+// workspace that already has members.
+func TestEnsureDefaultWorkspaceMembersRepairsOnlyEmptyDefault(t *testing.T) {
+	repo := newFakeWorkspaceRepo()
+	repo.backfillUsers = 1
+	svc := NewWorkspaceService(repo, newWorkspaceUserRepo(&model.User{ID: 100, Username: "admin", Status: 1}))
+
+	n, err := svc.EnsureDefaultWorkspaceMembers()
+	if err != nil || n != 1 || repo.backfillCalls != 1 {
+		t.Fatalf("empty default repair: n=%d calls=%d err=%v", n, repo.backfillCalls, err)
+	}
+	m, err := repo.FindMember(DefaultWorkspaceID, 100)
+	if err != nil || m.Role != WorkspaceRoleOwner {
+		t.Fatalf("backfilled membership: %+v err=%v", m, err)
+	}
+	// Second boot: the workspace is no longer empty, so no second backfill runs.
+	n, err = svc.EnsureDefaultWorkspaceMembers()
+	if err != nil || n != 0 || repo.backfillCalls != 1 {
+		t.Fatalf("repair must not run on a populated workspace: n=%d calls=%d err=%v", n, repo.backfillCalls, err)
+	}
+
+	// A default workspace that already has a member is left untouched.
+	repo2 := newFakeWorkspaceRepo()
+	repo2.seedOwner(7)
+	repo2.backfillUsers = 1
+	svc2 := NewWorkspaceService(repo2, newWorkspaceUserRepo(&model.User{ID: 7, Username: "admin", Status: 1}))
+	n, err = svc2.EnsureDefaultWorkspaceMembers()
+	if err != nil || n != 0 || repo2.backfillCalls != 0 {
+		t.Fatalf("populated default workspace must not be backfilled: n=%d calls=%d err=%v", n, repo2.backfillCalls, err)
 	}
 }

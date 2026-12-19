@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"dwz-admin/internal/config"
@@ -87,7 +88,8 @@ func main() {
 
 	userRepo := repository.NewUserRepo(db)
 	roleRepo := repository.NewRoleRepo(db)
-	svc := newAdminProvisioner(userRepo, roleRepo)
+	workspaceRepo := repository.NewWorkspaceRepo(db)
+	svc := newAdminProvisioner(userRepo, roleRepo, workspaceRepo)
 
 	action, err := svc.provision(*username, *email, *password, *displayName, *reset)
 	if err != nil {
@@ -98,15 +100,26 @@ func main() {
 	fmt.Println("请立即登录管理台并修改为只有你知道的密码；建议同时开启两步验证。")
 }
 
-// provisioner holds the two repositories the account needs: the user row itself
-// and the super_admin role it must be granted.
-type provisioner struct {
-	users repository.UserRepo
-	roles repository.RoleRepo
+// workspaceMembership is the one workspace-repository capability createadmin
+// needs: making a freshly created administrator an owner of the default
+// workspace. Migrations run before any account exists on a fresh install, so
+// add_workspaces.sql's backfill cannot see this user and the default workspace
+// would otherwise report zero members in the console.
+type workspaceMembership interface {
+	AddMember(m *model.WorkspaceMember) error
 }
 
-func newAdminProvisioner(users repository.UserRepo, roles repository.RoleRepo) *provisioner {
-	return &provisioner{users: users, roles: roles}
+// provisioner holds the repositories the account needs: the user row itself,
+// the super_admin role it must be granted, and the default workspace
+// membership that puts it in the member list.
+type provisioner struct {
+	users      repository.UserRepo
+	roles      repository.RoleRepo
+	workspaces workspaceMembership
+}
+
+func newAdminProvisioner(users repository.UserRepo, roles repository.RoleRepo, workspaces workspaceMembership) *provisioner {
+	return &provisioner{users: users, roles: roles, workspaces: workspaces}
 }
 
 // provision creates the account, or resets its password when it already exists
@@ -147,7 +160,31 @@ func (p *provisioner) provision(username, email, password, displayName string, r
 	if err := p.grantSuperAdmin(user.ID); err != nil {
 		return "", err
 	}
+	if err := p.joinDefaultWorkspace(user.ID); err != nil {
+		return "", err
+	}
 	return "创建", nil
+}
+
+// joinDefaultWorkspace makes the new administrator an owner of the default
+// workspace (id=1, seeded by migration add_workspaces.sql) so the console's
+// default workspace member list is complete from the first login.
+func (p *provisioner) joinDefaultWorkspace(userID uint64) error {
+	if p.workspaces == nil {
+		return nil
+	}
+	now := time.Now()
+	err := p.workspaces.AddMember(&model.WorkspaceMember{
+		WorkspaceID: 1,
+		UserID:      userID,
+		Role:        "owner",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	})
+	if err != nil {
+		return fmt.Errorf("加入默认工作区: %w", err)
+	}
+	return nil
 }
 
 // grantSuperAdmin attaches the super_admin role. It is idempotent, and reports a

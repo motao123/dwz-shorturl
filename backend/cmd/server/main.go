@@ -196,6 +196,15 @@ func main() {
 	webhookSvc := service.NewWebhookService(webhookRepo, zapLogger).WithQueue(webhookQueueRepo)
 	webhookSvc.Start()
 	workspaceSvc := service.NewWorkspaceService(workspaceRepo, userRepo)
+	// Fresh installs create the first administrator from init.php / createadmin
+	// after the migrations have run, so add_workspaces.sql's backfill cannot
+	// see that account and the default workspace ends up with zero members.
+	// Repair that once at boot; it never touches a workspace that has members.
+	if n, err := workspaceSvc.EnsureDefaultWorkspaceMembers(); err != nil {
+		zapLogger.Warn("默认工作区成员回填失败", zap.Error(err))
+	} else if n > 0 {
+		zapLogger.Info("已将未加入默认工作区的用户回填为成员", zap.Int64("count", n))
+	}
 	memberApiSvc := service.NewMemberApiService(shortUrlRepo, wjoyLogRepo, memberRepo, db, emailSvc, shortUrlSvc)
 	todoSvc := service.NewTodoService(db, violationRepo, domainRepo, memberRepo)
 

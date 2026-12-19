@@ -3,6 +3,11 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.12.2 — 2026-12-19
+
+- **修复全新安装默认工作区没有成员**：迁移 `add_workspaces.sql` 会把存量用户回填进默认工作区（id=1），但全新安装时迁移执行早于首个管理员创建（`deploy/docker/init.php` 一键部署或 `cmd/createadmin` 建号），迁移回填看不到这个账号，导致默认工作区成员数为 0、管理台成员弹窗显示「暂无成员」。现三层修复：①`init.php` 创建管理员后以 `owner` 身份写入 `workspace_members`；②`cmd/createadmin` 创建管理员后将其加入默认工作区（owner），写入失败会明确报错；③后端启动时执行一次自愈 `EnsureDefaultWorkspaceMembers`——仅在默认工作区成员数为 0 时按迁移同一规则回填（超管/管理员为 owner，其余为 member），默认工作区不可能合法地变为空（最后一名所有者不可移除、默认工作区不可删除），因此该自愈不会恢复已被主动移除的成员，同时修复已升级但仍为空成员的环境。
+- **测试**：Go 新增 `EnsureDefaultWorkspaceMembers`（空工作区仅回填一次、已有成员工作区不触碰）与 createadmin 默认工作区成员（成功/写入失败报错）单测；`tests/integration/workspace_webhook_test.py` 新增默认工作区成员列表含初始管理员（owner）及 `member_count` 一致性断言；版本号同步为 1.12.2（package.json / package-lock / README / OpenAPI / 浏览器回归版本断言）；无数据库结构变更。
+
 ## v1.12.1 — 2026-12-19
 
 - **修复工作区成员列表缺少用户名/邮箱/昵称**：`WorkspaceRepo.ListMembers` 此前的 JOIN 查询直接 Scan 到 `model.WorkspaceMember`，而展示字段标记为 `gorm:"-"`，导致管理台成员弹窗只显示 `#用户ID` 与角色、修改角色/移除仍可用但无法辨认成员。现改为专用行结构显式扫描 `wm.* + u.username/email/display_name` 并映射回模型；`ListActiveByUser` 同样改为显式行结构扫描，确保普通管理员的 `my_role` 与所有者/管理员操作按钮正确回显。

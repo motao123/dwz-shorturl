@@ -112,6 +112,17 @@ r = request("GET", "/admin/api/workspaces", jar=jar_admin)
 ws_list = r.data() if isinstance(r.data(), list) else []
 check("工作区列表包含默认工作区与新建工作区", r.status == 200 and any(w.get("id") == 1 for w in ws_list) and any(w.get("id") == ws_b for w in ws_list), f"{r.status} {str(ws_list)[:160]}")
 
+# 新装环境（init.php / createadmin 在迁移之后创建管理员）默认工作区不能是空成员：
+# 缺失成员时成员弹窗显示「暂无成员」（v1.12.1 预览验收发现的缺陷）。
+r = request("GET", "/admin/api/workspaces/1/members", jar=jar_admin)
+d_members = (r.data() or {}).get("members") or []
+check("默认工作区成员列表包含初始管理员（owner）",
+      r.status == 200 and any(m.get("username") == ADMIN_USER and m.get("role") == "owner" for m in d_members),
+      f"{r.status} {d_members}")
+check("默认工作区 member_count 与成员数一致",
+      any(w.get("id") == 1 and (w.get("member_count") or 0) >= len(d_members) > 0 for w in ws_list),
+      str(ws_list)[:200])
+
 r = request("GET", f"/admin/api/workspaces/{ws_b}/members", jar=jar_admin)
 b_members = (r.data() or {}).get("members") or []
 check("工作区成员列表返回用户名/邮箱/昵称与角色",
