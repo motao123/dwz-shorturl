@@ -54,7 +54,8 @@ export function setup() {
   const login = http.post(
     `${BASE}/admin/api/auth/login`,
     JSON.stringify({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD }),
-    { headers, tags: { name: 'setup_login' } }
+    // discardResponseBodies 只用于压测场景；setup 需要读 JSON，逐请求覆盖回 text。
+    { headers, responseType: 'text', tags: { name: 'setup_login' } }
   )
   const loginData = login.json('data') || {}
   const token = loginData.access_token || ''
@@ -66,7 +67,7 @@ export function setup() {
   const created = http.post(
     `${BASE}/admin/api/short-urls`,
     JSON.stringify({ url: target }),
-    { headers: { ...headers, Authorization: `Bearer ${token}` }, tags: { name: 'setup_create' } }
+    { headers: { ...headers, Authorization: `Bearer ${token}` }, responseType: 'text', tags: { name: 'setup_create' } }
   )
   const createdData = created.json('data') || {}
   const uid = createdData.uid || ''
