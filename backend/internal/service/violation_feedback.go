@@ -186,7 +186,7 @@ type ViolationFeedbackNotifier interface {
 type emailFeedbackNotifier struct{ svc *EmailService }
 
 func (e emailFeedbackNotifier) Send(to, subject, body string) error {
-	return e.svc.Send(to, subject, body)
+	return e.svc.SendKind("violation_feedback", to, subject, body)
 }
 func (e emailFeedbackNotifier) Enabled() bool { return e.svc != nil && e.svc.Enabled() }
 

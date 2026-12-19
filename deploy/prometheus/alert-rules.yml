@@ -64,3 +64,43 @@ groups:
         annotations:
           summary: "dwz 后端无法连接公共库（分库模式）"
           description: "dwz_public_db_up 已为 0 超过 2 分钟，短链跳转与点击统计受影响，检查公共库连接与凭据。"
+
+      # 6) 邮件投递失败：持久化 outbox 中重试耗尽的行（验证/找回密码/到期提醒送达失败）
+      - alert: DwzMailDeliveryFailed
+        expr: dwz_mail_failed_24h > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "近 24 小时存在邮件投递失败（重试已耗尽）"
+          description: "dwz_mail_failed_24h = {{ $value }}。打开管理台「系统监控 → 邮件投递」查看失败原因与脱敏收件人，并检查「系统配置 → 邮件推送」与 SMTP 服务。"
+
+      # 7) 邮件积压：待发送队列持续增长（SMTP 慢/不可达或 worker 卡住）
+      - alert: DwzMailBacklog
+        expr: dwz_mail_outbox_pending > 20
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "邮件待发送队列积压"
+          description: "dwz_mail_outbox_pending = {{ $value }} 超过 15 分钟未消化，检查 SMTP 连通性、限流与出站网络。"
+
+      # 8) 备份陈旧：仅在配置了备份目录时导出该指标（未启用备份的部署不会触发）
+      - alert: DwzBackupStale
+        expr: time() - dwz_backup_last_success_timestamp_seconds > 48 * 3600
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "数据库备份已超过 48 小时未更新"
+          description: "检查 deploy/backup.sh 或 Compose 备份服务日志；若设置了 BACKUP_ENCRYPTION_KEY 请确认 openssl 可用且密钥未变更。备份失败意味着 RPO 持续扩大。"
+
+      # 9) 恢复演练缺失/失败/过期：备份未经演练不能证明可恢复
+      - alert: DwzRestoreDrillNotHealthy
+        expr: dwz_restore_drill_passed == 0 or time() - dwz_restore_drill_last_success_timestamp_seconds > 35 * 24 * 3600
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "恢复演练缺失、失败或超过 35 天未重新演练"
+          description: "运行 deploy/restore.sh --check（加密备份需设置同一个 BACKUP_ENCRYPTION_KEY）并查看「系统监控 → 备份与恢复演练」。"

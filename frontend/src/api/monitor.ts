@@ -128,6 +128,37 @@ export function getMonitorStatus(): Promise<MonitorStatus> {
   return request.get<MonitorStatus>('/monitor')
 }
 
+/** 邮件投递记录（持久化 outbox，收件人脱敏且不含正文） */
+export interface MailDeliveryView {
+  id: number
+  kind: string
+  recipient: string
+  subject: string
+  status: 'pending' | 'sending' | 'sent' | 'failed' | string
+  attempts: number
+  last_error?: string
+  created_at: string
+  updated_at: string
+  sent_at?: string
+}
+
+/** 邮件投递卡片数据（24 小时统计 + 最近记录） */
+export interface MailDeliverySummary {
+  enabled: boolean
+  outbox_available: boolean
+  pending: number
+  sending: number
+  sent_24h: number
+  failed_24h: number
+  last_sent_at?: string
+  recent: MailDeliveryView[]
+}
+
+/** 邮件投递状态（只读，按 monitor.read 权限保护） */
+export function getMailStatus(): Promise<MailDeliverySummary> {
+  return request.get<MailDeliverySummary>('/monitor/mail')
+}
+
 /**
  * 手动补齐 click_logs 月度分区（幂等，months=0 时使用后端默认 2 个月）。
  * dry_run=true 时只返回将创建的月份，不加 DDL 锁。

@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"dwz-admin/internal/service"
+
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
@@ -41,6 +43,12 @@ import (
 //   - dwz_clicks_dropped_total increasing  → queue saturated, clicks are being lost
 //   - dwz_up == 0                          → process down
 //   - dwz_db_up == 0 for 1m                → admin DB unreachable
+//
+// MailMetricsProvider exposes mail outbox counters to /metrics.
+type MailMetricsProvider interface {
+	OutboxMetrics(now time.Time) (pending, failed24h, sent24h int64, lastSent *time.Time, ok bool)
+}
+
 type MetricsHandler struct {
 	db       *gorm.DB
 	publicDB *gorm.DB
@@ -52,6 +60,8 @@ type MetricsHandler struct {
 	// operators to ignore the rule (and the real outage hides behind it).
 	redisConfigured bool
 	clickQueue      *ClickQueue
+	mail            MailMetricsProvider
+	backups         *service.BackupStatusReader
 	startedAt       time.Time
 	scrapes         int64
 }
@@ -65,6 +75,20 @@ func NewMetricsHandler(db, publicDB *gorm.DB, rdb *redis.Client, redisConfigured
 		clickQueue:      clickQueue,
 		startedAt:       time.Now(),
 	}
+}
+
+// WithMail wires the durable mail outbox counters (gauge omissions when nil).
+func (h *MetricsHandler) WithMail(m MailMetricsProvider) *MetricsHandler {
+	h.mail = m
+	return h
+}
+
+// WithBackups wires backup / restore-drill freshness gauges. Metrics are
+// exported only when a backup directory is explicitly configured, so installs
+// that never enabled backup keep no permanently-firing backup alerts.
+func (h *MetricsHandler) WithBackups(r *service.BackupStatusReader) *MetricsHandler {
+	h.backups = r
+	return h
 }
 
 // Metrics renders the exposition. It is deliberately cheap: one DB ping and one
@@ -139,6 +163,42 @@ func (h *MetricsHandler) Metrics(c *gin.Context) {
 		writeMetric("dwz_clicks_dropped_total", "Clicks dropped because the queue was full.", "counter", float64(st.Dropped), "")
 		writeMetric("dwz_clicks_persisted_total", "Clicks successfully written to click_logs.", "counter", float64(st.Persisted), "")
 		writeMetric("dwz_clicks_failed_total", "Clicks whose database insert failed.", "counter", float64(st.Failed), "")
+	}
+
+	// Durable mail outbox: backlog + 24h failure counts are the actionable
+	// signals (a rising failure count means resets/verifications are not
+	// reaching members).
+	if h.mail != nil {
+		pending, failed24h, sent24h, lastSent, ok := h.mail.OutboxMetrics(time.Now())
+		if ok {
+			writeMetric("dwz_mail_outbox_pending", "Mail deliveries pending or currently sending.", "gauge", float64(pending), "")
+			writeMetric("dwz_mail_failed_24h", "Mail deliveries that failed permanently in the last 24 hours.", "gauge", float64(failed24h), "")
+			writeMetric("dwz_mail_sent_24h", "Mail deliveries sent in the last 24 hours.", "gauge", float64(sent24h), "")
+			ts := 0.0
+			if lastSent != nil && !lastSent.IsZero() {
+				ts = float64(lastSent.Unix())
+			}
+			writeMetric("dwz_mail_last_sent_timestamp_seconds", "Unix timestamp of the newest successfully sent email (0 when none).", "gauge", ts, "")
+		}
+	}
+
+	// Backup / restore-drill freshness (only when backup.dir is configured so
+	// deployments without backups do not carry permanently firing alerts).
+	if h.backups != nil && strings.TrimSpace(h.backups.Dir) != "" {
+		st := h.backups.Status()
+		backupTS := 0.0
+		if st.LatestAt != nil {
+			backupTS = float64(st.LatestAt.Unix())
+		}
+		writeMetric("dwz_backup_last_success_timestamp_seconds", "Unix timestamp of the newest database backup (0 when none).", "gauge", backupTS, "")
+		drillTS := 0.0
+		drillPassed := 0.0
+		if st.Drill != nil && strings.EqualFold(st.Drill.Status, "pass") && !st.Drill.At.IsZero() {
+			drillTS = float64(st.Drill.At.Unix())
+			drillPassed = 1
+		}
+		writeMetric("dwz_restore_drill_passed", "1 when the latest restore drill passed.", "gauge", drillPassed, "")
+		writeMetric("dwz_restore_drill_last_success_timestamp_seconds", "Unix timestamp of the latest passing restore drill (0 when none).", "gauge", drillTS, "")
 	}
 
 	c.Header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")

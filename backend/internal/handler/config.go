@@ -23,7 +23,7 @@ import (
 type MailTester interface {
 	Enabled() bool
 	DefaultRecipient() string
-	Send(to, subject, body string) error
+	SendKind(kind, to, subject, body string) error
 }
 
 type ConfigHandler struct {
@@ -31,10 +31,48 @@ type ConfigHandler struct {
 	auditSvc service.AuditService
 	mail     MailTester
 	limiter  *pkg.RateLimiter
+	// totpEnabled reports whether an admin account has TOTP bound. Used to stop
+	// an operator from enabling the mandatory-2FA policy without owning a token
+	// (which would lock them out on the next login).
+	totpEnabled func(userID uint64) (bool, error)
 }
 
 func NewConfigHandler(svc service.ConfigService, auditSvc service.AuditService) *ConfigHandler {
 	return &ConfigHandler{svc: svc, auditSvc: auditSvc}
+}
+
+// WithTotpChecker wires the TOTP status lookup for the 2FA policy guard.
+func (h *ConfigHandler) WithTotpChecker(fn func(uint64) (bool, error)) *ConfigHandler {
+	h.totpEnabled = fn
+	return h
+}
+
+func configValueTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "on", "yes", "启用":
+		return true
+	}
+	return false
+}
+
+// ensureOperatorHas2FA rejects enabling the mandatory-2FA policy unless the
+// acting admin already has a TOTP secret. Without this guard the save would
+// succeed and the operator would be locked out of the next login.
+func (h *ConfigHandler) ensureOperatorHas2FA(c *gin.Context) bool {
+	if h.totpEnabled == nil {
+		pkg.Fail(c, http.StatusServiceUnavailable, pkg.CodeInternalError, "暂时无法校验两步验证状态，请稍后再试")
+		return false
+	}
+	ok, err := h.totpEnabled(c.GetUint64("user_id"))
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "校验当前账号两步验证状态失败，请稍后再试")
+		return false
+	}
+	if !ok {
+		pkg.Fail(c, http.StatusUnprocessableEntity, pkg.CodeValidation, "请先为当前管理员账号绑定动态口令，再开启强制两步验证")
+		return false
+	}
+	return true
 }
 
 // WithMail wires the mail service used by the "send test mail" action.
@@ -105,7 +143,7 @@ func (h *ConfigHandler) SendTestMail(c *gin.Context) {
 	body := fmt.Sprintf("这是一封来自短网址管理后台的测试邮件。\n\n"+
 		"收到本邮件说明邮件推送配置已经生效：会员邮箱验证、找回密码、短链到期提醒与举报处理结果通知均可正常送达。\n\n"+
 		"发送时间：%s\n", time.Now().Format("2006-01-02 15:04:05"))
-	if err := h.mail.Send(to, subject, body); err != nil {
+	if err := h.mail.SendKind("test_mail", to, subject, body); err != nil {
 		auditLog(c, h.auditSvc, "config", "config_mail_test", 0, `{"sent":false}`)
 		pkg.Fail(c, http.StatusBadGateway, pkg.CodeInternalError, "测试邮件发送失败："+err.Error())
 		return
@@ -177,6 +215,18 @@ func (h *ConfigHandler) BatchUpdate(c *gin.Context) {
 	}
 
 	userID := c.GetUint64("user_id")
+
+	// 强制管理员两步验证是自锁型策略：开启前操作者本人必须先绑定动态口令。
+	enabling2FA := false
+	for _, item := range req.Configs {
+		if item.ConfigKey == service.KeyAdminRequire2FA && configValueTruthy(item.ConfigValue) {
+			enabling2FA = true
+			break
+		}
+	}
+	if enabling2FA && !h.ensureOperatorHas2FA(c) {
+		return
+	}
 
 	// 部分更新语义：后台 UI 保存时通常只提交 key+value，未提交的
 	// value_type / description / is_public 必须保留库中原值，
@@ -275,6 +325,17 @@ func (h *ConfigHandler) RollbackHistory(c *gin.Context) {
 		return
 	}
 	userID := c.GetUint64("user_id")
+	// 回滚到历史值同样可能把强制 2FA 策略恢复为开启：先检查被恢复的前值。
+	if finder, ok := h.svc.(interface {
+		HistoryByID(uint64) (*model.SystemConfigHistory, error)
+	}); ok {
+		if entry, ferr := finder.HistoryByID(id); ferr == nil && entry != nil &&
+			entry.ConfigKey == service.KeyAdminRequire2FA && configValueTruthy(entry.OldValue) {
+			if !h.ensureOperatorHas2FA(c) {
+				return
+			}
+		}
+	}
 	cfg, err := h.svc.Rollback(id, userID)
 	if err != nil {
 		if errors.Is(err, service.ErrConfigHistoryNotFound) {

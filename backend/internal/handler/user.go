@@ -14,10 +14,19 @@ import (
 type UserHandler struct {
 	svc      service.UserService
 	auditSvc service.AuditService
+	// require2FA reports the live mandatory admin 2FA policy. While on, TOTP
+	// cannot be unbound (doing so would block the account's next sign-in).
+	require2FA func() bool
 }
 
 func NewUserHandler(svc service.UserService, auditSvc service.AuditService) *UserHandler {
 	return &UserHandler{svc: svc, auditSvc: auditSvc}
+}
+
+// WithTwoFactorPolicy wires the mandatory admin 2FA policy into TOTP removal.
+func (h *UserHandler) WithTwoFactorPolicy(fn func() bool) *UserHandler {
+	h.require2FA = fn
+	return h
 }
 
 type CreateUserRequest struct {
@@ -214,6 +223,10 @@ func (h *UserHandler) DisableTotp(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
+		return
+	}
+	if h.require2FA != nil && h.require2FA() {
+		pkg.Fail(c, http.StatusUnprocessableEntity, pkg.CodeValidation, "已开启管理员强制两步验证：关闭该策略前不可解绑动态口令")
 		return
 	}
 	if err := h.svc.DisableTotpAs(actorID(c), id); err != nil {

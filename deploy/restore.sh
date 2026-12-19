@@ -26,6 +26,8 @@
 #   DB_PUBLIC_USER / DB_PUBLIC_PASS / DB_PUBLIC_NAME（默认 1_xk7_cn）
 #   RESTORE_DIR      默认取 BACKUP_DIR，再默认 /www/server/dwz-admin/backups
 #   RESTORE_TMP_PREFIX 演练临时库前缀（默认 dwz_restore_check）
+#   BACKUP_ENCRYPTION_KEY 备份加密密钥；恢复 .sql.gz.enc 时必须与 backup.sh 一致
+#   OPENSSL_BIN       openssl 可执行文件（默认 openssl）
 #
 # --check 需要账号具备 CREATE DATABASE / DROP 权限（演练要建临时库）。
 # 业务账号（dwz）通常只有单库权限，此时请用一个有建库权限的账号跑演练，
@@ -46,9 +48,11 @@ DB_PUBLIC_PASS="${DB_PUBLIC_PASS:-}"
 DB_PUBLIC_NAME="${DB_PUBLIC_NAME:-1_xk7_cn}"
 RESTORE_DIR="${RESTORE_DIR:-${BACKUP_DIR:-/www/server/dwz-admin/backups}}"
 TMP_PREFIX="${RESTORE_TMP_PREFIX:-dwz_restore_check}"
+BACKUP_ENCRYPTION_KEY="${BACKUP_ENCRYPTION_KEY:-}"
 
 MYSQL_BIN="${MYSQL_BIN:-mysql}"
 GZIP_BIN="${GZIP_BIN:-gzip}"
+OPENSSL_BIN="${OPENSSL_BIN:-openssl}"
 
 MODE="restore"
 FILE=""
@@ -96,12 +100,59 @@ mysql_scalar() {
   mysql_run "$user" "$pass" "$db" -N -B -e "$sql" 2>/dev/null | head -n1
 }
 
-# 校验一个 dump 文件是完整可用的：gzip 流完整 + 含 mysqldump 完成标记。
-# 与 backup.sh 落盘前的校验同源，保证"能入库的一定是完整 dump"。
+# 若备份旁车有 .sha256 校验文件，先核对文件完整性（发现静默损坏/篡改）。
+verify_checksum() {
+  local f="$1" side="$1.sha256" expected actual=""
+  [ -f "$side" ] || return 0
+  expected="$(awk 'NR==1 {print $1}' "$side" 2>/dev/null | tr -d '\r')"
+  [ -n "$expected" ] || return 0
+  if command -v sha256sum >/dev/null 2>&1; then
+    actual="$(sha256sum "$f" 2>/dev/null | awk '{print $1}')"
+  elif command -v shasum >/dev/null 2>&1; then
+    actual="$(shasum -a 256 "$f" 2>/dev/null | awk '{print $1}')"
+  else
+    return 0
+  fi
+  if [ -n "$actual" ] && [ "$actual" != "$expected" ]; then
+    fail_alert "备份校验和不匹配（文件可能损坏或被改动）：$f"; return 1
+  fi
+  return 0
+}
+
+# 输出解密后的明文 SQL 流（.enc 先 openssl 解密，再 gzip 解压；明文 .sql.gz 直接解压）。
+dump_plain_stream() {
+  local f="$1"
+  if [[ "$f" == *.enc ]]; then
+    [ -n "$BACKUP_ENCRYPTION_KEY" ] || { fail_alert "加密备份需要设置 BACKUP_ENCRYPTION_KEY：$f"; return 1; }
+    command -v "$OPENSSL_BIN" >/dev/null 2>&1 || { fail_alert "缺少 openssl，无法解密备份：$f"; return 1; }
+    "$OPENSSL_BIN" enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+      -pass env:BACKUP_ENCRYPTION_KEY -in "$f" 2>/dev/null | "$GZIP_BIN" -dc
+  else
+    "$GZIP_BIN" -dc "$f"
+  fi
+}
+
+# 校验一个 dump 文件是完整可用的：校验和（如存在）+ 解密/gzip 流完整 + 含 mysqldump
+# 完成标记。与 backup.sh 落盘前的校验同源，保证"能入库的一定是完整 dump"。
 verify_dump() {
   local f="$1"
   [ -f "$f" ] || { fail_alert "dump 文件不存在：$f"; return 1; }
   [ -s "$f" ] || { fail_alert "dump 文件为空：$f"; return 1; }
+  verify_checksum "$f" || return 1
+  if [[ "$f" == *.enc ]]; then
+    [ -n "$BACKUP_ENCRYPTION_KEY" ] || { fail_alert "加密备份需要设置 BACKUP_ENCRYPTION_KEY：$f"; return 1; }
+    command -v "$OPENSSL_BIN" >/dev/null 2>&1 || { fail_alert "缺少 openssl，无法解密备份：$f"; return 1; }
+    if ! "$OPENSSL_BIN" enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+          -pass env:BACKUP_ENCRYPTION_KEY -in "$f" 2>/dev/null | "$GZIP_BIN" -t 2>/dev/null; then
+      fail_alert "加密备份解密或 gzip 校验失败（密钥错误或文件截断）：$f"; return 1
+    fi
+    if ! "$OPENSSL_BIN" enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+          -pass env:BACKUP_ENCRYPTION_KEY -in "$f" 2>/dev/null | "$GZIP_BIN" -dc 2>/dev/null \
+          | tail -c 4k | grep -q 'Dump completed'; then
+      fail_alert "dump 缺少 'Dump completed' 标记（解密/解压被中断）：$f"; return 1
+    fi
+    return 0
+  fi
   if ! "$GZIP_BIN" -t "$f" 2>/dev/null; then
     fail_alert "dump gzip 校验失败（文件截断）：$f"; return 1
   fi
@@ -126,7 +177,8 @@ latest_valid_dump() {
   # 改用 `-exec stat -c '%Y %n' {} +`（POSIX 语义，busybox/GNU 一致）后统一
   # `sort -rn`：跨批也全局有序，且 `%n` 落在最后一个字段，配合 `cut -d' ' -f2-`
   # 能正确处理带空格的文件名。
-  done < <(find "$RESTORE_DIR" -maxdepth 1 -type f -name "${prefix}-*.sql.gz" \
+  done < <(find "$RESTORE_DIR" -maxdepth 1 -type f \
+             \( -name "${prefix}-*.sql.gz" -o -name "${prefix}-*.sql.gz.enc" \) \
              -exec stat -c '%Y %n' {} + 2>/dev/null | sort -rn | cut -d' ' -f2-)
   return 1
 }
@@ -136,7 +188,7 @@ import_to_temp_db() {
   local user="$1" pass="$2" tmpdb="$3" dump="$4"
   mysql_run "$user" "$pass" "" -e \
     "DROP DATABASE IF EXISTS \`$tmpdb\`; CREATE DATABASE \`$tmpdb\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-  "$GZIP_BIN" -dc "$dump" | mysql_run "$user" "$pass" "$tmpdb"
+  dump_plain_stream "$dump" | mysql_run "$user" "$pass" "$tmpdb"
   mysql_scalar "$user" "$pass" "$tmpdb" \
     "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$tmpdb'"
 }
@@ -236,7 +288,7 @@ if [ "$MODE" = "check" ]; then
       DUMP="$FILE"
     else
       if ! DUMP="$(latest_valid_dump "$NAME")"; then
-        fail_alert "在 $RESTORE_DIR 未找到 $NAME 的完整备份，演练中断"
+        fail_alert "在 $RESTORE_DIR 未找到 $NAME 的完整备份（若为加密备份请设置 BACKUP_ENCRYPTION_KEY），演练中断"
         rc=1; continue
       fi
     fi
@@ -313,9 +365,17 @@ for which in admin public; do
     admin)  USER="$DB_ADMIN_USER";  PASS="$DB_ADMIN_PASS";  NAME="$DB_ADMIN_NAME";;
     public) USER="$DB_PUBLIC_USER"; PASS="$DB_PUBLIC_PASS"; NAME="$DB_PUBLIC_NAME";;
   esac
-  MYSQL_PWD="$PASS" mysqldump -h"$DB_HOST" -P"$DB_PORT" -u"$USER" \
-    --single-transaction --quick --no-tablespaces "$NAME" \
-    | "$GZIP_BIN" -9 > "$PRE_DIR/${NAME}.sql.gz" || true
+  if [ -n "$BACKUP_ENCRYPTION_KEY" ]; then
+    MYSQL_PWD="$PASS" mysqldump -h"$DB_HOST" -P"$DB_PORT" -u"$USER" \
+      --single-transaction --quick --no-tablespaces "$NAME" \
+      | "$GZIP_BIN" -9 \
+      | "$OPENSSL_BIN" enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_ENCRYPTION_KEY \
+      > "$PRE_DIR/${NAME}.sql.gz.enc" || true
+  else
+    MYSQL_PWD="$PASS" mysqldump -h"$DB_HOST" -P"$DB_PORT" -u"$USER" \
+      --single-transaction --quick --no-tablespaces "$NAME" \
+      | "$GZIP_BIN" -9 > "$PRE_DIR/${NAME}.sql.gz" || true
+  fi
 done
 
 for which in admin public; do
@@ -326,7 +386,7 @@ for which in admin public; do
     public) USER="$DB_PUBLIC_USER"; PASS="$DB_PUBLIC_PASS"; NAME="$DB_PUBLIC_NAME";;
   esac
   echo "==> 导入 $NAME"
-  if ! "$GZIP_BIN" -dc "$FILE" | mysql_run "$USER" "$PASS" "$NAME"; then
+  if ! dump_plain_stream "$FILE" | mysql_run "$USER" "$PASS" "$NAME"; then
     fail_alert "导入 $NAME 失败；恢复前备份在 $PRE_DIR，可按 BACKUP_RESTORE.md 回滚"
     exit 1
   fi

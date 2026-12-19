@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.8.0',
+    'update_tag': 'v1.9.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -173,6 +173,7 @@ CONFIGS = [
     {'id': 11, 'config_key': 'smtp.password', 'config_value': '******', 'value_type': 'string', 'description': '发信邮箱密码或客户端授权码', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
     {'id': 12, 'config_key': 'smtp.from', 'config_value': '', 'value_type': 'string', 'description': '发件人邮箱地址', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
     {'id': 13, 'config_key': 'smtp.from_name', 'config_value': '短网址', 'value_type': 'string', 'description': '发件人显示名称', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 14, 'config_key': 'security.admin_require_2fa', 'config_value': 'false', 'value_type': 'bool', 'description': '强制管理员两步验证', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
 ]
 DOMAINS = [
     {'id': 1, 'domain': 'verify-ssl.example.com', 'scheme': 'https', 'name': 'verify', 'project': 'verify', 'status': 1, 'priority': 1, 'dns_status': 'ok', 'ssl_status': 'expiring', 'ssl_expire_at': '2026-12-26T10:00:00Z', 'last_checked_at': '2026-12-16T10:00:00Z', 'link_count': 3, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z'},
@@ -289,6 +290,23 @@ BACKUP_CARD = {
     'alerts': [],
 }
 
+# 邮件投递卡片：outbox 24 小时统计 + 最近记录（收件人脱敏、无正文）
+MAIL_CARD = {
+    'enabled': True,
+    'outbox_available': True,
+    'pending': 1,
+    'sending': 0,
+    'sent_24h': 4,
+    'failed_24h': 1,
+    'last_sent_at': '2026-12-17T02:40:00Z',
+    'recent': [
+        {'id': 9, 'kind': 'verification', 'recipient': 'm***@example.com', 'subject': '验证邮箱 - 短网址', 'status': 'failed',
+         'attempts': 3, 'last_error': 'smtp auth: 535 Login Fail', 'created_at': '2026-12-17T02:30:00Z', 'updated_at': '2026-12-17T02:35:00Z'},
+        {'id': 8, 'kind': 'test_mail', 'recipient': 'a***@example.com', 'subject': '邮件推送测试 - 短网址', 'status': 'sent',
+         'attempts': 1, 'created_at': '2026-12-17T02:20:00Z', 'updated_at': '2026-12-17T02:20:00Z', 'sent_at': '2026-12-17T02:20:00Z'},
+    ],
+}
+
 
 def admin_route(route):
     url = route.request.url
@@ -373,6 +391,8 @@ def admin_route(route):
         return json_resp(route, {'latest_tag': tag, 'release_url': f'https://github.com/motao123/dwz-shorturl/releases/tag/{tag}', 'published_at': '2026-12-18T00:00:00Z', 'checked_at': '2026-12-18T00:00:00Z', 'cached': False})
     if path.endswith('/admin/api/monitor/backup'):
         return json_resp(route, BACKUP_CARD)
+    if path.endswith('/admin/api/monitor/mail'):
+        return json_resp(route, MAIL_CARD)
     if path.endswith('/admin/api/monitor'):
         payload = dict(MONITOR_STATUS)
         payload['backup'] = BACKUP_CARD
@@ -606,8 +626,10 @@ with sync_playwright() as p:
           '站点信息' in cfg_text and 'SEO 与分享' in cfg_text and '站点名称' in cfg_text and '首页标题' in cfg_text and '首页描述' in cfg_text,
           cfg_text[:200])
     check('管理台-配置: 界面不出现内部配置键名与值类型（site.contact_email / string）',
-          'site.name' not in cfg_text and 'seo.title' not in cfg_text and 'site.contact_email' not in cfg_text and 'string' not in cfg_text,
+          'site.name' not in cfg_text and 'seo.title' not in cfg_text and 'site.contact_email' not in cfg_text
+          and 'security.admin_require_2fa' not in cfg_text and 'string' not in cfg_text,
           cfg_text[:200])
+    check('管理台-配置: 安全分组展示强制管理员两步验证开关', '强制管理员两步验证' in cfg_text and '安全与访问' in cfg_text, cfg_text[:240])
     check('管理台-配置: SEO 长描述使用多行输入框', page.locator('.config-row textarea').count() >= 2)
     check('管理台-配置: 邮件推送分组展示中文设置项且不暴露内部键名',
           '邮件推送' in cfg_text and '邮件服务器地址' in cfg_text and '发信邮箱账号' in cfg_text and '邮箱密码 / 授权码' in cfg_text
@@ -708,19 +730,19 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.8.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.9.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
-    # 模拟远端出现新版本：卡片应给出醒目提示与手动更新命令，且不自动升级
-    state['update_tag'] = 'v1.9.0'
+    # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
+    state['update_tag'] = 'v1.9.1'
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     notice = page.locator('[data-testid="update-notice"]')
     notice_text = notice.inner_text() if notice.count() else ''
-    check('管理台-监控: 检测到新版本时提示手动拉取更新', notice.count() == 1 and 'v1.9.0' in notice_text and '请手动拉取更新' in notice_text, notice_text[:160])
+    check('管理台-监控: 检测到新版本时提示手动拉取更新', notice.count() == 1 and 'v1.9.1' in notice_text and '请手动拉取更新' in notice_text, notice_text[:160])
     docker_cmd = page.locator('[data-testid="update-cmd-docker"]').inner_text() if notice.count() else ''
     source_cmd = page.locator('[data-testid="update-cmd-source"]').inner_text() if notice.count() else ''
-    check('管理台-监控: 新版本提示包含 Docker 手动拉取命令', 'DWZ_IMAGE_TAG=v1.9.0' in docker_cmd and 'docker compose -f docker-compose.deploy.yml up -d --force-recreate init backend frontend' in docker_cmd, docker_cmd)
-    check('管理台-监控: 新版本提示包含源码手动拉取命令', source_cmd.strip() == 'git fetch --tags && git checkout v1.9.0', source_cmd)
+    check('管理台-监控: 新版本提示包含 Docker 手动拉取命令', 'DWZ_IMAGE_TAG=v1.9.1' in docker_cmd and 'docker compose -f docker-compose.deploy.yml up -d --force-recreate init backend frontend' in docker_cmd, docker_cmd)
+    check('管理台-监控: 新版本提示包含源码手动拉取命令', source_cmd.strip() == 'git fetch --tags && git checkout v1.9.1', source_cmd)
     # layout: state cards 4-across, update card full-width, command block not squeezed into a narrow column
     info_box = page.locator('.monitor-card').first.bounding_box()
     update_box = page.locator('.monitor-card--update').bounding_box()
@@ -728,7 +750,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.8.0'
+    state['update_tag'] = 'v1.9.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -742,6 +764,19 @@ with sync_playwright() as p:
         check('管理台-监控: 备份卡展示最近恢复演练结果', '通过' in drill and 'dwz_admin' in drill, drill)
         check('管理台-监控: 备份卡不展示备份目录绝对路径', '/www/' not in backup_text and '/var/' not in backup_text, backup_text[:160])
         check('管理台-监控: 备份正常时不出现告警横幅', backup_card.locator('.el-alert').count() == 0)
+    # 邮件投递卡片：outbox 统计 + 失败告警 + 脱敏记录
+    mail_card = page.locator('[data-testid="mail-card"]')
+    check('管理台-监控: 展示邮件投递卡片', mail_card.count() == 1, 'missing mail-card')
+    if mail_card.count() == 1:
+        mail_text = mail_card.inner_text()
+        check('管理台-监控: 邮件卡片展示待发送/24h 已发送/失败统计',
+              page.locator('[data-testid="mail-pending"]').inner_text().strip() == '1'
+              and page.locator('[data-testid="mail-sent"]').inner_text().strip() == '4'
+              and page.locator('[data-testid="mail-failed"]').inner_text().strip() == '1', mail_text[:200])
+        check('管理台-监控: 邮件失败时展示告警与失败原因', '有失败' in mail_text and 'smtp auth: 535' in mail_text and mail_card.locator('.el-alert').count() >= 1, mail_text[:240])
+        check('管理台-监控: 邮件投递列表收件人已脱敏且不展示原始邮箱', 'm***@example.com' in mail_text and 'a***@example.com' in mail_text
+              and 'mailer@example.com' not in mail_text and 'member@example.com' not in mail_text, mail_text[:240])
+        check('管理台-监控: 邮件记录展示业务类型中文名', '邮箱验证' in mail_text and '测试邮件' in mail_text and 'verification' not in mail_text, mail_text[:240])
     # 列表/文档布局守卫：桌面 1440 宽下全部列可见，文档卡片留有内边距
     page.goto(BASE + '/admin/members', wait_until='networkidle')
     page.wait_for_timeout(700)
@@ -953,6 +988,7 @@ with sync_playwright() as p:
     m.wait_for_timeout(900)
     check('管理台-移动端: 监控页无横向溢出且卡片单列', not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth') and m.locator('.monitor-grid .app-card').count() >= 6)
     check('管理台-移动端: 监控页保留备份卡与定时任务', m.locator('[data-testid="backup-card"]').count() == 1 and m.locator('.el-table__row').count() >= 2)
+    check('管理台-移动端: 监控页展示邮件投递卡片且不溢出', m.locator('[data-testid="mail-card"]').count() == 1 and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
     m_cols = m.evaluate("() => getComputedStyle(document.querySelector('.monitor-grid')).gridTemplateColumns.split(' ').length")
     check('管理台-移动端: 监控页栅格收敛为单列', m_cols == 1, f'cols={m_cols}')
     # 窄屏头部操作区按钮换行铺满

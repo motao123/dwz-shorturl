@@ -81,7 +81,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.8.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.9.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -97,10 +97,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.8.0
+  --url=https://s.example.com --tag=v1.9.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.8.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.9.0`。
 
 **等价手动步骤：**
 
@@ -112,7 +112,7 @@ docker compose -f docker-compose.deploy.yml logs init
 
 - 默认镜像标签为 `latest`；用 `--tag=vX.Y.Z` 或 `DWZ_IMAGE_TAG=vX.Y.Z` 固定版本，`DWZ_IMAGE_PREFIX` 可覆盖镜像仓库前缀。
 - 入口：`/admin/`（账号为 `.env` 的 `ADMIN_USERNAME` / `ADMIN_PASSWORD`）、`/member/`、健康检查 `/health`。
-- 配置邮件（推荐）：登录管理后台进入 **系统配置 → 邮件推送**，填写 SMTP 服务器、端口、SSL、发信邮箱与密码/授权码并保存，随后点击顶部「发送测试邮件」验证；保存即生效，无需重启容器。也可继续用 `.env` 的 `SMTP_*` 环境变量（后台配置优先于环境变量）。邮件服务用于会员邮箱验证、找回密码、短链到期提醒与举报处理结果通知；未配置时可临时在管理后台手动验证会员邮箱应急。
+- 配置邮件（推荐）：登录管理后台进入 **系统配置 → 邮件推送**，填写 SMTP 服务器、端口、SSL、发信邮箱与密码/授权码并保存，随后点击顶部「发送测试邮件」验证；保存即生效，无需重启容器。也可继续用 `.env` 的 `SMTP_*` 环境变量（后台配置优先于环境变量）。邮件服务用于会员邮箱验证、找回密码、短链到期提醒与举报处理结果通知；异步邮件走持久化 outbox（重启不丢、失败自动退避重试），可在「系统监控 → 邮件投递」查看 24 小时发送/失败统计与最近记录。未配置时可临时在管理后台手动验证会员邮箱应急。
 - 忘记管理员密码：`.env` 设 `RESET_ADMIN_PASSWORD=1`，执行上面的 `--force-recreate` 命令，完成后改回 `0`。
 - 已有独立管理库和公共库：使用 `deploy/docker-compose.yml`（`cp deploy/.env.example deploy/.env` 后 `docker compose -f deploy/docker-compose.yml up -d`）；该模板不含自动初始化容器，需准备两库并执行下方迁移。
 
@@ -187,14 +187,16 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 
 ### 💾 备份与恢复
 
-- **Docker 一键部署**：`docker-compose.deploy.yml` 内置 `backup` 服务（`dwz-backup`），启动后立即备份一次，之后每 24 小时自动 `mysqldump` 成 `dwz-<时间>.sql.gz` 写入 `backup_data` 卷，按 `BACKUP_KEEP_DAYS`（默认 7 天）清理旧文件；`backend` 只读挂载 `/backups`，管理台「系统监控」展示最近备份时间、大小、数量与超期告警。
-- **手动备份**：`bash deploy/backup.sh`（主机部署，使用前按脚本头设置数据库账号与 `BACKUP_DIR`）或上方 `mysqldump` 命令。
-- **恢复**：源码/宝塔环境执行 `bash deploy/restore.sh --file /path/xxx.sql.gz`（默认先自动备份当前库并二次确认）；Docker 环境把备份文件拷出后导入，例如：
+- **Docker 一键部署**：`docker-compose.deploy.yml` 内置 `backup` 服务（`dwz-backup`），启动后立即备份一次，之后每 24 小时自动 `mysqldump` 成 `dwz-<时间>.sql.gz`（设置加密密钥后为 `.sql.gz.enc` + `.sha256`）写入 `backup_data` 卷，按 `BACKUP_KEEP_DAYS`（默认 7 天）清理旧文件；`backend` 只读挂载 `/backups`，管理台「系统监控」展示最近备份时间、大小、数量、超期告警与邮件投递卡片。
+- **加密与异地备份**：在 `.env` 设置 `BACKUP_ENCRYPTION_KEY`（建议 `openssl rand -hex 32`）后，Docker 备份服务与 `deploy/backup.sh` 均使用 AES-256 加密并生成 `.sha256` 校验文件，落盘前会解密回读校验；未设置时保持未加密 `.sql.gz` 兼容。加密后的 `.sql.gz.enc` 可安全同步到对象存储或另一台机器（例如主机 cron 用 `rclone sync` 同步备份目录）；**密钥必须与备份分离保管**，不要放在同一台机器或仓库中，丢失密钥将无法恢复。
+- **手动备份**：`bash deploy/backup.sh`（主机部署，使用前按脚本头设置数据库账号与 `BACKUP_DIR`，可选 `BACKUP_ENCRYPTION_KEY`）或上方 `mysqldump` 命令。
+- **恢复**：源码/宝塔环境执行 `bash deploy/restore.sh --file /path/xxx.sql.gz`（加密备份需先 `export BACKUP_ENCRYPTION_KEY=...`，脚本按相同密钥解密并核对 `.sha256`；默认先自动备份当前库并二次确认）；Docker 环境把备份文件拷出后导入，例如：
   ```bash
   docker compose -f docker-compose.deploy.yml cp backup:/backups/dwz-YYYYMMDD-HHMMSS.sql.gz .
   gunzip -c dwz-YYYYMMDD-HHMMSS.sql.gz | docker compose -f docker-compose.deploy.yml exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$DB_NAME"'
   ```
-- **恢复演练**：`bash deploy/restore.sh --check` 会把备份导入临时库并核对表数量与关键行数，写入 `restore_drill.json`（需具备 CREATE/DROP 权限的账号，如 root）；详细步骤与开发/测试说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- **恢复演练**：`bash deploy/restore.sh --check` 会把备份导入临时库并核对表数量与关键行数，写入 `restore_drill.json`（需具备 CREATE/DROP 权限的账号，如 root；加密备份需提供同一 `BACKUP_ENCRYPTION_KEY`，错密钥/缺密钥/校验和不匹配都会被拒绝）；详细步骤与开发/测试说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- **监控告警**：`/metrics` 暴露备份与恢复演练新鲜度及邮件 outbox 积压/失败指标；`deploy/prometheus/alert-rules.yml` 提供备份陈旧、演练异常、邮件失败/积压等告警规则（仅在配置 `backup.dir` 时导出备份类指标，未启用备份的部署不会误报）。
 
 
 ## 🧩 相关页面

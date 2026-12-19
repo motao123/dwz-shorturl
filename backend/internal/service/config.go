@@ -90,6 +90,12 @@ func (s *configService) ListHistory(limit int) ([]model.SystemConfigHistory, err
 	return s.repo.ListHistory(limit)
 }
 
+// HistoryByID exposes one history row for handlers that must inspect what a
+// rollback would restore before letting it run (e.g. the mandatory-2FA toggle).
+func (s *configService) HistoryByID(id uint64) (*model.SystemConfigHistory, error) {
+	return s.repo.FindHistoryByID(id)
+}
+
 func (s *configService) Rollback(historyID, updatedBy uint64) (*model.SystemConfig, error) {
 	entry, err := s.repo.FindHistoryByID(historyID)
 	if err != nil {

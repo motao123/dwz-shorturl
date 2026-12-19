@@ -108,4 +108,5 @@ INSERT INTO system_configs (config_key, config_value, value_type, description, i
 ('smtp.user', '', 'string', '发信邮箱账号（同时作为 SMTP 登录用户名）', 0),
 ('smtp.password', '', 'string', '发信邮箱密码或客户端授权码（保存后仅显示掩码）', 0),
 ('smtp.from', '', 'string', '发件人邮箱地址（留空沿用发信账号）', 0),
-('smtp.from_name', '短网址', 'string', '发件人显示名称', 0);
+('smtp.from_name', '短网址', 'string', '发件人显示名称', 0),
+('security.admin_require_2fa', 'false', 'bool', '强制管理员两步验证：开启后未绑定动态口令的管理员账号无法登录', 0);

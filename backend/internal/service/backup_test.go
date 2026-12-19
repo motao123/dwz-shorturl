@@ -229,3 +229,27 @@ func TestBackupStatusReaderDefaults(t *testing.T) {
 		t.Error("explicit drill_status_file must win")
 	}
 }
+
+func TestBackupStatusReaderRecognizesEncryptedBackups(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	enc := filepath.Join(dir, "dwz-20261219-031500.sql.gz.enc")
+	if err := os.WriteFile(enc, []byte("cipher"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(enc, now, now); err != nil {
+		t.Fatal(err)
+	}
+	// Sidecars and partial files must never be counted as backups.
+	_ = os.WriteFile(enc+".sha256", []byte("hash  dwz-20261219-031500.sql.gz.enc\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "dwz-20261219-031600.sql.gz.enc.part"), []byte("part"), 0o644)
+	r := NewBackupStatusReader(dir, filepath.Join(dir, "restore_drill.json"), 48, 30)
+	r.Now = func() time.Time { return now.Add(time.Hour) }
+	st := r.Status()
+	if st.BackupCount != 1 || st.LatestName != "dwz-20261219-031500.sql.gz.enc" || len(st.Databases) != 1 || st.Databases[0] != "dwz" {
+		t.Fatalf("encrypted backup not recognized: %+v", st)
+	}
+	if st.AgeHours == nil || *st.AgeHours < 0.9 || *st.AgeHours > 1.1 {
+		t.Fatalf("age = %v, want ~1h", st.AgeHours)
+	}
+}
