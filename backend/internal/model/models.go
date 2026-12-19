@@ -124,6 +124,29 @@ type MemberSession struct {
 
 func (MemberSession) TableName() string { return "member_sessions" }
 
+// AdminSession records one administrator login for device/session management.
+// SessionID is embedded in the access & refresh JWTs as the "sid" claim;
+// revoking the row makes the auth middleware reject that login immediately and
+// stops the refresh token from minting new tokens.
+type AdminSession struct {
+	ID           uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID       uint64     `gorm:"index;not null" json:"user_id"`
+	SessionID    string     `gorm:"size:64;uniqueIndex;not null" json:"-"`
+	AccessJTI    string     `gorm:"size:64" json:"-"`
+	RefreshJTI   string     `gorm:"size:64" json:"-"`
+	IP           string     `gorm:"size:45" json:"ip"`
+	UserAgent    string     `gorm:"size:255" json:"user_agent"`
+	Device       string     `gorm:"size:64" json:"device"`
+	CreatedAt    time.Time  `json:"created_at"`
+	LastActiveAt time.Time  `json:"last_active_at"`
+	ExpiresAt    time.Time  `json:"expires_at"`
+	RevokedAt    *time.Time `json:"revoked_at,omitempty"`
+	RevokedBy    *uint64    `json:"revoked_by,omitempty"`
+	RevokeReason string     `gorm:"size:32" json:"revoke_reason,omitempty"`
+}
+
+func (AdminSession) TableName() string { return "admin_sessions" }
+
 // ViolationReview records a blocked URL submission for manual review. Lives in
 // the public frontend DB alongside members.
 type ViolationReview struct {

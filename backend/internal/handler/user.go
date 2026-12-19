@@ -14,9 +14,14 @@ import (
 type UserHandler struct {
 	svc      service.UserService
 	auditSvc service.AuditService
+	// sessions 查看 / 强制下线其他管理员的登录设备。
+	sessions AdminSessionStore
 	// require2FA reports the live mandatory admin 2FA policy. While on, TOTP
 	// cannot be unbound (doing so would block the account's next sign-in).
 	require2FA func() bool
+	// stepUpRequired reports the high-risk step-up policy. While on, unbinding
+	// TOTP would leave the account unable to pass re-verification.
+	stepUpRequired func() bool
 }
 
 func NewUserHandler(svc service.UserService, auditSvc service.AuditService) *UserHandler {
@@ -26,6 +31,18 @@ func NewUserHandler(svc service.UserService, auditSvc service.AuditService) *Use
 // WithTwoFactorPolicy wires the mandatory admin 2FA policy into TOTP removal.
 func (h *UserHandler) WithTwoFactorPolicy(fn func() bool) *UserHandler {
 	h.require2FA = fn
+	return h
+}
+
+// WithStepUpPolicy wires the high-risk step-up policy into TOTP removal.
+func (h *UserHandler) WithStepUpPolicy(fn func() bool) *UserHandler {
+	h.stepUpRequired = fn
+	return h
+}
+
+// WithSessions wires admin device-session listing / revocation for users.
+func (h *UserHandler) WithSessions(s AdminSessionStore) *UserHandler {
+	h.sessions = s
 	return h
 }
 
@@ -225,8 +242,8 @@ func (h *UserHandler) DisableTotp(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
 		return
 	}
-	if h.require2FA != nil && h.require2FA() {
-		pkg.Fail(c, http.StatusUnprocessableEntity, pkg.CodeValidation, "已开启管理员强制两步验证：关闭该策略前不可解绑动态口令")
+	if (h.require2FA != nil && h.require2FA()) || (h.stepUpRequired != nil && h.stepUpRequired()) {
+		pkg.Fail(c, http.StatusUnprocessableEntity, pkg.CodeValidation, "已开启安全策略（强制两步验证或高风险操作二次验证），关闭对应策略前不可解绑动态口令")
 		return
 	}
 	if err := h.svc.DisableTotpAs(actorID(c), id); err != nil {

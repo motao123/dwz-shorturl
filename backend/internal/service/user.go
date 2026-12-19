@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"dwz-admin/internal/model"
 	"dwz-admin/internal/pkg"
@@ -25,6 +26,10 @@ var (
 	// empty array (gin's binding:"required" does not reject an empty slice) and
 	// silently DELETE all of the target's roles (#1).
 	ErrEmptyRoles = errors.New("role_ids 不能为空；如需清空角色请使用专用的移除接口")
+	// ErrTotpNotBound / ErrTotpInvalid are returned by VerifyTotp (step-up and
+	// self-service 2FA forms) so callers can show distinct messages.
+	ErrTotpNotBound = errors.New("当前账号尚未绑定动态口令")
+	ErrTotpInvalid  = errors.New("动态验证码不正确")
 )
 
 type UserService interface {
@@ -43,6 +48,12 @@ type UserService interface {
 	EnableTotp(id uint64, code, secret string) error
 	// DisableTotp clears the user's TOTP secret.
 	DisableTotp(id uint64) error
+	// VerifyTotp checks a 6-digit TOTP code against the user's enrolled secret
+	// without changing any state (used for step-up re-verification).
+	VerifyTotp(id uint64, code string) error
+	// AssertCanActOn enforces the privilege guard for operations owned by other
+	// services (e.g. revoking another administrator's login sessions).
+	AssertCanActOn(actorID, targetID uint64) error
 
 	// --- caller-aware variants (privilege guards) -------------------------
 	//
@@ -65,10 +76,13 @@ type UserService interface {
 
 type userService struct {
 	userRepo repository.UserRepo
-	// revocation 作废被改动账号当前已签发的全部会话（#42）。nil 表示本部署没有
+	// revocation 作废被改动账号当前已签发的全部令牌（#42）。nil 表示本部署没有
 	// 吊销存储，此时行为与改动前一致。
 	revocation Revoker
-	logger     *zap.Logger
+	// sessionRevoker 把被改动账号的 admin_sessions 记录一并标记下线，避免设备
+	// 列表还展示已经失效的会话。
+	sessionRevoker func(userID uint64, reason string) (int64, error)
+	logger         *zap.Logger
 }
 
 // NewUserService returns the concrete type so callers can chain optional wiring
@@ -85,22 +99,36 @@ func (s *userService) WithSessionRevocation(revocation Revoker, logger *zap.Logg
 	return s
 }
 
+// WithAdminSessionRevoker wires the admin_sessions store so an account change
+// also marks tracked login devices revoked (the device list then stops showing
+// sessions whose tokens were just invalidated).
+func (s *userService) WithAdminSessionRevoker(fn func(userID uint64, reason string) (int64, error)) *userService {
+	s.sessionRevoker = fn
+	return s
+}
+
 // revokeSessions 在 DB 变更已经落库之后作废会话。失败不回滚那次变更——禁用账号本身
 // 才是要紧的一步——但必须记成 Error，否则"以为已经吊销"比没吊销更糟。
 func (s *userService) revokeSessions(userID uint64, reason string) {
-	if s.revocation == nil || userID == 0 {
+	if userID == 0 {
 		return
 	}
-	if err := s.revocation.RevokeUser(context.Background(), userID); err != nil {
-		if s.logger != nil {
-			s.logger.Error("failed to revoke sessions after an account change",
+	if s.revocation != nil {
+		if err := s.revocation.RevokeUser(context.Background(), userID); err != nil {
+			if s.logger != nil {
+				s.logger.Error("failed to revoke sessions after an account change",
+					zap.Uint64("user_id", userID), zap.String("reason", reason), zap.Error(err))
+			}
+		} else if s.logger != nil {
+			s.logger.Info("sessions revoked after an account change",
+				zap.Uint64("user_id", userID), zap.String("reason", reason))
+		}
+	}
+	if s.sessionRevoker != nil {
+		if _, err := s.sessionRevoker(userID, reason); err != nil && s.logger != nil {
+			s.logger.Error("failed to mark admin sessions revoked after an account change",
 				zap.Uint64("user_id", userID), zap.String("reason", reason), zap.Error(err))
 		}
-		return
-	}
-	if s.logger != nil {
-		s.logger.Info("sessions revoked after an account change",
-			zap.Uint64("user_id", userID), zap.String("reason", reason))
 	}
 }
 
@@ -293,6 +321,31 @@ func (s *userService) DisableTotp(id uint64) error {
 	}
 	user.TotpSecret = ""
 	return s.userRepo.Update(user)
+}
+
+// VerifyTotp validates a TOTP code for an already-enrolled account. Used by
+// the step-up re-verification endpoint; it never reveals the secret.
+func (s *userService) VerifyTotp(id uint64, code string) error {
+	user, err := s.userRepo.FindByID(id)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrUserNotFound
+		}
+		return err
+	}
+	if user.TotpSecret == "" {
+		return ErrTotpNotBound
+	}
+	if !pkg.ValidateTotp(strings.TrimSpace(code), user.TotpSecret) {
+		return ErrTotpInvalid
+	}
+	return nil
+}
+
+// AssertCanActOn exposes the privilege guard to handlers whose operation lives
+// in another service (e.g. revoking another admin's login sessions).
+func (s *userService) AssertCanActOn(actorID, targetID uint64) error {
+	return s.assertCanActOn(actorID, targetID)
 }
 
 // ---------------------------------------------------------------------------

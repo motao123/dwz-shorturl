@@ -29,6 +29,14 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/admin/api/auth/logout", tag: "public", summary: "POST /admin/api/auth/logout", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/admin/api/auth/me", tag: "public", summary: "GET /admin/api/auth/me", deprecated: false, auth: "public", permission: "" },
   { method: "POST", path: "/admin/api/auth/refresh", tag: "public", summary: "POST /admin/api/auth/refresh", deprecated: false, auth: "public", permission: "" },
+  { method: "GET", path: "/admin/api/auth/sessions", tag: "public", summary: "GET /admin/api/auth/sessions", deprecated: false, auth: "public", permission: "" },
+  { method: "POST", path: "/admin/api/auth/sessions/revoke-others", tag: "public", summary: "POST /admin/api/auth/sessions/revoke-others", deprecated: false, auth: "public", permission: "" },
+  { method: "DELETE", path: "/admin/api/auth/sessions/{id}", tag: "public", summary: "DELETE /admin/api/auth/sessions/{id}", deprecated: false, auth: "public", permission: "" },
+  { method: "POST", path: "/admin/api/auth/step-up", tag: "public", summary: "POST /admin/api/auth/step-up", deprecated: false, auth: "public", permission: "" },
+  { method: "GET", path: "/admin/api/auth/totp", tag: "public", summary: "GET /admin/api/auth/totp", deprecated: false, auth: "public", permission: "" },
+  { method: "DELETE", path: "/admin/api/auth/totp", tag: "public", summary: "DELETE /admin/api/auth/totp", deprecated: false, auth: "public", permission: "" },
+  { method: "POST", path: "/admin/api/auth/totp/enable", tag: "public", summary: "POST /admin/api/auth/totp/enable", deprecated: false, auth: "public", permission: "" },
+  { method: "POST", path: "/admin/api/auth/totp/provision", tag: "public", summary: "POST /admin/api/auth/totp/provision", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/admin/api/configs", tag: "configs", summary: "GET /admin/api/configs", deprecated: false, auth: "adminCookie", permission: "configs.read" },
   { method: "PUT", path: "/admin/api/configs", tag: "configs", summary: "PUT /admin/api/configs", deprecated: false, auth: "adminCookie", permission: "configs.update" },
   { method: "GET", path: "/admin/api/configs/history", tag: "configs", summary: "GET /admin/api/configs/history", deprecated: false, auth: "adminCookie", permission: "configs.read" },
@@ -97,6 +105,9 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "DELETE", path: "/admin/api/users/{id}", tag: "users", summary: "DELETE /admin/api/users/{id}", deprecated: false, auth: "adminCookie", permission: "users.delete" },
   { method: "PUT", path: "/admin/api/users/{id}/password", tag: "users", summary: "PUT /admin/api/users/{id}/password", deprecated: false, auth: "adminCookie", permission: "users.update" },
   { method: "PUT", path: "/admin/api/users/{id}/roles", tag: "users", summary: "PUT /admin/api/users/{id}/roles", deprecated: false, auth: "adminCookie", permission: "users.assign_roles" },
+  { method: "GET", path: "/admin/api/users/{id}/sessions", tag: "users", summary: "GET /admin/api/users/{id}/sessions", deprecated: false, auth: "adminCookie", permission: "users.read" },
+  { method: "DELETE", path: "/admin/api/users/{id}/sessions", tag: "users", summary: "DELETE /admin/api/users/{id}/sessions", deprecated: false, auth: "adminCookie", permission: "users.update" },
+  { method: "DELETE", path: "/admin/api/users/{id}/sessions/{sid}", tag: "users", summary: "DELETE /admin/api/users/{id}/sessions/{sid}", deprecated: false, auth: "adminCookie", permission: "users.update" },
   { method: "GET", path: "/admin/api/users/{id}/totp", tag: "users", summary: "GET /admin/api/users/{id}/totp", deprecated: false, auth: "adminCookie", permission: "users.read" },
   { method: "DELETE", path: "/admin/api/users/{id}/totp", tag: "users", summary: "DELETE /admin/api/users/{id}/totp", deprecated: false, auth: "adminCookie", permission: "users.update" },
   { method: "POST", path: "/admin/api/users/{id}/totp/enable", tag: "users", summary: "POST /admin/api/users/{id}/totp/enable", deprecated: false, auth: "adminCookie", permission: "users.update" },
@@ -168,7 +179,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/report.php", tag: "public", summary: "违法信息举报（写入违规审核队列）", deprecated: false, auth: "public", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 151
+export const API_OPERATION_COUNT = 162
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {

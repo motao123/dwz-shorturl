@@ -168,6 +168,12 @@ cfg_2fa=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key='secur
 [ "$cfg_2fa" = "1" ] || { echo "强制两步验证配置缺失（$cfg_2fa/1）：add_admin_require_2fa.sql 未生效"; fail=1; }
 mail_tbl=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='email_deliveries'")
 [ "$mail_tbl" = "1" ] || { echo "email_deliveries 表缺失：add_email_outbox.sql 未生效"; fail=1; }
+admin_sess_tbl=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='admin_sessions'")
+[ "$admin_sess_tbl" = "1" ] || { echo "admin_sessions 表缺失：add_admin_sessions.sql 未生效"; fail=1; }
+step_up_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key='security.admin_step_up'")
+[ "$step_up_cfg" = "1" ] || { echo "高风险操作二次验证配置缺失（$step_up_cfg/1）：add_admin_sessions.sql 未生效"; fail=1; }
+assert_col admin_sessions session_id
+assert_col admin_sessions revoke_reason
 
 echo "--- 断言：权限点与角色授权与 router 一致"
 assert_perm() {
@@ -190,7 +196,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 29 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 30 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -218,7 +224,8 @@ $MYSQL -e "
     WHERE p.resource IN ('api_keys','webhooks') AND p.action = 'update';
   DELETE FROM permissions WHERE resource IN ('api_keys','webhooks') AND action = 'update';
   ALTER TABLE short_urls DROP INDEX idx_short_urls_health, DROP COLUMN health_status, DROP COLUMN health_http_status, DROP COLUMN health_error, DROP COLUMN health_final_url, DROP COLUMN health_fail_count, DROP COLUMN health_checked_at;
-  DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title','security.admin_require_2fa') OR config_key LIKE 'smtp.%';
+  DROP TABLE admin_sessions;
+  DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title','security.admin_require_2fa','security.admin_step_up') OR config_key LIKE 'smtp.%';
   DELETE FROM schema_migrations WHERE version IN (
     'fix_webhook_secret_column.sql',
     'add_guest_claim_token.sql',
@@ -230,7 +237,8 @@ $MYSQL -e "
     'add_smtp_config.sql',
     'add_admin_require_2fa.sql',
     'add_email_outbox.sql',
-    'add_link_health.sql'
+    'add_link_health.sql',
+    'add_admin_sessions.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {
@@ -242,6 +250,9 @@ assert_perm api_keys update
 assert_perm webhooks update
 seo_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key IN ('site.name','seo.title')")
 [ "$seo_cfg" = "2" ] || { echo "修复迁移后站点/SEO 配置未恢复（$seo_cfg/2）"; fail=1; }
+assert_col admin_sessions session_id
+step_up_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key='security.admin_step_up'")
+[ "$step_up_cfg" = "1" ] || { echo "修复迁移后高风险操作二次验证配置未恢复（$step_up_cfg/1）"; fail=1; }
 n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.name='admin' AND p.resource IN ('api_keys','webhooks') AND p.action='update'")
 [ "$n" = "2" ] || { echo "修复迁移后 admin 未重新拿到 update 权限（$n 条）"; fail=1; }
 n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.name='viewer' AND p.action IN ('update','create','revoke') AND p.resource IN ('api_keys','webhooks')")

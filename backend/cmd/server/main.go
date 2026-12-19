@@ -107,6 +107,12 @@ func main() {
 	revocation := service.NewSessionRevocation(rdb, cfg.Redis.Addr != "").WithLogger(zapLogger)
 	middleware.SetSessionRevocationCheck(revocation.Checker())
 
+	// 管理员登录设备会话：每个登录会话写一行 admin_sessions，JWT 的 sid 声明关联；
+	// 下线设备后中间件立即拒绝，刷新令牌也不能再续期。
+	adminSessionRepo := repository.NewAdminSessionRepo(db)
+	adminSessions := service.NewAdminSessionService(adminSessionRepo, revocation, zapLogger)
+	middleware.SetAdminSessionCheck(adminSessions.CheckActive)
+
 	// Initialize click event queue (buffered channel + batch worker)
 	clickQueue := handler.NewClickQueue(db, zapLogger)
 	zapLogger.Info("click queue initialized", zap.Int("capacity", 2048))
@@ -161,10 +167,12 @@ func main() {
 
 	// Initialize services
 	authSvc := service.NewAuthService(userRepo, roleRepo).WithSessionCheck(revocation.Checker()).
+		WithAdminSessionCheck(adminSessions.CheckActive).
 		WithTwoFactorPolicy(func() bool { return runtimeCfg.AdminRequire2FA() })
 	shortUrlSvc := service.NewShortUrlService(shortUrlRepo, rdb, db, wjoyLogRepo, domainRepo, violationRepo).
 		WithSettings(runtimeCfg)
-	userSvc := service.NewUserService(userRepo).WithSessionRevocation(revocation, zapLogger)
+	userSvc := service.NewUserService(userRepo).WithSessionRevocation(revocation, zapLogger).
+		WithAdminSessionRevoker(adminSessions.RevokeAllForUser)
 	roleSvc := service.NewRoleService(roleRepo)
 	statsSvc := service.NewStatsService(shortUrlRepo, db)
 	configSvc := service.NewConfigService(configRepo).WithRuntimeConfig(runtimeCfg)
@@ -234,9 +242,20 @@ func main() {
 
 	// Initialize handlers
 	handlers := &router.Handlers{
-		Auth:      handler.NewAuthHandler(authSvc, revocation),
-		ShortUrl:  handler.NewShortUrlHandler(shortUrlSvc, rateLimiter, cfg.RateLimit, auditSvc, webhookSvc),
-		User:      handler.NewUserHandler(userSvc, auditSvc).WithTwoFactorPolicy(func() bool { return runtimeCfg.AdminRequire2FA() }),
+		Auth: handler.NewAuthHandler(authSvc, revocation).
+			WithSessions(adminSessions).
+			WithTotp(userSvc).
+			WithLimiter(rateLimiter).
+			WithSecurityPolicies(
+				func() bool { return runtimeCfg.AdminRequire2FA() },
+				func() bool { return runtimeCfg.AdminStepUp() },
+			).
+			WithAudit(auditSvc),
+		ShortUrl: handler.NewShortUrlHandler(shortUrlSvc, rateLimiter, cfg.RateLimit, auditSvc, webhookSvc),
+		User: handler.NewUserHandler(userSvc, auditSvc).
+			WithTwoFactorPolicy(func() bool { return runtimeCfg.AdminRequire2FA() }).
+			WithStepUpPolicy(func() bool { return runtimeCfg.AdminStepUp() }).
+			WithSessions(adminSessions),
 		Role:      handler.NewRoleHandler(roleSvc, auditSvc),
 		Stats:     handler.NewStatsHandler(statsSvc),
 		Config:    handler.NewConfigHandler(configSvc, auditSvc).WithMail(emailSvc).WithLimiter(rateLimiter).WithTotpChecker(userSvc.TotpStatus),

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -21,6 +22,17 @@ var sessionCheck pkg.SessionChecker
 // middleware.
 func SetSessionRevocationCheck(fn pkg.SessionChecker) {
 	sessionCheck = fn
+}
+
+// adminSessionCheck validates the "sid" claim against the admin_sessions table.
+// Distinct from sessionCheck (Redis revocation): this powers per-device logout
+// with immediate effect across all admin endpoints.
+var adminSessionCheck func(ctx context.Context, sid string) (bool, error)
+
+// SetAdminSessionCheck registers the admin device-session lookup. Unset means
+// the deployment has no session store (or tokens predate the sid claim).
+func SetAdminSessionCheck(fn func(ctx context.Context, sid string) (bool, error)) {
+	adminSessionCheck = fn
 }
 
 // Auth is a JWT authentication middleware. It extracts the Bearer token from
@@ -95,10 +107,28 @@ func Auth() gin.HandlerFunc {
 			}
 		}
 
+		// Device session: the sid claim must still map to an active
+		// admin_sessions row. Revoking a device on the account page therefore
+		// takes effect on the very next request instead of at token expiry.
+		if claims.SessionID != "" && adminSessionCheck != nil {
+			active, err := adminSessionCheck(c.Request.Context(), claims.SessionID)
+			if err != nil {
+				pkg.Fail(c, http.StatusServiceUnavailable, pkg.CodeInternalError, "登录状态校验暂时不可用，请稍后重试")
+				c.Abort()
+				return
+			}
+			if !active {
+				pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "登录会话已被下线，请重新登录")
+				c.Abort()
+				return
+			}
+		}
+
 		c.Set("user_id", claims.UserID)
 		c.Set("username", claims.Username)
 		c.Set("roles", claims.Roles)
 		c.Set("token_jti", claims.ID)
+		c.Set("session_id", claims.SessionID)
 		if claims.ExpiresAt != nil {
 			c.Set("token_exp", claims.ExpiresAt.Time)
 		}

@@ -16,10 +16,52 @@ type AuthHandler struct {
 	svc service.AuthService
 	// rev 是登出的吊销出口（键名与 TTL 只在 service 里定义一次）。
 	rev *service.SessionRevocation
+	// sessions 记录与撤销管理端登录设备（nil 时退化为无设备管理的旧行为）。
+	sessions AdminSessionStore
+	// totp 提供当前管理员的自助两步验证与 step-up 校验。
+	totp AdminTotpProvider
+	// limiter 限制 step-up 验证尝试频率（按管理员维度）。
+	limiter *pkg.RateLimiter
+	// require2FA / stepUpEnabled 读取实时安全策略（nil 视为关闭）。
+	require2FA    func() bool
+	stepUpEnabled func() bool
+	auditSvc      service.AuditService
 }
 
 func NewAuthHandler(svc service.AuthService, rev *service.SessionRevocation) *AuthHandler {
 	return &AuthHandler{svc: svc, rev: rev}
+}
+
+// WithSessions wires the administrator login-session store.
+func (h *AuthHandler) WithSessions(s AdminSessionStore) *AuthHandler {
+	h.sessions = s
+	return h
+}
+
+// WithTotp wires self-service 2FA enrollment and step-up verification.
+func (h *AuthHandler) WithTotp(p AdminTotpProvider) *AuthHandler {
+	h.totp = p
+	return h
+}
+
+// WithLimiter wires the rate limiter guarding step-up verification attempts.
+func (h *AuthHandler) WithLimiter(l *pkg.RateLimiter) *AuthHandler {
+	h.limiter = l
+	return h
+}
+
+// WithSecurityPolicies wires the live mandatory-2FA and high-risk step-up
+// switches so self-service TOTP removal can refuse to lock the operator out.
+func (h *AuthHandler) WithSecurityPolicies(require2FA, stepUp func() bool) *AuthHandler {
+	h.require2FA = require2FA
+	h.stepUpEnabled = stepUp
+	return h
+}
+
+// WithAudit wires the audit log used by security-sensitive auth actions.
+func (h *AuthHandler) WithAudit(a service.AuditService) *AuthHandler {
+	h.auditSvc = a
+	return h
 }
 
 type LoginRequest struct {
@@ -83,6 +125,19 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	// 记录登录设备：sid 同时写入 access/refresh 令牌，后续可单独下线。
+	if h.sessions != nil && result.SessionID != "" {
+		accessClaims, aerr := pkg.ParseToken(result.AccessToken)
+		refreshClaims, rerr := pkg.ParseToken(result.RefreshToken)
+		if aerr == nil && rerr == nil && refreshClaims.ExpiresAt != nil {
+			if rerr := h.sessions.RecordLogin(result.User.ID, result.SessionID, accessClaims.ID, refreshClaims.ID,
+				c.ClientIP(), c.GetHeader("User-Agent"), refreshClaims.ExpiresAt.Time); rerr != nil {
+				pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "无法记录登录会话，请稍后重试")
+				return
+			}
+		}
+	}
+
 	setAdminSessionCookies(c, result.AccessToken, result.RefreshToken, result.ExpiresIn)
 	pkg.Success(c, result)
 }
@@ -111,6 +166,18 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	if err != nil {
 		pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, err.Error())
 		return
+	}
+
+	// 刷新令牌后同步轮换会话记录里的 jti，旧访问令牌对应的设备行继续可管理。
+	if h.sessions != nil && result.SessionID != "" {
+		accessClaims, aerr := pkg.ParseToken(result.AccessToken)
+		refreshClaims, rerr := pkg.ParseToken(result.RefreshToken)
+		if aerr == nil && rerr == nil && refreshClaims.ExpiresAt != nil {
+			if rerr := h.sessions.RecordRefresh(result.SessionID, accessClaims.ID, refreshClaims.ID, refreshClaims.ExpiresAt.Time); rerr != nil {
+				pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "刷新登录会话失败，请稍后重试")
+				return
+			}
+		}
 	}
 
 	setAdminSessionCookies(c, result.AccessToken, result.RefreshToken, result.ExpiresIn)
@@ -144,6 +211,12 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 			if jti, ttl, err := pkg.RefreshTokenIdentity(rt); err == nil && jti != "" && ttl > 0 {
 				_ = h.rev.BlacklistToken(c.Request.Context(), jti, time.Now().Add(ttl))
 			}
+		}
+	}
+	// 登出同时把当前设备会话标记为已下线（设备列表不再展示）。
+	if h.sessions != nil {
+		if sid := c.GetString("session_id"); sid != "" {
+			_ = h.sessions.RevokeBySession(sid, "logout")
 		}
 	}
 	clearAdminSessionCookies(c)

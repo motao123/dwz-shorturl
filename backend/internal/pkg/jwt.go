@@ -15,6 +15,10 @@ type Claims struct {
 	Username  string   `json:"username"`
 	Roles     []string `json:"roles"`
 	TokenType string   `json:"token_type,omitempty"`
+	// SessionID links an access/refresh token pair to one admin_sessions row so
+	// an administrator can review and revoke individual login devices. Tokens
+	// minted before this claim existed carry no sid and keep working as before.
+	SessionID string `json:"sid,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -24,6 +28,10 @@ type Claims struct {
 const (
 	TokenTypeAccess  = "access"
 	TokenTypeRefresh = "refresh"
+	// TokenTypeStepUp marks the short-lived proof issued after re-verifying the
+	// operator's TOTP code. It is accepted only by the step-up middleware and is
+	// rejected everywhere else (Auth only admits TokenTypeAccess).
+	TokenTypeStepUp = "stepup"
 )
 
 var (
@@ -43,6 +51,12 @@ func init() {
 }
 
 func GenerateTokens(userID uint64, username string, roles []string) (access, refresh string, err error) {
+	return GenerateTokensWithSession(userID, username, roles, "")
+}
+
+// GenerateTokensWithSession mints an access/refresh pair bound to sessionID
+// (empty keeps the legacy stateless behaviour for callers without sessions).
+func GenerateTokensWithSession(userID uint64, username string, roles []string, sessionID string) (access, refresh string, err error) {
 	cfg := config.Get()
 	now := time.Now()
 
@@ -51,6 +65,7 @@ func GenerateTokens(userID uint64, username string, roles []string) (access, ref
 		Username:  username,
 		Roles:     roles,
 		TokenType: TokenTypeAccess,
+		SessionID: sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   uuid.New().String(),
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -64,6 +79,7 @@ func GenerateTokens(userID uint64, username string, roles []string) (access, ref
 		Username:  username,
 		Roles:     roles,
 		TokenType: TokenTypeRefresh,
+		SessionID: sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   uuid.New().String(),
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -119,6 +135,49 @@ func ParseToken(tokenStr string) (*Claims, error) {
 		return nil, ErrTokenExpired
 	}
 	return nil, ErrTokenInvalid
+}
+
+// GenerateStepUpToken mints a short-lived token proving the operator just
+// passed a fresh TOTP check. It is bound to userID and a 10-minute window by
+// callers; the token cannot authenticate normal API calls (Auth only accepts
+// TokenTypeAccess).
+func GenerateStepUpToken(userID uint64, ttl time.Duration) (token string, expiresAt time.Time, err error) {
+	cfg := config.Get()
+	if cfg == nil || userID == 0 || ttl <= 0 {
+		return "", time.Time{}, ErrTokenInvalid
+	}
+	now := time.Now()
+	expiresAt = now.Add(ttl)
+	claims := Claims{
+		UserID:    userID,
+		TokenType: TokenTypeStepUp,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   "step-up",
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(expiresAt),
+			ID:        uuid.New().String(),
+		},
+	}
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(cfg.JWT.Secret))
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return signed, expiresAt, nil
+}
+
+// ParseStepUpToken validates a step-up token and returns its subject user id.
+func ParseStepUpToken(tokenStr string) (userID uint64, expiresAt time.Time, err error) {
+	if tokenStr == "" {
+		return 0, time.Time{}, ErrTokenInvalid
+	}
+	claims, err := ParseToken(tokenStr)
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	if claims.TokenType != TokenTypeStepUp || claims.UserID == 0 || claims.ExpiresAt == nil {
+		return 0, time.Time{}, ErrTokenInvalid
+	}
+	return claims.UserID, claims.ExpiresAt.Time, nil
 }
 
 // RefreshTokenIdentity parses a refresh token and returns its jti and remaining

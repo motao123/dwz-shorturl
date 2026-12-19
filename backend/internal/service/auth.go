@@ -9,6 +9,8 @@ import (
 	"dwz-admin/internal/model"
 	"dwz-admin/internal/pkg"
 	"dwz-admin/internal/repository"
+
+	"github.com/google/uuid"
 )
 
 // User-facing auth errors. Returned verbatim to the browser (the login handler
@@ -45,6 +47,10 @@ type LoginResult struct {
 	RefreshToken string   `json:"refresh_token"`
 	ExpiresIn    int64    `json:"expires_in"`
 	User         UserInfo `json:"user"`
+	// SessionID is the admin_sessions key carried by both JWTs (sid claim). It
+	// is never serialised: the handler uses it to record / rotate the session
+	// row, the browser already has it inside the HttpOnly tokens.
+	SessionID string `json:"-"`
 }
 
 type UserInfo struct {
@@ -77,6 +83,9 @@ type authService struct {
 	sessionCheck pkg.SessionChecker
 	// require2FA reports the live mandatory admin 2FA policy. Nil = off.
 	require2FA func() bool
+	// adminSession reports whether the sid on a refresh token still belongs to
+	// an active admin_sessions row. Nil keeps legacy stateless tokens working.
+	adminSession func(ctx context.Context, sid string) (bool, error)
 }
 
 // NewAuthService returns the concrete service so callers can chain options
@@ -107,6 +116,14 @@ func (s *authService) WithLoginLimiter(l *pkg.RateLimiter) *authService {
 // a password alone. Passing nil leaves the legacy optional-2FA behaviour.
 func (s *authService) WithTwoFactorPolicy(fn func() bool) *authService {
 	s.require2FA = fn
+	return s
+}
+
+// WithAdminSessionCheck rejects refresh tokens whose sid was revoked or whose
+// admin_sessions row expired. A non-nil error means the store is unavailable
+// and the refresh must fail closed.
+func (s *authService) WithAdminSessionCheck(fn func(ctx context.Context, sid string) (bool, error)) *authService {
+	s.adminSession = fn
 	return s
 }
 
@@ -173,7 +190,9 @@ func (s *authService) Login(username, password, totpCode, ip string) (*LoginResu
 		roleNames = append(roleNames, r.Name)
 	}
 
-	accessToken, refreshToken, err := pkg.GenerateTokens(user.ID, user.Username, roleNames)
+	// Every password login starts a new tracked device session.
+	sid := uuid.NewString()
+	accessToken, refreshToken, err := pkg.GenerateTokensWithSession(user.ID, user.Username, roleNames, sid)
 	if err != nil {
 		return nil, err
 	}
@@ -186,6 +205,7 @@ func (s *authService) Login(username, password, totpCode, ip string) (*LoginResu
 		RefreshToken: refreshToken,
 		ExpiresIn:    7200,
 		User:         buildUserInfo(user, roleNames),
+		SessionID:    sid,
 	}, nil
 }
 
@@ -248,6 +268,18 @@ func (s *authService) Refresh(refreshToken string) (*LoginResult, error) {
 		}
 	}
 
+	// Admin device session: a revoked or expired sid cannot be renewed into a
+	// fresh token pair even while the refresh JWT itself is still unexpired.
+	if claims.SessionID != "" && s.adminSession != nil {
+		active, err := s.adminSession(context.Background(), claims.SessionID)
+		if err != nil {
+			return nil, errors.New("登录状态校验暂时不可用，请稍后重试")
+		}
+		if !active {
+			return nil, errors.New("登录会话已下线，请重新登录")
+		}
+	}
+
 	user, err := s.userRepo.FindByID(claims.UserID)
 	if err != nil {
 		return nil, ErrUserNotFound
@@ -267,7 +299,7 @@ func (s *authService) Refresh(refreshToken string) (*LoginResult, error) {
 		roleNames = append(roleNames, r.Name)
 	}
 
-	accessToken, newRefreshToken, err := pkg.GenerateTokens(user.ID, user.Username, roleNames)
+	accessToken, newRefreshToken, err := pkg.GenerateTokensWithSession(user.ID, user.Username, roleNames, claims.SessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -277,6 +309,7 @@ func (s *authService) Refresh(refreshToken string) (*LoginResult, error) {
 		RefreshToken: newRefreshToken,
 		ExpiresIn:    7200,
 		User:         buildUserInfo(user, roleNames),
+		SessionID:    claims.SessionID,
 	}, nil
 }
 

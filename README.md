@@ -81,7 +81,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.10.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.11.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -97,10 +97,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.10.1
+  --url=https://s.example.com --tag=v1.11.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.10.1`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.11.0`。
 
 **等价手动步骤：**
 
@@ -203,6 +203,7 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 
 - **全局搜索**：登录后台按 `Ctrl+K` 可同时搜索功能页面与业务数据（短码 / 标题 / 目标 URL、会员用户名 / 邮箱、域名、举报查询编号 / 原因），结果按当前管理员权限过滤，点击直达对应列表并自动带入筛选条件。
 - **通知中心**：顶栏铃铛汇总待审核违规、域名证书到期、Webhook 投递失败、待验证会员、已过期短链、失效短链与邮件投递失败；数量变化后重新出现未读角标，可一键全部已读。
+- **账号安全**：右上角账号菜单提供「登录设备」与「两步验证」：可查看当前账号的活跃设备（设备名、IP、最近活动）并退出单台或其他设备，被下线设备的访问与刷新令牌立即失效；管理员可自助绑定/关闭动态口令（此前需其他超级管理员代办），绑定入口同样支持开启「系统配置 → 安全与访问」中的「强制管理员两步验证」。新增「高风险操作二次验证」开关（默认关闭）：开启后修改系统配置、删除数据、轮换密钥、重置密码等敏感操作会弹出动态口令验证，通过后 10 分钟内免重复验证；开启前需先为当前账号绑定动态口令，策略开启期间不可关闭自己的动态口令。用户管理页每行新增「登录设备」，可查看并强制下线其他管理员/注册用户的设备。
 - **短链健康巡检**：每 2 小时自动检查一批启用中的短链目标地址（经 SSRF 防护客户端），连续 2 次失败或 404/410 标记为「目标失效」，仅在监控页/列表/待办中提示，**不会自动停用**；可在「短链管理」按目标状态筛选后人工复核停用或修复。
 - **开放 API 与 SDK**：公开 API 规范路径为 `/public/api/v1/*`（`X-DWZ-API-Version: v1`），旧 `/public/api/*` 兼容但带弃用响应头；在线文档见 `api.html`，机读契约 `openapi.json`，零依赖 JS SDK 位于 `sdk/dwz-shorturl.mjs`（类型声明 `sdk/dwz-shorturl.d.ts`，可用 `node --test tests/sdk/sdk_test.mjs` 验证）。升级后请为新集成使用 `/v1` 前缀。
 

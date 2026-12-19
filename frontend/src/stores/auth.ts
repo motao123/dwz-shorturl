@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import * as authApi from '@/api/auth'
 import type { LoginParams, MeInfo } from '@/api/auth'
+import { clearStepUpToken } from '@/api/stepUp'
 
 const USER_KEY = 'dwz_user_info'
 
@@ -73,6 +74,7 @@ export const useAuthStore = defineStore('auth', () => {
     userInfo.value = null
     sessionReady.value = false
     localStorage.removeItem(USER_KEY)
+    clearStepUpToken()
   }
 
   /** 主动登出：通知后端拉黑令牌并清除 Cookie，再清理本地 */

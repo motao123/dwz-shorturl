@@ -95,6 +95,10 @@ const (
 	// KeyAdminRequire2FA enforces TOTP enrollment for admin sign-in. Off by
 	// default; enabling it requires the actor to have TOTP enabled already.
 	KeyAdminRequire2FA = "security.admin_require_2fa"
+	// KeyAdminStepUp requires a fresh TOTP re-verification before high-risk
+	// admin mutations (config changes, deletes, secret rotation, ...). Off by
+	// default so existing automation keeps working after an upgrade.
+	KeyAdminStepUp = "security.admin_step_up"
 
 	defaultSMTPPort     = 465
 	defaultSMTPFromName = "短网址"
@@ -408,6 +412,20 @@ func (r *RuntimeConfig) AdminRequire2FA() bool {
 		return false
 	}
 	v, ok := r.lookup(KeyAdminRequire2FA)
+	if !ok || v == "" {
+		return false
+	}
+	return parseBool(v, false)
+}
+
+// AdminStepUp reports whether high-risk admin mutations require a fresh TOTP
+// re-verification. Unset/empty defaults to false so upgrades never lock out
+// existing workflows.
+func (r *RuntimeConfig) AdminStepUp() bool {
+	if r == nil {
+		return false
+	}
+	v, ok := r.lookup(KeyAdminStepUp)
 	if !ok || v == "" {
 		return false
 	}
