@@ -159,6 +159,34 @@ export function getMailStatus(): Promise<MailDeliverySummary> {
   return request.get<MailDeliverySummary>('/monitor/mail')
 }
 
+/** 失效短链摘要行（监控健康卡片） */
+export interface BrokenLinkView {
+  id: number
+  uid: string
+  short_url: string
+  long_url: string
+  health_http_status: number
+  health_error: string
+  health_checked_at?: string | null
+}
+
+/** 短链健康巡检摘要（P1-5）：启用中未过期短链的最近一次目标检查结果 */
+export interface LinkHealthSummary {
+  available: boolean
+  healthy: number
+  warning: number
+  broken: number
+  unknown: number
+  active_total: number
+  last_checked_at?: string | null
+  recent_broken: BrokenLinkView[]
+}
+
+/** 短链健康巡检摘要（只读，按 monitor.read 权限保护） */
+export function getLinkHealthStatus(): Promise<LinkHealthSummary> {
+  return request.get<LinkHealthSummary>('/monitor/link-health')
+}
+
 /**
  * 手动补齐 click_logs 月度分区（幂等，months=0 时使用后端默认 2 个月）。
  * dry_run=true 时只返回将创建的月份，不加 DDL 锁。

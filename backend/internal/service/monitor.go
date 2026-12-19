@@ -2,9 +2,13 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"runtime"
 	"time"
+
+	"dwz-admin/internal/model"
+	"dwz-admin/internal/pkg"
 
 	"github.com/go-redis/redis/v8"
 	"go.uber.org/zap"
@@ -28,6 +32,32 @@ type MonitorService interface {
 	PartitionStatus() (*PartitionStatus, error)
 	// WithBackupReader attaches the backup/drill status reader (P2-3).
 	WithBackupReader(r *BackupStatusReader) MonitorService
+	// LinkHealthStatus summarizes the latest destination health inspection
+	// across active links (P1-5), read-only.
+	LinkHealthStatus() (*LinkHealthSummary, error)
+}
+
+// BrokenLinkView is one active link whose destination is currently broken.
+type BrokenLinkView struct {
+	ID               uint64     `json:"id"`
+	UID              string     `json:"uid"`
+	ShortURL         string     `json:"short_url"`
+	LongURL          string     `json:"long_url"`
+	HealthHTTPStatus int        `json:"health_http_status"`
+	HealthError      string     `json:"health_error"`
+	HealthCheckedAt  *time.Time `json:"health_checked_at"`
+}
+
+// LinkHealthSummary aggregates the health verdicts of active, unexpired links.
+type LinkHealthSummary struct {
+	Available     bool             `json:"available"`
+	Healthy       int64            `json:"healthy"`
+	Warning       int64            `json:"warning"`
+	Broken        int64            `json:"broken"`
+	Unknown       int64            `json:"unknown"`
+	ActiveTotal   int64            `json:"active_total"`
+	LastCheckedAt *time.Time       `json:"last_checked_at"`
+	RecentBroken  []BrokenLinkView `json:"recent_broken"`
 }
 
 type MonitorStatus struct {
@@ -234,6 +264,7 @@ func (s *monitorService) Status() (*MonitorStatus, error) {
 				Error:               lastErr,
 				ConsecutiveFailures: failures,
 			},
+			{Name: "check_link_health", LastRun: s.cron.LastRun("check_link_health")},
 		}
 	}
 
@@ -244,4 +275,68 @@ func (s *monitorService) Status() (*MonitorStatus, error) {
 	}
 
 	return status, nil
+}
+
+// LinkHealthStatus summarizes the latest health verdicts of active links for
+// the monitor card (P1-5). Unexpired, enabled links only; the recent list is
+// capped at 5 broken rows. A nil DB returns Available=false rather than an
+// error so the endpoint stays usable in degraded deployments.
+func (s *monitorService) LinkHealthStatus() (*LinkHealthSummary, error) {
+	out := &LinkHealthSummary{Available: s.db != nil, RecentBroken: []BrokenLinkView{}}
+	if s.db == nil {
+		return out, nil
+	}
+	now := time.Now()
+	active := func(q *gorm.DB) *gorm.DB {
+		return q.Where("deleted_at IS NULL AND status = 1 AND (expire_at IS NULL OR expire_at > ?)", now)
+	}
+	var rows []struct {
+		HealthStatus string
+		Count        int64
+	}
+	if err := active(s.db.Model(&model.ShortUrl{})).
+		Select("health_status, COUNT(*) AS count").
+		Group("health_status").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		switch row.HealthStatus {
+		case pkg.HealthStatusHealthy:
+			out.Healthy = row.Count
+		case pkg.HealthStatusWarning:
+			out.Warning = row.Count
+		case pkg.HealthStatusBroken:
+			out.Broken = row.Count
+		default:
+			out.Unknown += row.Count
+		}
+		out.ActiveTotal += row.Count
+	}
+	var last sql.NullTime
+	if err := active(s.db.Model(&model.ShortUrl{})).
+		Select("MAX(health_checked_at)").Scan(&last).Error; err != nil {
+		return nil, err
+	}
+	if last.Valid {
+		t := last.Time
+		out.LastCheckedAt = &t
+	}
+	var broken []model.ShortUrl
+	if err := active(s.db.Model(&model.ShortUrl{})).
+		Where("health_status = ?", pkg.HealthStatusBroken).
+		Order("health_checked_at DESC, id DESC").Limit(5).Find(&broken).Error; err != nil {
+		return nil, err
+	}
+	for _, link := range broken {
+		out.RecentBroken = append(out.RecentBroken, BrokenLinkView{
+			ID:               link.ID,
+			UID:              link.UID,
+			ShortURL:         PublicShortURL(link.UID),
+			LongURL:          link.LongURL,
+			HealthHTTPStatus: link.HealthHTTPStatus,
+			HealthError:      link.HealthError,
+			HealthCheckedAt:  link.HealthCheckedAt,
+		})
+	}
+	return out, nil
 }

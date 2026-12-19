@@ -673,6 +673,14 @@ func parseShortUrlFilters(c *gin.Context) repository.ShortUrlFilters {
 		}
 	}
 
+	// 健康状态筛选（P1-5）：只接受已知枚举，避免把任意字符串带进 SQL 条件。
+	if health := c.Query("health"); health != "" {
+		switch health {
+		case pkg.HealthStatusUnknown, pkg.HealthStatusHealthy, pkg.HealthStatusWarning, pkg.HealthStatusBroken:
+			filters.Health = health
+		}
+	}
+
 	filters.Sort = c.Query("sort")
 	filters.Order = c.Query("order")
 	return filters

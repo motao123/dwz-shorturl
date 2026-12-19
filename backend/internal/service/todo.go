@@ -45,7 +45,7 @@ func NewTodoService(db *gorm.DB, violationRepo repository.ViolationRepo, domainR
 func (s *todoService) Summary() (*TodoSummary, error) {
 	now := time.Now()
 	out := &TodoSummary{GeneratedAt: now}
-	items := make([]TodoItem, 0, 5)
+	items := make([]TodoItem, 0, 7)
 
 	// 1. Violations awaiting review.
 	unreviewed := int8(0)
@@ -141,6 +141,39 @@ func (s *todoService) Summary() (*TodoSummary, error) {
 		Count:       staleExpired,
 		Severity:    severity(staleExpired > 0, "warn"),
 		Link:        "/short-urls",
+	})
+
+	// 6. Active links whose destination failed the health check (P1-5).
+	var brokenLinks int64
+	if s.db != nil {
+		_ = s.db.Model(&model.ShortUrl{}).
+			Where("deleted_at IS NULL AND status = 1 AND (expire_at IS NULL OR expire_at > ?) AND health_status = ?",
+				now, "broken").
+			Count(&brokenLinks).Error
+	}
+	items = append(items, TodoItem{
+		Key:         "link_health",
+		Label:       "失效短链",
+		Description: "条启用中的短链目标地址巡检异常（已连续失败），请复核后决定停用或修复",
+		Count:       brokenLinks,
+		Severity:    severity(brokenLinks > 0, "warn"),
+		Link:        "/short-urls?health=broken",
+	})
+
+	// 7. Emails that exhausted retries in the last 24 hours (durable outbox).
+	var failedMail int64
+	if s.db != nil {
+		_ = s.db.Model(&model.EmailDelivery{}).
+			Where("status = 'failed' AND updated_at >= ?", now.Add(-24*time.Hour)).
+			Count(&failedMail).Error
+	}
+	items = append(items, TodoItem{
+		Key:         "mail_failed",
+		Label:       "邮件投递失败",
+		Description: "封邮件近 24 小时重试耗尽，请检查「系统监控 → 邮件投递」与 SMTP 配置",
+		Count:       failedMail,
+		Severity:    severity(failedMail > 0, "warn"),
+		Link:        "/monitor",
 	})
 
 	for i := range items {

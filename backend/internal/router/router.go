@@ -33,6 +33,8 @@ type Handlers struct {
 	MemberSecurity *handler.MemberSecurityHandler
 	Metrics        *handler.MetricsHandler
 	Todo           *handler.TodoHandler
+	Search         *handler.SearchHandler
+	Notification   *handler.NotificationHandler
 }
 
 func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig) {
@@ -57,7 +59,12 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 	// Until this was wired, the api_keys.permissions column was written by the
 	// create endpoint, shown in the admin UI, and never consulted — so a key
 	// created with no permissions could call every endpoint here.
-	public := engine.Group("/public/api")
+	// P1-7: versioned public API. /public/api/v1/* is the canonical contract;
+	// the unversioned /public/api/* routes remain as deprecated aliases that
+	// send the same responses plus Deprecation/Link headers. The two blocks are
+	// intentionally registered literally (not via a loop helper) so the
+	// OpenAPI generator's AST walk captures both path sets.
+	public := engine.Group("/public/api", middleware.APIVersion("v1", true, "/public/api/v1/"))
 	{
 		public.POST("/short-urls",
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
@@ -80,6 +87,34 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			middleware.ScopeApiKey(middleware.ScopeShortURLsUpdate),
 			h.ShortUrl.RenewPublic)
 		public.DELETE("/short-urls/:uid",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeShortURLsDelete),
+			h.ShortUrl.DeletePublic)
+	}
+
+	publicV1 := engine.Group("/public/api/v1", middleware.APIVersion("v1", false, ""))
+	{
+		publicV1.POST("/short-urls",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeShortURLsCreate),
+			h.ShortUrl.CreatePublic)
+		publicV1.POST("/short-urls/batch",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeShortURLsBatch),
+			h.ShortUrl.BatchCreatePublic)
+		publicV1.GET("/short-urls",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeShortURLsRead),
+			h.ShortUrl.ListPublic)
+		publicV1.GET("/short-urls/:uid",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeShortURLsRead),
+			h.ShortUrl.GetPublic)
+		publicV1.POST("/short-urls/:uid/renew",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeShortURLsUpdate),
+			h.ShortUrl.RenewPublic)
+		publicV1.DELETE("/short-urls/:uid",
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
 			middleware.ScopeApiKey(middleware.ScopeShortURLsDelete),
 			h.ShortUrl.DeletePublic)
@@ -225,6 +260,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 
 			// System monitoring
 			auth.GET("/todo", middleware.RequirePermission("stats", "read"), h.Todo.Summary)
+			// Global admin search + notification center (P1-6): per-group
+			// visibility is enforced by the handlers from loaded permissions.
+			auth.GET("/search", h.Search.Search)
+			auth.GET("/notifications", h.Notification.List)
 			auth.GET("/monitor", middleware.RequirePermission("monitor", "read"), h.Monitor.Status)
 			auth.GET("/monitor/update-check", middleware.RequirePermission("monitor", "read"), h.Monitor.UpdateCheck)
 			auth.POST("/monitor/run-task", middleware.RequirePermission("monitor", "update"), h.Monitor.RunTask)
@@ -236,6 +275,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			auth.GET("/monitor/backup", middleware.RequirePermission("monitor", "read"), h.Monitor.BackupStatus)
 			// 邮件投递状态：持久化 outbox 的 24 小时统计与最近投递（收件人脱敏、不返回正文）。
 			auth.GET("/monitor/mail", middleware.RequirePermission("monitor", "read"), h.Monitor.MailStatus)
+			// 短链健康巡检摘要（目标站可达性与失效短链清单，P1-5）。
+			auth.GET("/monitor/link-health", middleware.RequirePermission("monitor", "read"), h.Monitor.LinkHealthStatus)
 
 			// Users
 			users := auth.Group("/users")

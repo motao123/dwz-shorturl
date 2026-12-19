@@ -62,6 +62,17 @@
   用于重试）；到达终态（sent/failed）立即清空正文，仅保留脱敏监控所需元数据，终态
   记录 30 天后自动清理。`GET /admin/api/monitor/mail` 需 `monitor.read` 权限，返回的
   收件人已脱敏且不包含邮件正文；测试发信与配置修改权限保持 `configs.update` 限制。
+- **短链健康巡检的 SSRF 边界与只读策略（P1-5）**：目标探测复用 SSRF 防护客户端（拨号层拒绝
+  回环/内网/元数据地址，重定向逐跳校验并限制跳数），单次超时 5 秒且只读取 32KB 响应即丢弃；
+  结果仅用于观测，不自动停用短链，避免单次网络抖动或目标站短暂故障导致误封。巡检由
+  `monitor.read` 权限读取，手工触发 `check_link_health` 需 `monitor.update` 并写入审计日志。
+- **全局搜索与通知中心的权限过滤（P1-6）**：`GET /admin/api/search` 对短链/会员/域名/违规
+  审核四组结果分别校验 `short_urls.read` / `members.read` / `domains.read` / `violations.read`
+  权限（超级管理员除外），查询使用参数化 LIKE 并转义 `% _ \` 通配符，最多返回 5 条/组；
+  `GET /admin/api/notifications` 同样按条目所需权限过滤，不返回未授权资源计数。
+- **公开 API 版本化迁移策略（P1-7）**：`/public/api/v1/*` 为规范契约并返回
+  `X-DWZ-API-Version: v1`；旧 `/public/api/*` 兼容期内保持相同鉴权与 scope 校验，响应附加
+  `Deprecation: true` 与 `Link: rel="successor-version"` 提示迁移目标路径。SDK 仅使用 v1 前缀。
 - **备份加密密钥与校验**：设置 `BACKUP_ENCRYPTION_KEY` 后备份以 AES-256-CBC（PBKDF2
   20 万次）加密为 `.sql.gz.enc` 并生成 `.sha256` 校验文件；恢复/演练遇到缺密钥、
   错密钥或校验和不匹配会直接拒绝。密钥不会写入备份文件或仓库，必须与加密备份分离

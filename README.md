@@ -81,7 +81,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.9.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.10.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -97,10 +97,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.9.1
+  --url=https://s.example.com --tag=v1.10.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.9.1`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.10.0`。
 
 **等价手动步骤：**
 
@@ -198,6 +198,13 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 - **恢复演练**：`bash deploy/restore.sh --check` 会把备份导入临时库并核对表数量与关键行数，写入 `restore_drill.json`（需具备 CREATE/DROP 权限的账号，如 root；加密备份需提供同一 `BACKUP_ENCRYPTION_KEY`，错密钥/缺密钥/校验和不匹配都会被拒绝）；详细步骤与开发/测试说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 - **监控告警**：`/metrics` 暴露备份与恢复演练新鲜度及邮件 outbox 积压/失败指标；`deploy/prometheus/alert-rules.yml` 提供备份陈旧、演练异常、邮件失败/积压等告警规则（仅在配置 `backup.dir` 时导出备份类指标，未启用备份的部署不会误报）。
 
+
+### 🧰 管理后台与开放接口（运维参考）
+
+- **全局搜索**：登录后台按 `Ctrl+K` 可同时搜索功能页面与业务数据（短码 / 标题 / 目标 URL、会员用户名 / 邮箱、域名、举报查询编号 / 原因），结果按当前管理员权限过滤，点击直达对应列表并自动带入筛选条件。
+- **通知中心**：顶栏铃铛汇总待审核违规、域名证书到期、Webhook 投递失败、待验证会员、已过期短链、失效短链与邮件投递失败；数量变化后重新出现未读角标，可一键全部已读。
+- **短链健康巡检**：每 2 小时自动检查一批启用中的短链目标地址（经 SSRF 防护客户端），连续 2 次失败或 404/410 标记为「目标失效」，仅在监控页/列表/待办中提示，**不会自动停用**；可在「短链管理」按目标状态筛选后人工复核停用或修复。
+- **开放 API 与 SDK**：公开 API 规范路径为 `/public/api/v1/*`（`X-DWZ-API-Version: v1`），旧 `/public/api/*` 兼容但带弃用响应头；在线文档见 `api.html`，机读契约 `openapi.json`，零依赖 JS SDK 位于 `sdk/dwz-shorturl.mjs`（类型声明 `sdk/dwz-shorturl.d.ts`，可用 `node --test tests/sdk/sdk_test.mjs` 验证）。升级后请为新集成使用 `/v1` 前缀。
 
 ## 🧩 相关页面
 

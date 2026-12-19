@@ -251,6 +251,8 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		// admin 2FA policy row + durable email outbox follow the mail catalog.
 		{"add_smtp_config.sql", "add_admin_require_2fa.sql"},
 		{"add_admin_require_2fa.sql", "add_email_outbox.sql"},
+		// link health columns extend short_urls after the outbox table.
+		{"add_email_outbox.sql", "add_link_health.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]

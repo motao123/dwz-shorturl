@@ -28,9 +28,18 @@ export interface ShortUrl {
   domain?: string
   has_password?: boolean
   short_url?: string
+  /** 目标地址健康巡检（P1-5）：unknown / healthy / warning / broken */
+  health_status?: LinkHealthState
+  health_http_status?: number
+  health_error?: string
+  health_final_url?: string
+  health_fail_count?: number
+  health_checked_at?: string | null
   created_at: string
   updated_at: string
 }
+
+export type LinkHealthState = 'unknown' | 'healthy' | 'warning' | 'broken'
 
 export interface ShortUrlQuery extends PageParams {
   keyword?: string
@@ -48,6 +57,8 @@ export interface ShortUrlQuery extends PageParams {
   order?: 'asc' | 'desc'
   /** 1=只看已删除（回收站） */
   include_deleted?: 1 | 0
+  /** 按目标健康状态筛选（P1-5） */
+  health?: LinkHealthState | ''
 }
 
 export interface ShortUrlPayload {

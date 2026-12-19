@@ -10,8 +10,11 @@ import (
 
 // ShortUrlFilters defines query filters for listing short URLs.
 type ShortUrlFilters struct {
-	Keyword    string
-	Status     *int8
+	Keyword string
+	Status  *int8
+	// Health filters by the last link-health verdict (P1-5):
+	// unknown / healthy / warning / broken.
+	Health     string
 	CategoryID *uint64
 	DomainID   *uint64
 	CreatedBy  *uint64
@@ -296,6 +299,9 @@ func (r *shortUrlRepo) List(page, perPage int, filters ShortUrlFilters) ([]model
 	}
 	if filters.Status != nil {
 		query = query.Where("status = ?", *filters.Status)
+	}
+	if filters.Health != "" {
+		query = query.Where("health_status = ?", filters.Health)
 	}
 	if filters.CategoryID != nil {
 		query = query.Where("category_id = ?", *filters.CategoryID)

@@ -40,6 +40,8 @@ func newWiredEngine(t *testing.T) *gin.Engine {
 		MemberSecurity: &handler.MemberSecurityHandler{},
 		Metrics:        &handler.MetricsHandler{},
 		Todo:           &handler.TodoHandler{},
+		Search:         &handler.SearchHandler{},
+		Notification:   &handler.NotificationHandler{},
 	}
 	Setup(engine, handlers,
 		func(uint64) ([]string, error) { return nil, nil },
@@ -84,6 +86,15 @@ func TestSetupRegistersSecuritySensitiveRoutes(t *testing.T) {
 		"PUT /admin/api/api-keys/:id/ips",
 		"POST /admin/api/webhooks/:id/rotate-secret",
 		"POST /admin/api/violations/batch-review",
+		"GET /admin/api/search",
+		"GET /admin/api/notifications",
+		"GET /admin/api/monitor/link-health",
+		"POST /public/api/v1/short-urls",
+		"POST /public/api/v1/short-urls/batch",
+		"GET /public/api/v1/short-urls",
+		"GET /public/api/v1/short-urls/:uid",
+		"POST /public/api/v1/short-urls/:uid/renew",
+		"DELETE /public/api/v1/short-urls/:uid",
 	}
 	for _, route := range want {
 		if !routes[route] {
@@ -112,6 +123,11 @@ func TestSetupMiddlewareRejectsAnonymousAccess(t *testing.T) {
 		{http.MethodPost, "/member/api/links/claim", `{"links":[]}`, http.StatusUnauthorized},
 		{http.MethodGet, "/public/api/short-urls", "", http.StatusUnauthorized},
 		{http.MethodPost, "/public/api/short-urls", `{}`, http.StatusUnauthorized},
+		{http.MethodGet, "/public/api/v1/short-urls", "", http.StatusUnauthorized},
+		{http.MethodPost, "/public/api/v1/short-urls", `{}`, http.StatusUnauthorized},
+		{http.MethodGet, "/admin/api/search", "", http.StatusUnauthorized},
+		{http.MethodGet, "/admin/api/notifications", "", http.StatusUnauthorized},
+		{http.MethodGet, "/admin/api/monitor/link-health", "", http.StatusUnauthorized},
 		{http.MethodPost, "/admin/api/auth/login", `{bad-json`, http.StatusBadRequest},
 		{http.MethodGet, "/does-not-exist", "", http.StatusNotFound},
 	}

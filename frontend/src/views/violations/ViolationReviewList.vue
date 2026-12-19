@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useResponsive } from '@/composables/useResponsive'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
@@ -56,6 +57,24 @@ const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
 
 const query = reactive({ page: 1, per_page: 20, keyword: '', reviewed: '' as Reviewed | '' })
+
+// 全局搜索跳转带 ?keyword=…（工单号/短码/URL）：首次进入与同页跳转都还原关键词
+const route = useRoute()
+function routeKeyword(): string {
+  const k = route.query.keyword
+  return typeof k === 'string' ? k : ''
+}
+if (routeKeyword()) query.keyword = routeKeyword()
+watch(
+  () => route.query.keyword,
+  (k) => {
+    const next = typeof k === 'string' ? k : ''
+    if (next === query.keyword) return
+    query.keyword = next
+    query.page = 1
+    void loadData()
+  }
+)
 
 /* ---------------- 举报处理结果反馈（P2-2） ---------------- */
 

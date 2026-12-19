@@ -39,11 +39,14 @@ if (seen.size === 0) {
 
 for (const [path, ops] of Object.entries(paths)) {
   if (!path.startsWith('/public/api/')) continue
-  if (!html.includes(path)) {
+  // P1-7：公开 API 规范路径为 /public/api/v1/*；旧未版本化路径在文档中由同名 v1 路径覆盖即可。
+  const canonical = path.startsWith('/public/api/v1/') ? path : path.replace('/public/api/', '/public/api/v1/')
+  const candidates = [path, canonical]
+  if (!candidates.some((c) => html.includes(c))) {
     // 例子里的占位路径（如 mylink/renew）也算文档覆盖
-    const loose = path.replace(/\{[^}]+\}/g, '')
-    if (!html.includes(loose.replace(/\/+$/, ''))) {
-      errors.push(`openapi.json 公开路由缺少 api.html 文档：${path}`)
+    const loose = canonical.replace(/\{[^}]+\}/g, '').replace(/\/+$/, '')
+    if (!html.includes(loose)) {
+      errors.push(`openapi.json 公开路由缺少 api.html 文档：${path}（规范路径 ${canonical}）`)
     }
   }
 }

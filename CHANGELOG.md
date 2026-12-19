@@ -3,6 +3,13 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.10.0 — 2026-12-19
+
+- **短链健康巡检与风险闭环（P1-5）**：新增定时任务 `check_link_health`（每 2 小时一批，SSRF 防护客户端 + 并发上限 + 超时/响应体上限），记录目标 URL 的 `health_status / health_http_status / health_error / health_final_url / health_fail_count / health_checked_at`；连续失败 2 次或 404/410 判定为失效，**只观测不自动停用**。管理台「系统监控」新增「短链健康巡检」卡片（启用数、正常/待观察/失效/未巡检计数、最近失效清单、立即巡检按钮）；「短链管理」新增目标状态筛选与行内健康徽标，待办与通知中心新增「失效短链」告警。
+- **全局搜索与通知中心（P1-6）**：新增 `GET /admin/api/search?q=`，按 RBAC 权限分组返回短链 / 注册用户 / 域名 / 违规审核结果（≤5 条/组），`Ctrl+K` 命令面板在本地页面匹配之外支持业务数据防抖搜索，点击结果带 `keyword=` 跳转并自动还原列表筛选；新增 `GET /admin/api/notifications` 与顶栏通知中心铃铛（未读角标、全部已读、点击条目直达处理页）；待办新增「失效短链」「邮件投递失败」两项；注册用户 / 域名 / 违规审核列表支持从地址栏还原关键词。
+- **API 版本化与 OpenAPI 驱动产物（P1-7）**：公开 API 新增规范前缀 `/public/api/v1/*`（响应头 `X-DWZ-API-Version: v1`），旧 `/public/api/*` 保持兼容并返回 `Deprecation: true`、`X-DWZ-API-Deprecated: true` 与 `Link: rel="successor-version"`；OpenAPI 中旧路径标记 `deprecated`。新增 `ops/gen_api_artifacts.mjs` 从 `openapi.json` 生成前端接口元数据/类型（`frontend/src/api/generated/openapi.ts`）与零依赖 JS SDK（`sdk/dwz-shorturl.mjs` + `.d.ts`），`ops/check_api_artifacts.mjs` 接入 CI 校验同步，新增 SDK Node 测试与 Vitest 接口清单断言。
+- **迁移与测试**：新增 `add_link_health.sql`（幂等列/索引）；自检基线 16 项迁移 / 23 个关键列，迁移演练基线 29 条并模拟旧库缺列自动回填；浏览器回归 158 → 175 项（健康卡/筛选徽标、通知中心、命令面板业务搜索、移动端溢出）；真实后端 E2E 新增 v1/旧路径响应头、健康卡、通知中心与全局搜索断言。
+
 ## v1.9.1 — 2026-12-19
 
 - **修复恢复演练的线上库隔离缺陷**：Compose `backup` 服务使用 `mysqldump --databases`，dump 头部自带 `CREATE DATABASE` / `USE \`线上库\``；此前 `deploy/restore.sh --check` 把这些语句直接导入临时库，会被 `USE` 切回线上库，使演练变成真实覆盖。现在导入临时库前会剥离库级语句，由 `mysql -D <临时库>` 决定落点，确保演练全程不触碰线上库。

@@ -406,6 +406,8 @@
             set -e
             node ops/check_version_sync.mjs
             node ops/check_api_docs.mjs
+            node ops/check_api_artifacts.mjs
+            node --test tests/sdk/sdk_test.mjs
             cd frontend
             npm ci --no-audit --no-fund
             npm test
@@ -822,6 +824,8 @@ master:
             set -e
             node ops/check_version_sync.mjs
             node ops/check_api_docs.mjs
+            node ops/check_api_artifacts.mjs
+            node --test tests/sdk/sdk_test.mjs
             cd frontend
             npm ci --no-audit --no-fund
             npm test

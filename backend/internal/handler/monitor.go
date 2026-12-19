@@ -100,6 +100,17 @@ func (h *MonitorHandler) BackupStatus(c *gin.Context) {
 	pkg.Success(c, status.Backup)
 }
 
+// LinkHealthStatus reports the latest destination health inspection summary
+// (P1-5): counts by verdict plus up to five currently broken active links.
+func (h *MonitorHandler) LinkHealthStatus(c *gin.Context) {
+	sum, err := h.svc.LinkHealthStatus()
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "link health status query failed")
+		return
+	}
+	pkg.Success(c, sum)
+}
+
 // PartitionStatus reports the click_logs partition coverage and health without
 // running any DDL. It is safe to poll.
 func (h *MonitorHandler) PartitionStatus(c *gin.Context) {
