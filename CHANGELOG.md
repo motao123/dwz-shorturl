@@ -3,6 +3,16 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.9.0 — 2026-12-19
+
+**P0 可靠性、可观测与安全底座（无破坏性接口变更）**
+- **管理端强制两步验证策略**：新增配置项「强制管理员两步验证」（默认关闭）。开启后未绑定动态口令的管理员账号无法仅凭密码登录（返回 403 与明确提示）；开启前强制校验当前操作者已绑定动态口令（批量保存与历史回滚两条路径均校验），策略开启期间禁止解绑动态口令，避免自锁。
+- **邮件投递持久化 outbox**：新增 `email_deliveries` 表与后台 worker。异步邮件（到期提醒等）先落库再发送，进程重启后自动恢复处理；失败按 30 秒 / 1 分钟 / 2 分钟…退避重试最多 3 次；同步发送（验证邮箱、找回密码、举报反馈、测试邮件）记录终态与失败原因；终态清空邮件正文，收件人在监控接口中脱敏；终态记录 30 天自动清理。业务类型写入 `kind`（`verification` / `password_reset` / `expiry_reminder` / `violation_feedback` / `test_mail`）。新增 `GET /admin/api/monitor/mail` 与管理台监控页「邮件投递」卡片（待发送、近 24 小时发送/失败、最近记录与失败原因）。
+- **备份加密与完整性**：`deploy/backup.sh` 与 Compose `backup` 服务支持 `BACKUP_ENCRYPTION_KEY`（AES-256-CBC，PBKDF2 20 万次），产物 `.sql.gz.enc` 并生成同名 `.sha256`，加密后回读校验；`deploy/restore.sh` 支持解密恢复/演练，缺密钥、错密钥或校验和不匹配一律拒绝；备份状态读取器识别加密备份。加密备份可安全同步异地/对象存储，密钥需分离保管。
+- **可观测性与告警**：`/metrics` 新增 `dwz_mail_outbox_pending`、`dwz_mail_failed_24h`、`dwz_mail_sent_24h`、`dwz_mail_last_sent_timestamp_seconds`，以及仅在显式配置备份目录时导出的 `dwz_backup_last_success_timestamp_seconds`、`dwz_restore_drill_passed`、`dwz_restore_drill_last_success_timestamp_seconds`；`deploy/prometheus/alert-rules.yml` 新增邮件失败/积压、备份陈旧、恢复演练缺失或失败四类告警。
+- **迁移与文档**：新增迁移 `add_admin_require_2fa.sql`、`add_email_outbox.sql`；同步种子数据、`selfcheck.sh`（关键迁移 15 项 / 配置项 / outbox 表）、`ci_migrate_drill.sh`（28 条迁移基线）、迁移注册表顺序断言与 OpenAPI；更新 `.env.example`、README 与 SECURITY。
+- **测试**：Go 新增强制 2FA 登录策略、配置保存/回滚守卫、outbox 持久化/重试/重启恢复/脱敏、监控邮件接口、指标与加密备份识别单测；浏览器回归 151 → 158 项（邮件投递卡片、失败告警、脱敏、2FA 配置项）；E2E 恢复演练追加加密备份、缺密钥/错密钥拒绝与篡改校验和拒绝。
+
 ## v1.8.0 — 2026-12-19
 
 **邮件推送（SMTP）后台可视化配置与测试发信**

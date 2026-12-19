@@ -21,6 +21,9 @@ var (
 	ErrUserNotFound       = errors.New("用户不存在")
 	// ErrAccountLocked is returned while a username is in its lockout window.
 	ErrAccountLocked = errors.New("账号尝试次数过多已临时锁定，请稍后再试")
+	// ErrAdmin2FAEnrollmentRequired blocks password-only sign-in while the
+	// mandatory admin 2FA policy is enabled and the account has no TOTP bound.
+	ErrAdmin2FAEnrollmentRequired = errors.New("站点已开启管理员强制两步验证，请先绑定动态口令后再登录（可由已绑定动态口令的超级管理员在「用户管理」中协助绑定）")
 )
 
 // Account-level lockout policy for the admin login endpoint.
@@ -72,6 +75,8 @@ type authService struct {
 	// sessionCheck reports whether a token is still usable (logout blacklist +
 	// per-user revocation watermark). Nil is treated as "nothing revoked".
 	sessionCheck pkg.SessionChecker
+	// require2FA reports the live mandatory admin 2FA policy. Nil = off.
+	require2FA func() bool
 }
 
 // NewAuthService returns the concrete service so callers can chain options
@@ -94,6 +99,14 @@ func (s *authService) WithSessionCheck(fn pkg.SessionChecker) *authService {
 
 func (s *authService) WithLoginLimiter(l *pkg.RateLimiter) *authService {
 	s.limiter = l
+	return s
+}
+
+// WithTwoFactorPolicy wires the live admin 2FA policy (RuntimeConfig). When the
+// policy is on, an account without an enrolled TOTP secret cannot sign in with
+// a password alone. Passing nil leaves the legacy optional-2FA behaviour.
+func (s *authService) WithTwoFactorPolicy(fn func() bool) *authService {
+	s.require2FA = fn
 	return s
 }
 
@@ -141,6 +154,10 @@ func (s *authService) Login(username, password, totpCode, ip string) (*LoginResu
 			}
 			return nil, errors.New("两步验证码不正确")
 		}
+	} else if s.require2FA != nil && s.require2FA() {
+		// 强制策略下未绑定动态口令的账号不能仅凭密码建立会话；由已绑定的
+		// 超级管理员在「用户管理」中为其完成绑定后再登录。
+		return nil, ErrAdmin2FAEnrollmentRequired
 	}
 
 	// Successful login clears the accumulated failures for this account.

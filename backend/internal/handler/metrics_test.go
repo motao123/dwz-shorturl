@@ -3,9 +3,13 @@ package handler
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"dwz-admin/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -124,5 +128,58 @@ func TestMetricsRedisConfiguredDistinguishesUnconfigured(t *testing.T) {
 	}
 	if body := render(true); !strings.Contains(body, "dwz_redis_configured 1") {
 		t.Errorf("configured Redis should report dwz_redis_configured 1\n%s", body)
+	}
+}
+
+type fakeMailMetrics struct {
+	pending, failed, sent int64
+	last                  *time.Time
+	ok                    bool
+}
+
+func (f fakeMailMetrics) OutboxMetrics(time.Time) (int64, int64, int64, *time.Time, bool) {
+	return f.pending, f.failed, f.sent, f.last, f.ok
+}
+
+func TestMetricsExposeMailOutboxAndConfiguredBackup(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Now()
+	h := NewMetricsHandler(nil, nil, nil, false, nil).
+		WithMail(fakeMailMetrics{pending: 2, failed: 1, sent: 5, last: &now, ok: true})
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	h.Metrics(c)
+	body := w.Body.String()
+	for _, want := range []string{
+		"dwz_mail_outbox_pending 2",
+		"dwz_mail_failed_24h 1",
+		"dwz_mail_sent_24h 5",
+		"dwz_mail_last_sent_timestamp_seconds",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("metrics missing %q\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "dwz_backup_last_success_timestamp_seconds") {
+		t.Errorf("backup gauges must be omitted when dir is not configured")
+	}
+
+	dir := t.TempDir()
+	backup := filepath.Join(dir, "dwz_admin-20261219-031000.sql.gz")
+	if err := os.WriteFile(backup, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(backup, now, now); err != nil {
+		t.Fatal(err)
+	}
+	h.WithBackups(service.NewBackupStatusReader(dir, filepath.Join(dir, "restore_drill.json"), 48, 30))
+	w = httptest.NewRecorder()
+	c, _ = gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	h.Metrics(c)
+	body = w.Body.String()
+	if !strings.Contains(body, "dwz_backup_last_success_timestamp_seconds") || !strings.Contains(body, "dwz_restore_drill_passed 0") {
+		t.Errorf("backup gauges missing when dir configured:/n%s", body)
 	}
 }

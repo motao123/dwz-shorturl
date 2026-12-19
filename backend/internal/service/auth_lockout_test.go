@@ -196,3 +196,33 @@ func (m *memCounter) Delete(_ context.Context, key string) error {
 func (m *memCounter) Get(_ context.Context, key string) (int64, error) {
 	return m.counts[key], nil
 }
+
+func TestLogin_Mandatory2FARequiresEnrolledTOTP(t *testing.T) {
+	hash, _ := pkg.HashPassword("correct-horse-battery")
+	repo := &fakeUserRepo{
+		user:  &model.User{ID: 1, Username: "admin", PasswordHash: hash, Status: 1},
+		roles: []model.Role{{Name: "super_admin"}},
+	}
+	policyOn := true
+	svc := NewAuthService(repo, fakeRoleRepo{}).WithTwoFactorPolicy(func() bool { return policyOn })
+
+	// 强制策略开启 + 账号未绑定 TOTP：即使密码正确也拒绝登录。
+	if _, err := svc.Login("admin", "correct-horse-battery", "", "1.2.3.4"); !errors.Is(err, ErrAdmin2FAEnrollmentRequired) {
+		t.Fatalf("want ErrAdmin2FAEnrollmentRequired, got %v", err)
+	}
+	// 错误密码仍按凭据错误处理，不泄露策略状态。
+	if _, err := svc.Login("admin", "wrong", "", "1.2.3.4"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("wrong password should stay ErrInvalidCredentials, got %v", err)
+	}
+	// 策略关闭时保持旧行为：未绑定 TOTP 可正常登录。
+	policyOn = false
+	if res, err := svc.Login("admin", "correct-horse-battery", "", "1.2.3.4"); err != nil || res == nil || res.AccessToken == "" {
+		t.Fatalf("policy off should allow login, got res=%v err=%v", res, err)
+	}
+	// 已绑定 TOTP 的账号在策略开启时仍需要动态码。
+	policyOn = true
+	repo.user.TotpSecret = "JBSWY3DPEHPK3PXP"
+	if _, err := svc.Login("admin", "correct-horse-battery", "", "1.2.3.4"); !errors.Is(err, pkg.ErrTotpRequired) {
+		t.Fatalf("enrolled account without code should require TOTP, got %v", err)
+	}
+}

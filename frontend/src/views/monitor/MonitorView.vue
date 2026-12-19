@@ -8,9 +8,11 @@ import {
   getMonitorStatus,
   ensurePartitions,
   getUpdateCheck,
+  getMailStatus,
   type MonitorStatus,
   type PartitionStatus,
-  type UpdateCheckResult
+  type UpdateCheckResult,
+  type MailDeliverySummary
 } from '@/api/monitor'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import {
@@ -127,7 +129,8 @@ async function load(silent = false) {
 
   inFlight = (async () => {
     try {
-      status.value = await getMonitorStatus()
+      const [st] = await Promise.all([getMonitorStatus(), loadMail()])
+      status.value = st
       initialized.value = true
     } catch (err) {
       // 轮询失败保持上一次数据，避免整页闪空
@@ -158,6 +161,47 @@ function fmtMonth(name: string): string {
 
 const backup = computed(() => status.value?.backup ?? null)
 const backupHasAlert = computed(() => hasBackupAlert(backup.value))
+
+// --- 邮件投递（持久化 outbox） ---
+const mail = ref<MailDeliverySummary | null>(null)
+const MAIL_KIND_LABELS: Record<string, string> = {
+  test_mail: '测试邮件',
+  verification: '邮箱验证',
+  password_reset: '找回密码',
+  expiry_reminder: '到期提醒',
+  violation_feedback: '举报反馈',
+  generic: '通知邮件'
+}
+const MAIL_STATUS_LABELS: Record<string, string> = {
+  pending: '排队中',
+  sending: '发送中',
+  sent: '已发送',
+  failed: '发送失败'
+}
+function mailKindLabel(kind: string): string {
+  return MAIL_KIND_LABELS[kind] ?? '邮件通知'
+}
+function mailStatusLabel(st: string): string {
+  return MAIL_STATUS_LABELS[st] ?? st
+}
+const mailStatusTagType = computed(() => {
+  if (!mail.value) return 'info'
+  if (mail.value.failed_24h > 0) return 'warning'
+  return mail.value.enabled ? 'success' : 'info'
+})
+const mailStatusText = computed(() => {
+  if (!mail.value) return '加载中'
+  if (!mail.value.enabled) return '未配置'
+  if (mail.value.failed_24h > 0) return '有失败'
+  return '运行正常'
+})
+async function loadMail() {
+  try {
+    mail.value = await getMailStatus()
+  } catch {
+    // 邮件状态单独接口失败时不影响监控主数据；卡片保持上次/空状态
+  }
+}
 
 // --- click_logs 分区覆盖 ---
 
@@ -554,6 +598,73 @@ onBeforeUnmount(() => {
         </p>
       </section>
 
+      <!-- 邮件投递：持久化 outbox 的 24 小时统计与最近记录（脱敏、无正文） -->
+      <section class="app-card app-card--content wide" data-testid="mail-card">
+        <h3 class="card-title">
+          <el-icon><Coin /></el-icon>邮件投递
+          <el-tag :type="mailStatusTagType" size="small" round data-testid="mail-status-tag">
+            {{ mailStatusText }}
+          </el-tag>
+        </h3>
+        <el-alert
+          v-if="mail && mail.failed_24h > 0"
+          type="warning"
+          show-icon
+          :closable="false"
+          class="backup-alert"
+          data-testid="mail-failed-alert"
+          :title="`近 24 小时有 ${mail.failed_24h} 封邮件投递失败，请检查最近失败原因与 SMTP 配置`"
+        />
+        <el-alert
+          v-else-if="mail && !mail.enabled"
+          type="info"
+          show-icon
+          :closable="false"
+          class="backup-alert"
+          title="尚未配置或已关闭 SMTP 邮件推送：会员验证 / 找回密码 / 到期提醒 / 举报反馈不会发信"
+        />
+        <dl class="kv">
+          <div>
+            <dt>待发送</dt>
+            <dd class="mono" data-testid="mail-pending">{{ (mail?.pending ?? 0) + (mail?.sending ?? 0) }}</dd>
+          </div>
+          <div>
+            <dt>近 24 小时已发送</dt>
+            <dd class="mono" data-testid="mail-sent">{{ mail?.sent_24h ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>近 24 小时失败</dt>
+            <dd class="mono" data-testid="mail-failed">{{ mail?.failed_24h ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>最近成功发送</dt>
+            <dd class="mono">{{ mail?.last_sent_at ? fmtTime(mail.last_sent_at) : '无记录' }}</dd>
+          </div>
+          <div v-if="mail && !mail.outbox_available">
+            <dt>投递日志</dt>
+            <dd>未启用持久化队列（仅实时发送）</dd>
+          </div>
+        </dl>
+        <div v-if="mail && (mail.recent?.length ?? 0) > 0" class="mail-recent">
+          <p class="backup-hint">最近投递记录（收件人已脱敏，不展示邮件正文）：</p>
+          <ul class="mail-recent__list">
+            <li
+              v-for="r in mail.recent.slice(0, 6)"
+              :key="r.id"
+              class="mail-recent__item"
+              :class="{ 'mail-recent__item--fail': r.status === 'failed' }"
+            >
+              <span class="mono mail-recent__time">{{ fmtTime(r.created_at) }}</span>
+              <span class="mail-recent__kind">{{ mailKindLabel(r.kind) }}</span>
+              <span>{{ mailStatusLabel(r.status) }}</span>
+              <span class="mono mail-recent__to">{{ r.recipient }}</span>
+              <span class="mail-recent__subj">{{ r.subject }}</span>
+              <span v-if="r.last_error" class="mail-recent__err">{{ r.last_error }}</span>
+            </li>
+          </ul>
+        </div>
+      </section>
+
       <!-- 定时任务：轮询时局部静默更新，不再整表遮罩闪烁 -->
       <section class="app-card app-card--content wide">
         <h3 class="card-title"><el-icon><Timer /></el-icon>定时任务</h3>
@@ -659,6 +770,57 @@ onBeforeUnmount(() => {
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--el-fill-color-light);
+}
+
+.mail-recent {
+  margin-top: 12px;
+}
+
+.mail-recent__list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mail-recent__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--dwz-text-dim-strong);
+}
+
+.mail-recent__item--fail {
+  border-color: color-mix(in srgb, var(--dwz-bad) 30%, var(--dwz-line));
+  background: color-mix(in srgb, var(--dwz-bad-soft) 60%, transparent);
+}
+
+.mail-recent__time {
+  white-space: nowrap;
+}
+
+.mail-recent__kind {
+  font-weight: 600;
+  color: var(--dwz-text);
+}
+
+.mail-recent__subj {
+  color: var(--dwz-text);
+  overflow-wrap: anywhere;
+}
+
+.mail-recent__err {
+  flex-basis: 100%;
+  color: var(--dwz-bad);
+  overflow-wrap: anywhere;
 }
 
 .backup-alert {

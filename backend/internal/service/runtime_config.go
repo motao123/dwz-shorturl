@@ -92,6 +92,10 @@ const (
 	KeySMTPFrom     = "smtp.from"
 	KeySMTPFromName = "smtp.from_name"
 
+	// KeyAdminRequire2FA enforces TOTP enrollment for admin sign-in. Off by
+	// default; enabling it requires the actor to have TOTP enabled already.
+	KeyAdminRequire2FA = "security.admin_require_2fa"
+
 	defaultSMTPPort     = 465
 	defaultSMTPFromName = "短网址"
 )
@@ -394,6 +398,20 @@ func (r *RuntimeConfig) SMTP(static config.SMTPConfig) config.SMTPConfig {
 		cfg.From = cfg.User
 	}
 	return cfg
+}
+
+// AdminRequire2FA reports whether every admin account must have TOTP enrolled
+// to sign in. Unset/empty defaults to false so existing deployments keep their
+// current login behaviour after an upgrade.
+func (r *RuntimeConfig) AdminRequire2FA() bool {
+	if r == nil {
+		return false
+	}
+	v, ok := r.lookup(KeyAdminRequire2FA)
+	if !ok || v == "" {
+		return false
+	}
+	return parseBool(v, false)
 }
 
 func parseBool(v string, fallback bool) bool {

@@ -75,6 +75,10 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			pkg.FailWithData(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "需要两步验证", gin.H{"totp_required": true})
 			return
 		}
+		if errors.Is(err, service.ErrAdmin2FAEnrollmentRequired) {
+			pkg.Fail(c, http.StatusForbidden, pkg.CodeForbidden, err.Error())
+			return
+		}
 		pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, err.Error())
 		return
 	}

@@ -152,13 +152,16 @@ func main() {
 	// on the admin "系统配置" page take effect on the next send (or test send)
 	// without restarting containers, while SMTP_* env / config.yaml remains the
 	// fallback for installs that never configure mail in the UI.
+	outboxRepo := repository.NewEmailOutboxRepo(db)
 	emailSvc := service.NewEmailService(cfg.SMTP, zapLogger).WithConfigProvider(func() config.SMTPConfig {
 		return runtimeCfg.SMTP(cfg.SMTP)
-	})
+	}).WithOutbox(outboxRepo)
 	cronSvc := service.NewCronService(db, publicDB, zapLogger, emailSvc)
+	emailSvc.Start()
 
 	// Initialize services
-	authSvc := service.NewAuthService(userRepo, roleRepo).WithSessionCheck(revocation.Checker())
+	authSvc := service.NewAuthService(userRepo, roleRepo).WithSessionCheck(revocation.Checker()).
+		WithTwoFactorPolicy(func() bool { return runtimeCfg.AdminRequire2FA() })
 	shortUrlSvc := service.NewShortUrlService(shortUrlRepo, rdb, db, wjoyLogRepo, domainRepo, violationRepo).
 		WithSettings(runtimeCfg)
 	userSvc := service.NewUserService(userRepo).WithSessionRevocation(revocation, zapLogger)
@@ -233,23 +236,24 @@ func main() {
 	handlers := &router.Handlers{
 		Auth:      handler.NewAuthHandler(authSvc, revocation),
 		ShortUrl:  handler.NewShortUrlHandler(shortUrlSvc, rateLimiter, cfg.RateLimit, auditSvc, webhookSvc),
-		User:      handler.NewUserHandler(userSvc, auditSvc),
+		User:      handler.NewUserHandler(userSvc, auditSvc).WithTwoFactorPolicy(func() bool { return runtimeCfg.AdminRequire2FA() }),
 		Role:      handler.NewRoleHandler(roleSvc, auditSvc),
 		Stats:     handler.NewStatsHandler(statsSvc),
-		Config:    handler.NewConfigHandler(configSvc, auditSvc).WithMail(emailSvc).WithLimiter(rateLimiter),
+		Config:    handler.NewConfigHandler(configSvc, auditSvc).WithMail(emailSvc).WithLimiter(rateLimiter).WithTotpChecker(userSvc.TotpStatus),
 		Audit:     handler.NewAuditHandler(auditSvc),
 		ApiKey:    handler.NewApiKeyHandler(apiKeySvc, auditSvc),
 		Redirect:  handler.NewRedirectHandler(shortUrlSvc, rdb, db, zapLogger, clickQueue),
 		Domain:    handler.NewDomainHandler(domainSvc, auditSvc),
 		Member:    handler.NewMemberHandler(memberSvc, auditSvc),
 		Violation: handler.NewViolationHandler(violationSvc, auditSvc).WithLimiter(rateLimiter),
-		Monitor:   handler.NewMonitorHandler(monitorSvc, auditSvc),
+		Monitor:   handler.NewMonitorHandler(monitorSvc, auditSvc).WithMail(emailSvc),
 		Webhook:   handler.NewWebhookHandler(webhookSvc, auditSvc),
 		MemberApi: handler.NewMemberApiHandler(memberApiSvc),
 		MemberSecurity: handler.NewMemberSecurityHandler(
 			service.NewMemberSecurityService(memberRepo), auditSvc),
-		Metrics: handler.NewMetricsHandler(db, publicDB, rdb, cfg.Redis.Addr != "", clickQueue),
-		Todo:    handler.NewTodoHandler(todoSvc),
+		Metrics: handler.NewMetricsHandler(db, publicDB, rdb, cfg.Redis.Addr != "", clickQueue).
+			WithMail(emailSvc).WithBackups(backupReader),
+		Todo: handler.NewTodoHandler(todoSvc),
 	}
 
 	// Permission loader function for RBAC middleware

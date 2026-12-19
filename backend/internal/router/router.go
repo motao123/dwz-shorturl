@@ -234,6 +234,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			// P2-3: newest backup + last restore drill result (derived facts only,
 			// the backup directory path is never returned).
 			auth.GET("/monitor/backup", middleware.RequirePermission("monitor", "read"), h.Monitor.BackupStatus)
+			// 邮件投递状态：持久化 outbox 的 24 小时统计与最近投递（收件人脱敏、不返回正文）。
+			auth.GET("/monitor/mail", middleware.RequirePermission("monitor", "read"), h.Monitor.MailStatus)
 
 			// Users
 			users := auth.Group("/users")

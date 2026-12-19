@@ -157,6 +157,10 @@ seo_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key IN ('s
 [ "$seo_cfg" = "18" ] || { echo "站点/SEO 配置项缺失（$seo_cfg/18）：add_site_seo_config.sql 未生效"; fail=1; }
 smtp_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key IN ('smtp.enabled','smtp.host','smtp.port','smtp.ssl','smtp.user','smtp.password','smtp.from','smtp.from_name')")
 [ "$smtp_cfg" = "8" ] || { echo "邮件推送配置项缺失（$smtp_cfg/8）：add_smtp_config.sql 未生效"; fail=1; }
+cfg_2fa=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key='security.admin_require_2fa'")
+[ "$cfg_2fa" = "1" ] || { echo "强制两步验证配置缺失（$cfg_2fa/1）：add_admin_require_2fa.sql 未生效"; fail=1; }
+mail_tbl=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='email_deliveries'")
+[ "$mail_tbl" = "1" ] || { echo "email_deliveries 表缺失：add_email_outbox.sql 未生效"; fail=1; }
 
 echo "--- 断言：权限点与角色授权与 router 一致"
 assert_perm() {
@@ -179,7 +183,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 26 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 28 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -206,7 +210,7 @@ $MYSQL -e "
   DELETE rp FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
     WHERE p.resource IN ('api_keys','webhooks') AND p.action = 'update';
   DELETE FROM permissions WHERE resource IN ('api_keys','webhooks') AND action = 'update';
-  DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title') OR config_key LIKE 'smtp.%';
+  DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title','security.admin_require_2fa') OR config_key LIKE 'smtp.%';
   DELETE FROM schema_migrations WHERE version IN (
     'fix_webhook_secret_column.sql',
     'add_guest_claim_token.sql',
@@ -215,7 +219,9 @@ $MYSQL -e "
     'php/add_member_security.sql',
     'add_violation_feedback.sql',
     'add_site_seo_config.sql',
-    'add_smtp_config.sql'
+    'add_smtp_config.sql',
+    'add_admin_require_2fa.sql',
+    'add_email_outbox.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {

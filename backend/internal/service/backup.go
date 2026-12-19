@@ -21,6 +21,7 @@ import (
 const (
 	BackupDefaultDir          = "/www/server/dwz-admin/backups"
 	BackupFileSuffix          = ".sql.gz"
+	BackupEncryptedSuffix     = ".sql.gz.enc"
 	BackupDrillStatusFilename = "restore_drill.json"
 	BackupDefaultMaxAgeHours  = 48
 	BackupDefaultDrillMaxAge  = 30
@@ -208,7 +209,7 @@ func (r *BackupStatusReader) Status() *BackupStatus {
 			st.Databases = dbs
 		}
 		if len(files) == 0 {
-			raise(backupAlertLevelCritical, "备份目录中没有 .sql.gz 备份：请检查 deploy/backup.sh 与定时任务")
+			raise(backupAlertLevelCritical, "备份目录中没有备份文件（.sql.gz / .sql.gz.enc）：请检查 deploy/backup.sh 与定时任务")
 		} else {
 			latest := files[0] // scanDir sorts newest first
 			at := latest.modTime
@@ -260,7 +261,7 @@ func (r *BackupStatusReader) scanDir(dir string) ([]backupFile, error) {
 			continue
 		}
 		name := e.Name()
-		if !strings.HasSuffix(name, BackupFileSuffix) {
+		if !strings.HasSuffix(name, BackupFileSuffix) && !strings.HasSuffix(name, BackupEncryptedSuffix) {
 			continue
 		}
 		info, err := e.Info()
@@ -291,7 +292,10 @@ func (r *BackupStatusReader) scanDir(dir string) ([]backupFile, error) {
 // still counts as a backup; its db is left empty so it never pollutes the
 // Databases list.
 func backupDBName(name string) string {
-	base := strings.TrimSuffix(name, BackupFileSuffix)
+	base := strings.TrimSuffix(name, BackupEncryptedSuffix)
+	if base == name {
+		base = strings.TrimSuffix(name, BackupFileSuffix)
+	}
 	// The file ends with "-<YYYYMMDD>-<HHMMSS>": 8 digits, a dash, 6 digits.
 	if len(base) < 16 {
 		return ""

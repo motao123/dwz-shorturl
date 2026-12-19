@@ -875,7 +875,7 @@ func (s *memberApiService) RequestPasswordReset(email string) error {
 	}
 	link := emailBaseURL() + "/member/reset?token=" + token
 	body := "您好，\n\n我们收到重置您短链账号密码的请求。请点击以下链接设置新密码（30 分钟内有效）：\n\n" + link + "\n\n如果不是您本人操作，请忽略此邮件。\n—— 短网址"
-	return s.email.Send(m.Email, "重置密码 - 短网址", body)
+	return s.email.SendKind("password_reset", m.Email, "重置密码 - 短网址", body)
 }
 
 // ResetPassword validates a reset token and sets a new password. Also bumps
@@ -925,7 +925,7 @@ func (s *memberApiService) SendVerification(email string) error {
 	}
 	link := emailBaseURL() + "/member/verify?token=" + token
 	body := "您好，\n\n感谢注册短链账号。请点击以下链接验证您的邮箱（24 小时内有效）：\n\n" + link + "\n\n如果这不是您的操作，请忽略此邮件。\n—— 短网址"
-	return s.email.Send(m.Email, "验证邮箱 - 短网址", body)
+	return s.email.SendKind("verification", m.Email, "验证邮箱 - 短网址", body)
 }
 
 // VerifyEmail marks a member's email as verified using their token.

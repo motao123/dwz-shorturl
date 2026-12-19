@@ -12,13 +12,26 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// MailStatusProvider is the slice of *service.EmailService the monitor mail
+// endpoint needs (kept as an interface so handler tests need no DB).
+type MailStatusProvider interface {
+	OutboxSummary(limit int) (*service.MailDeliverySummary, error)
+}
+
 type MonitorHandler struct {
 	svc      service.MonitorService
 	auditSvc service.AuditService
+	mail     MailStatusProvider
 }
 
 func NewMonitorHandler(svc service.MonitorService, auditSvc service.AuditService) *MonitorHandler {
 	return &MonitorHandler{svc: svc, auditSvc: auditSvc}
+}
+
+// WithMail wires the delivery-log summary used by the monitor mail card.
+func (h *MonitorHandler) WithMail(m MailStatusProvider) *MonitorHandler {
+	h.mail = m
+	return h
 }
 
 func (h *MonitorHandler) Status(c *gin.Context) {
@@ -58,6 +71,21 @@ func (h *MonitorHandler) RunTask(c *gin.Context) {
 	// #25: 手工触发清理/维护任务会改动生产数据，事后要能查到是谁在何时跑的。
 	auditLog(c, h.auditSvc, "monitor", "monitor_task_run", 0, `{"task":`+strconv.Quote(req.Name)+`}`)
 	pkg.Success(c, gin.H{"task": req.Name, "ran": ok})
+}
+
+// MailStatus reports the durable mail outbox summary (24h counts + recent
+// delivery rows with masked recipients). Read-only, gated by monitor.read.
+func (h *MonitorHandler) MailStatus(c *gin.Context) {
+	if h.mail == nil {
+		pkg.Fail(c, http.StatusServiceUnavailable, pkg.CodeInternalError, "邮件投递状态不可用")
+		return
+	}
+	sum, err := h.mail.OutboxSummary(10)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "查询邮件投递状态失败")
+		return
+	}
+	pkg.Success(c, sum)
 }
 
 // BackupStatus reports the newest database backup and the last restore drill

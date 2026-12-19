@@ -248,6 +248,9 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		{"add_ops_config_catalog.sql", "add_site_seo_config.sql"},
 		// mail catalog rows extend the same config catalog.
 		{"add_site_seo_config.sql", "add_smtp_config.sql"},
+		// admin 2FA policy row + durable email outbox follow the mail catalog.
+		{"add_smtp_config.sql", "add_admin_require_2fa.sql"},
+		{"add_admin_require_2fa.sql", "add_email_outbox.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]

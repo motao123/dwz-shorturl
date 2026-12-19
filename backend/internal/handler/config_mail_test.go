@@ -15,6 +15,7 @@ type fakeMailer struct {
 	defaultTo string
 	err       error
 	calls     int
+	lastKind  string
 	lastTo    string
 	lastSubj  string
 	lastBody  string
@@ -22,8 +23,9 @@ type fakeMailer struct {
 
 func (f *fakeMailer) Enabled() bool            { return f.enabled }
 func (f *fakeMailer) DefaultRecipient() string { return f.defaultTo }
-func (f *fakeMailer) Send(to, subject, body string) error {
+func (f *fakeMailer) SendKind(kind, to, subject, body string) error {
 	f.calls++
+	f.lastKind = kind
 	f.lastTo, f.lastSubj, f.lastBody = to, subject, body
 	return f.err
 }

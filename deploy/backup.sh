@@ -14,6 +14,8 @@
 #   DB_PUBLIC_NAME 公共库名（默认 1_xk7_cn）
 #   BACKUP_DIR    备份目录（默认 /www/server/dwz-admin/backups）
 #   KEEP          每个库各自保留的备份份数（默认 7，两个库合计最多 2*KEEP 份）
+#   BACKUP_ENCRYPTION_KEY  可选；设置后用 openssl AES-256-CBC（PBKDF2 20 万次）加密，
+#                          产物为 .sql.gz.enc 并生成同名 .sha256 校验文件；恢复需同一密钥
 #
 # 部署建议 cron（每日凌晨 3 点）:
 #   0 3 * * * /www/server/dwz-admin/backup.sh >> /var/log/dwz-backup.log 2>&1
@@ -37,10 +39,19 @@ DB_PUBLIC_PASS="${DB_PUBLIC_PASS:?需要设置 DB_PUBLIC_PASS}"
 DB_PUBLIC_NAME="${DB_PUBLIC_NAME:-1_xk7_cn}"
 BACKUP_DIR="${BACKUP_DIR:-/www/server/dwz-admin/backups}"
 KEEP="${KEEP:-7}"
+BACKUP_ENCRYPTION_KEY="${BACKUP_ENCRYPTION_KEY:-}"
 
-# 最终产物用 .sql.gz；写入过程用 .part 中间态，校验通过才改名换姓。
+# 最终产物用 .sql.gz（设置密钥时为 .sql.gz.enc + .sha256）；写入过程用 .part 中间态，
+# 校验通过才改名换姓。
 SUFFIX=".sql.gz"
-PART_SUFFIX=".sql.gz.part"
+if [ -n "$BACKUP_ENCRYPTION_KEY" ]; then
+  SUFFIX=".sql.gz.enc"
+  if ! command -v openssl >/dev/null 2>&1; then
+    echo "!!! 已设置 BACKUP_ENCRYPTION_KEY 但系统缺少 openssl 命令，备份中止" >&2
+    exit 2
+  fi
+fi
+PART_SUFFIX="${SUFFIX}.part"
 
 mkdir -p "$BACKUP_DIR"
 
@@ -58,9 +69,13 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 # 进程级清理：脚本被 kill / dump 中途失败时，删掉本次可能残留的 .part 文件。
 # 用变量记录当前正在写的中间文件，避免误删他人文件。
 CURRENT_PART=""
+CURRENT_RAW=""
+CURRENT_GZ=""
 cleanup() {
   rc=$?
-  [ -n "$CURRENT_PART" ] && rm -f "$CURRENT_PART.raw" "$CURRENT_PART"
+  [ -n "$CURRENT_RAW" ] && rm -f "$CURRENT_RAW"
+  [ -n "$CURRENT_GZ" ] && rm -f "$CURRENT_GZ"
+  [ -n "$CURRENT_PART" ] && rm -f "$CURRENT_PART"
   return $rc
 }
 trap cleanup EXIT INT TERM
@@ -83,72 +98,99 @@ for db in admin public; do
   esac
   OUT="$BACKUP_DIR/${NAME}-${STAMP}${SUFFIX}"
   PART="$BACKUP_DIR/${NAME}-${STAMP}${PART_SUFFIX}"
+  RAW="$BACKUP_DIR/${NAME}-${STAMP}.raw.part"
+  GZTMP="$BACKUP_DIR/${NAME}-${STAMP}.sql.gz.tmp"
   CURRENT_PART="$PART"
+  CURRENT_RAW="$RAW"
+  CURRENT_GZ="$GZTMP"
 
   # 单库模式下管理库与公共库可能配成同一个库名：同一个 STAMP 会算出同一个
   # OUT，第二次 dump 覆盖第一份。跳过重复并显式提示，避免"两份备份其实一份"。
   if [ -f "$OUT" ]; then
     echo "==> 跳过 $NAME：本批次已存在同名备份 $OUT（两库同名？）"
-    CURRENT_PART=""
+    CURRENT_PART=""; CURRENT_RAW=""; CURRENT_GZ=""
     continue
   fi
 
   # 口令走环境变量（MYSQL_PWD），不拼进 argv，ps / docker inspect 看不到明文。
-  #
-  # 不能用 `if ! mysqldump | gzip > "$PART"` 这种管道形式：
-  #   - 管道整体返回值 = 最后一个命令（gzip）的返回值，gzip 正常退出即为 0，
-  #     mysqldump 的失败被吞掉，于是会产出一份"空/半份但 gzip 合法"的备份；
-  #   - 在 set -o pipefail 下按命令 shell 的规则本应报错，但 CNB 流水线里
-  #     backup.sh 是被 dash/bash-POSIX 模式以非交互方式调起的，job 控制关闭，
-  #     整个管道退化为最右侧进程的返回值，pipefail 不生效 —— 实测（PR #48
-  #     「备份→恢复演练」stage）连数据库连不上时 backup.sh 反而返回 0，
-  #     真失败被静默当成成功，这正是 #55 要消灭的"看起来成功其实是残档"。
-  # 所以显式落盘 + tmp 文件 + 两次独立判返回值，任何一步非零都视为失败。
-  RAW="$PART.raw"
-  CURRENT_PART="$PART"
+  # 显式落盘 + 分步判返回值：管道会把 mysqldump 的失败吞成 gzip 的 0（#55）。
   if ! MYSQL_PWD="$PASS" mysqldump \
         -h"$DB_HOST" -P"$DB_PORT" -u"$USER" \
         --single-transaction --routines --triggers --quick --no-tablespaces \
         "$NAME" > "$RAW"; then
-    rm -f "$RAW" "$PART"
-    CURRENT_PART=""
+    rm -f "$RAW" "$GZTMP" "$PART"
+    CURRENT_PART=""; CURRENT_RAW=""; CURRENT_GZ=""
     fail_alert "备份失败：$NAME mysqldump 非零退出，已删除残档"
     exit 1
   fi
-  if ! gzip -9 -c "$RAW" > "$PART"; then
-    rm -f "$RAW" "$PART"
-    CURRENT_PART=""
-    fail_alert "备份失败：$NAME gzip 压缩失败，已删除残档 $PART"
+  if ! gzip -9 -c "$RAW" > "$GZTMP"; then
+    rm -f "$RAW" "$GZTMP" "$PART"
+    CURRENT_PART=""; CURRENT_RAW=""; CURRENT_GZ=""
+    fail_alert "备份失败：$NAME gzip 压缩失败，已删除残档"
     exit 1
   fi
-  rm -f "$RAW"
+  rm -f "$RAW"; CURRENT_RAW=""
 
   # 三重校验，缺一不可：
-  #   1) 中间文件非空（空文件 gzip -t 也会"通过"）
+  #   1) gzip 中间文件非空（空文件 gzip -t 也会"通过"）
   #   2) gzip 流可完整解压（截断的 gz 会失败）
   #   3) 明文尾部含 mysqldump 的完成标记 "Dump completed"
-  #      —— 只有第 3 条能抓住"gzip 合法但 SQL 被截断"这类最危险的半份备份。
-  if [ ! -s "$PART" ]; then
-    rm -f "$PART"; CURRENT_PART=""
+  if [ ! -s "$GZTMP" ]; then
+    rm -f "$GZTMP" "$PART"; CURRENT_PART=""; CURRENT_GZ=""
     fail_alert "备份失败：$NAME 产出文件为空，已删除残档"
     exit 1
   fi
-  if ! gzip -t "$PART" 2>/dev/null; then
-    rm -f "$PART"; CURRENT_PART=""
-    fail_alert "备份失败：$NAME gzip 校验不通过（文件截断），已删除残档 $PART"
+  if ! gzip -t "$GZTMP" 2>/dev/null; then
+    rm -f "$GZTMP" "$PART"; CURRENT_PART=""; CURRENT_GZ=""
+    fail_alert "备份失败：$NAME gzip 校验不通过（文件截断），已删除残档"
     exit 1
   fi
-  if ! gzip -dc "$PART" | tail -c 4k | grep -q 'Dump completed'; then
-    rm -f "$PART"; CURRENT_PART=""
-    fail_alert "备份失败：$NAME 缺少 'Dump completed' 完成标记（dump 被中断），已删除残档 $PART"
+  if ! gzip -dc "$GZTMP" | tail -c 4k | grep -q 'Dump completed'; then
+    rm -f "$GZTMP" "$PART"; CURRENT_PART=""; CURRENT_GZ=""
+    fail_alert "备份失败：$NAME 缺少 'Dump completed' 完成标记（dump 被中断），已删除残档"
     exit 1
+  fi
+
+  if [ -n "$BACKUP_ENCRYPTION_KEY" ]; then
+    # 加密后再做一次解密回读校验：坏密钥/截断的密文不会落成"看起来最新"的备份。
+    if ! openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+          -pass env:BACKUP_ENCRYPTION_KEY -in "$GZTMP" -out "$PART"; then
+      rm -f "$PART" "$GZTMP"; CURRENT_PART=""; CURRENT_GZ=""
+      fail_alert "备份失败：$NAME 加密失败，已删除残档"
+      exit 1
+    fi
+    if [ ! -s "$PART" ] || ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+          -pass env:BACKUP_ENCRYPTION_KEY -in "$PART" 2>/dev/null \
+          | gzip -dc 2>/dev/null | tail -c 4k | grep -q 'Dump completed'; then
+      rm -f "$PART" "$GZTMP"; CURRENT_PART=""; CURRENT_GZ=""
+      fail_alert "备份失败：$NAME 加密产物回读校验失败，已删除残档"
+      exit 1
+    fi
+    rm -f "$GZTMP"; CURRENT_GZ=""
+  else
+    mv -f "$GZTMP" "$PART"
+    CURRENT_GZ=""
   fi
 
   # 校验通过才原子落盘：mv 同目录内是 rename(2)，读者只会看到完整文件。
   mv -f "$PART" "$OUT"
   CURRENT_PART=""
+
+  # 校验和旁车文件：restore.sh 校验存在时会核对，便于发现静默损坏/篡改。
+  if command -v sha256sum >/dev/null 2>&1; then
+    ( cd "$BACKUP_DIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256.part" \
+      && mv -f "$(basename "$OUT").sha256.part" "$(basename "$OUT").sha256" ) 2>/dev/null || true
+  elif command -v shasum >/dev/null 2>&1; then
+    ( cd "$BACKUP_DIR" && shasum -a 256 "$(basename "$OUT")" > "$(basename "$OUT").sha256.part" \
+      && mv -f "$(basename "$OUT").sha256.part" "$(basename "$OUT").sha256" ) 2>/dev/null || true
+  fi
+
   SIZE="$(du -h "$OUT" | cut -f1)"
-  echo "==> 已备份 $NAME -> $OUT ($SIZE)"
+  if [ -n "$BACKUP_ENCRYPTION_KEY" ]; then
+    echo "==> 已备份并加密 $NAME -> $OUT ($SIZE，含 .sha256 校验文件)"
+  else
+    echo "==> 已备份 $NAME -> $OUT ($SIZE)"
+  fi
 done
 
 # 清理旧备份：按库分别轮转，每个库各保留最近 $KEEP 份。
@@ -172,13 +214,14 @@ for prefix in "$DB_ADMIN_NAME" "$DB_PUBLIC_NAME"; do
   # `stat` 输出交给统一的 `sort -rn` 则是全局有序，且 `%n` 落在最后一个字段，
   # 配合 `IFS= read -r _ts old` 天然支持带空格的文件名。
   # 只轮转最终产物（*.sql.gz），绝不匹配 .part 中间文件。
-  find "$BACKUP_DIR" -maxdepth 1 -type f -name "${prefix}-*${SUFFIX}" \
+  find "$BACKUP_DIR" -maxdepth 1 -type f \
+       \( -name "${prefix}-*.sql.gz" -o -name "${prefix}-*.sql.gz.enc" \) \
        -exec stat -c '%Y %n' {} + 2>/dev/null \
     | sort -rn \
     | tail -n +$((KEEP + 1)) \
     | while read -r _ts old; do
         [ -n "$old" ] || continue
-        rm -f "$old"
+        rm -f "$old" "$old.sha256"
         echo "==> 已清理旧备份 $old"
       done
 done

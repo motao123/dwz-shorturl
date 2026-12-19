@@ -71,3 +71,40 @@ if bash "$ROOT/deploy/restore.sh" --admin-only --check --file="$WORK/truncated.s
   exit 1
 fi
 echo "截断 dump 被正确拒绝"
+
+echo "--- 加密备份 + 恢复演练（新增：AES-256 + .sha256）"
+ENC_DIR="$WORK/backups-enc"
+mkdir -p "$ENC_DIR"
+ENC_KEY="dwz-e2e-encryption-key-2026"
+BACKUP_ENCRYPTION_KEY="$ENC_KEY" BACKUP_DIR="$ENC_DIR" bash "$ROOT/deploy/backup.sh"
+for f in "$ENC_DIR"/dwz_drill_admin-*.sql.gz.enc "$ENC_DIR"/dwz_drill_public-*.sql.gz.enc; do
+  [ -s "$f" ] || { echo "加密备份产物缺失或为空：$f" >&2; exit 1; }
+  [ -s "$f.sha256" ] || { echo "缺少校验和文件：$f.sha256" >&2; exit 1; }
+  # 密文不应是明文 gzip 魔数（1f 8b）开头
+  [ "$(head -c 2 "$f" | od -An -tx1 | tr -d ' \n')" != "1f8b" ] || { echo "加密备份仍是明文 gzip：$f" >&2; exit 1; }
+done
+if ls "$ENC_DIR"/*.sql.gz >/dev/null 2>&1; then echo "加密模式下不应出现明文 .sql.gz 备份" >&2; exit 1; fi
+echo "加密产物存在、非明文且带 sha256 校验文件"
+
+export BACKUP_ENCRYPTION_KEY="$ENC_KEY"
+export BACKUP_DIR="$ENC_DIR" RESTORE_DIR="$ENC_DIR" DRILL_STATUS_FILE="$ENC_DIR/restore_drill.json"
+
+if BACKUP_ENCRYPTION_KEY="" bash "$ROOT/deploy/restore.sh" --check >/dev/null 2>&1; then
+  echo "未提供密钥却通过了加密备份演练" >&2; exit 1
+fi
+if BACKUP_ENCRYPTION_KEY="wrong-key" bash "$ROOT/deploy/restore.sh" --check >/dev/null 2>&1; then
+  echo "错误密钥却通过了加密备份演练" >&2; exit 1
+fi
+BACKUP_ENCRYPTION_KEY="$ENC_KEY" bash "$ROOT/deploy/restore.sh" --check
+grep -q '"status"[[:space:]]*:[[:space:]]*"pass"' "$DRILL_STATUS_FILE" \
+  || { echo "加密备份演练状态不是 pass：" >&2; cat "$DRILL_STATUS_FILE" >&2; exit 1; }
+echo "加密备份恢复演练 PASS（缺密钥/错密钥均被拒绝）"
+
+ENC_ADMIN="$(ls "$ENC_DIR"/dwz_drill_admin-*.sql.gz.enc | sort | tail -1)"
+cp "$ENC_ADMIN" "$WORK/tampered.sql.gz.enc"
+cp "$ENC_ADMIN.sha256" "$WORK/tampered.sql.gz.enc.sha256"
+printf 'x' >> "$WORK/tampered.sql.gz.enc"
+if BACKUP_ENCRYPTION_KEY="$ENC_KEY" bash "$ROOT/deploy/restore.sh" --admin-only --check --file="$WORK/tampered.sql.gz.enc" >/dev/null 2>&1; then
+  echo "篡改后的加密备份被误判为有效" >&2; exit 1
+fi
+echo "校验和不匹配的加密备份被正确拒绝"

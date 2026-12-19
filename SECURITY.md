@@ -54,6 +54,18 @@
   令牌写入 `sessionStorage`；会员写接口继续由 Origin/Referer 同源校验保护。登出、
   改密、改邮箱、注销账号会同时清除该 Cookie。依赖 JSON 中 `token` 字段的第三方脚本
   需改为携带 Cookie，或从登录响应的 `Set-Cookie` 提取后以 `Authorization: Bearer` 调用。
+- **管理员强制两步验证策略**：新增配置项 `security.admin_require_2fa`（默认关闭）。
+  开启后未绑定 TOTP 的管理员账号无法仅凭密码登录（返回 403 与明确提示）；开启操作
+  （含历史回滚恢复为开启）会校验操作者本人已绑定动态口令，避免把管理员锁在门外；
+  策略开启期间禁止解绑动态口令。需先为管理员绑定 TOTP 后再开启。
+- **邮件投递 outbox**：异步邮件先写入 `email_deliveries`（pending/sending 行暂存正文
+  用于重试）；到达终态（sent/failed）立即清空正文，仅保留脱敏监控所需元数据，终态
+  记录 30 天后自动清理。`GET /admin/api/monitor/mail` 需 `monitor.read` 权限，返回的
+  收件人已脱敏且不包含邮件正文；测试发信与配置修改权限保持 `configs.update` 限制。
+- **备份加密密钥与校验**：设置 `BACKUP_ENCRYPTION_KEY` 后备份以 AES-256-CBC（PBKDF2
+  20 万次）加密为 `.sql.gz.enc` 并生成 `.sha256` 校验文件；恢复/演练遇到缺密钥、
+  错密钥或校验和不匹配会直接拒绝。密钥不会写入备份文件或仓库，必须与加密备份分离
+  保管并准备轮换/托管方案；`.sha256` 只校验完整性，不提供保密性。
 - **邮件推送（SMTP）可在管理后台维护**。`smtp.password` 与其他 SMTP 参数存放在
   `system_configs` 中，`GET /admin/api/configs` 与变更历史只回显 `******`，把掩码
   原样提交回来不会覆盖真实密码；修改需 `configs.update` 权限。保存后立即生效并优先于
