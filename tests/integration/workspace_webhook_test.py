@@ -112,6 +112,15 @@ r = request("GET", "/admin/api/workspaces", jar=jar_admin)
 ws_list = r.data() if isinstance(r.data(), list) else []
 check("工作区列表包含默认工作区与新建工作区", r.status == 200 and any(w.get("id") == 1 for w in ws_list) and any(w.get("id") == ws_b for w in ws_list), f"{r.status} {str(ws_list)[:160]}")
 
+r = request("GET", f"/admin/api/workspaces/{ws_b}/members", jar=jar_admin)
+b_members = (r.data() or {}).get("members") or []
+check("工作区成员列表返回用户名/邮箱/昵称与角色",
+      r.status == 200 and len(b_members) == 1
+      and b_members[0].get("username") == ADMIN_USER
+      and b_members[0].get("role") == "owner"
+      and bool(b_members[0].get("display_name")),
+      f"{r.status} {b_members}")
+
 # 2. 在 B 中创建短链 / Webhook / API Key
 target_url = f"https://example.com/ws-{SUFFIX}"
 r = request("POST", "/admin/api/short-urls", jar=jar_admin, workspace=ws_b, body={"url": target_url})
