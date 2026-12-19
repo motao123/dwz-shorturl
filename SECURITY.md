@@ -49,6 +49,11 @@
 - **管理台令牌改为 HttpOnly Cookie**，不再写入 localStorage；管理 API 同样校验
   Origin/Referer 同源。升级后需要重新登录一次，旧的前端令牌不再被消费；使用
   Bearer 调用的脚本客户端不受影响（无 Origin 头的非浏览器请求照常放行）。
+- **会员令牌改为 HttpOnly + SameSite=Lax Cookie**（`dwz_member_token`）。
+  `member.php` 的注册/登录/默认会话 JSON 响应不再返回 `token`，会员中心前端也不再把
+  令牌写入 `sessionStorage`；会员写接口继续由 Origin/Referer 同源校验保护。登出、
+  改密、改邮箱、注销账号会同时清除该 Cookie。依赖 JSON 中 `token` 字段的第三方脚本
+  需改为携带 Cookie，或从登录响应的 `Set-Cookie` 提取后以 `Authorization: Bearer` 调用。
 - **`jwt.member_secret` 现在是必填项**。留空或使用占位值会直接拒绝启动：它与
   PHP 侧 `$member_secret` 必须是同一个随机值，否则会员中心全部 401、带密码的短链
   无法解锁。源码部署用 `cd backend && go run ./cmd/genkeys` 同时生成两侧可粘贴的值。

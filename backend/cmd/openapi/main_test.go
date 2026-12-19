@@ -213,7 +213,7 @@ func TestRealRouterProducesSchemas(t *testing.T) {
 		}
 	}
 	secSchemes := comps["securitySchemes"].(map[string]any)
-	for _, name := range []string{"adminCookie", "memberJWT", "apiKey"} {
+	for _, name := range []string{"adminCookie", "memberCookie", "memberJWT", "apiKey"} {
 		if _, ok := secSchemes[name]; !ok {
 			t.Errorf("components.securitySchemes missing %q", name)
 		}

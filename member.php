@@ -55,7 +55,10 @@ if ($action === 'register') {
     $login = member_login($DB, $username, $password, real_ip());
     if ($login['ok']) {
         $member = member_current($DB);
-        member_result(1, '注册成功', 1, 200, array('member' => $member, 'token' => member_issue_token($member['id'], $member['username'], (int)($member['token_version'] ?? 0))));
+        // 会员 JWT 只写入 HttpOnly SameSite=Lax Cookie，响应 JSON 不再返回 token：
+        // 前端无法读取/持久化凭据，/member/api/* 由浏览器自动带 Cookie 鉴权。
+        member_set_token_cookie(member_issue_token($member['id'], $member['username'], (int)($member['token_version'] ?? 0)));
+        member_result(1, '注册成功', 1, 200, array('member' => $member));
     }
     member_result(1, '注册成功，请登录', 1, 200);
 }
@@ -74,7 +77,9 @@ if ($action === 'login') {
         member_result(0, $r['msg'], $r['code'], 401);
     }
     $member = member_current($DB);
-    member_result(1, '登录成功', 1, 200, array('member' => $member, 'token' => member_issue_token($member['id'], $member['username'], (int)($member['token_version'] ?? 0))));
+    // 同注册：令牌仅通过 HttpOnly Cookie 下发，JSON 响应不暴露凭据。
+    member_set_token_cookie(member_issue_token($member['id'], $member['username'], (int)($member['token_version'] ?? 0)));
+    member_result(1, '登录成功', 1, 200, array('member' => $member));
 }
 
 if ($action === 'logout') {
@@ -178,7 +183,7 @@ if ($action === 'my_links') {
     member_result(1, 'ok', 1, 200, array('list' => $links, 'total' => $total, 'page' => $page, 'per_page' => $per));
 }
 
-// 默认：返回当前登录用户 + CSRF token + 会员 JWT
+// 默认：返回当前登录用户 + CSRF token；会员 JWT 只写入 HttpOnly Cookie。
 $member = member_current($DB);
 if ($member) member_sync_session($DB, $member);
 // CSRF token 只在会话里没有时生成。此前每次默认请求都重新签发，而 app.js 仅在页面
@@ -189,13 +194,12 @@ if (empty($_SESSION['member_csrf'])) {
     $_SESSION['member_csrf'] = bin2hex(random_bytes(16));
 }
 $token = $member ? member_issue_token($member['id'], $member['username'], (int)($member['token_version'] ?? 0)) : '';
-// 同时写入 HttpOnly cookie：Go 后端 MemberAuth 在请求头缺失时会回退读取它，
-// 这样即使前端 token 未持久化（或页面刷新后），会员接口依然可用。
+// 写入 HttpOnly cookie（未登录时清除旧 Cookie）：Go 后端 MemberAuth 直接从 Cookie
+// 读取会员 JWT，前端不再需要也不应该接触令牌本身。
 member_set_token_cookie($token);
 member_result(1, 'ok', 1, 200, array(
     'member' => $member,
     'csrf' => $_SESSION['member_csrf'],
-    'token' => $token,
     // 「仅注册使用」开关状态随登录态下发：首页据此把建链表单切换为登录
     // 引导（体验层）；api.php 的 401 拦截是真正的后端兜底。
     'require_registration' => member_only_create_enabled(),
@@ -224,20 +228,4 @@ function member_result($code, $msg, $result, $status = 200, $data = null) {
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if (isset($DB)) $DB->close();
     exit();
-}
-
-// 同站点 HttpOnly cookie 承载会员 JWT（与 Go 侧 MemberAuth 的 cookie 名保持一致）。
-function member_set_token_cookie($token) {
-    if (headers_sent()) return;
-    $name = 'dwz_member_token';
-    // 这枚 cookie 单独就能证明会员身份（Go 侧会回退读它），等价于Bearer 凭据。
-    // nginx/CDN 终止 TLS 时 $_SERVER['HTTPS'] 是空的，只看它就等于在最常见的
-    // 反向代理部署下丢掉 Secure；SameSite=Lax 挡住跨站 POST 带上它（#35）。
-    $base = array('path' => '/', 'domain' => '', 'secure' => dwz_is_https(), 'httponly' => true, 'samesite' => 'Lax');
-    if ($token === '' || $token === null) {
-        setcookie($name, '', $base + array('expires' => time() - 3600));
-        unset($_COOKIE[$name]);
-        return;
-    }
-    setcookie($name, (string)$token, $base + array('expires' => 0));
 }

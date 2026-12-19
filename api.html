@@ -87,7 +87,7 @@
     <thead><tr><th>方案</th><th>载体</th><th>用于</th></tr></thead>
     <tbody>
       <tr><td><code>adminCookie</code></td><td>Cookie <code>dwz_admin_token</code>（或 <code>Authorization: Bearer &lt;access_token&gt;</code>）</td><td><code>/admin/api/*</code>。除 <code>/admin/api/auth/login</code>、<code>/admin/api/auth/refresh</code>、<code>/admin/api/domains/active</code> 外都需要；每个端点还标注所需权限点，例如 <code>short_urls.read</code>、<code>monitor.read</code></td></tr>
-      <tr><td><code>memberJWT</code></td><td>会员令牌（Cookie 或 <code>Authorization: Bearer</code>）</td><td><code>/member/api/*</code>。除 <code>/member/api/auth/*</code> 的四个密码重置/邮箱验证接口外都需要；写操作另有同源（Origin/Referer）校验</td></tr>
+      <tr><td><code>memberCookie</code> / <code>memberJWT</code></td><td>会员会话：<code>dwz_member_token</code> HttpOnly + SameSite=Lax Cookie（浏览器自动携带），或 <code>Authorization: Bearer &lt;JWT&gt;</code>（非浏览器 API 客户端）</td><td><code>/member/api/*</code>。除 <code>/member/api/auth/*</code> 的四个密码重置/邮箱验证接口外都需要；写操作另有同源（Origin/Referer）校验；<code>member.php</code> 登录/注册/会话响应 JSON 不返回 token</td></tr>
       <tr><td><code>apiKey</code></td><td>请求头 <code>X-API-Key: dwz_…</code>（兼容 <code>Authorization: Bearer</code>）</td><td><code>/public/api/*</code>。每个端点标明所需 scope：<code>short_urls.create</code> / <code>short_urls.batch</code> / <code>short_urls.read</code> / <code>short_urls.update</code> / <code>short_urls.delete</code>；<code>/public/api/report-status</code> 公开、无鉴权</td></tr>
     </tbody>
   </table>
@@ -525,7 +525,7 @@ Referrer-Policy: no-referrer</code></pre>
   </div>
 
   <h2>会员安全接口（两步验证与登录设备）</h2>
-  <p>以下接口位于 Go 后端 <code>/member/api/security/*</code>，需携带会员令牌（<code>X-Member-Token</code> / <code>Authorization: Bearer</code> 或 <code>dwz_member_token</code> Cookie）；开启两步验证后，<code>member.php</code> 登录与修改密码/邮箱/注销账号需额外提供 <code>totp_code</code>（6 位动态码）或 <code>recovery_code</code>（一次性恢复码）。机读规范见 <a href="./openapi.json"><code>openapi.json</code></a>。</p>
+  <p>以下接口位于 Go 后端 <code>/member/api/security/*</code>，需携带会员会话：会员中心浏览器由 <code>member.php</code> 写入的 HttpOnly + SameSite=Lax Cookie <code>dwz_member_token</code> 自动鉴权（令牌不写入 <code>sessionStorage</code>，登录/注册/会话 JSON 不返回 token）；非浏览器客户端可使用 <code>Authorization: Bearer &lt;JWT&gt;</code>。开启两步验证后，<code>member.php</code> 登录与修改密码/邮箱/注销账号需额外提供 <code>totp_code</code>（6 位动态码）或 <code>recovery_code</code>（一次性恢复码）。机读规范见 <a href="./openapi.json"><code>openapi.json</code></a>。</p>
   <div class="table-wrap">
 <table>
     <thead><tr><th>接口</th><th>说明</th></tr></thead>

@@ -3,6 +3,24 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.5.0 — 2026-12-19
+
+会员登录凭据彻底迁移到 HttpOnly + SameSite Cookie，JavaScript 不再接触会员 JWT（无数据库迁移）。
+
+### 安全
+- **会员 JWT 仅存 HttpOnly Cookie**：`member.php` 的注册、登录与默认会话响应不再在 JSON 中返回 `token` 字段，会员令牌只通过 `dwz_member_token`（`HttpOnly`、`SameSite=Lax`、`Path=/`，HTTPS 或 `X-Forwarded-Proto: https` 下带 `Secure`）下发；注册/登录成功即写入 Cookie，不再依赖后续默认 GET。`member_logout()` 统一清除该 Cookie，登出、修改密码、修改邮箱、注销账号都会让浏览器立即失去会员 API 凭证。
+- **前端零令牌存储**：`frontend/src/member/api.ts` 移除 `sessionStorage` 中的 `dwz_member_token` 以及 `X-Member-Token` 请求头注入（普通请求、CSV 导出、二维码 ZIP 导出一并对齐），所有会员端请求仅依赖同源 Cookie；`fetchSession()` 不再返回 token，退出登录时清空缓存的 CSRF token，避免登出后重新登录复用失效 CSRF。
+- **Go 鉴权与 CSRF 边界**：`MemberAuth` 的 Cookie 读取成为浏览器主通道（`X-Member-Token` / `Authorization: Bearer` 保留给非浏览器 API 客户端）；会员写接口由既有 `RequireSameSiteOrigin`（Origin/Referer 同源校验）+ `SameSite=Lax` 双重防护跨站请求。
+- **OpenAPI 与公共文档**：`openapi.json` 新增 `memberCookie` 安全方案并与 `memberJWT` 组成 OR 关系（浏览器 Cookie / API 客户端 Bearer），会员路由描述与 401/429 失败响应同步更新；`api.html` 鉴权表与会员安全接口说明同步。
+
+### 兼容性说明
+- `/member.php` 的注册、登录、默认会话 JSON 响应不再包含 `token`；第三方脚本如仍从 JSON 读取令牌，请改为携带会话 Cookie，或从登录响应的 `Set-Cookie: dwz_member_token=...` 提取后以 `Authorization: Bearer` 调用 `/member/api/*`。
+
+### 测试
+- Go 单测：新增 `TestMemberAuthReadsHttpOnlyCookie`（仅凭 Cookie 鉴权并校验跨语言 Cookie 名）与 `TestMemberAuthRejectsMissingOrEmptyCookie`（缺 Cookie / 空 Cookie fail-closed 401）。
+- 集成测试：`php_entry_test.py`、`member_security_test.py`、`f1_f4_test.py` 改为 CookieJar 驱动会员 API，断言响应 JSON 不含 `token`、Cookie 属性（HttpOnly / SameSite=Lax / Path=/ / 明文无 Secure）、登出及改密/改邮箱/注销后 Cookie 清除且旧令牌 401。
+- 浏览器 E2E 与回归：真实后端 E2E 断言 `sessionStorage` 无令牌、`document.cookie` 不可读、Cookie 为 HttpOnly + SameSite=Lax，退出后 Cookie 清除、重新登录后重新下发；浏览器回归 mock 不再返回 token 并新增 `sessionStorage` 无令牌断言。
+
 ## v1.4.0 — 2026-12-19
 
 界面响应式收口、首屏性能优化、邮件发送可靠性、Docker 自动备份与工程门禁补齐（无数据库迁移）。

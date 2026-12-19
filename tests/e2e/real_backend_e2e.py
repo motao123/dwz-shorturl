@@ -265,6 +265,16 @@ with sync_playwright() as p:
     mp.wait_for_load_state('networkidle')
     mp.wait_for_timeout(800)
     check('会员端: 注册成功并自动登录进入会员中心', '/member/login' not in mp.url, mp.url)
+    ss_token = mp.evaluate("sessionStorage.getItem('dwz_member_token')")
+    doc_cookie = mp.evaluate("document.cookie") or ''
+    member_cookie = next((c for c in mctx.cookies() if c['name'] == 'dwz_member_token'), {})
+    cookie_meta = {k: v for k, v in member_cookie.items() if k != 'value'}
+    check('会员端: 会员令牌仅存于 HttpOnly SameSite=Lax Cookie，不落入 JS 可读存储',
+          ss_token is None and 'dwz_member_token' not in doc_cookie
+          and member_cookie.get('httpOnly') is True
+          and str(member_cookie.get('sameSite', '')).lower() == 'lax'
+          and bool(member_cookie.get('value')),
+          f"cookie_meta={cookie_meta} ss_token={ss_token!r} doc_cookie={doc_cookie[:80]!r}")
     check('会员端: 概览页渲染 3 个指标卡', mp.locator('.summary-card').count() == 3, str(mp.locator('.summary-card').count()))
 
     member_target = f'https://example.com/e2e-member-{SUFFIX}'
@@ -307,12 +317,21 @@ with sync_playwright() as p:
     mp.locator('button', has_text='退出').first.click()
     mp.wait_for_url(re.compile(r'/member/login'), timeout=15000)
     mp.wait_for_timeout(300)
+    check('会员端: 退出后会员令牌 Cookie 已清除',
+          not any(c['name'] == 'dwz_member_token' for c in mctx.cookies()),
+          str([c['name'] for c in mctx.cookies()]))
     mp.fill('input[placeholder="用户名"]', username)
     mp.fill('input[placeholder="密码"]', password)
     mp.locator('button.submit').click()
     mp.wait_for_url(re.compile(r'/member/(?!login)'), timeout=20000)
     mp.wait_for_timeout(700)
     check('会员端: 退出后重新登录成功', '/member/login' not in mp.url, mp.url)
+    relogin_cookie = next((c for c in mctx.cookies() if c['name'] == 'dwz_member_token'), {})
+    ss_after_relogin = mp.evaluate("sessionStorage.getItem('dwz_member_token')")
+    check('会员端: 重新登录后再次持有 HttpOnly 会员 Cookie 且仍不写 sessionStorage',
+          relogin_cookie.get('httpOnly') is True and bool(relogin_cookie.get('value'))
+          and ss_after_relogin is None,
+          f"cookie_httpOnly={relogin_cookie.get('httpOnly')} ss={ss_after_relogin!r}")
 
     viol = sorted(set(mp.evaluate('window.__cspViolations || []')))
     check('CSP: 会员端真实页面无 style/script 违规', not viol, str(viol[:5]))
