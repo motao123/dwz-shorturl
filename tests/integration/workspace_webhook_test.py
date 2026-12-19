@@ -126,7 +126,7 @@ hook_id = (r.data() or {}).get("id") or 0
 check("在工作区 B 中创建 Webhook 成功", r.status == 200 and hook_id > 0 and (r.data() or {}).get("workspace_id") == ws_b, f"{r.status} {r.text()[:160]}")
 
 r = request("POST", "/admin/api/api-keys", jar=jar_admin, workspace=ws_b, body={
-    "name": "WS Key " + SUFFIX, "permissions": "short_urls.create", "rate_limit": 60
+    "name": "WS Key " + SUFFIX, "permissions": "[\"short_urls.create\"]", "rate_limit": 60
 })
 key_id = (r.data() or {}).get("id") or 0
 check("在工作区 B 中创建 API Key 成功", r.status == 200 and key_id > 0, f"{r.status} {r.text()[:160]}")
