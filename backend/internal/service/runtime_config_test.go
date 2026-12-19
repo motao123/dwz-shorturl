@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"dwz-admin/internal/config"
 	"dwz-admin/internal/model"
 )
 
@@ -195,5 +196,74 @@ func TestRuntimeConfig_MemberRateLimit(t *testing.T) {
 	rc = NewRuntimeConfig(&cfgRepoStub{rows: []model.SystemConfig{row(KeyMemberRateWindow, "999999")}}, nil)
 	if _, window := rc.MemberRateLimit(); window.Seconds() != defaultMemberRateWindow {
 		t.Fatalf("absurd window = %v, want default %ds", window, defaultMemberRateWindow)
+	}
+}
+
+func TestRuntimeConfig_SMTPFallsBackToStaticWhenCatalogEmpty(t *testing.T) {
+	static := config.SMTPConfig{Host: "env.example.com", Port: 465, SSL: true, User: "env@example.com", Password: "env-pass", From: "env@example.com"}
+	rc := NewRuntimeConfig(&cfgRepoStub{rows: []model.SystemConfig{
+		row(KeySMTPEnabled, "true"),
+		row(KeySMTPHost, ""),
+	}}, nil)
+	if got := rc.SMTP(static); got != static {
+		t.Fatalf("empty catalog host must keep static config, got %+v", got)
+	}
+}
+
+func TestRuntimeConfig_SMTPCatalogOverridesStatic(t *testing.T) {
+	static := config.SMTPConfig{Host: "old.example.com", Port: 25, User: "old", Password: "old", From: "old@example.com"}
+	rc := NewRuntimeConfig(&cfgRepoStub{rows: []model.SystemConfig{
+		row(KeySMTPEnabled, "true"),
+		row(KeySMTPHost, "smtp.exmail.qq.com"),
+		row(KeySMTPPort, "465"),
+		row(KeySMTPSSL, "true"),
+		row(KeySMTPUser, "info@endgo.top"),
+		row(KeySMTPPassword, "secret"),
+		row(KeySMTPFrom, ""),
+		row(KeySMTPFromName, "短网址"),
+	}}, nil)
+	got := rc.SMTP(static)
+	want := config.SMTPConfig{Host: "smtp.exmail.qq.com", Port: 465, SSL: true, User: "info@endgo.top", Password: "secret", From: "info@endgo.top", FromName: "短网址"}
+	if got != want {
+		t.Fatalf("SMTP() = %+v, want %+v", got, want)
+	}
+}
+
+func TestRuntimeConfig_SMTPDefaultsAndInvalidValues(t *testing.T) {
+	rc := NewRuntimeConfig(&cfgRepoStub{rows: []model.SystemConfig{
+		row(KeySMTPHost, "smtp.example.com"),
+		row(KeySMTPPort, "not-a-port"),
+		row(KeySMTPSSL, "not-a-bool"),
+		row(KeySMTPUser, "user@example.com"),
+		row(KeySMTPPassword, "pw"),
+	}}, nil)
+	got := rc.SMTP(config.SMTPConfig{})
+	if got.Port != 465 || !got.SSL || got.From != "user@example.com" || got.FromName != "短网址" {
+		t.Fatalf("defaults not applied: %+v", got)
+	}
+
+	rc = NewRuntimeConfig(&cfgRepoStub{rows: []model.SystemConfig{
+		row(KeySMTPHost, "smtp.example.com"),
+		row(KeySMTPPort, "587"),
+		row(KeySMTPSSL, "false"),
+		row(KeySMTPFrom, "sender@example.com"),
+		row(KeySMTPFromName, "自定义发件人"),
+	}}, nil)
+	got = rc.SMTP(config.SMTPConfig{})
+	if got.Port != 587 || got.SSL || got.From != "sender@example.com" || got.FromName != "自定义发件人" {
+		t.Fatalf("explicit values not honored: %+v", got)
+	}
+}
+
+func TestRuntimeConfig_SMTPDisabledSwitchWins(t *testing.T) {
+	static := config.SMTPConfig{Host: "env.example.com", User: "u", Password: "p"}
+	rc := NewRuntimeConfig(&cfgRepoStub{rows: []model.SystemConfig{
+		row(KeySMTPEnabled, "false"),
+		row(KeySMTPHost, "smtp.exmail.qq.com"),
+		row(KeySMTPUser, "info@endgo.top"),
+		row(KeySMTPPassword, "secret"),
+	}}, nil)
+	if got := rc.SMTP(static); got != (config.SMTPConfig{}) {
+		t.Fatalf("smtp.enabled=false must disable both catalog and static config, got %+v", got)
 	}
 }

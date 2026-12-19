@@ -43,6 +43,11 @@ export function getConfigHistory(limit = 50): Promise<ConfigHistoryItem[]> {
   return request.get<ConfigHistoryItem[]>('/configs/history', { params: { limit } })
 }
 
+/** 用当前生效的 SMTP 配置发送一封测试邮件（to 留空时发给发信邮箱） */
+export function sendTestMail(to = ''): Promise<{ sent: boolean; to: string }> {
+  return request.post<{ sent: boolean; to: string }>('/configs/mail/test', { to })
+}
+
 /** 将某个配置项回滚到指定历史记录的旧值 */
 export function rollbackConfig(historyId: number): Promise<{ config_key: string }> {
   return request.post<{ config_key: string }>(`/configs/history/${historyId}/rollback`)

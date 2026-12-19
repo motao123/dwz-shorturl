@@ -130,10 +130,6 @@ func main() {
 		}
 	}
 
-	// Initialize cron scheduler
-	emailSvc := service.NewEmailService(cfg.SMTP, zapLogger)
-	cronSvc := service.NewCronService(db, publicDB, zapLogger, emailSvc)
-
 	// Initialize repositories
 	userRepo := repository.NewUserRepo(db)
 	roleRepo := repository.NewRoleRepo(db)
@@ -151,6 +147,15 @@ func main() {
 	// and invalidated whenever the admin UI saves a config so a toggle takes effect
 	// at once instead of after the cache TTL.
 	runtimeCfg := service.NewRuntimeConfig(configRepo, zapLogger)
+
+	// Mail + cron resolve SMTP on every send through runtimeCfg: settings saved
+	// on the admin "系统配置" page take effect on the next send (or test send)
+	// without restarting containers, while SMTP_* env / config.yaml remains the
+	// fallback for installs that never configure mail in the UI.
+	emailSvc := service.NewEmailService(cfg.SMTP, zapLogger).WithConfigProvider(func() config.SMTPConfig {
+		return runtimeCfg.SMTP(cfg.SMTP)
+	})
+	cronSvc := service.NewCronService(db, publicDB, zapLogger, emailSvc)
 
 	// Initialize services
 	authSvc := service.NewAuthService(userRepo, roleRepo).WithSessionCheck(revocation.Checker())
@@ -231,7 +236,7 @@ func main() {
 		User:      handler.NewUserHandler(userSvc, auditSvc),
 		Role:      handler.NewRoleHandler(roleSvc, auditSvc),
 		Stats:     handler.NewStatsHandler(statsSvc),
-		Config:    handler.NewConfigHandler(configSvc, auditSvc),
+		Config:    handler.NewConfigHandler(configSvc, auditSvc).WithMail(emailSvc).WithLimiter(rateLimiter),
 		Audit:     handler.NewAuditHandler(auditSvc),
 		ApiKey:    handler.NewApiKeyHandler(apiKeySvc, auditSvc),
 		Redirect:  handler.NewRedirectHandler(shortUrlSvc, rdb, db, zapLogger, clickQueue),

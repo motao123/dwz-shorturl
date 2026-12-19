@@ -5,7 +5,7 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Refresh, Check, Operation, Clock, Search } from '@element-plus/icons-vue'
-import { getAllConfigs, batchUpdateConfigs, getConfigHistory, rollbackConfig, type ConfigItem, type ConfigHistoryItem } from '@/api/configs'
+import { getAllConfigs, batchUpdateConfigs, getConfigHistory, rollbackConfig, sendTestMail, type ConfigItem, type ConfigHistoryItem } from '@/api/configs'
 import { runTask } from '@/api/monitor'
 import CardSkeleton from '@/components/CardSkeleton.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
@@ -49,6 +49,14 @@ const CONFIG_LABELS: Record<string, string> = {
   'seo.bing_verify': 'Bing 站长验证',
   'seo.baidu_tongji_id': '百度统计 ID',
   'seo.ga_id': 'Google Analytics ID',
+  'smtp.enabled': '开启邮件推送',
+  'smtp.host': '邮件服务器地址',
+  'smtp.port': '邮件服务器端口',
+  'smtp.ssl': '使用 SSL 加密连接',
+  'smtp.user': '发信邮箱账号',
+  'smtp.password': '邮箱密码 / 授权码',
+  'smtp.from': '发件人邮箱地址',
+  'smtp.from_name': '发件人显示名称',
   'shorturl.allow_custom_code': '允许自定义短码',
   'shorturl.default_expire_days': '默认有效期',
   'shorturl.anon_rate_max': '匿名建链次数上限',
@@ -95,6 +103,14 @@ const CONFIG_DESCRIPTIONS: Record<string, string> = {
   'seo.bing_verify': 'Bing 站长平台提供的验证串，留空不显示',
   'seo.baidu_tongji_id': '百度统计的站点标识，留空不加载统计代码',
   'seo.ga_id': 'Google Analytics 的衡量 ID（如 G-XXXXXXX），留空不加载',
+  'smtp.enabled': '关闭后验证邮箱、找回密码、到期提醒与举报结果通知都会暂停发信',
+  'smtp.host': '企业邮箱或邮件服务的 SMTP 地址，例如 smtp.exmail.qq.com',
+  'smtp.port': 'SSL 加密通常填 465，STARTTLS 通常填 587',
+  'smtp.ssl': '465 端口请保持开启；587 端口可关闭，由系统自动协商 STARTTLS',
+  'smtp.user': '用于登录 SMTP 的完整邮箱地址，例如 info@example.com',
+  'smtp.password': '邮箱登录密码或客户端专用授权码，保存后不再明文显示',
+  'smtp.from': '收件人看到的发件邮箱，留空沿用发信邮箱账号',
+  'smtp.from_name': '收件人看到的发件人名称，例如「短网址」',
   'shorturl.allow_custom_code': '关闭后，所有自定义短码的请求都会被拒绝',
   'shorturl.default_expire_days': '新建短链未指定有效期时采用的默认值',
   'shorturl.anon_rate_max': '同一 IP 在统计窗口内可匿名创建的最大次数',
@@ -123,6 +139,7 @@ const CONFIG_DESCRIPTIONS: Record<string, string> = {
 const GROUP_LABELS: Record<string, string> = {
   site: '站点信息',
   seo: 'SEO 与分享',
+  smtp: '邮件推送',
   shorturl: '短链规则',
   batch: '批量生成',
   member: '会员与接口',
@@ -138,6 +155,7 @@ const GROUP_LABELS: Record<string, string> = {
 const GROUP_ORDER = [
   'site',
   'seo',
+  'smtp',
   'shorturl',
   'batch',
   'member',
@@ -159,6 +177,14 @@ const GROUP_ALIAS: Record<string, string> = {
 function groupOf(key: string): string {
   const prefix = key.includes('.') ? key.split('.')[0] : 'other'
   return GROUP_ALIAS[prefix] ?? (GROUP_LABELS[prefix] ? prefix : 'other')
+}
+
+/** 敏感配置项：后端只回显掩码，编辑框留空表示保持原值，只有填入新内容才视为修改 */
+const SECRET_KEYS = new Set(['smtp.password'])
+const SECRET_MASK = '******'
+
+function originValue(c: ConfigItem): string {
+  return SECRET_KEYS.has(c.config_key) && c.config_value === SECRET_MASK ? '' : c.config_value
 }
 
 /** 长文本配置项：用多行输入避免 SEO 描述/关键词在单行里截断 */
@@ -304,7 +330,7 @@ async function loadConfigs() {
     const res = await getAllConfigs()
     configs.value = Array.isArray(res) ? res : ((res as unknown as { list: ConfigItem[] })?.list ?? [])
     const buf: Record<string, string> = {}
-    for (const c of configs.value) buf[c.config_key] = c.config_value
+    for (const c of configs.value) buf[c.config_key] = originValue(c)
     edits.value = buf
     dirtyKeys.value = new Set()
     initialized.value = true
@@ -317,7 +343,8 @@ async function loadConfigs() {
 }
 
 function onEdit(key: string, value: string) {
-  const origin = configs.value.find((c) => c.config_key === key)?.config_value
+  const item = configs.value.find((c) => c.config_key === key)
+  const origin = item ? originValue(item) : ''
   const next = new Set(dirtyKeys.value)
   if (origin !== value) next.add(key)
   else next.delete(key)
@@ -381,10 +408,67 @@ async function handleSave() {
 
 function resetAll() {
   const buf: Record<string, string> = {}
-  for (const c of configs.value) buf[c.config_key] = c.config_value
+  for (const c of configs.value) buf[c.config_key] = originValue(c)
   edits.value = buf
   dirtyKeys.value = new Set()
   ElMessage.info('已放弃未保存的修改')
+}
+
+/* ---------------- 邮件推送状态与测试发信 ---------------- */
+const testMailTo = ref('')
+const sendingTestMail = ref(false)
+const testMailResult = ref<{ ok: boolean; text: string } | null>(null)
+
+const mailConfig = computed(() => {
+  const get = (key: string) => (configs.value.find((c) => c.config_key === key)?.config_value ?? '').trim()
+  const off = ['false', '0', 'off', 'no']
+  const enabled = !off.includes(get('smtp.enabled').toLowerCase())
+  const ssl = !off.includes((get('smtp.ssl') || 'true').toLowerCase())
+  const host = get('smtp.host')
+  const port = get('smtp.port') || '465'
+  const user = get('smtp.user')
+  const password = get('smtp.password')
+  const from = get('smtp.from') || user
+  return { enabled, ssl, host, port, user, from, configured: enabled && !!host && !!user && !!password }
+})
+
+const mailState = computed(() => {
+  const c = mailConfig.value
+  if (!c.host) {
+    return { tone: 'off', label: '未配置', detail: '填写下方「邮件推送」分组的服务器地址、发信邮箱与密码并保存后即可启用' }
+  }
+  if (!c.enabled) {
+    return { tone: 'off', label: '已停用', detail: `服务器 ${c.host}:${c.port} · 邮件推送开关已关闭` }
+  }
+  if (!c.configured) {
+    return { tone: 'warn', label: '配置不完整', detail: `服务器 ${c.host}:${c.port} · 请补全发信邮箱账号与密码` }
+  }
+  const tls = c.ssl ? 'SSL 加密' : '自动 STARTTLS'
+  return {
+    tone: 'on',
+    label: '已启用',
+    detail: `服务器 ${c.host}:${c.port} · ${tls} · 发信邮箱 ${c.user}${c.from && c.from !== c.user ? ` · 发件人 ${c.from}` : ''}`
+  }
+})
+
+const hasDirtyMail = computed(() => [...dirtyKeys.value].some((k) => k.startsWith('smtp.')))
+
+async function handleSendTestMail() {
+  const to = testMailTo.value.trim()
+  sendingTestMail.value = true
+  testMailResult.value = null
+  try {
+    const res = await sendTestMail(to)
+    const text = `测试邮件已发送至 ${res.to}，请查收收件箱（也请留意垃圾邮件箱）。`
+    testMailResult.value = { ok: true, text }
+    ElMessage.success('测试邮件已发送')
+  } catch (err) {
+    const text = err instanceof Error ? err.message : '测试邮件发送失败'
+    testMailResult.value = { ok: false, text }
+    ElMessage.error(text)
+  } finally {
+    sendingTestMail.value = false
+  }
 }
 
 /* ---------------- 变更历史与回滚 ---------------- */
@@ -471,6 +555,38 @@ onMounted(() => {
           </span>
         </div>
 
+        <!-- 邮件推送状态与测试发信：使用已保存的配置发送一封探测邮件 -->
+        <div class="mail-test-card app-card app-card--content" aria-label="邮件推送测试">
+          <div class="mail-test-card__info">
+            <div class="mail-test-card__title-row">
+              <h2 class="mail-test-card__title">邮件推送</h2>
+              <span class="mail-status" :class="`mail-status--${mailState.tone}`">{{ mailState.label }}</span>
+            </div>
+            <p class="mail-test-card__meta">{{ mailState.detail }}</p>
+            <p v-if="hasDirtyMail" class="mail-test-card__hint">邮件设置有未保存的修改，请先点击「保存更改」后再发送测试邮件。</p>
+          </div>
+          <div class="mail-test-card__form">
+            <el-input
+              v-model="testMailTo"
+              class="mail-test-card__input"
+              :placeholder="`收件邮箱（留空发给 ${mailConfig.from || '发信邮箱'}）`"
+              aria-label="测试邮件收件邮箱"
+              clearable
+            />
+            <el-button type="primary" plain :loading="sendingTestMail" :disabled="hasDirtyMail" @click="handleSendTestMail">
+              发送测试邮件
+            </el-button>
+          </div>
+          <p
+            v-if="testMailResult"
+            class="mail-test-card__result"
+            :class="`mail-test-card__result--${testMailResult.ok ? 'ok' : 'fail'}`"
+            role="status"
+          >
+            {{ testMailResult.text }}
+          </p>
+        </div>
+
         <!-- 首屏骨架：卡片占位与真实 .config-group 同尺寸，避免 CLS -->
         <div v-if="showSkeleton" class="config-groups">
           <CardSkeleton v-for="i in 3" :key="`sk-${i}`" class="config-group app-card" :lines="4" />
@@ -525,6 +641,18 @@ onMounted(() => {
                       />
                       <span class="config-switch__text">{{ isEnabled(edits[item.config_key]) ? '已开启' : '已关闭' }}</span>
                     </div>
+                  </template>
+                  <template v-else-if="SECRET_KEYS.has(item.config_key)">
+                    <el-input
+                      :id="`cfg-field-${gi}-${idx}`"
+                      v-model="edits[item.config_key]"
+                      type="password"
+                      show-password
+                      autocomplete="new-password"
+                      :placeholder="item.config_value === SECRET_MASK ? '已保存，留空表示不修改；如需更换请填写新密码' : '填写邮箱密码或客户端授权码'"
+                      :aria-label="`${labelOf(item)} 设置值`"
+                      @input="(v: string) => onEdit(item.config_key, v)"
+                    />
                   </template>
                   <template v-else-if="item.value_type === 'json'">
                     <el-input
@@ -687,6 +815,110 @@ onMounted(() => {
   gap: 12px;
   margin-bottom: 14px;
   flex-wrap: wrap;
+}
+
+/* ---------------- 邮件推送状态与测试发信 ---------------- */
+.mail-test-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-bottom: 14px;
+}
+
+.mail-test-card__info {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.mail-test-card__title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mail-test-card__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--dwz-text);
+}
+
+.mail-status {
+  padding: 1px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.mail-status--on {
+  background: var(--dwz-good-soft);
+  color: var(--dwz-good);
+  border-color: color-mix(in srgb, var(--dwz-good) 22%, transparent);
+}
+
+.mail-status--warn {
+  background: var(--dwz-warn-soft);
+  color: var(--dwz-warn);
+  border-color: var(--dwz-warn-line);
+}
+
+.mail-status--off {
+  background: var(--dwz-surface-2);
+  color: var(--dwz-text-dim-strong);
+  border-color: var(--dwz-line);
+}
+
+.mail-test-card__meta {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--dwz-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.mail-test-card__hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--dwz-warn);
+}
+
+.mail-test-card__form {
+  display: flex;
+  flex: 1 1 340px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mail-test-card__input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.mail-test-card__result {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mail-test-card__result--ok {
+  background: var(--dwz-good-soft);
+  color: var(--dwz-good);
+}
+
+.mail-test-card__result--fail {
+  background: var(--dwz-bad-soft);
+  color: var(--dwz-bad);
 }
 
 .config-search {
@@ -958,6 +1190,14 @@ onMounted(() => {
 }
 
 @media (max-width: 640px) {
+  .mail-test-card {
+    padding: 14px;
+  }
+
+  .mail-test-card__form {
+    flex-basis: 100%;
+  }
+
   .config-group__head,
   .config-row {
     padding-left: 14px;

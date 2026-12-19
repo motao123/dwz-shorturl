@@ -81,7 +81,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.7.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.8.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -97,10 +97,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.7.0
+  --url=https://s.example.com --tag=v1.8.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.7.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.8.0`。
 
 **等价手动步骤：**
 
@@ -112,7 +112,7 @@ docker compose -f docker-compose.deploy.yml logs init
 
 - 默认镜像标签为 `latest`；用 `--tag=vX.Y.Z` 或 `DWZ_IMAGE_TAG=vX.Y.Z` 固定版本，`DWZ_IMAGE_PREFIX` 可覆盖镜像仓库前缀。
 - 入口：`/admin/`（账号为 `.env` 的 `ADMIN_USERNAME` / `ADMIN_PASSWORD`）、`/member/`、健康检查 `/health`。
-- 配置邮件：在 `.env` 补 `SMTP_HOST` 等 `SMTP_*` 后执行 `docker compose -f docker-compose.deploy.yml up -d --force-recreate init backend frontend`；未配置 SMTP 时注册验证与找回密码邮件不可用，可在管理后台手动验证会员邮箱应急。
+- 配置邮件（推荐）：登录管理后台进入 **系统配置 → 邮件推送**，填写 SMTP 服务器、端口、SSL、发信邮箱与密码/授权码并保存，随后点击顶部「发送测试邮件」验证；保存即生效，无需重启容器。也可继续用 `.env` 的 `SMTP_*` 环境变量（后台配置优先于环境变量）。邮件服务用于会员邮箱验证、找回密码、短链到期提醒与举报处理结果通知；未配置时可临时在管理后台手动验证会员邮箱应急。
 - 忘记管理员密码：`.env` 设 `RESET_ADMIN_PASSWORD=1`，执行上面的 `--force-recreate` 命令，完成后改回 `0`。
 - 已有独立管理库和公共库：使用 `deploy/docker-compose.yml`（`cp deploy/.env.example deploy/.env` 后 `docker compose -f deploy/docker-compose.yml up -d`）；该模板不含自动初始化容器，需准备两库并执行下方迁移。
 

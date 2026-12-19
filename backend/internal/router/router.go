@@ -302,6 +302,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				configs.GET("/history", middleware.RequirePermission("configs", "read"), h.Config.ListHistory)
 				configs.POST("/history/:id/rollback", middleware.RequirePermission("configs", "update"), h.Config.RollbackHistory)
 				configs.PUT("", middleware.RequirePermission("configs", "update"), h.Config.BatchUpdate)
+				// 测试发信：用当前生效的 SMTP 配置发一封探测邮件，仅授予可改配置的角色。
+				configs.POST("/mail/test", middleware.RequirePermission("configs", "update"), h.Config.SendTestMail)
 			}
 
 			// Audit Logs
