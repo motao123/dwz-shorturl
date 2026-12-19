@@ -180,7 +180,7 @@ $yaml = "server:\n"
 // 备份目录（Docker 一键部署由 backup 服务写入 /backups 共享卷，backend 只读挂载）；
 // 留空则不写该段，后端回落默认路径（/www/server/dwz-admin/backups）。
 if ($backupDir !== '') {
-    $yaml .= "backup://n"
+    $yaml .= "backup:\n"
         . "  dir: " . yamlQuote($backupDir) . "\n"
         . "  drill_status_file: " . yamlQuote(rtrim($backupDir, '/') . '/restore_drill.json') . "\n"
         . "  max_age_hours: 48\n"
