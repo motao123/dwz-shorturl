@@ -210,9 +210,20 @@ function closePalette() {
   paletteRemote.value = null
   paletteLoading.value = false
 }
+// 同页仅查询参数变化时（例如已在短链列表，再用命令面板/通知中心带筛选跳转），
+// Vue Router 会复用列表组件实例，而列表页的「URL → 筛选」还原只在挂载时执行。
+// 此时整页跳转到解析后的地址，确保 URL 上的关键词 / 健康状态立即作用到列表。
+function navigateAdmin(path: string) {
+  const target = router.resolve(path)
+  if (target.path === router.currentRoute.value.path) {
+    window.location.assign(target.href)
+    return
+  }
+  router.push(target)
+}
 function goFromPalette(path: string) {
   closePalette()
-  router.push(path)
+  navigateAdmin(path)
 }
 
 // 通知中心（P1-6）：聚合违规审核 / 证书 / Webhook / 会员 / 失效短链 / 邮件失败，
@@ -262,7 +273,7 @@ function markAllNotificationsRead() {
 function openNotification(n: NotificationItem) {
   persistSeen(Array.from(new Set([...seenSignatures.value, notifSignature(n)])))
   notifOpen.value = false
-  router.push(n.link)
+  navigateAdmin(n.link)
 }
 // 移动端抽屉式侧栏：选中菜单后自动收起，避免遮住内容区
 function handleMenuSelect() {

@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.10.0',
+    'update_tag': 'v1.10.1',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -762,6 +762,20 @@ with sync_playwright() as p:
           '/admin/short-urls' in page.url and 'keyword=abc123' in page.url
           and page.locator('input[placeholder="搜索短码 / URL / 标题"]').input_value() == 'abc123',
           page.url)
+    # 同页再次带筛选跳转（SPA 复用组件）也必须让地址栏筛选真正生效
+    page.goto(BASE + '/admin/short-urls?keyword=oldterm', wait_until='networkidle')
+    page.wait_for_timeout(600)
+    check('管理台-短链管理: 地址栏关键词直接还原', page.locator('input[placeholder="搜索短码 / URL / 标题"]').input_value() == 'oldterm',
+          page.locator('input[placeholder="搜索短码 / URL / 标题"]').input_value())
+    page.keyboard.press('Control+k')
+    page.wait_for_timeout(300)
+    page.fill('.palette__search input', 'abc')
+    page.wait_for_timeout(800)
+    page.locator('.palette__remote').first.click()
+    page.wait_for_timeout(1300)
+    check('管理台-命令面板: 同页带筛选跳转后关键词立即生效',
+          'keyword=abc123' in page.url and page.locator('input[placeholder="搜索短码 / URL / 标题"]').input_value() == 'abc123',
+          f"{page.url} kw={page.locator('input[placeholder="搜索短码 / URL / 标题"]').input_value()}")
 
     # audit logs anomalies + export
     page.goto(BASE + '/admin/audit-logs', wait_until='networkidle')
@@ -833,7 +847,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.10.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.10.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -853,7 +867,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.10.0'
+    state['update_tag'] = 'v1.10.1'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
