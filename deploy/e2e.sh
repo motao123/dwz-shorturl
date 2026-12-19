@@ -82,7 +82,12 @@ SMTP_SSL=true
 EOF
 
 echo "== E2E: building isolated stack (project=$PROJECT, port=$PORT) =="
-dc up -d --build >/dev/null
+if ! dc up -d --build >/dev/null; then
+  echo "== E2E: compose up 失败，输出 init 容器日志 ==" >&2
+  dc ps -a >&2 || true
+  dc logs init >&2 || true
+  exit 1
+fi
 
 echo "== E2E: waiting for init =="
 for i in $(seq 1 120); do
