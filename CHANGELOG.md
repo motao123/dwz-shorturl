@@ -3,6 +3,11 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.9.1 — 2026-12-19
+
+- **修复恢复演练的线上库隔离缺陷**：Compose `backup` 服务使用 `mysqldump --databases`，dump 头部自带 `CREATE DATABASE` / `USE \`线上库\``；此前 `deploy/restore.sh --check` 把这些语句直接导入临时库，会被 `USE` 切回线上库，使演练变成真实覆盖。现在导入临时库前会剥离库级语句，由 `mysql -D <临时库>` 决定落点，确保演练全程不触碰线上库。
+- **回归防护**：`deploy/e2e_restore_drill.sh` 新增带 `USE` 指令的 `--databases` 格式 dump 演练，断言退出成功且线上库未出现 marker 表；预览环境实测加密备份演练通过，演练前后 SMTP 配置与邮件投递记录保持不变。
+
 ## v1.9.0 — 2026-12-19
 
 **P0 可靠性、可观测与安全底座（无破坏性接口变更）**
