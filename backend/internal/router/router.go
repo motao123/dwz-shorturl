@@ -38,6 +38,9 @@ type Handlers struct {
 }
 
 func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig) {
+	// 高风险操作二次验证（security.admin_step_up）：策略关闭时直接放行，
+	// 开启后敏感路由要求携带动态口令换取的短期凭据（X-Admin-Step-Up）。
+	stepUp := middleware.AdminStepUp(func() bool { return runtimeCfg != nil && runtimeCfg.AdminStepUp() })
 	// Global middleware
 	engine.Use(middleware.RequestID())
 	engine.Use(middleware.CORS(cfg))
@@ -213,6 +216,17 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			// Auth
 			auth.POST("/auth/logout", h.Auth.Logout)
 			auth.GET("/auth/me", h.Auth.GetMe)
+			// 高风险操作二次验证：用当前动态口令换取 10 分钟有效的凭据。
+			auth.POST("/auth/step-up", h.Auth.StepUp)
+			// 登录设备管理（当前账号）
+			auth.GET("/auth/sessions", h.Auth.ListSessions)
+			auth.POST("/auth/sessions/revoke-others", h.Auth.RevokeOtherSessions)
+			auth.DELETE("/auth/sessions/:id", h.Auth.RevokeSession)
+			// 自助两步验证（当前账号）
+			auth.GET("/auth/totp", h.Auth.TotpStatus)
+			auth.POST("/auth/totp/provision", h.Auth.ProvisionTotp)
+			auth.POST("/auth/totp/enable", h.Auth.EnableTotp)
+			auth.DELETE("/auth/totp", h.Auth.DisableTotp)
 
 			// Short URLs
 			shortUrls := auth.Group("/short-urls")
@@ -226,10 +240,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				shortUrls.POST("", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.Create)
 				shortUrls.POST("/batch-create", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.BatchCreate)
 				shortUrls.POST("/import", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.Import)
-				shortUrls.POST("/batch-delete", middleware.RequirePermission("short_urls", "delete"), h.ShortUrl.BatchDelete)
-				shortUrls.POST("/batch-update", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.BatchUpdate)
+				shortUrls.POST("/batch-delete", middleware.RequirePermission("short_urls", "delete"), stepUp, h.ShortUrl.BatchDelete)
+				shortUrls.POST("/batch-update", middleware.RequirePermission("short_urls", "update"), stepUp, h.ShortUrl.BatchUpdate)
 				shortUrls.PUT("/:id", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.Update)
-				shortUrls.DELETE("/:id", middleware.RequirePermission("short_urls", "delete"), h.ShortUrl.Delete)
+				shortUrls.DELETE("/:id", middleware.RequirePermission("short_urls", "delete"), stepUp, h.ShortUrl.Delete)
 				shortUrls.POST("/:id/restore", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.Restore)
 			}
 
@@ -240,9 +254,9 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				domains.GET("/:id", middleware.RequirePermission("domains", "read"), h.Domain.GetByID)
 				domains.POST("", middleware.RequirePermission("domains", "create"), h.Domain.Create)
 				domains.PUT("/:id", middleware.RequirePermission("domains", "update"), h.Domain.Update)
-				domains.DELETE("/:id", middleware.RequirePermission("domains", "delete"), h.Domain.Delete)
+				domains.DELETE("/:id", middleware.RequirePermission("domains", "delete"), stepUp, h.Domain.Delete)
 				domains.POST("/:id/check", middleware.RequirePermission("domains", "update"), h.Domain.Check)
-				domains.PUT("/batch-status", middleware.RequirePermission("domains", "update"), h.Domain.BatchStatus)
+				domains.PUT("/batch-status", middleware.RequirePermission("domains", "update"), stepUp, h.Domain.BatchStatus)
 			}
 
 			// Stats
@@ -283,31 +297,35 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			{
 				users.GET("", middleware.RequirePermission("users", "read"), h.User.List)
 				users.GET("/:id", middleware.RequirePermission("users", "read"), h.User.GetByID)
-				users.POST("", middleware.RequirePermission("users", "create"), h.User.Create)
-				users.PUT("/:id", middleware.RequirePermission("users", "update"), h.User.Update)
-				users.PUT("/:id/password", middleware.RequirePermission("users", "update"), h.User.ResetPassword)
-				users.PUT("/:id/roles", middleware.RequirePermission("users", "assign_roles"), h.User.AssignRoles)
-				users.DELETE("/:id", middleware.RequirePermission("users", "delete"), h.User.Delete)
+				users.POST("", middleware.RequirePermission("users", "create"), stepUp, h.User.Create)
+				users.PUT("/:id", middleware.RequirePermission("users", "update"), stepUp, h.User.Update)
+				users.PUT("/:id/password", middleware.RequirePermission("users", "update"), stepUp, h.User.ResetPassword)
+				users.PUT("/:id/roles", middleware.RequirePermission("users", "assign_roles"), stepUp, h.User.AssignRoles)
+				users.DELETE("/:id", middleware.RequirePermission("users", "delete"), stepUp, h.User.Delete)
 				// 2FA (TOTP) management
 				users.GET("/:id/totp", middleware.RequirePermission("users", "read"), h.User.TotpStatus)
 				users.POST("/:id/totp/provision", middleware.RequirePermission("users", "update"), h.User.ProvisionTotp)
-				users.POST("/:id/totp/enable", middleware.RequirePermission("users", "update"), h.User.EnableTotp)
-				users.DELETE("/:id/totp", middleware.RequirePermission("users", "update"), h.User.DisableTotp)
+				users.POST("/:id/totp/enable", middleware.RequirePermission("users", "update"), stepUp, h.User.EnableTotp)
+				users.DELETE("/:id/totp", middleware.RequirePermission("users", "update"), stepUp, h.User.DisableTotp)
+				// 登录设备管理（其他管理员）
+				users.GET("/:id/sessions", middleware.RequirePermission("users", "read"), h.User.ListSessions)
+				users.DELETE("/:id/sessions", middleware.RequirePermission("users", "update"), stepUp, h.User.RevokeAllSessions)
+				users.DELETE("/:id/sessions/:sid", middleware.RequirePermission("users", "update"), stepUp, h.User.RevokeSession)
 			}
 
 			// Public members (registered users on the PHP frontend).
 			members := auth.Group("/members")
 			{
 				members.GET("", middleware.RequirePermission("members", "read"), h.Member.List)
-				members.PUT("/:id/status", middleware.RequirePermission("members", "update"), h.Member.UpdateStatus)
-				members.PUT("/:id/verify-email", middleware.RequirePermission("members", "update"), h.Member.VerifyEmail)
-				members.PUT("/:id/password", middleware.RequirePermission("members", "update"), h.Member.ResetPassword)
-				members.DELETE("/:id", middleware.RequirePermission("members", "delete"), h.Member.Delete)
+				members.PUT("/:id/status", middleware.RequirePermission("members", "update"), stepUp, h.Member.UpdateStatus)
+				members.PUT("/:id/verify-email", middleware.RequirePermission("members", "update"), stepUp, h.Member.VerifyEmail)
+				members.PUT("/:id/password", middleware.RequirePermission("members", "update"), stepUp, h.Member.ResetPassword)
+				members.DELETE("/:id", middleware.RequirePermission("members", "delete"), stepUp, h.Member.Delete)
 				// Member login sessions / force logout and 2FA reset.
 				members.GET("/:id/sessions", middleware.RequirePermission("members", "read"), h.MemberSecurity.AdminListSessions)
-				members.DELETE("/:id/sessions", middleware.RequirePermission("members", "update"), h.MemberSecurity.AdminRevokeAllSessions)
-				members.DELETE("/:id/sessions/:sid", middleware.RequirePermission("members", "update"), h.MemberSecurity.AdminRevokeSession)
-				members.POST("/:id/totp/reset", middleware.RequirePermission("members", "update"), h.MemberSecurity.AdminResetTotp)
+				members.DELETE("/:id/sessions", middleware.RequirePermission("members", "update"), stepUp, h.MemberSecurity.AdminRevokeAllSessions)
+				members.DELETE("/:id/sessions/:sid", middleware.RequirePermission("members", "update"), stepUp, h.MemberSecurity.AdminRevokeSession)
+				members.POST("/:id/totp/reset", middleware.RequirePermission("members", "update"), stepUp, h.MemberSecurity.AdminResetTotp)
 			}
 
 			// Violation reviews (blocked URLs awaiting moderation).
@@ -315,24 +333,24 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			{
 				violations.GET("", middleware.RequirePermission("violations", "read"), h.Violation.List)
 				violations.POST("/batch-review", middleware.RequirePermission("violations", "update"), h.Violation.BatchReview)
-				violations.POST("/batch-delete", middleware.RequirePermission("violations", "delete"), h.Violation.BatchDelete)
+				violations.POST("/batch-delete", middleware.RequirePermission("violations", "delete"), stepUp, h.Violation.BatchDelete)
 				violations.PUT("/:id/review", middleware.RequirePermission("violations", "update"), h.Violation.MarkReviewed)
 				// P2-2: reporter-facing outcome of a report (removed / dismissed /
 				// need_info) plus the optional notification email.
 				violations.PUT("/:id/feedback", middleware.RequirePermission("violations", "update"), h.Violation.SetFeedback)
 				violations.GET("/notification-status", middleware.RequirePermission("violations", "read"), h.Violation.NotificationStatus)
-				violations.DELETE("/:id", middleware.RequirePermission("violations", "delete"), h.Violation.Delete)
+				violations.DELETE("/:id", middleware.RequirePermission("violations", "delete"), stepUp, h.Violation.Delete)
 			}
 
 			// Roles
 			roles := auth.Group("/roles")
 			{
 				roles.GET("", middleware.RequirePermission("roles", "read"), h.Role.List)
-				roles.POST("", middleware.RequirePermission("roles", "create"), h.Role.Create)
-				roles.PUT("/:id", middleware.RequirePermission("roles", "update"), h.Role.Update)
-				roles.PUT("/:id/permissions", middleware.RequirePermission("roles", "update"), h.Role.SetPermissions)
+				roles.POST("", middleware.RequirePermission("roles", "create"), stepUp, h.Role.Create)
+				roles.PUT("/:id", middleware.RequirePermission("roles", "update"), stepUp, h.Role.Update)
+				roles.PUT("/:id/permissions", middleware.RequirePermission("roles", "update"), stepUp, h.Role.SetPermissions)
 				roles.GET("/:id/permissions", middleware.RequirePermission("roles", "read"), h.Role.GetPermissions)
-				roles.DELETE("/:id", middleware.RequirePermission("roles", "delete"), h.Role.Delete)
+				roles.DELETE("/:id", middleware.RequirePermission("roles", "delete"), stepUp, h.Role.Delete)
 			}
 
 			// Permissions
@@ -343,10 +361,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			{
 				configs.GET("", middleware.RequirePermission("configs", "read"), h.Config.GetAll)
 				configs.GET("/history", middleware.RequirePermission("configs", "read"), h.Config.ListHistory)
-				configs.POST("/history/:id/rollback", middleware.RequirePermission("configs", "update"), h.Config.RollbackHistory)
-				configs.PUT("", middleware.RequirePermission("configs", "update"), h.Config.BatchUpdate)
+				configs.POST("/history/:id/rollback", middleware.RequirePermission("configs", "update"), stepUp, h.Config.RollbackHistory)
+				configs.PUT("", middleware.RequirePermission("configs", "update"), stepUp, h.Config.BatchUpdate)
 				// 测试发信：用当前生效的 SMTP 配置发一封探测邮件，仅授予可改配置的角色。
-				configs.POST("/mail/test", middleware.RequirePermission("configs", "update"), h.Config.SendTestMail)
+				configs.POST("/mail/test", middleware.RequirePermission("configs", "update"), stepUp, h.Config.SendTestMail)
 			}
 
 			// Audit Logs
@@ -362,10 +380,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			apiKeys := auth.Group("/api-keys")
 			{
 				apiKeys.GET("", middleware.RequirePermission("api_keys", "read"), h.ApiKey.List)
-				apiKeys.POST("", middleware.RequirePermission("api_keys", "create"), h.ApiKey.Create)
-				apiKeys.DELETE("/:id", middleware.RequirePermission("api_keys", "revoke"), h.ApiKey.Revoke)
-				apiKeys.POST("/:id/rotate", middleware.RequirePermission("api_keys", "update"), h.ApiKey.Rotate)
-				apiKeys.PUT("/:id/ips", middleware.RequirePermission("api_keys", "update"), h.ApiKey.UpdateIPs)
+				apiKeys.POST("", middleware.RequirePermission("api_keys", "create"), stepUp, h.ApiKey.Create)
+				apiKeys.DELETE("/:id", middleware.RequirePermission("api_keys", "revoke"), stepUp, h.ApiKey.Revoke)
+				apiKeys.POST("/:id/rotate", middleware.RequirePermission("api_keys", "update"), stepUp, h.ApiKey.Rotate)
+				apiKeys.PUT("/:id/ips", middleware.RequirePermission("api_keys", "update"), stepUp, h.ApiKey.UpdateIPs)
 				apiKeys.GET("/:id/stats", middleware.RequirePermission("api_keys", "read"), h.ApiKey.GetStats)
 			}
 
@@ -373,12 +391,12 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			webhooks := auth.Group("/webhooks")
 			{
 				webhooks.GET("", middleware.RequirePermission("webhooks", "read"), h.Webhook.List)
-				webhooks.POST("", middleware.RequirePermission("webhooks", "create"), h.Webhook.Create)
-				webhooks.DELETE("/:id", middleware.RequirePermission("webhooks", "revoke"), h.Webhook.Delete)
+				webhooks.POST("", middleware.RequirePermission("webhooks", "create"), stepUp, h.Webhook.Create)
+				webhooks.DELETE("/:id", middleware.RequirePermission("webhooks", "revoke"), stepUp, h.Webhook.Delete)
 				webhooks.POST("/:id/ping", middleware.RequirePermission("webhooks", "update"), h.Webhook.TestPing)
 				webhooks.GET("/deliveries", middleware.RequirePermission("webhooks", "read"), h.Webhook.ListDeliveries)
 				webhooks.POST("/deliveries/:id/retry", middleware.RequirePermission("webhooks", "update"), h.Webhook.RetryDelivery)
-				webhooks.POST("/:id/rotate-secret", middleware.RequirePermission("webhooks", "update"), h.Webhook.RotateSecret)
+				webhooks.POST("/:id/rotate-secret", middleware.RequirePermission("webhooks", "update"), stepUp, h.Webhook.RotateSecret)
 			}
 		}
 	}

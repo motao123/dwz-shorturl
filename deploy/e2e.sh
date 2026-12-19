@@ -124,6 +124,12 @@ BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
   python3 tests/integration/member_security_test.py
 
+# 管理端账号安全：登录设备、自助两步验证、高风险操作二次验证（428 → step-up）。
+echo "== E2E: 重置隔离栈限流额度（管理员安全套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/admin_security_test.py
+
 # P3-4：真实后端栈的浏览器端到端测试（Playwright）。
 # 跑在真实 nginx + PHP + Go + MySQL + Redis 上：管理台登录建链并跟一次 302、
 # 会员注册登录建链看概览、举报提交与查询、以及收紧后的 CSP 下零控制台错误。

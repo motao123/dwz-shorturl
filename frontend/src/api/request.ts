@@ -4,6 +4,7 @@ import axios, {
   type AxiosRequestConfig,
   type InternalAxiosRequestConfig
 } from 'axios'
+import { ensureStepUpToken, getStepUpToken } from './stepUp'
 
 /** 后端统一响应包裹 */
 export interface ApiEnvelope<T = unknown> {
@@ -33,6 +34,20 @@ const service: AxiosInstance = axios.create({
   baseURL: '/admin/api',
   timeout: 15000,
   withCredentials: true
+})
+
+// 已通过二次验证时，后续敏感请求自动带上短期凭据（仅内存，刷新/退出即失效）。
+service.interceptors.request.use((config) => {
+  const token = getStepUpToken()
+  if (token) {
+    const headers = config.headers as unknown as { set?: (k: string, v: string) => void }
+    if (typeof headers?.set === 'function') {
+      headers.set('X-Admin-Step-Up', token)
+    } else {
+      config.headers = { ...(config.headers as Record<string, string>), 'X-Admin-Step-Up': token } as never
+    }
+  }
+  return config
 })
 
 /* ---------------- 响应拦截器 ---------------- */
@@ -114,9 +129,32 @@ service.interceptors.response.use(
     return body as never
   },
   async (error: AxiosError<ApiEnvelope>) => {
-    const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined
+    const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean; _stepUpRetried?: boolean }) | undefined
     const status = error.response?.status
     const msg = error.response?.data?.msg
+
+    // 428：高风险操作需要动态口令二次验证。弹出输入框换取短期凭据后自动重放一次原请求；
+    // 多个并发请求同时触发时共享同一个弹窗（ensureStepUpToken 单飞）。
+    const stepUpFlag = (error.response?.data?.data as { step_up_required?: boolean } | undefined)?.step_up_required
+    if (status === 428 && stepUpFlag && original && !original._stepUpRetried) {
+      original._stepUpRetried = true
+      try {
+        const token = await ensureStepUpToken()
+        const headers = original.headers as unknown as { set?: (k: string, v: string) => void }
+        if (typeof headers?.set === 'function') {
+          headers.set('X-Admin-Step-Up', token)
+        } else {
+          original.headers = { ...(original.headers as Record<string, string>), 'X-Admin-Step-Up': token } as never
+        }
+        return service(original)
+      } catch (stepErr) {
+        const finalMsg = stepErr instanceof Error ? stepErr.message : '已取消二次验证'
+        const err = new Error(finalMsg) as Error & { status?: number; stepUpCancelled?: boolean }
+        err.status = status
+        err.stepUpCancelled = true
+        return Promise.reject(err)
+      }
+    }
 
     // 401：尝试静默续期并重放一次。凭证在 Cookie 里，不需要前端持有任何 token。
     if (

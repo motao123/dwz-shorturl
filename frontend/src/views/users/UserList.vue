@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Search, Plus, EditPen, Delete, RefreshLeft, Lock } from '@element-plus/icons-vue'
+import { Search, Plus, EditPen, Delete, RefreshLeft, Lock, Monitor } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import QRCode from 'qrcode'
 import {
@@ -17,8 +17,12 @@ import {
   provisionTotp,
   enableTotp,
   disableTotp,
+  listUserSessions,
+  revokeUserSession,
+  revokeAllUserSessions,
   type AdminUser,
-  type UserPayload
+  type UserPayload,
+  type UserSession
 } from '@/api/users'
 import { listRoles, type Role } from '@/api/roles'
 import { USER_STATUS } from '@/utils/constants'
@@ -132,6 +136,72 @@ async function handleDisableTotp() {
     void loadData()
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '关闭失败')
+  }
+}
+
+/* ---------------- 登录设备（会话） ---------------- */
+
+const sessionsVisible = ref(false)
+const sessionsUser = ref<AdminUser | null>(null)
+const sessionsLoading = ref(false)
+const userSessions = ref<UserSession[]>([])
+
+async function loadUserSessions() {
+  if (!sessionsUser.value) return
+  sessionsLoading.value = true
+  try {
+    userSessions.value = await listUserSessions(sessionsUser.value.id)
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '加载登录设备失败')
+  } finally {
+    sessionsLoading.value = false
+  }
+}
+
+function openSessions(row: AdminUser) {
+  sessionsUser.value = row
+  userSessions.value = []
+  sessionsVisible.value = true
+  void loadUserSessions()
+}
+
+async function handleRevokeUserSession(row: UserSession) {
+  if (!sessionsUser.value) return
+  try {
+    await confirmDanger(
+      `确定强制退出「${sessionsUser.value.username}」在设备「${row.device || '未知设备'}」（${row.ip || '—'}）上的登录吗？该设备需重新登录。`,
+      '强制下线设备',
+      { confirmButtonText: '强制下线' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await revokeUserSession(sessionsUser.value.id, row.id)
+    ElMessage.success('该设备已强制下线')
+    await loadUserSessions()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '强制下线失败')
+  }
+}
+
+async function handleRevokeAllUserSessions() {
+  if (!sessionsUser.value) return
+  try {
+    await confirmDanger(
+      `确定强制退出「${sessionsUser.value.username}」的所有登录设备吗？该用户的全部登录状态将立即失效，需要重新登录。`,
+      '强制下线全部设备',
+      { confirmButtonText: '全部下线' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await revokeAllUserSessions(sessionsUser.value.id)
+    ElMessage.success(res.revoked > 0 ? `已强制下线 ${res.revoked} 台设备` : '该用户当前没有活跃设备')
+    await loadUserSessions()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '操作失败')
   }
 }
 
@@ -426,6 +496,11 @@ onMounted(() => {
                     <el-icon :size="13"><Lock /></el-icon>
                   </button>
                 </el-tooltip>
+                <el-tooltip content="登录设备" placement="top">
+                  <button class="mini-btn" aria-label="查看登录设备" @click="openSessions(row as AdminUser)">
+                    <el-icon :size="13"><Monitor /></el-icon>
+                  </button>
+                </el-tooltip>
                 <el-tooltip content="删除" placement="top">
                   <button class="mini-btn mini-btn--danger" aria-label="删除用户" @click="handleRemove(row as AdminUser)">
                     <el-icon :size="13"><Delete /></el-icon>
@@ -478,6 +553,7 @@ onMounted(() => {
               <el-button size="small" @click="openEdit(row as AdminUser)">编辑</el-button>
               <el-button size="small" @click="handleResetPassword(row as AdminUser)">重置密码</el-button>
               <el-button size="small" @click="openTotp(row as AdminUser)">{{ row.totp_enabled ? '2FA 管理' : '开启 2FA' }}</el-button>
+              <el-button size="small" @click="openSessions(row as AdminUser)">登录设备</el-button>
               <el-button size="small" type="danger" plain @click="handleRemove(row as AdminUser)">删除</el-button>
             </div>
           </div>
@@ -597,6 +673,48 @@ onMounted(() => {
           </el-button>
         </template>
       </div>
+    </el-dialog>
+
+    <!-- 登录设备（会话）管理弹窗 -->
+    <el-dialog
+      v-model="sessionsVisible"
+      :title="`登录设备 · ${sessionsUser?.username ?? ''}`"
+      width="580px"
+      append-to-body
+      data-testid="user-sessions-dialog"
+    >
+      <div class="session-bar">
+        <span class="session-bar__hint">共 {{ userSessions.length }} 台活跃设备。强制下线后该设备上的登录状态立即失效。</span>
+        <div class="session-bar__ops">
+          <el-button size="small" :loading="sessionsLoading" @click="loadUserSessions">刷新</el-button>
+          <el-button
+            size="small"
+            type="danger"
+            plain
+            :disabled="!userSessions.length"
+            :loading="sessionsLoading"
+            data-testid="user-sessions-revoke-all"
+            @click="handleRevokeAllUserSessions"
+          >全部强制下线</el-button>
+        </div>
+      </div>
+      <div v-loading="sessionsLoading" class="session-list">
+        <div v-for="s in userSessions" :key="s.id" class="session-item" data-testid="user-session-item">
+          <div class="session-main">
+            <div class="session-title">{{ s.device || '未知设备' }}</div>
+            <span class="mono session-ip">{{ s.ip || '—' }}</span>
+            <small v-if="s.user_agent" class="session-ua" :title="s.user_agent">{{ s.user_agent }}</small>
+            <small class="session-time">
+              最近活动 {{ dayjs(s.last_active_at).format('MM-DD HH:mm') }} · 登录于 {{ dayjs(s.created_at).format('YYYY-MM-DD HH:mm') }}
+            </small>
+          </div>
+          <el-button size="small" type="danger" plain data-testid="user-session-revoke" @click="handleRevokeUserSession(s)">强制下线</el-button>
+        </div>
+        <el-empty v-if="!sessionsLoading && !userSessions.length" description="该用户暂无活跃登录设备" :image-size="56" />
+      </div>
+      <template #footer>
+        <el-button @click="sessionsVisible = false">关闭</el-button>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -737,5 +855,75 @@ onMounted(() => {
 
 .totp-submit {
   width: 100%;
+}
+
+/* 登录设备（会话）弹窗 */
+.session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.session-bar__hint {
+  font-size: 13px;
+  color: var(--dwz-text-dim);
+}
+
+.session-bar__ops {
+  display: flex;
+  gap: 8px;
+}
+
+.session-list {
+  min-height: 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 10px;
+  background: var(--dwz-surface);
+}
+
+.session-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.session-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--dwz-ink);
+}
+
+.session-ip {
+  font-size: 12px;
+  color: var(--dwz-text);
+}
+
+.session-ua {
+  font-size: 11.5px;
+  color: var(--dwz-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 380px;
+}
+
+.session-time {
+  font-size: 11px;
+  color: var(--dwz-text-dim);
 }
 </style>

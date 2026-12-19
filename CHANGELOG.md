@@ -3,6 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.11.0 — 2026-12-19
+
+**管理端账号安全加固：登录设备管理、自助两步验证与高风险操作二次验证（补齐 P0-1）**
+
+- **管理员登录设备（会话）管理**：新增迁移 `add_admin_sessions.sql` 创建 `admin_sessions` 表。登录时新签发的 access/refresh 令牌携带 `sid` 声明并记录设备名、IP、User-Agent；`Auth` 中间件逐请求校验会话行（存储异常按 fail-closed 返回 503），撤销后该设备访问令牌立即 401、刷新令牌也不能再换新令牌。新增 `GET /admin/api/auth/sessions`、`DELETE /admin/api/auth/sessions/:id`、`POST /admin/api/auth/sessions/revoke-others`；退出登录同步标记当前会话下线。账号菜单新增「登录设备」弹窗，可查看全部活跃设备并退出指定设备或其他设备。管理员可在「用户管理 → 登录设备」查看并强制下线其他管理员/用户设备：`GET /admin/api/users/:id/sessions`、`DELETE /admin/api/users/:id/sessions`、`DELETE /admin/api/users/:id/sessions/:sid`（沿用权限等级保护，写入审计日志）；禁用、改密、改角色、删除账号时同步作废其设备记录。旧版无 `sid` 的存量令牌保持兼容，升级不会踢出在线管理员。
+- **管理员自助两步验证**：账号菜单新增「两步验证」弹窗，管理员可自行扫码绑定或输入动态码关闭当前账号的两步验证（此前只能由其他超级管理员在用户管理中代为绑定）。新增 `GET /admin/api/auth/totp`、`POST /admin/api/auth/totp/provision`、`POST /admin/api/auth/totp/enable`、`DELETE /admin/api/auth/totp`（关闭需当前动态码；开启强制两步验证或高风险操作二次验证策略期间禁止关闭，避免自锁）。
+- **高风险操作二次验证（step-up）**：新增配置项 `security.admin_step_up`（默认关闭，可在「系统配置 → 安全与访问」开关；开启前要求当前操作者已绑定动态口令）。开启后，修改/回滚系统配置、测试发信、用户/角色/API 密钥/Webhook 的增删改与密钥轮换、删除短链/域名/违规记录、会员状态与设备重置等敏感路由若未携带有效 `X-Admin-Step-Up` 凭据，返回 HTTP `428` + `code 42800` + `data.step_up_required=true`。新增 `POST /admin/api/auth/step-up` 校验动态口令并签发 10 分钟短期凭据（绑定当前管理员、不落库，只保存在页面内存）；前端请求拦截器自动弹出动态口令输入框、换取凭据并重放原请求，有效期内后续敏感请求自动携带，退出登录即清除；多个并发敏感请求共享同一个验证弹窗。`auth_step_up`、`admin_session_revoke`、`admin_totp_enable` 等操作写入审计日志。
+- **测试与文档**：Go 新增 JWT sid/step-up、会话服务、鉴权中间件会话校验、step-up 中间件、自助两步验证与配置策略守卫单测；新增 `tests/integration/admin_security_test.py`（真实栈覆盖设备列表/单台下线/退出其他设备/退出登录、管理员强制下线他人设备、自助两步验证与登录校验、428 凭据重放与策略自锁保护）并接入 `deploy/e2e.sh`；自检基线 17 项迁移 + `admin_sessions` 表 + `security.admin_step_up` 配置项，迁移演练基线 30 条并覆盖删表/删配置后修复；浏览器回归 177 → 190 项（账号菜单、设备弹窗、退出其他设备、2FA 绑定与关闭、428 弹窗自动重放与凭据复用、管理员强制下线用户设备）；OpenAPI 重新生成（135 条路径 / 162 个操作），`api.html` 补充管理端账号安全接口说明。
+
 ## v1.10.1 — 2026-12-19
 
 - **修复同页带筛选跳转不生效**：在管理台已是目标页面时（例如在短链列表中用命令面板或通知中心跳到 `/admin/short-urls?keyword=…` 或 `?health=broken`），Vue Router 复用列表组件实例，列表的「URL → 筛选」还原只在挂载时执行，导致地址栏已变但筛选未生效。`AdminLayout` 的 `navigateAdmin()` 对同路径跳转改为整页导航（不同路径保持 SPA 跳转），确保 URL 上关键词 / 健康状态立即作用到列表；浏览器回归新增同页命令面板跳转断言（175 → 176 项）。

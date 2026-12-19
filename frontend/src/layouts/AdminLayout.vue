@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import dayjs from 'dayjs'
+import QRCode from 'qrcode'
 import {
   Odometer,
   Link,
@@ -22,11 +24,23 @@ import {
   Fold,
   ArrowDown,
   SwitchButton,
+  Lock,
   Sunny,
   Moon,
   Search,
   Plus
 } from '@element-plus/icons-vue'
+import { confirmDanger } from '@/utils/confirm'
+import {
+  getAdminTotp,
+  provisionAdminTotp,
+  enableAdminTotp,
+  disableAdminTotp,
+  listAdminSessions,
+  revokeAdminSession,
+  revokeOtherAdminSessions,
+  type AdminSession
+} from '@/api/auth'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
@@ -324,6 +338,147 @@ async function handleLogout() {
   ElMessage.success('已退出登录')
   router.push('/login')
 }
+
+/* ---------------- 当前账号：登录设备 ---------------- */
+const sessionsVisible = ref(false)
+const sessionsLoading = ref(false)
+const sessions = ref<AdminSession[]>([])
+
+async function loadSessions() {
+  sessionsLoading.value = true
+  try {
+    sessions.value = await listAdminSessions()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '加载登录设备失败')
+  } finally {
+    sessionsLoading.value = false
+  }
+}
+
+function openSessions() {
+  sessionsVisible.value = true
+  void loadSessions()
+}
+
+async function handleRevokeSession(s: AdminSession) {
+  try {
+    await confirmDanger(
+      `确定退出设备「${s.device || '未知设备'}」（${s.ip || '—'}）上的登录吗？该设备需要重新登录。`,
+      '退出该设备',
+      { confirmButtonText: '退出设备' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await revokeAdminSession(s.id)
+    ElMessage.success('该设备已退出登录')
+    await loadSessions()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '退出设备失败')
+  }
+}
+
+async function handleRevokeOthers() {
+  try {
+    await confirmDanger(
+      '确定退出除当前设备外的全部登录设备吗？其他设备上的登录状态会立即失效，需要重新登录。',
+      '退出其他设备',
+      { confirmButtonText: '退出其他设备' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await revokeOtherAdminSessions()
+    ElMessage.success(res.revoked > 0 ? `已退出 ${res.revoked} 台其他设备` : '没有其他登录设备需要退出')
+    await loadSessions()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '操作失败')
+  }
+}
+
+/* ---------------- 当前账号：两步验证 ---------------- */
+const totpVisible = ref(false)
+const totpLoading = ref(false)
+const totpEnabled = ref(false)
+const totpSecret = ref('')
+const totpQr = ref('')
+const totpCode = ref('')
+const totpDisableCode = ref('')
+const totpSubmitting = ref(false)
+
+async function openTotp() {
+  totpVisible.value = true
+  totpLoading.value = true
+  totpCode.value = ''
+  totpDisableCode.value = ''
+  totpSecret.value = ''
+  totpQr.value = ''
+  try {
+    const st = await getAdminTotp()
+    totpEnabled.value = st.enabled
+    if (!st.enabled) {
+      const prov = await provisionAdminTotp()
+      totpSecret.value = prov.secret
+      totpQr.value = await QRCode.toDataURL(prov.uri, { width: 200, margin: 1 })
+    }
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '加载两步验证状态失败')
+    totpVisible.value = false
+  } finally {
+    totpLoading.value = false
+  }
+}
+
+async function handleEnableTotp() {
+  const code = totpCode.value.trim()
+  if (!/^\d{6}$/.test(code)) {
+    ElMessage.warning('请输入身份验证器显示的 6 位数字验证码')
+    return
+  }
+  totpSubmitting.value = true
+  try {
+    await enableAdminTotp(code, totpSecret.value)
+    ElMessage.success('两步验证已开启')
+    totpVisible.value = false
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '开启失败')
+  } finally {
+    totpSubmitting.value = false
+  }
+}
+
+async function handleDisableTotp() {
+  const code = totpDisableCode.value.trim()
+  if (!/^\d{6}$/.test(code)) {
+    ElMessage.warning('请输入当前动态验证码后再关闭')
+    return
+  }
+  try {
+    await confirmDanger('关闭后登录只需密码，目标设备上的敏感操作也不再要求动态码二次确认。确定关闭吗？', '关闭两步验证', {
+      confirmButtonText: '关闭两步验证'
+    })
+  } catch {
+    return
+  }
+  totpSubmitting.value = true
+  try {
+    await disableAdminTotp(code)
+    ElMessage.success('两步验证已关闭')
+    totpVisible.value = false
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '关闭失败')
+  } finally {
+    totpSubmitting.value = false
+  }
+}
+
+function handleUserCommand(cmd: string) {
+  if (cmd === 'logout') void handleLogout()
+  else if (cmd === 'sessions') openSessions()
+  else if (cmd === 'totp') void openTotp()
+}
 </script>
 
 <template>
@@ -428,8 +583,8 @@ async function handleLogout() {
           <button class="quick-btn" type="button" @click="router.push('/short-urls')">
             <el-icon :size="14"><Plus /></el-icon><span>短链管理</span>
           </button>
-          <el-dropdown trigger="click" @command="(cmd: string) => cmd === 'logout' && handleLogout()">
-            <div class="user-chip">
+          <el-dropdown trigger="click" @command="handleUserCommand">
+            <div class="user-chip" data-testid="user-menu-trigger">
               <span class="user-chip__avatar">{{ authStore.displayName.slice(0, 1).toUpperCase() }}</span>
               <span class="user-chip__meta">
                 <span class="user-chip__name">{{ authStore.displayName }}</span>
@@ -441,6 +596,12 @@ async function handleLogout() {
               <el-dropdown-menu>
                 <el-dropdown-item disabled>
                   <span class="user-handle">当前账号：{{ authStore.userInfo?.username }}</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="sessions">
+                  <el-icon><Monitor /></el-icon>登录设备
+                </el-dropdown-item>
+                <el-dropdown-item command="totp">
+                  <el-icon><Lock /></el-icon>两步验证
                 </el-dropdown-item>
                 <el-dropdown-item divided command="logout">
                   <el-icon><SwitchButton /></el-icon>退出登录
@@ -506,6 +667,106 @@ async function handleLogout() {
         </ul>
       </section>
     </div>
+
+    <!-- 当前账号：登录设备 -->
+    <el-dialog v-model="sessionsVisible" title="登录设备" width="580px" append-to-body data-testid="sessions-dialog">
+      <div class="session-bar">
+        <span class="session-bar__hint">共 {{ sessions.length }} 台活跃设备。退出后该设备上的登录状态立即失效。</span>
+        <div class="session-bar__ops">
+          <el-button size="small" :loading="sessionsLoading" @click="loadSessions">刷新</el-button>
+          <el-button
+            size="small"
+            type="danger"
+            plain
+            :disabled="!sessions.some((s) => !s.current)"
+            :loading="sessionsLoading"
+            data-testid="sessions-revoke-others"
+            @click="handleRevokeOthers"
+          >退出其他设备</el-button>
+        </div>
+      </div>
+      <div v-loading="sessionsLoading" class="session-list">
+        <div v-for="s in sessions" :key="s.id" class="session-item" data-testid="session-item">
+          <div class="session-main">
+            <div class="session-title">
+              {{ s.device || '未知设备' }}
+              <span v-if="s.current" class="session-current">当前设备</span>
+            </div>
+            <span class="mono session-ip">{{ s.ip || '—' }}</span>
+            <small v-if="s.user_agent" class="session-ua" :title="s.user_agent">{{ s.user_agent }}</small>
+            <small class="session-time">
+              最近活动 {{ dayjs(s.last_active_at).format('MM-DD HH:mm') }} · 登录于 {{ dayjs(s.created_at).format('YYYY-MM-DD HH:mm') }}
+            </small>
+          </div>
+          <el-button
+            v-if="!s.current"
+            size="small"
+            type="danger"
+            plain
+            data-testid="session-revoke"
+            @click="handleRevokeSession(s)"
+          >退出</el-button>
+        </div>
+        <el-empty v-if="!sessionsLoading && !sessions.length" description="暂无登录设备" :image-size="56" />
+      </div>
+      <template #footer>
+        <el-button @click="sessionsVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 当前账号：两步验证 -->
+    <el-dialog v-model="totpVisible" title="两步验证" width="480px" append-to-body data-testid="totp-dialog">
+      <div v-loading="totpLoading" class="totp-body">
+        <template v-if="totpEnabled">
+          <div class="totp-enabled">
+            <el-icon :size="40" color="#6ea0ff"><Lock /></el-icon>
+            <p>当前账号已开启两步验证（TOTP）。</p>
+            <p class="totp-hint">登录时需要输入 6 位动态验证码；开启「强制管理员两步验证」或「高风险操作二次验证」后，关闭入口会被锁定。</p>
+          </div>
+          <p class="totp-step">如需关闭，请输入身份验证器当前显示的 6 位动态验证码：</p>
+          <el-input
+            v-model="totpDisableCode"
+            placeholder="6 位动态验证码"
+            :maxlength="6"
+            inputmode="numeric"
+            data-testid="totp-disable-code"
+          />
+          <el-button
+            type="danger"
+            plain
+            class="totp-action"
+            :loading="totpSubmitting"
+            data-testid="totp-disable"
+            @click="handleDisableTotp"
+          >关闭两步验证</el-button>
+        </template>
+        <template v-else>
+          <p class="totp-step">1. 使用身份验证器 App（Google Authenticator 等）扫描二维码，或手动输入密钥：</p>
+          <div class="totp-qr">
+            <img v-if="totpQr" :src="totpQr" alt="两步验证二维码" width="200" height="200" />
+          </div>
+          <div class="totp-secret mono" data-testid="totp-secret">{{ totpSecret }}</div>
+          <p class="totp-step">2. 输入 App 显示的 6 位动态验证码完成绑定：</p>
+          <el-input
+            v-model="totpCode"
+            placeholder="6 位动态验证码"
+            :maxlength="6"
+            inputmode="numeric"
+            data-testid="totp-code"
+          />
+          <el-button
+            type="primary"
+            class="totp-action"
+            :loading="totpSubmitting"
+            data-testid="totp-enable"
+            @click="handleEnableTotp"
+          >确认并开启</el-button>
+        </template>
+      </div>
+      <template #footer>
+        <el-button @click="totpVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </el-container>
 </template>
 
@@ -884,6 +1145,36 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
 }
 .skip-link:focus { top: 10px; }
 .layout__scrim { display: none; }
+
+/* 当前账号：登录设备 / 两步验证弹窗 */
+.session-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.session-bar__hint { font-size: 12.5px; color: var(--dwz-text-dim); }
+.session-bar__ops { display: flex; gap: 8px; }
+.session-list { min-height: 90px; display: flex; flex-direction: column; gap: 8px; }
+.session-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 10px;
+  background: var(--dwz-surface);
+}
+.session-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.session-title { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 650; color: var(--dwz-ink); }
+.session-current { font-size: 11px; font-weight: 600; color: var(--dwz-petrol); border: 1px solid var(--dwz-petrol); border-radius: 999px; padding: 0 7px; line-height: 1.6; }
+.session-ip { font-size: 12px; color: var(--dwz-text); }
+.session-ua { font-size: 11.5px; color: var(--dwz-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 380px; }
+.session-time { font-size: 11px; color: var(--dwz-text-dim); }
+.totp-body { min-height: 120px; display: flex; flex-direction: column; gap: 10px; }
+.totp-enabled { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding-top: 4px; }
+.totp-enabled p { margin: 0; font-size: 13.5px; color: var(--dwz-ink); }
+.totp-hint { font-size: 12px !important; color: var(--dwz-text-dim) !important; line-height: 1.6; max-width: 380px; }
+.totp-step { margin: 0; font-size: 12.5px; color: var(--dwz-text-dim); line-height: 1.6; }
+.totp-qr { display: flex; justify-content: center; padding: 6px 0; }
+.totp-secret { text-align: center; font-size: 12.5px; padding: 6px 8px; background: var(--dwz-surface-2); border-radius: 8px; overflow-wrap: anywhere; user-select: all; }
+.totp-action { width: 100%; }
 
 @media (max-width: 992px) {
   .layout__header { padding: 0 12px; }

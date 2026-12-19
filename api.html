@@ -556,6 +556,28 @@ Referrer-Policy: no-referrer</code></pre>
   </div>
   <p>管理端对应能力：<code>GET /admin/api/members/:id/sessions</code>（查看设备）、<code>DELETE /admin/api/members/:id/sessions</code>（全部强制下线）、<code>DELETE /admin/api/members/:id/sessions/:sid</code>（单台强制下线）、<code>POST /admin/api/members/:id/totp/reset</code>（重置两步验证），写操作计入审计日志。</p>
 
+  <h2>管理端账号安全（登录设备、自助两步验证与高风险操作二次验证）</h2>
+  <p>以下接口位于 Go 后端 <code>/admin/api/*</code>，需管理员登录会话（HttpOnly Cookie <code>dwz_admin_token</code> 或 <code>Authorization: Bearer &lt;access_token&gt;</code>）。登录设备以 JWT 的 <code>sid</code> 声明关联 <code>admin_sessions</code> 记录：下线设备后该设备的访问令牌立即返回 401，刷新令牌也不能再换取新令牌。机读规范见 <a href="./openapi.json"><code>openapi.json</code></a>。</p>
+  <div class="table-wrap">
+<table>
+    <thead><tr><th>接口</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /admin/api/auth/sessions</code></td><td>当前管理员的活跃登录设备（设备名、IP、User-Agent、最近活动、<code>current</code> 标记）</td></tr>
+      <tr><td><code>DELETE /admin/api/auth/sessions/:id</code></td><td>退出当前账号的一台其他设备（立即失效）</td></tr>
+      <tr><td><code>POST /admin/api/auth/sessions/revoke-others</code></td><td>退出除当前设备外的全部设备，返回 <code>{"revoked": n}</code></td></tr>
+      <tr><td><code>GET /admin/api/auth/totp</code></td><td>当前管理员两步验证状态</td></tr>
+      <tr><td><code>POST /admin/api/auth/totp/provision</code></td><td>生成待绑定的 TOTP 密钥与 <code>otpauth://</code> URI（未落库）</td></tr>
+      <tr><td><code>POST /admin/api/auth/totp/enable</code></td><td>请求体 <code>{"code","secret"}</code>；校验 6 位动态码后为当前账号开启两步验证</td></tr>
+      <tr><td><code>DELETE /admin/api/auth/totp</code></td><td>请求体 <code>{"code"}</code>；校验当前动态码后关闭（开启强制两步验证或高风险操作二次验证策略期间禁止关闭）</td></tr>
+      <tr><td><code>POST /admin/api/auth/step-up</code></td><td>请求体 <code>{"code"}</code>；校验动态口令并签发 10 分钟有效的二次验证凭据（<code>step_up_token</code>，仅返回一次）</td></tr>
+      <tr><td><code>GET /admin/api/users/:id/sessions</code></td><td>查看指定管理员的登录设备（需 <code>users.read</code>，受权限等级保护）</td></tr>
+      <tr><td><code>DELETE /admin/api/users/:id/sessions</code></td><td>强制下线该管理员全部设备（需 <code>users.update</code>）</td></tr>
+      <tr><td><code>DELETE /admin/api/users/:id/sessions/:sid</code></td><td>强制下线该管理员指定设备（需 <code>users.update</code>）</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note"><strong>高风险操作二次验证（<code>security.admin_step_up</code>，默认关闭）：</strong>开启后，修改系统配置、回滚配置、重置密码、删除/禁用账号与链接、轮换 API Key / Webhook 密钥、创建/调整角色等敏感操作若未携带有效的 <code>X-Admin-Step-Up</code> 凭据，将返回 HTTP <code>428</code> 与 <code>{"code":42800,"data":{"step_up_required":true}}</code>。管理台自动弹出动态口令输入框，通过 <code>POST /admin/api/auth/step-up</code> 换取凭据后重放请求；凭据绑定当前管理员且 10 分钟内有效，只保存在页面内存中。开启该策略前需为当前操作者绑定动态口令。</div>
+
   <div class="footer">
     <p>© 2020–2026 <a href="https://github.com/motao123/dwz-shorturl">DWZ ShortURL</a></p>
   </div>

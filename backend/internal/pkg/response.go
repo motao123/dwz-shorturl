@@ -15,6 +15,9 @@ const (
 	CodeInternalError = 50000
 	CodeRateLimit     = 42900
 	CodeValidation    = 42200
+	// CodeStepUpRequired accompanies HTTP 428 when a sensitive admin action
+	// needs a fresh TOTP re-verification (high-risk step-up policy enabled).
+	CodeStepUpRequired = 42800
 )
 
 type Response struct {

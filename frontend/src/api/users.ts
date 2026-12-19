@@ -81,3 +81,31 @@ export function enableTotp(id: number, code: string, secret: string): Promise<nu
 export function disableTotp(id: number): Promise<null> {
   return request.delete<null>(`/users/${id}/totp`)
 }
+
+/** 管理端登录设备 */
+export interface UserSession {
+  id: number
+  ip: string
+  user_agent: string
+  device: string
+  created_at: string
+  last_active_at: string
+  expires_at: string
+  current: boolean
+}
+
+/** 查看指定用户的登录设备 */
+export async function listUserSessions(id: number): Promise<UserSession[]> {
+  const res = await request.get<{ sessions: UserSession[] }>(`/users/${id}/sessions`)
+  return res?.sessions ?? []
+}
+
+/** 强制下线指定用户的一台设备 */
+export function revokeUserSession(id: number, sid: number): Promise<null> {
+  return request.delete<null>(`/users/${id}/sessions/${sid}`)
+}
+
+/** 强制下线指定用户的全部设备 */
+export function revokeAllUserSessions(id: number): Promise<{ revoked: number }> {
+  return request.delete<{ revoked: number }>(`/users/${id}/sessions`)
+}

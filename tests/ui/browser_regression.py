@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.10.1',
+    'update_tag': 'v1.11.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -147,6 +147,12 @@ state = {
     'mail_test_called': False,
     'run_task': '',
     'short_urls_queries': [],
+    # v1.11.0 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
+    'totp_enabled': False,
+    'require_step_up': False,
+    'step_up_428': 0,
+    'config_put_with_header': 0,
+    'revoked_others': False,
 }
 
 ADMIN_ME = {'id': 1, 'username': 'admin', 'display_name': '管理员', 'roles': ['super_admin'], 'permissions': ['*']}
@@ -190,6 +196,19 @@ ANOMALIES = [
     {'key': 'bulk_delete', 'label': '批量删除', 'description': '检测到批量删除操作', 'count': 1, 'window': '近 24 小时', 'severity': 'warn'},
     {'key': 'off_hours', 'label': '非工作时间敏感操作', 'description': '凌晨敏感操作', 'count': 1, 'window': '近 7 天 00:00–06:00', 'severity': 'bad'},
     {'key': 'bulk_import', 'label': '批量导入', 'description': '批量导入', 'count': 0, 'window': '近 24 小时', 'severity': 'ok'},
+]
+# v1.11.0：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
+ADMIN_SESSIONS = [
+    {'id': 1, 'ip': '127.0.0.1', 'user_agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', 'device': 'Chrome',
+     'created_at': '2026-12-19T09:00:00Z', 'last_active_at': '2026-12-19T10:00:00Z', 'expires_at': '2026-12-26T09:00:00Z', 'current': True},
+    {'id': 2, 'ip': '203.0.113.88', 'user_agent': 'Mozilla/5.0 (iPhone) Safari/604', 'device': 'Safari · iPhone',
+     'created_at': '2026-12-18T08:00:00Z', 'last_active_at': '2026-12-18T09:00:00Z', 'expires_at': '2026-12-25T08:00:00Z', 'current': False},
+]
+state['admin_sessions'] = [dict(s) for s in ADMIN_SESSIONS]
+# 管理员视角下的其他用户登录设备
+USER_SESSIONS = [
+    {'id': 11, 'ip': '198.51.100.7', 'user_agent': 'Mozilla/5.0 (Macintosh) Chrome/120', 'device': 'Chrome',
+     'created_at': '2026-12-19T08:00:00Z', 'last_active_at': '2026-12-19T09:30:00Z', 'expires_at': '2026-12-26T08:00:00Z', 'current': False},
 ]
 VIOLATIONS = [
     {'id': 1, 'url': 'https://example.com/phishing', 'uid': 'abc123', 'reason': '诈骗钓鱼', 'detail': '伪装银行登录页', 'contact': 'reporter@example.com', 'ip': '203.0.113.10', 'source': 'report', 'reviewed': 0, 'reviewed_at': None, 'note': None, 'created_at': '2026-12-16T10:00:00Z'},
@@ -364,6 +383,39 @@ def admin_route(route):
     method = route.request.method
     if path.endswith('/admin/api/auth/me'):
         return json_resp(route, ADMIN_ME)
+    # v1.11.0：登录设备 / 自助两步验证 / 高风险操作二次验证
+    if path.endswith('/admin/api/auth/sessions') and method == 'GET':
+        return json_resp(route, {'sessions': state['admin_sessions']})
+    if path.endswith('/admin/api/auth/sessions/revoke-others') and method == 'POST':
+        removed = [s for s in state['admin_sessions'] if not s['current']]
+        state['admin_sessions'] = [s for s in state['admin_sessions'] if s['current']]
+        state['revoked_others'] = len(removed) > 0
+        return json_resp(route, {'revoked': len(removed)})
+    if '/admin/api/auth/sessions/' in path and method == 'DELETE':
+        sid = int(path.rsplit('/', 1)[-1])
+        state['admin_sessions'] = [s for s in state['admin_sessions'] if s['id'] != sid]
+        return json_resp(route, None)
+    if path.endswith('/admin/api/auth/step-up') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        if str(payload.get('code', '')).strip() == '123456':
+            return json_resp(route, {'step_up_token': 'stepup_valid_token', 'expires_in': 600, 'expires_at': '2026-12-19T10:10:00Z'})
+        return route.fulfill(status=400, content_type='application/json', body=json.dumps({'code': 42200, 'msg': '动态验证码不正确，请检查手机时间后重试', 'data': None}))
+    if path.endswith('/admin/api/auth/totp') and method == 'GET':
+        return json_resp(route, {'enabled': state.get('totp_enabled', False)})
+    if path.endswith('/admin/api/auth/totp/provision') and method == 'POST':
+        return json_resp(route, {'secret': 'JBSWY3DPEHPK3PXP', 'uri': 'otpauth://totp/DWZ:admin?secret=JBSWY3DPEHPK3PXP&issuer=DWZ'})
+    if path.endswith('/admin/api/auth/totp/enable') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        if str(payload.get('code', '')).strip() == '123456' and payload.get('secret') == 'JBSWY3DPEHPK3PXP':
+            state['totp_enabled'] = True
+            return json_resp(route, {'enabled': True})
+        return route.fulfill(status=400, content_type='application/json', body=json.dumps({'code': 42200, 'msg': '验证码无效，请重试', 'data': None}))
+    if path.endswith('/admin/api/auth/totp') and method == 'DELETE':
+        payload = json.loads(route.request.post_data or '{}')
+        if str(payload.get('code', '')).strip() == '123456':
+            state['totp_enabled'] = False
+            return json_resp(route, {'enabled': False})
+        return route.fulfill(status=400, content_type='application/json', body=json.dumps({'code': 42200, 'msg': '动态验证码不正确，请重试', 'data': None}))
     if path.endswith('/admin/api/todo'):
         return json_resp(route, TODO)
     if path.endswith('/admin/api/search'):
@@ -389,11 +441,28 @@ def admin_route(route):
         return json_resp(route, ROLES)
     if path.endswith('/admin/api/users') and method == 'GET':
         return paginated(route, USERS)
+    if path.endswith('/admin/api/users/2/sessions') and method == 'GET':
+        return json_resp(route, {'sessions': USER_SESSIONS})
+    if path.endswith('/admin/api/users/2/sessions') and method == 'DELETE':
+        state['user_sessions_all_revoked'] = True
+        return json_resp(route, {'revoked': len(USER_SESSIONS)})
+    if '/admin/api/users/' in path and '/sessions/' in path and method == 'DELETE':
+        sid = int(path.rsplit('/', 1)[-1])
+        state.setdefault('revoked_user_sessions', []).append(sid)
+        return json_resp(route, None)
     if path.endswith('/admin/api/members') and method == 'GET':
         return paginated(route, MEMBERS)
     if path.endswith('/admin/api/configs') and method == 'GET':
         return json_resp(route, CONFIGS)
     if path.endswith('/admin/api/configs') and method == 'PUT':
+        if state.get('require_step_up'):
+            hdr = route.request.headers.get('x-admin-step-up') or route.request.headers.get('X-Admin-Step-Up') or ''
+            if hdr != 'stepup_valid_token':
+                state['step_up_428'] = state.get('step_up_428', 0) + 1
+                return route.fulfill(status=428, content_type='application/json', body=json.dumps({
+                    'code': 42800, 'msg': '此操作涉及敏感变更，请先输入动态口令完成二次验证', 'data': {'step_up_required': True},
+                }))
+            state['config_put_with_header'] = state.get('config_put_with_header', 0) + 1
         return json_resp(route, None)
     if path.endswith('/admin/api/configs/mail/test') and method == 'POST':
         state['mail_test_called'] = True
@@ -642,7 +711,16 @@ with sync_playwright() as p:
     ctx = browser.new_context(viewport={'width': 1440, 'height': 1000})
     ctx.add_init_script(CSP_WATCH)
     page = ctx.new_page()
-    page.on('console', lambda m: errors.append('admin console: ' + m.text) if m.type == 'error' else None)
+    def admin_console(msg):
+        if msg.type != 'error':
+            return
+        # 428 是高风险操作二次验证的预期挑战响应：前端弹窗输入动态码换取凭据后自动重放，
+        # 浏览器会把这次 4xx 记成一条资源加载错误，不属于页面缺陷。
+        if 'status of 428' in msg.text:
+            return
+        errors.append('admin console: ' + msg.text)
+
+    page.on('console', admin_console)
     page.on('pageerror', lambda e: errors.append('admin pageerror: ' + str(e)))
     page.route('**/admin/api/**', admin_route)
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
@@ -847,7 +925,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.10.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.11.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -867,7 +945,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.10.1'
+    state['update_tag'] = 'v1.11.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -944,6 +1022,128 @@ with sync_playwright() as p:
       };
     }""")
     check('管理台-API 文档(1440): 两列说明卡等宽占满第一行（不再留空列）', doc1440['cols'] == 2 and doc1440['equal'] and doc1440['fill'] and doc1440['wide'], str(doc1440))
+    # ============================================================
+    # v1.11.0：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
+    # ============================================================
+    page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
+    page.wait_for_timeout(500)
+    page.locator('[data-testid="user-menu-trigger"]').click()
+    page.wait_for_timeout(350)
+    menu_text = ' '.join(page.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-账号安全: 用户菜单提供登录设备与两步验证入口',
+          '登录设备' in menu_text and '两步验证' in menu_text, menu_text[:160])
+    page.locator('.el-dropdown-menu__item:visible', has_text='登录设备').click()
+    page.wait_for_timeout(650)
+    sdialog = page.locator('.el-dialog:visible', has_text='登录设备')
+    sd_text = sdialog.inner_text() if sdialog.count() else ''
+    check('管理台-登录设备: 弹窗展示当前设备与另一台设备（含设备名/IP）',
+          sdialog.count() == 1 and sdialog.locator('.session-item').count() == 2
+          and '当前设备' in sd_text and 'Safari · iPhone' in sd_text and '203.0.113.88' in sd_text,
+          sd_text[:200])
+    check('管理台-登录设备: 当前设备不提供退出按钮、其他设备提供',
+          sdialog.locator('.session-item button', has_text='退出').count() == 1,
+          str(sdialog.locator('.session-item button').count()))
+    sdialog.locator('button', has_text='退出其他设备').click()
+    page.wait_for_timeout(350)
+    page.locator('.el-message-box__btns button', has_text='退出其他设备').click()
+    page.wait_for_timeout(650)
+    check('管理台-登录设备: 退出其他设备后仅剩当前设备并提示成功',
+          state.get('revoked_others') is True and sdialog.locator('.session-item').count() == 1
+          and '当前设备' in sdialog.locator('.session-item').inner_text()
+          and page.locator('.el-message', has_text='已退出').count() >= 1,
+          f"revoked={state.get('revoked_others')} items={sdialog.locator('.session-item').count()}")
+    sdialog.locator('.el-dialog__footer button', has_text='关闭').click()
+    page.wait_for_timeout(400)
+
+    # 自助两步验证：绑定 → 开启状态 → 关闭
+    page.locator('[data-testid="user-menu-trigger"]').click()
+    page.wait_for_timeout(300)
+    page.locator('.el-dropdown-menu__item:visible', has_text='两步验证').click()
+    page.wait_for_timeout(800)
+    tdialog = page.locator('.el-dialog:visible', has_text='两步验证')
+    check('管理台-两步验证: 未开启时展示二维码、密钥与动态码输入',
+          tdialog.count() == 1 and tdialog.locator('.totp-qr img').count() == 1
+          and tdialog.locator('.totp-secret').inner_text().strip() == 'JBSWY3DPEHPK3PXP'
+          and tdialog.locator('input').count() == 1,
+          tdialog.inner_text()[:160] if tdialog.count() else 'missing')
+    tdialog.locator('input').first.fill('123456')
+    tdialog.locator('button', has_text='确认并开启').click()
+    page.wait_for_timeout(700)
+    check('管理台-两步验证: 输入正确动态码开启成功并关闭弹窗',
+          state.get('totp_enabled') is True and page.locator('.el-dialog:visible', has_text='两步验证').count() == 0
+          and page.locator('.el-message', has_text='两步验证已开启').count() >= 1,
+          f"enabled={state.get('totp_enabled')}")
+
+    page.locator('[data-testid="user-menu-trigger"]').click()
+    page.wait_for_timeout(300)
+    page.locator('.el-dropdown-menu__item:visible', has_text='两步验证').click()
+    page.wait_for_timeout(700)
+    tdialog = page.locator('.el-dialog:visible', has_text='两步验证')
+    td_text = tdialog.inner_text() if tdialog.count() else ''
+    check('管理台-两步验证: 已开启状态展示关闭入口与风险说明',
+          tdialog.count() == 1 and '已开启两步验证' in td_text and '关闭入口会被锁定' in td_text,
+          td_text[:180])
+    tdialog.locator('input').first.fill('123456')
+    tdialog.locator('button', has_text='关闭两步验证').click()
+    page.wait_for_timeout(350)
+    page.locator('.el-message-box__btns button', has_text='关闭两步验证').click()
+    page.wait_for_timeout(700)
+    check('管理台-两步验证: 输入动态码确认后可关闭',
+          state.get('totp_enabled') is False and page.locator('.el-message', has_text='两步验证已关闭').count() >= 1,
+          f"enabled={state.get('totp_enabled')}")
+
+    # 高风险操作二次验证：428 → 弹窗输入动态码 → 自动重放保存 → 有效期内自动携带
+    state['require_step_up'] = True
+    page.goto(BASE + '/admin/configs', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    site_row = page.locator('.config-row', has=page.locator('.config-row__label', has_text='站点名称'))
+    site_input = site_row.locator('input').first
+    site_input.fill('Stepup Site')
+    page.locator('.app-page__head button', has_text='保存更改').click()
+    page.wait_for_timeout(750)
+    prompt_box = page.locator('.el-message-box:visible', has_text='高风险操作二次验证')
+    check('管理台-二次验证: 保存敏感配置触发动态口令弹窗（428 step_up_required）',
+          prompt_box.count() == 1 and state.get('step_up_428') == 1,
+          f"prompt={prompt_box.count()} 428={state.get('step_up_428')}")
+    prompt_box.locator('input').fill('123456')
+    prompt_box.locator('button', has_text='验证并继续').click()
+    page.wait_for_timeout(1000)
+    check('管理台-二次验证: 验证通过后自动重放保存成功并提示',
+          state.get('config_put_with_header') == 1
+          and page.locator('.el-message-box:visible', has_text='高风险操作二次验证').count() == 0
+          and page.locator('.el-message', has_text='已保存').count() >= 1,
+          f"hdr={state.get('config_put_with_header')} msg={page.locator('.el-message').all_inner_texts()}")
+    site_input = page.locator('.config-row', has=page.locator('.config-row__label', has_text='站点名称')).locator('input').first
+    site_input.fill('Stepup Site 2')
+    page.locator('.app-page__head button', has_text='保存更改').click()
+    page.wait_for_timeout(800)
+    check('管理台-二次验证: 10 分钟有效期内再次保存自动携带凭据（不重复弹窗）',
+          state.get('step_up_428') == 1 and state.get('config_put_with_header') == 2
+          and page.locator('.el-message-box:visible', has_text='高风险操作二次验证').count() == 0,
+          f"428={state.get('step_up_428')} hdr={state.get('config_put_with_header')}")
+    state['require_step_up'] = False
+
+    # 管理员强制下线其他用户的登录设备
+    page.goto(BASE + '/admin/users', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    user_row = page.locator('.el-table__row', has_text='operator')
+    user_row.locator('button[aria-label="查看登录设备"]').click()
+    page.wait_for_timeout(650)
+    udialog = page.locator('.el-dialog:visible', has_text='登录设备')
+    check('管理台-用户设备: 用户管理可查看指定用户的登录设备',
+          udialog.count() == 1 and 'operator' in udialog.inner_text()
+          and udialog.locator('.session-item').count() == 1 and '198.51.100.7' in udialog.inner_text(),
+          udialog.inner_text()[:180] if udialog.count() else 'missing')
+    udialog.locator('.session-item button', has_text='强制下线').click()
+    page.wait_for_timeout(350)
+    page.locator('.el-message-box__btns button', has_text='强制下线').click()
+    page.wait_for_timeout(650)
+    check('管理台-用户设备: 强制下线单个设备调用后端并提示成功',
+          state.get('revoked_user_sessions') == [11] and page.locator('.el-message', has_text='已强制下线').count() >= 1,
+          str(state.get('revoked_user_sessions')))
+    udialog.locator('.el-dialog__footer button', has_text='关闭').click()
+    page.wait_for_timeout(350)
+
     # P3-3: 收紧后的 CSP（无 style-src 'unsafe-inline'）下整轮桌面端交互无违规
     desk_viol = sorted(set(page.evaluate('window.__cspViolations || []')))
     check('管理台-CSP: 桌面端全流程无 style/script 违规', not desk_viol, str(desk_viol[:5]))

@@ -59,6 +59,12 @@ func configValueTruthy(v string) bool {
 // acting admin already has a TOTP secret. Without this guard the save would
 // succeed and the operator would be locked out of the next login.
 func (h *ConfigHandler) ensureOperatorHas2FA(c *gin.Context) bool {
+	return h.ensureOperatorHasTOTP(c, "请先为当前管理员账号绑定动态口令，再开启强制两步验证")
+}
+
+// ensureOperatorHasTOTP is the shared guard for security policies that require
+// the operator to hold a TOTP token (mandatory sign-in 2FA, high-risk step-up).
+func (h *ConfigHandler) ensureOperatorHasTOTP(c *gin.Context, denyMessage string) bool {
 	if h.totpEnabled == nil {
 		pkg.Fail(c, http.StatusServiceUnavailable, pkg.CodeInternalError, "暂时无法校验两步验证状态，请稍后再试")
 		return false
@@ -69,7 +75,7 @@ func (h *ConfigHandler) ensureOperatorHas2FA(c *gin.Context) bool {
 		return false
 	}
 	if !ok {
-		pkg.Fail(c, http.StatusUnprocessableEntity, pkg.CodeValidation, "请先为当前管理员账号绑定动态口令，再开启强制两步验证")
+		pkg.Fail(c, http.StatusUnprocessableEntity, pkg.CodeValidation, denyMessage)
 		return false
 	}
 	return true
@@ -216,15 +222,25 @@ func (h *ConfigHandler) BatchUpdate(c *gin.Context) {
 
 	userID := c.GetUint64("user_id")
 
-	// 强制管理员两步验证是自锁型策略：开启前操作者本人必须先绑定动态口令。
+	// 强制管理员两步验证、高风险操作二次验证都是自锁型策略：开启前操作者本人
+	// 必须先绑定动态口令，否则开启后自己也无法通过二次验证。
 	enabling2FA := false
+	enablingStepUp := false
 	for _, item := range req.Configs {
-		if item.ConfigKey == service.KeyAdminRequire2FA && configValueTruthy(item.ConfigValue) {
+		if !configValueTruthy(item.ConfigValue) {
+			continue
+		}
+		switch item.ConfigKey {
+		case service.KeyAdminRequire2FA:
 			enabling2FA = true
-			break
+		case service.KeyAdminStepUp:
+			enablingStepUp = true
 		}
 	}
 	if enabling2FA && !h.ensureOperatorHas2FA(c) {
+		return
+	}
+	if enablingStepUp && !h.ensureOperatorHasTOTP(c, "请先为当前管理员账号绑定动态口令，再开启高风险操作二次验证") {
 		return
 	}
 
@@ -325,14 +341,20 @@ func (h *ConfigHandler) RollbackHistory(c *gin.Context) {
 		return
 	}
 	userID := c.GetUint64("user_id")
-	// 回滚到历史值同样可能把强制 2FA 策略恢复为开启：先检查被恢复的前值。
+	// 回滚到历史值同样可能把安全策略恢复为开启：先检查被恢复的前值。
 	if finder, ok := h.svc.(interface {
 		HistoryByID(uint64) (*model.SystemConfigHistory, error)
 	}); ok {
-		if entry, ferr := finder.HistoryByID(id); ferr == nil && entry != nil &&
-			entry.ConfigKey == service.KeyAdminRequire2FA && configValueTruthy(entry.OldValue) {
-			if !h.ensureOperatorHas2FA(c) {
-				return
+		if entry, ferr := finder.HistoryByID(id); ferr == nil && entry != nil && configValueTruthy(entry.OldValue) {
+			switch entry.ConfigKey {
+			case service.KeyAdminRequire2FA:
+				if !h.ensureOperatorHas2FA(c) {
+					return
+				}
+			case service.KeyAdminStepUp:
+				if !h.ensureOperatorHasTOTP(c, "请先为当前管理员账号绑定动态口令，再开启高风险操作二次验证") {
+					return
+				}
 			}
 		}
 	}

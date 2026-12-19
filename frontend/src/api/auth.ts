@@ -56,3 +56,51 @@ export function refreshToken(): Promise<LoginResult> {
 export function getMe(): Promise<MeInfo> {
   return request.get<MeInfo>('/auth/me')
 }
+
+/** 管理端登录设备（会话） */
+export interface AdminSession {
+  id: number
+  ip: string
+  user_agent: string
+  device: string
+  created_at: string
+  last_active_at: string
+  expires_at: string
+  current: boolean
+}
+
+/** 当前账号的登录设备列表 */
+export async function listAdminSessions(): Promise<AdminSession[]> {
+  const res = await request.get<{ sessions: AdminSession[] }>('/auth/sessions')
+  return res?.sessions ?? []
+}
+
+/** 退出当前账号的一台其他设备 */
+export function revokeAdminSession(id: number): Promise<null> {
+  return request.delete<null>(`/auth/sessions/${id}`)
+}
+
+/** 退出当前账号除本机外的全部设备 */
+export function revokeOtherAdminSessions(): Promise<{ revoked: number }> {
+  return request.post<{ revoked: number }>('/auth/sessions/revoke-others', {})
+}
+
+/** 当前账号两步验证状态 */
+export function getAdminTotp(): Promise<{ enabled: boolean }> {
+  return request.get<{ enabled: boolean }>('/auth/totp')
+}
+
+/** 为当前账号生成新的两步验证密钥（未保存） */
+export function provisionAdminTotp(): Promise<{ secret: string; uri: string }> {
+  return request.post<{ secret: string; uri: string }>('/auth/totp/provision', {})
+}
+
+/** 校验动态码并为当前账号开启两步验证 */
+export function enableAdminTotp(code: string, secret: string): Promise<{ enabled: boolean }> {
+  return request.post<{ enabled: boolean }>('/auth/totp/enable', { code, secret })
+}
+
+/** 校验动态码后关闭当前账号的两步验证 */
+export function disableAdminTotp(code: string): Promise<{ enabled: boolean }> {
+  return request.delete<{ enabled: boolean }>('/auth/totp', { data: { code } })
+}
