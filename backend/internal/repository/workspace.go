@@ -57,12 +57,18 @@ func (r *workspaceRepo) ListActiveByUser(userID uint64) ([]model.Workspace, erro
 		return []model.Workspace{}, nil
 	}
 	type row struct {
-		model.Workspace
-		MyRole string `gorm:"column:my_role"`
+		ID          uint64
+		Name        string
+		Description string
+		OwnerID     uint64
+		Status      int8
+		CreatedAt   time.Time
+		UpdatedAt   time.Time
+		MyRole      string
 	}
 	var rows []row
 	err := r.db.Table("workspaces w").
-		Select("w.*, wm.role AS my_role").
+		Select("w.id, w.name, w.description, w.owner_id, w.status, w.created_at, w.updated_at, wm.role AS my_role").
 		Joins("JOIN workspace_members wm ON wm.workspace_id = w.id").
 		Where("wm.user_id = ? AND w.status = 1", userID).
 		Order("w.id ASC").
@@ -72,9 +78,16 @@ func (r *workspaceRepo) ListActiveByUser(userID uint64) ([]model.Workspace, erro
 	}
 	out := make([]model.Workspace, 0, len(rows))
 	for _, rr := range rows {
-		w := rr.Workspace
-		w.MyRole = rr.MyRole
-		out = append(out, w)
+		out = append(out, model.Workspace{
+			ID:          rr.ID,
+			Name:        rr.Name,
+			Description: rr.Description,
+			OwnerID:     rr.OwnerID,
+			Status:      rr.Status,
+			CreatedAt:   rr.CreatedAt,
+			UpdatedAt:   rr.UpdatedAt,
+			MyRole:      rr.MyRole,
+		})
 	}
 	return out, nil
 }
@@ -149,17 +162,45 @@ func (r *workspaceRepo) ListMembers(workspaceID uint64) ([]model.WorkspaceMember
 	if r.db == nil {
 		return []model.WorkspaceMember{}, nil
 	}
-	var rows []model.WorkspaceMember
+	// Scan into a dedicated row struct: model.WorkspaceMember marks the joined
+	// display fields as gorm:"-", so scanning straight into it left username /
+	// email / display_name empty in the member dialog.
+	type memberRow struct {
+		ID          uint64
+		WorkspaceID uint64
+		UserID      uint64
+		Role        string
+		CreatedAt   time.Time
+		UpdatedAt   time.Time
+		Username    string
+		Email       string
+		DisplayName string
+	}
+	var rows []memberRow
 	err := r.db.Table("workspace_members wm").
-		Select("wm.*, u.username, u.email, u.display_name").
+		Select("wm.id, wm.workspace_id, wm.user_id, wm.role, wm.created_at, wm.updated_at, u.username, u.email, COALESCE(u.display_name, '') AS display_name").
 		Joins("JOIN users u ON u.id = wm.user_id").
 		Where("wm.workspace_id = ?", workspaceID).
 		Order("CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, wm.id ASC").
 		Scan(&rows).Error
-	if rows == nil {
-		rows = []model.WorkspaceMember{}
+	if err != nil {
+		return nil, err
 	}
-	return rows, err
+	out := make([]model.WorkspaceMember, 0, len(rows))
+	for _, rr := range rows {
+		out = append(out, model.WorkspaceMember{
+			ID:          rr.ID,
+			WorkspaceID: rr.WorkspaceID,
+			UserID:      rr.UserID,
+			Role:        rr.Role,
+			CreatedAt:   rr.CreatedAt,
+			UpdatedAt:   rr.UpdatedAt,
+			Username:    rr.Username,
+			Email:       rr.Email,
+			DisplayName: rr.DisplayName,
+		})
+	}
+	return out, nil
 }
 
 func (r *workspaceRepo) AddMember(m *model.WorkspaceMember) error {

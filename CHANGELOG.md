@@ -3,6 +3,12 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.12.1 — 2026-12-19
+
+- **修复工作区成员列表缺少用户名/邮箱/昵称**：`WorkspaceRepo.ListMembers` 此前的 JOIN 查询直接 Scan 到 `model.WorkspaceMember`，而展示字段标记为 `gorm:"-"`，导致管理台成员弹窗只显示 `#用户ID` 与角色、修改角色/移除仍可用但无法辨认成员。现改为专用行结构显式扫描 `wm.* + u.username/email/display_name` 并映射回模型；`ListActiveByUser` 同样改为显式行结构扫描，确保普通管理员的 `my_role` 与所有者/管理员操作按钮正确回显。
+- **修复迁移演练在空库上的误报**：`deploy/ci_migrate_drill.sh` 断言「存量管理员已加入默认工作区」时假设库中存在 users；全新空库运行迁移时成员回填为 0 属正常，导致 CNB 流水线误报失败。现改为校验「所有存量用户均已加入默认工作区（缺失数为 0）」并在修复演练后复核。
+- **其他**：版本号同步为 1.12.1（package.json / package-lock / README / OpenAPI / 浏览器回归版本断言）；无数据库结构变更。
+
 ## v1.12.0 — 2026-12-19
 
 **Webhook 持久化投递队列、团队工作区（多租户隔离）与中英文双语基础**
