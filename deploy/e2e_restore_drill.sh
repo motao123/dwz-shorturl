@@ -72,6 +72,19 @@ if bash "$ROOT/deploy/restore.sh" --admin-only --check --file="$WORK/truncated.s
 fi
 echo "截断 dump 被正确拒绝"
 
+echo "--- 隔离防护：--databases 格式 dump 带 USE 指令时也不能写入线上库"
+PLAIN_ADMIN="$(ls "$WORK/backups"/dwz_drill_admin-*.sql.gz | sort | tail -1)"
+{
+  echo 'CREATE DATABASE IF NOT EXISTS `dwz_drill_admin`;'
+  echo 'USE `dwz_drill_admin`;'
+  gzip -dc "$PLAIN_ADMIN"
+  echo 'CREATE TABLE leak_marker (id INT);'
+} | gzip -9 > "$WORK/use-live.sql.gz"
+bash "$ROOT/deploy/restore.sh" --admin-only --check --file="$WORK/use-live.sql.gz"
+leak=$(MYSQL_PWD="$DB_ROOT_PASS" mysql -h"$DB_HOST" -P"$DB_PORT" -uroot --protocol=TCP -N -B -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='dwz_drill_admin' AND table_name='leak_marker'")
+[ "$leak" = "0" ] || { echo "restore.sh --check 把 USE 语句后的内容写入了线上库（leak_marker 存在）" >&2; exit 1; }
+echo "演练未写入线上库（USE 指令已隔离）"
+
 echo "--- 加密备份 + 恢复演练（新增：AES-256 + .sha256）"
 ENC_DIR="$WORK/backups-enc"
 mkdir -p "$ENC_DIR"

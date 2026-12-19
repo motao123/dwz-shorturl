@@ -132,6 +132,14 @@ dump_plain_stream() {
   fi
 }
 
+# 导入临时库前剥离库级语句（CREATE/DROP DATABASE、USE `库`）。
+# 关键：Compose 备份服务使用 mysqldump --databases，dump 头部自带 USE `线上库`；
+# 直接灌入临时库会被 USE 切回线上库，让"演练"变成真实的覆盖恢复。剥离后由
+# mysql -D <临时库> 决定落点，保证演练全程不触碰线上库。
+strip_db_statements() {
+  sed -E '/^[[:space:]]*(CREATE|DROP)[[:space:]]+DATABASE[[:space:]]/d; /^[[:space:]]*USE[[:space:]]+`[^`]+`;[[:space:]]*$/d'
+}
+
 # 校验一个 dump 文件是完整可用的：校验和（如存在）+ 解密/gzip 流完整 + 含 mysqldump
 # 完成标记。与 backup.sh 落盘前的校验同源，保证"能入库的一定是完整 dump"。
 verify_dump() {
@@ -188,7 +196,7 @@ import_to_temp_db() {
   local user="$1" pass="$2" tmpdb="$3" dump="$4"
   mysql_run "$user" "$pass" "" -e \
     "DROP DATABASE IF EXISTS \`$tmpdb\`; CREATE DATABASE \`$tmpdb\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-  dump_plain_stream "$dump" | mysql_run "$user" "$pass" "$tmpdb"
+  dump_plain_stream "$dump" | strip_db_statements | mysql_run "$user" "$pass" "$tmpdb"
   mysql_scalar "$user" "$pass" "$tmpdb" \
     "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$tmpdb'"
 }
