@@ -43,6 +43,10 @@ type EmailService struct {
 	cfg    config.SMTPConfig
 	logger *zap.Logger
 
+	// provider resolves the effective SMTP configuration on every send so admin
+	// UI changes take effect without a restart. nil keeps the static cfg.
+	provider func() config.SMTPConfig
+
 	// timeout / maxAttempts / retryDelay are fields (not consts) so tests can
 	// exercise the deadline and retry paths without sleeping for seconds.
 	timeout     time.Duration
@@ -70,9 +74,35 @@ func NewEmailService(cfg config.SMTPConfig, logger *zap.Logger) *EmailService {
 	}
 }
 
+// WithConfigProvider wires a live resolver (RuntimeConfig.SMTP). The returned
+// configuration is authoritative for each send; nil keeps the static config.
+func (s *EmailService) WithConfigProvider(fn func() config.SMTPConfig) *EmailService {
+	s.provider = fn
+	return s
+}
+
+func (s *EmailService) currentConfig() config.SMTPConfig {
+	if s.provider != nil {
+		return s.provider()
+	}
+	return s.cfg
+}
+
 // Enabled reports whether SMTP is configured.
 func (s *EmailService) Enabled() bool {
-	return s.cfg.Host != "" && s.cfg.User != "" && s.cfg.Password != ""
+	c := s.currentConfig()
+	return c.Host != "" && c.User != "" && c.Password != ""
+}
+
+// DefaultRecipient returns the address a "send test mail" action targets when
+// the operator leaves the recipient blank: the configured From, else the login
+// account. Empty when SMTP is not configured.
+func (s *EmailService) DefaultRecipient() string {
+	c := s.currentConfig()
+	if c.From != "" {
+		return c.From
+	}
+	return c.User
 }
 
 // validateMail rejects header-injection attempts before anything is queued or
@@ -152,12 +182,12 @@ func (s *EmailService) deliver(to, subject, body string) error {
 	return s.sendSMTP(to, subject, body)
 }
 
-func (s *EmailService) message(to, subject, body string) string {
-	fromName := strings.NewReplacer("\r", "", "\n", "").Replace(s.cfg.FromName)
+func (s *EmailService) message(c config.SMTPConfig, to, subject, body string) string {
+	fromName := strings.NewReplacer("\r", "", "\n", "").Replace(c.FromName)
 	if fromName == "" {
-		fromName = s.cfg.From
+		fromName = c.From
 	}
-	from := fmt.Sprintf("%s <%s>", fromName, s.cfg.From)
+	from := fmt.Sprintf("%s <%s>", fromName, c.From)
 	header := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n",
 		from, to, subject)
 	return header + body
@@ -166,8 +196,9 @@ func (s *EmailService) message(to, subject, body string) string {
 // sendSMTP dials with a deadline, negotiates TLS (implicit or STARTTLS) and
 // completes the SMTP transaction. Every blocking step shares the same deadline.
 func (s *EmailService) sendSMTP(to, subject, body string) error {
-	host := s.cfg.Host
-	port := s.cfg.Port
+	c := s.currentConfig()
+	host := c.Host
+	port := c.Port
 	if port == 0 {
 		port = 465
 	}
@@ -187,7 +218,7 @@ func (s *EmailService) sendSMTP(to, subject, body string) error {
 	}
 
 	tlsCfg := &tls.Config{ServerName: host}
-	useImplicitTLS := s.cfg.SSL || port == 465
+	useImplicitTLS := c.SSL || port == 465
 	var conn net.Conn = raw
 	if useImplicitTLS {
 		tlsConn := tls.Client(raw, tlsCfg)
@@ -210,10 +241,10 @@ func (s *EmailService) sendSMTP(to, subject, body string) error {
 			}
 		}
 	}
-	if err := client.Auth(smtp.PlainAuth("", s.cfg.User, s.cfg.Password, host)); err != nil {
+	if err := client.Auth(smtp.PlainAuth("", c.User, c.Password, host)); err != nil {
 		return fmt.Errorf("smtp auth: %w", err)
 	}
-	if err := client.Mail(s.cfg.From); err != nil {
+	if err := client.Mail(c.From); err != nil {
 		return fmt.Errorf("smtp mail from: %w", err)
 	}
 	if err := client.Rcpt(to); err != nil {
@@ -223,7 +254,7 @@ func (s *EmailService) sendSMTP(to, subject, body string) error {
 	if err != nil {
 		return fmt.Errorf("smtp data: %w", err)
 	}
-	if _, err := w.Write([]byte(s.message(to, subject, body))); err != nil {
+	if _, err := w.Write([]byte(s.message(c, to, subject, body))); err != nil {
 		return fmt.Errorf("smtp write: %w", err)
 	}
 	if err := w.Close(); err != nil {

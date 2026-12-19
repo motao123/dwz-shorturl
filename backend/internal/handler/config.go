@@ -3,9 +3,12 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/mail"
 	"strconv"
 	"strings"
+	"time"
 
 	"dwz-admin/internal/model"
 	"dwz-admin/internal/pkg"
@@ -14,13 +17,101 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// MailTester is the slice of *service.EmailService the admin "send test mail"
+// endpoint needs. Keeping it an interface lets handler tests verify the HTTP
+// contract without opening a real SMTP connection.
+type MailTester interface {
+	Enabled() bool
+	DefaultRecipient() string
+	Send(to, subject, body string) error
+}
+
 type ConfigHandler struct {
 	svc      service.ConfigService
 	auditSvc service.AuditService
+	mail     MailTester
+	limiter  *pkg.RateLimiter
 }
 
 func NewConfigHandler(svc service.ConfigService, auditSvc service.AuditService) *ConfigHandler {
 	return &ConfigHandler{svc: svc, auditSvc: auditSvc}
+}
+
+// WithMail wires the mail service used by the "send test mail" action.
+func (h *ConfigHandler) WithMail(m MailTester) *ConfigHandler {
+	h.mail = m
+	return h
+}
+
+// WithLimiter wires the per-admin quota that bounds test-mail sends.
+func (h *ConfigHandler) WithLimiter(rl *pkg.RateLimiter) *ConfigHandler {
+	h.limiter = rl
+	return h
+}
+
+// testMailMaxPerWindow bounds probes per admin account. Test mail is an
+// authenticated action, but an unbounded endpoint would still turn a stolen
+// super_admin session into an outbound spam relay; the quota matches the
+// notification path's scale.
+const (
+	testMailMaxPerWindow = 5
+	testMailWindow       = 10 * time.Minute
+)
+
+type SendTestMailRequest struct {
+	// To is optional; empty targets the configured From / SMTP account.
+	To string `json:"to"`
+}
+
+// SendTestMail delivers one probe email using the currently effective SMTP
+// settings (admin catalog first, SMTP_* env fallback). It reports the concrete
+// transport error so misconfigured host/port/TLS/credentials can be corrected
+// without reading container logs.
+func (h *ConfigHandler) SendTestMail(c *gin.Context) {
+	var req SendTestMailRequest
+	if c.Request.Body != nil && c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "请求格式不正确")
+			return
+		}
+	}
+	if h.mail == nil || !h.mail.Enabled() {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "邮件服务尚未配置：请先填写邮件服务器地址、发信账号与密码并保存更改")
+		return
+	}
+	to := strings.TrimSpace(req.To)
+	if to == "" {
+		to = strings.TrimSpace(h.mail.DefaultRecipient())
+	}
+	addr, err := mail.ParseAddress(to)
+	if err != nil || addr.Address != to {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "收件邮箱格式不正确，请检查后重试")
+		return
+	}
+	userID := c.GetUint64("user_id")
+	if h.limiter != nil {
+		ok, lerr := h.limiter.Allow(c.Request.Context(), "mailtest:"+strconv.FormatUint(userID, 10), testMailMaxPerWindow, testMailWindow)
+		if lerr != nil {
+			pkg.Fail(c, http.StatusServiceUnavailable, pkg.CodeInternalError, "限流服务暂不可用，请稍后再试")
+			return
+		}
+		if !ok {
+			pkg.Fail(c, http.StatusTooManyRequests, pkg.CodeRateLimit, "测试邮件发送过于频繁，请稍后再试")
+			return
+		}
+	}
+
+	subject := "邮件推送测试 - 短网址"
+	body := fmt.Sprintf("这是一封来自短网址管理后台的测试邮件。\n\n"+
+		"收到本邮件说明邮件推送配置已经生效：会员邮箱验证、找回密码、短链到期提醒与举报处理结果通知均可正常送达。\n\n"+
+		"发送时间：%s\n", time.Now().Format("2006-01-02 15:04:05"))
+	if err := h.mail.Send(to, subject, body); err != nil {
+		auditLog(c, h.auditSvc, "config", "config_mail_test", 0, `{"sent":false}`)
+		pkg.Fail(c, http.StatusBadGateway, pkg.CodeInternalError, "测试邮件发送失败："+err.Error())
+		return
+	}
+	auditLog(c, h.auditSvc, "config", "config_mail_test", 0, fmt.Sprintf(`{"sent":true,"to":%s}`, strconv.Quote(to)))
+	pkg.Success(c, gin.H{"sent": true, "to": to})
 }
 
 type BatchUpdateConfigRequest struct {

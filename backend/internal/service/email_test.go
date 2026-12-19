@@ -134,3 +134,45 @@ func TestEmailServiceDisabled(t *testing.T) {
 		t.Fatal("Enqueue must fail when disabled")
 	}
 }
+
+func TestEmailServiceResolvesProviderConfigPerSend(t *testing.T) {
+	cur := config.SMTPConfig{}
+	var calls int
+	svc := NewEmailService(testSMTPConfig("static.example.com", 465), nil).WithConfigProvider(func() config.SMTPConfig {
+		calls++
+		return cur
+	})
+	if svc.Enabled() {
+		t.Fatal("empty provider config must disable mail even when the static config is complete")
+	}
+	cur = config.SMTPConfig{Host: "smtp.exmail.qq.com", Port: 465, SSL: true, User: "info@endgo.top", Password: "pw", From: "info@endgo.top", FromName: "短网址"}
+	if !svc.Enabled() {
+		t.Fatal("provider config with host/user/password must enable mail")
+	}
+	if got := svc.DefaultRecipient(); got != "info@endgo.top" {
+		t.Fatalf("DefaultRecipient = %q", got)
+	}
+	var gotTo, gotSubject, gotBody string
+	svc.sendFn = func(to, subject, body string) error {
+		gotTo, gotSubject, gotBody = to, subject, body
+		return nil
+	}
+	if err := svc.Send("member@example.com", "主题", "正文"); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if gotTo != "member@example.com" || gotSubject != "主题" || gotBody != "正文" {
+		t.Fatalf("send args = %q %q %q", gotTo, gotSubject, gotBody)
+	}
+	if msg := svc.message(cur, "member@example.com", "主题", "正文"); !strings.Contains(msg, "From: 短网址 <info@endgo.top>") {
+		t.Fatalf("message must use resolved From/FromName: %q", msg)
+	}
+	if calls < 3 {
+		t.Fatalf("provider should be consulted per call, calls=%d", calls)
+	}
+
+	// Clearing the provider config (disabled in UI) flips Enabled() back off.
+	cur = config.SMTPConfig{}
+	if svc.Enabled() || svc.DefaultRecipient() != "" {
+		t.Fatal("cleared provider config must report disabled and no recipient")
+	}
+}

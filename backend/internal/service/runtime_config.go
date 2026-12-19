@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"dwz-admin/internal/config"
 	"dwz-admin/internal/repository"
 
 	"go.uber.org/zap"
@@ -78,6 +79,21 @@ const (
 	// KeyMemberMaxLinks caps how many live links one member account may hold (#41).
 	KeyMemberMaxLinks   = "member.max_links"
 	KeyMemberRateWindow = "member.api_rate_window"
+
+	// SMTP delivery settings maintained from the admin "系统配置" page. Once a
+	// host is saved here it overrides the deployment's SMTP_* env / config.yaml,
+	// so mail can be enabled or changed without recreating containers.
+	KeySMTPEnabled  = "smtp.enabled"
+	KeySMTPHost     = "smtp.host"
+	KeySMTPPort     = "smtp.port"
+	KeySMTPSSL      = "smtp.ssl"
+	KeySMTPUser     = "smtp.user"
+	KeySMTPPassword = "smtp.password"
+	KeySMTPFrom     = "smtp.from"
+	KeySMTPFromName = "smtp.from_name"
+
+	defaultSMTPPort     = 465
+	defaultSMTPFromName = "短网址"
 )
 
 // NewRuntimeConfig builds a resolver. A nil repo yields defaults for everything,
@@ -323,6 +339,61 @@ func (r *RuntimeConfig) MemberMaxLinks() int {
 		return defaultMemberMaxLinks
 	}
 	return n
+}
+
+// SMTP resolves the outgoing mail configuration for one send.
+//
+// Resolution order:
+//  1. smtp.enabled = false in the admin catalog disables mail delivery outright.
+//  2. A non-empty smtp.host in the catalog (saved from the admin UI) is the
+//     complete configuration; empty optional fields fall back to their defaults
+//     (port 465, SSL on, from = user, from_name = 短网址).
+//  3. Otherwise the static deployment config (SMTP_* env / config.yaml) stays
+//     authoritative, so installations configured before this catalog existed
+//     keep sending after an upgrade with no migration step required.
+func (r *RuntimeConfig) SMTP(static config.SMTPConfig) config.SMTPConfig {
+	if r == nil {
+		return static
+	}
+	if v, ok := r.lookup(KeySMTPEnabled); ok && v != "" && !parseBool(v, true) {
+		return config.SMTPConfig{}
+	}
+	host, ok := r.lookup(KeySMTPHost)
+	if !ok || host == "" {
+		return static
+	}
+	cfg := config.SMTPConfig{
+		Host:     host,
+		Port:     defaultSMTPPort,
+		SSL:      true,
+		FromName: defaultSMTPFromName,
+	}
+	if v, ok := r.lookup(KeySMTPPort); ok && v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 65535 {
+			cfg.Port = n
+		} else {
+			r.logger.Warn("smtp.port 取值非法，使用默认值", zap.String("value", v), zap.Int("default", defaultSMTPPort))
+		}
+	}
+	if v, ok := r.lookup(KeySMTPSSL); ok && v != "" {
+		cfg.SSL = parseBool(v, true)
+	}
+	if v, _ := r.lookup(KeySMTPUser); v != "" {
+		cfg.User = v
+	}
+	if v, _ := r.lookup(KeySMTPPassword); v != "" {
+		cfg.Password = v
+	}
+	if v, _ := r.lookup(KeySMTPFrom); v != "" {
+		cfg.From = v
+	}
+	if v, _ := r.lookup(KeySMTPFromName); v != "" {
+		cfg.FromName = v
+	}
+	if cfg.From == "" {
+		cfg.From = cfg.User
+	}
+	return cfg
 }
 
 func parseBool(v string, fallback bool) bool {

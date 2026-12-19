@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.7.0',
+    'update_tag': 'v1.8.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -144,6 +144,7 @@ state = {
     'tokens': ['dwz_old_key_plaintext_123456'],
     'rotated': False,
     'rollback_called': False,
+    'mail_test_called': False,
 }
 
 ADMIN_ME = {'id': 1, 'username': 'admin', 'display_name': '管理员', 'roles': ['super_admin'], 'permissions': ['*']}
@@ -164,6 +165,14 @@ CONFIGS = [
     {'id': 3, 'config_key': 'seo.title', 'config_value': '测试站点标题', 'value_type': 'string', 'description': '首页 title', 'is_public': 1, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
     {'id': 4, 'config_key': 'seo.description', 'config_value': '测试 SEO 描述', 'value_type': 'string', 'description': '首页描述', 'is_public': 1, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
     {'id': 5, 'config_key': 'seo.keywords', 'config_value': '短网址,短链接', 'value_type': 'string', 'description': '首页关键词', 'is_public': 1, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 6, 'config_key': 'smtp.enabled', 'config_value': 'true', 'value_type': 'bool', 'description': '邮件推送总开关', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 7, 'config_key': 'smtp.host', 'config_value': 'smtp.example.com', 'value_type': 'string', 'description': 'SMTP 服务器地址', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 8, 'config_key': 'smtp.port', 'config_value': '465', 'value_type': 'int', 'description': 'SMTP 端口', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 9, 'config_key': 'smtp.ssl', 'config_value': 'true', 'value_type': 'bool', 'description': '使用 SSL 加密连接', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 10, 'config_key': 'smtp.user', 'config_value': 'mailer@example.com', 'value_type': 'string', 'description': '发信邮箱账号', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 11, 'config_key': 'smtp.password', 'config_value': '******', 'value_type': 'string', 'description': '发信邮箱密码或客户端授权码', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 12, 'config_key': 'smtp.from', 'config_value': '', 'value_type': 'string', 'description': '发件人邮箱地址', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 13, 'config_key': 'smtp.from_name', 'config_value': '短网址', 'value_type': 'string', 'description': '发件人显示名称', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
 ]
 DOMAINS = [
     {'id': 1, 'domain': 'verify-ssl.example.com', 'scheme': 'https', 'name': 'verify', 'project': 'verify', 'status': 1, 'priority': 1, 'dns_status': 'ok', 'ssl_status': 'expiring', 'ssl_expire_at': '2026-12-26T10:00:00Z', 'last_checked_at': '2026-12-16T10:00:00Z', 'link_count': 3, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z'},
@@ -313,6 +322,10 @@ def admin_route(route):
         return json_resp(route, CONFIGS)
     if path.endswith('/admin/api/configs') and method == 'PUT':
         return json_resp(route, None)
+    if path.endswith('/admin/api/configs/mail/test') and method == 'POST':
+        state['mail_test_called'] = True
+        payload = json.loads(route.request.post_data or '{}')
+        return json_resp(route, {'sent': True, 'to': payload.get('to') or 'mailer@example.com'})
     if path.endswith('/admin/api/configs/history'):
         return json_resp(route, state['history'])
     if '/admin/api/configs/history/' in path and path.endswith('/rollback'):
@@ -596,6 +609,23 @@ with sync_playwright() as p:
           'site.name' not in cfg_text and 'seo.title' not in cfg_text and 'site.contact_email' not in cfg_text and 'string' not in cfg_text,
           cfg_text[:200])
     check('管理台-配置: SEO 长描述使用多行输入框', page.locator('.config-row textarea').count() >= 2)
+    check('管理台-配置: 邮件推送分组展示中文设置项且不暴露内部键名',
+          '邮件推送' in cfg_text and '邮件服务器地址' in cfg_text and '发信邮箱账号' in cfg_text and '邮箱密码 / 授权码' in cfg_text
+          and 'smtp.host' not in cfg_text and 'smtp.password' not in cfg_text and 'smtp.enabled' not in cfg_text,
+          cfg_text[:260])
+    pwd_row = page.locator('.config-row', has=page.locator('.config-row__label', has_text='邮箱密码 / 授权码'))
+    check('管理台-配置: 邮箱密码使用密码框且掩码不回显为明文',
+          pwd_row.locator('input[type="password"]').count() == 1 and pwd_row.locator('input').input_value() == '',
+          f"inputs={pwd_row.locator('input').count()}")
+    mail_card = page.locator('.mail-test-card')
+    check('管理台-配置: 邮件推送状态卡显示已启用与服务器信息',
+          mail_card.count() == 1 and '已启用' in mail_card.inner_text() and 'smtp.example.com:465' in mail_card.inner_text(),
+          mail_card.inner_text()[:160])
+    mail_card.locator('button', has_text='发送测试邮件').click()
+    page.wait_for_timeout(600)
+    check('管理台-配置: 发送测试邮件调用后端并展示成功结果',
+          state.get('mail_test_called') and '测试邮件已发送至' in mail_card.inner_text(),
+          mail_card.inner_text()[:200])
     # config history + rollback
     page.locator('.el-tabs__item', has_text='变更历史').click()
     page.wait_for_timeout(700)
@@ -678,7 +708,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.7.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.8.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v1.9.0'
@@ -698,7 +728,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.7.0'
+    state['update_tag'] = 'v1.8.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -902,6 +932,9 @@ with sync_playwright() as p:
           m.locator('.config-row').count() >= 1 and '站点名称' in m_cfg_text and 'site.name' not in m_cfg_text
           and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'),
           m_cfg_text[:160])
+    check('管理台-移动端: 邮件推送状态卡与测试按钮可见且不溢出',
+          m.locator('.mail-test-card').count() == 1 and '发送测试邮件' in m.locator('.mail-test-card').inner_text()
+          and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
     m.locator('.el-tabs__item', has_text='变更历史').click()
     m.wait_for_timeout(700)
     check('管理台-移动端: 配置变更历史切换为卡片视图', m.locator('.history-mobile .history-item').count() >= 1 and not m.locator('.history-card .el-table').count() and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))

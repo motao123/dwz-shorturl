@@ -100,4 +100,12 @@ INSERT INTO system_configs (config_key, config_value, value_type, description, i
 ('seo.google_verify', '', 'string', 'Google Search Console 验证 content 值', 1),
 ('seo.bing_verify', '', 'string', 'Bing Webmaster 验证 content 值', 1),
 ('seo.baidu_tongji_id', '', 'string', '百度统计 ID（留空不加载）', 1),
-('seo.ga_id', '', 'string', 'Google Analytics Measurement ID（如 G-XXXXXXX）', 1);
+('seo.ga_id', '', 'string', 'Google Analytics Measurement ID（如 G-XXXXXXX）', 1),
+('smtp.enabled', 'true', 'bool', '邮件推送总开关：关闭后验证、找回密码、到期提醒与举报结果通知均不再发信', 0),
+('smtp.host', '', 'string', 'SMTP 服务器地址（如 smtp.exmail.qq.com）', 0),
+('smtp.port', '465', 'int', 'SMTP 端口（SSL 通常 465，STARTTLS 通常 587）', 0),
+('smtp.ssl', 'true', 'bool', '使用 SSL/TLS 加密连接（465 端口需开启；587 端口通常关闭后自动 STARTTLS）', 0),
+('smtp.user', '', 'string', '发信邮箱账号（同时作为 SMTP 登录用户名）', 0),
+('smtp.password', '', 'string', '发信邮箱密码或客户端授权码（保存后仅显示掩码）', 0),
+('smtp.from', '', 'string', '发件人邮箱地址（留空沿用发信账号）', 0),
+('smtp.from_name', '短网址', 'string', '发件人显示名称', 0);

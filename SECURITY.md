@@ -54,6 +54,11 @@
   令牌写入 `sessionStorage`；会员写接口继续由 Origin/Referer 同源校验保护。登出、
   改密、改邮箱、注销账号会同时清除该 Cookie。依赖 JSON 中 `token` 字段的第三方脚本
   需改为携带 Cookie，或从登录响应的 `Set-Cookie` 提取后以 `Authorization: Bearer` 调用。
+- **邮件推送（SMTP）可在管理后台维护**。`smtp.password` 与其他 SMTP 参数存放在
+  `system_configs` 中，`GET /admin/api/configs` 与变更历史只回显 `******`，把掩码
+  原样提交回来不会覆盖真实密码；修改需 `configs.update` 权限。保存后立即生效并优先于
+  `SMTP_*` 环境变量 / `config.yaml`。测试发信接口要求同样的权限，按管理员限流
+  （10 分钟 5 次）并写入审计日志。数据库与 `.env` 仍应限制为仅运维可读。
 - **限流窗口统一为固定窗口（首次请求锚定）**。Go Redis 限流器不再在每次请求时刷新
   TTL：窗口从本轮首次请求开始计时，持续重试不会把窗口无限顺延；超额请求退还本次
   额度且不占用后续合法请求预算。PHP 侧 `rate_limit()` 的 `max <= 0` 与 Go 一致按

@@ -246,6 +246,8 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		{"add_violation_report_fields.sql", "add_violation_feedback.sql"},
 		// site/SEO default rows depend on system_configs (schema.sql) and the ops catalog.
 		{"add_ops_config_catalog.sql", "add_site_seo_config.sql"},
+		// mail catalog rows extend the same config catalog.
+		{"add_site_seo_config.sql", "add_smtp_config.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]
