@@ -3,6 +3,10 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.10.1 — 2026-12-19
+
+- **修复同页带筛选跳转不生效**：在管理台已是目标页面时（例如在短链列表中用命令面板或通知中心跳到 `/admin/short-urls?keyword=…` 或 `?health=broken`），Vue Router 复用列表组件实例，列表的「URL → 筛选」还原只在挂载时执行，导致地址栏已变但筛选未生效。`AdminLayout` 的 `navigateAdmin()` 对同路径跳转改为整页导航（不同路径保持 SPA 跳转），确保 URL 上关键词 / 健康状态立即作用到列表；浏览器回归新增同页命令面板跳转断言（175 → 176 项）。
+
 ## v1.10.0 — 2026-12-19
 
 - **短链健康巡检与风险闭环（P1-5）**：新增定时任务 `check_link_health`（每 2 小时一批，SSRF 防护客户端 + 并发上限 + 超时/响应体上限），记录目标 URL 的 `health_status / health_http_status / health_error / health_final_url / health_fail_count / health_checked_at`；连续失败 2 次或 404/410 判定为失效，**只观测不自动停用**。管理台「系统监控」新增「短链健康巡检」卡片（启用数、正常/待观察/失效/未巡检计数、最近失效清单、立即巡检按钮）；「短链管理」新增目标状态筛选与行内健康徽标，待办与通知中心新增「失效短链」告警。
