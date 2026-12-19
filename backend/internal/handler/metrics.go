@@ -49,6 +49,11 @@ type MailMetricsProvider interface {
 	OutboxMetrics(now time.Time) (pending, failed24h, sent24h int64, lastSent *time.Time, ok bool)
 }
 
+// WebhookMetricsProvider exposes the durable webhook queue counters.
+type WebhookMetricsProvider interface {
+	QueueMetrics(now time.Time) (pending, processing, failed24h, success24h int64, ok bool)
+}
+
 type MetricsHandler struct {
 	db       *gorm.DB
 	publicDB *gorm.DB
@@ -61,6 +66,7 @@ type MetricsHandler struct {
 	redisConfigured bool
 	clickQueue      *ClickQueue
 	mail            MailMetricsProvider
+	webhooks        WebhookMetricsProvider
 	backups         *service.BackupStatusReader
 	startedAt       time.Time
 	scrapes         int64
@@ -80,6 +86,12 @@ func NewMetricsHandler(db, publicDB *gorm.DB, rdb *redis.Client, redisConfigured
 // WithMail wires the durable mail outbox counters (gauge omissions when nil).
 func (h *MetricsHandler) WithMail(m MailMetricsProvider) *MetricsHandler {
 	h.mail = m
+	return h
+}
+
+// WithWebhooks wires the durable webhook queue gauges.
+func (h *MetricsHandler) WithWebhooks(w WebhookMetricsProvider) *MetricsHandler {
+	h.webhooks = w
 	return h
 }
 
@@ -179,6 +191,17 @@ func (h *MetricsHandler) Metrics(c *gin.Context) {
 				ts = float64(lastSent.Unix())
 			}
 			writeMetric("dwz_mail_last_sent_timestamp_seconds", "Unix timestamp of the newest successfully sent email (0 when none).", "gauge", ts, "")
+		}
+	}
+
+	// Durable webhook queue: pending/processing depth and 24h outcome counts.
+	if h.webhooks != nil {
+		pending, processing, failed24h, success24h, ok := h.webhooks.QueueMetrics(time.Now())
+		if ok {
+			writeMetric("dwz_webhook_jobs_pending", "Webhook delivery jobs waiting to be claimed.", "gauge", float64(pending), "")
+			writeMetric("dwz_webhook_jobs_processing", "Webhook delivery jobs currently being processed.", "gauge", float64(processing), "")
+			writeMetric("dwz_webhook_jobs_failed_24h", "Webhook delivery jobs that exhausted retries in the last 24 hours.", "gauge", float64(failed24h), "")
+			writeMetric("dwz_webhook_jobs_success_24h", "Webhook delivery jobs delivered successfully in the last 24 hours.", "gauge", float64(success24h), "")
 		}
 	}
 

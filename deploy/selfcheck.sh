@@ -185,11 +185,11 @@ if cid=$(dc ps -q mysql 2>/dev/null | head -1) && [ -n "$cid" ]; then
     dc exec -T -e DWZ_SQL="$1" mysql sh -c \
       'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --default-character-set=utf8mb4 -uroot -N -B "$MYSQL_DATABASE" -e "$DWZ_SQL"' 2>/dev/null | tr -d '\r' || true
   }
-  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql','add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_violation_feedback.sql','add_audit_log_retention.sql','add_link_limits.sql','php/add_member_security.sql','add_site_seo_config.sql','add_smtp_config.sql','add_admin_require_2fa.sql','add_email_outbox.sql','add_link_health.sql','add_admin_sessions.sql')")
-  if [ "$mig" = "17" ]; then
-    pass "关键迁移均已记录（17/17）"
+  mig=$(db_q "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('add_webhooks.sql','add_p1_p2_enhancements.sql','add_p2_enhancements.sql','fix_webhook_secret_column.sql','add_guest_claim_token.sql','add_api_key_webhook_update_permissions.sql','add_violation_report_fields.sql','add_violation_feedback.sql','add_audit_log_retention.sql','add_link_limits.sql','php/add_member_security.sql','add_site_seo_config.sql','add_smtp_config.sql','add_admin_require_2fa.sql','add_email_outbox.sql','add_link_health.sql','add_admin_sessions.sql','add_workspaces.sql','add_webhook_jobs.sql')")
+  if [ "$mig" = "19" ]; then
+    pass "关键迁移均已记录（19/19）"
   else
-    fail "关键迁移缺失（$mig/17）：请运行 backend/cmd/migrate -config <backend config> -migrations backend/migrations"
+    fail "关键迁移缺失（$mig/19）：请运行 backend/cmd/migrate -config <backend config> -migrations backend/migrations"
   fi
   cols=$(db_q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='webhooks' AND COLUMN_NAME='secret_rotated_at') OR (TABLE_NAME='short_urls' AND COLUMN_NAME IN ('claim_token_hash','start_at','max_visits','visit_count','health_status','health_http_status','health_error','health_final_url','health_fail_count','health_checked_at')) OR (TABLE_NAME='violation_reviews' AND COLUMN_NAME IN ('uid','detail','contact','ticket','feedback_result','feedback_note','notify_status')) OR (TABLE_NAME='members' AND COLUMN_NAME IN ('totp_secret','totp_enabled','totp_recovery_codes','totp_enabled_at')) OR (TABLE_NAME='member_sessions' AND COLUMN_NAME='session_id'))")
   if [ "$cols" = "23" ]; then
@@ -232,6 +232,18 @@ if cid=$(dc ps -q mysql 2>/dev/null | head -1) && [ -n "$cid" ]; then
     pass "高风险操作二次验证配置项齐全（1/1）"
   else
     fail "高风险操作二次验证配置缺失：请运行迁移 add_admin_sessions.sql"
+  fi
+  ws_tbls=$(db_q "SELECT COUNT(*) FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('workspaces','workspace_members','webhook_jobs')")
+  if [ "$ws_tbls" = "3" ]; then
+    pass "工作区与 Webhook 投递队列表已创建（3/3）"
+  else
+    fail "缺少工作区/Webhook 队列数据表（$ws_tbls/3）：请运行迁移 add_workspaces.sql、add_webhook_jobs.sql"
+  fi
+  ws_cols=$(db_q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='workspace_id' AND TABLE_NAME IN ('short_urls','domains','api_keys','webhooks','audit_logs'))")
+  if [ "$ws_cols" = "5" ]; then
+    pass "业务表工作区归属字段齐全（5/5）"
+  else
+    fail "工作区归属字段缺失（$ws_cols/5）：请运行迁移 add_workspaces.sql"
   fi
 else
   warn "未找到 mysql 容器，跳过数据库迁移检查"

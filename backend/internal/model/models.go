@@ -189,9 +189,10 @@ func (ViolationReview) TableName() string { return "violation_reviews" }
 
 // ShortUrl represents a shortened URL record.
 type ShortUrl struct {
-	ID      uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
-	UID     string `gorm:"size:16;uniqueIndex:uk_uid;not null" json:"uid"`
-	LongURL string `gorm:"type:text;not null" json:"long_url"`
+	ID          uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64 `gorm:"not null;default:1;index:idx_short_urls_workspace" json:"workspace_id"`
+	UID         string `gorm:"size:16;uniqueIndex:uk_uid;not null" json:"uid"`
+	LongURL     string `gorm:"type:text;not null" json:"long_url"`
 	// URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner
 	// instead of globally unique, so the same URL can back one link per member
 	// (each with its own expiry/password) while dedup no longer depends on a
@@ -280,11 +281,12 @@ func (ClickLog) TableName() string { return "click_logs" }
 
 // AuditLog represents an audit trail entry.
 type AuditLog struct {
-	ID         uint64  `gorm:"primaryKey;autoIncrement" json:"id"`
-	UserID     *uint64 `json:"user_id"`
-	Action     string  `gorm:"size:64;not null" json:"action"`
-	Resource   string  `gorm:"size:64" json:"resource"`
-	ResourceID string  `gorm:"size:64" json:"resource_id"`
+	ID          uint64  `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64  `gorm:"not null;default:1;index:idx_audit_logs_workspace" json:"workspace_id"`
+	UserID      *uint64 `json:"user_id"`
+	Action      string  `gorm:"size:64;not null" json:"action"`
+	Resource    string  `gorm:"size:64" json:"resource"`
+	ResourceID  string  `gorm:"size:64" json:"resource_id"`
 	// Detail is a JSON snapshot of what the action changed. It is a pointer so an
 	// action without a snapshot stores SQL NULL: the column is typed json, and
 	// writing "" into it fails at the DB level, which used to silently swallow
@@ -327,6 +329,7 @@ func (SystemConfigHistory) TableName() string { return "system_config_histories"
 // ApiKey represents an API key for external access.
 type ApiKey struct {
 	ID          uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64 `gorm:"not null;default:1;index:idx_api_keys_workspace" json:"workspace_id"`
 	UserID      uint64 `gorm:"not null" json:"user_id"`
 	Name        string `gorm:"size:64;not null" json:"name"`
 	KeyPrefix   string `gorm:"size:8;not null" json:"key_prefix"`
@@ -348,6 +351,7 @@ func (ApiKey) TableName() string { return "api_keys" }
 // WebhookSub is a webhook subscription for outbound event notifications.
 type WebhookSub struct {
 	ID              uint64         `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID     uint64         `gorm:"not null;default:1;index:idx_webhooks_workspace" json:"workspace_id"`
 	Name            string         `gorm:"size:64;not null" json:"name"`
 	URL             string         `gorm:"size:512;not null" json:"url"`
 	Events          string         `gorm:"type:json;not null" json:"events"` // JSON array of event names
@@ -376,3 +380,66 @@ type WebhookDelivery struct {
 }
 
 func (WebhookDelivery) TableName() string { return "webhook_deliveries" }
+
+// WebhookJob is one event queued for durable delivery to a single subscription.
+// Lifecycle: pending → processing → (success | pending with next_attempt_at |
+// failed). A crash leaves the row in processing until locked_until passes, at
+// which point any instance may reclaim it.
+type WebhookJob struct {
+	ID             uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID    uint64     `gorm:"not null;default:1" json:"workspace_id"`
+	WebhookID      uint64     `gorm:"not null" json:"webhook_id"`
+	Event          string     `gorm:"size:64;not null" json:"event"`
+	Payload        string     `gorm:"type:longtext;not null" json:"payload"`
+	Status         string     `gorm:"size:16;not null;default:pending" json:"status"`
+	Attempts       int        `gorm:"not null;default:0" json:"attempts"`
+	MaxAttempts    int        `gorm:"not null;default:4" json:"max_attempts"`
+	NextAttemptAt  *time.Time `json:"next_attempt_at,omitempty"`
+	LockedUntil    *time.Time `json:"-"`
+	LastHTTPStatus int        `gorm:"not null;default:0" json:"last_http_status"`
+	LastError      string     `gorm:"size:480;not null;default:''" json:"last_error"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	FinishedAt     *time.Time `json:"finished_at,omitempty"`
+}
+
+func (WebhookJob) TableName() string { return "webhook_jobs" }
+
+// Workspace is a team / tenant boundary. Short links, domains, API keys,
+// webhooks and audit logs belong to exactly one workspace; system-level
+// modules (users, roles, config, monitor, public members, violations) stay
+// shared across the deployment.
+type Workspace struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name        string    `gorm:"size:64;not null" json:"name"`
+	Description string    `gorm:"size:255;not null;default:''" json:"description"`
+	OwnerID     uint64    `gorm:"not null;default:0" json:"owner_id"`
+	Status      int8      `gorm:"not null;default:1" json:"status"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	// MyRole is the caller's workspace role (owner/admin/member) filled by the
+	// service when listing; never persisted.
+	MyRole string `gorm:"-" json:"my_role,omitempty"`
+	// MemberCount / ResourceCount are read-only summaries for the UI.
+	MemberCount int64 `gorm:"-" json:"member_count,omitempty"`
+}
+
+func (Workspace) TableName() string { return "workspaces" }
+
+// WorkspaceMember binds an admin user to a workspace with a workspace-level
+// role: owner (manage everything incl. delete), admin (manage members and
+// resources), member (use the workspace's resources subject to RBAC).
+type WorkspaceMember struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64    `gorm:"not null;index:idx_workspace_members_ws" json:"workspace_id"`
+	UserID      uint64    `gorm:"not null;index:idx_workspace_members_user" json:"user_id"`
+	Role        string    `gorm:"size:16;not null;default:member" json:"role"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	// Display fields filled by member listing joins.
+	Username    string `gorm:"-" json:"username,omitempty"`
+	Email       string `gorm:"-" json:"email,omitempty"`
+	DisplayName string `gorm:"-" json:"display_name,omitempty"`
+}
+
+func (WorkspaceMember) TableName() string { return "workspace_members" }

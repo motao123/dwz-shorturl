@@ -5,7 +5,9 @@ import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Plus, Delete, Refresh, Promotion, Key } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
+import { useRoute } from 'vue-router'
 import WebhookDeliveryList from './WebhookDeliveryList.vue'
+import WebhookJobList from './WebhookJobList.vue'
 import {
   listWebhooks,
   createWebhook,
@@ -21,7 +23,8 @@ import { useResponsive } from '@/composables/useResponsive'
 const { isMobile } = useResponsive()
 const pinging = ref(false)
 
-const activeTab = ref('subs')
+const route = useRoute()
+const activeTab = ref(['subs', 'deliveries', 'jobs'].includes(String(route.query.tab || '')) ? String(route.query.tab) : 'subs')
 
 const loading = ref(false)
 const refreshing = ref(false)
@@ -180,7 +183,7 @@ onMounted(() => loadData(false))
         <h1 class="app-page__title">
           Webhook
         </h1>
-        <p class="app-page__desc">短链创建 / 点击时向回调地址推送事件，支持签名与投递重试</p>
+        <p class="app-page__desc">事件先持久化进投递队列再由后台异步投递（重启/多实例不丢），支持签名、退避重试与失败任务手动重试</p>
       </div>
       <div class="head-actions">
         <el-button :icon="Refresh" :loading="isBusy" @click="loadData()">刷新</el-button>
@@ -261,6 +264,9 @@ onMounted(() => loadData(false))
       </el-tab-pane>
       <el-tab-pane label="投递记录" name="deliveries">
         <WebhookDeliveryList />
+      </el-tab-pane>
+      <el-tab-pane label="投递队列" name="jobs">
+        <WebhookJobList />
       </el-tab-pane>
     </el-tabs>
 

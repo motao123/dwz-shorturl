@@ -104,3 +104,23 @@ groups:
         annotations:
           summary: "恢复演练缺失、失败或超过 35 天未重新演练"
           description: "运行 deploy/restore.sh --check（加密备份需设置同一个 BACKUP_ENCRYPTION_KEY）并查看「系统监控 → 备份与恢复演练」。"
+
+      # 10) Webhook 投递队列失败：重试耗尽的任务不会自动恢复，需要人工重试或修复回调端
+      - alert: DwzWebhookDeliveryFailed
+        expr: dwz_webhook_jobs_failed_24h > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "近 24 小时存在 Webhook 投递任务重试耗尽"
+          description: "dwz_webhook_jobs_failed_24h = {{ $value }}。打开管理台「Webhook 推送 → 投递队列」查看失败原因并手动重试，或检查回调地址与接收端。"
+
+      # 11) Webhook 队列积压：待投递任务持续增长（worker 卡住、数据库异常或回调端整体变慢）
+      - alert: DwzWebhookBacklog
+        expr: dwz_webhook_jobs_pending > 50
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Webhook 投递队列积压"
+          description: "dwz_webhook_jobs_pending = {{ $value }} 超过 15 分钟未消化，检查 Webhook 推送 → 投递队列、后端 worker 日志与数据库写入延迟。"

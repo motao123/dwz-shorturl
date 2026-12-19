@@ -74,6 +74,7 @@ export const useAuthStore = defineStore('auth', () => {
     userInfo.value = null
     sessionReady.value = false
     localStorage.removeItem(USER_KEY)
+    localStorage.removeItem('dwz_workspace_id')
     clearStepUpToken()
   }
 

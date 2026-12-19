@@ -14,7 +14,7 @@ import (
 // SearchProvider is the slice of service.SearchService the handler needs
 // (interface so handler tests run without a database).
 type SearchProvider interface {
-	Search(query string, perms []string, super bool) (*service.SearchResult, error)
+	Search(query string, perms []string, super bool, workspaceID uint64) (*service.SearchResult, error)
 }
 
 type SearchHandler struct {
@@ -54,7 +54,7 @@ func (h *SearchHandler) Search(c *gin.Context) {
 			}
 		}
 	}
-	res, err := h.svc.Search(q, perms, super)
+	res, err := h.svc.Search(q, perms, super, workspaceID(c))
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "搜索失败，请稍后重试")
 		return

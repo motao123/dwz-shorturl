@@ -10,10 +10,12 @@ import (
 
 // AuditFilters defines query filters for listing audit logs.
 type AuditFilters struct {
-	UserID   *uint64
-	Action   string
-	DateFrom *time.Time
-	DateTo   *time.Time
+	UserID *uint64
+	// WorkspaceID scopes the audit trail to one workspace when set.
+	WorkspaceID *uint64
+	Action      string
+	DateFrom    *time.Time
+	DateTo      *time.Time
 }
 
 type AuditRepo interface {
@@ -40,6 +42,9 @@ func (r *auditRepo) List(page, perPage int, filters AuditFilters) ([]model.Audit
 
 	query := r.db.Model(&model.AuditLog{})
 
+	if filters.WorkspaceID != nil {
+		query = query.Where("workspace_id = ?", *filters.WorkspaceID)
+	}
 	if filters.UserID != nil {
 		query = query.Where("user_id = ?", *filters.UserID)
 	}

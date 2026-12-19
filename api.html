@@ -578,6 +578,37 @@ Referrer-Policy: no-referrer</code></pre>
   </div>
   <div class="note"><strong>高风险操作二次验证（<code>security.admin_step_up</code>，默认关闭）：</strong>开启后，修改系统配置、回滚配置、重置密码、删除/禁用账号与链接、轮换 API Key / Webhook 密钥、创建/调整角色等敏感操作若未携带有效的 <code>X-Admin-Step-Up</code> 凭据，将返回 HTTP <code>428</code> 与 <code>{"code":42800,"data":{"step_up_required":true}}</code>。管理台自动弹出动态口令输入框，通过 <code>POST /admin/api/auth/step-up</code> 换取凭据后重放请求；凭据绑定当前管理员且 10 分钟内有效，只保存在页面内存中。开启该策略前需为当前操作者绑定动态口令。</div>
 
+  <h2>团队工作区（多租户隔离）</h2>
+  <p>短链、域名、API 密钥、Webhook 订阅/投递/队列与审计日志都归属某个工作区。管理台在每次请求携带 <code>X-Workspace-Id</code> 头选择当前工作区（缺省为调用者默认工作区）；后端逐请求校验成员关系：非成员访问返回 403，超级管理员可访问任意启用中的工作区。存量数据在升级时自动归入默认工作区（ID 1），默认工作区不可删除；普通管理员只能看到自己已加入的工作区。</p>
+  <div class="table-wrap">
+<table>
+    <thead><tr><th>接口</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /admin/api/workspaces</code></td><td>当前管理员可访问的工作区列表（含我的工作区角色与成员数；超级管理员可见全部）</td></tr>
+      <tr><td><code>POST /admin/api/workspaces</code></td><td>新建工作区，创建者自动成为所有者</td></tr>
+      <tr><td><code>PUT /admin/api/workspaces/:id</code></td><td>修改工作区名称与说明（所有者/管理员或超级管理员）</td></tr>
+      <tr><td><code>DELETE /admin/api/workspaces/:id</code></td><td>停用工作区（默认工作区禁止删除；需操作者 TOTP 二次验证）</td></tr>
+      <tr><td><code>GET /admin/api/workspaces/:id/members</code></td><td>工作区成员列表（用户名、邮箱、工作区角色）</td></tr>
+      <tr><td><code>POST /admin/api/workspaces/:id/members</code></td><td>按用户名或邮箱添加成员，角色 <code>owner/admin/member</code></td></tr>
+      <tr><td><code>PUT /admin/api/workspaces/:id/members/:uid</code></td><td>调整成员工作区角色（至少保留一名所有者）</td></tr>
+      <tr><td><code>DELETE /admin/api/workspaces/:id/members/:uid</code></td><td>将成员移出工作区（立即失去该工作区访问权限）</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>Webhook 持久化投递队列</h2>
+  <p>事件先写入持久化队列 <code>webhook_jobs</code>，再由后台 worker 异步投递（默认 4 并发、最多 4 次尝试、30 秒 / 2 分钟 / 10 分钟退避）。进程重启或租约到期后任务可被重新认领，多实例部署下不会重复投递。每次实际尝试仍写入投递记录，终态任务保留 30 天自动清理；管理台「Webhook 推送 → 投递队列」可筛选并重试失败任务，「系统监控」卡片展示待投递 / 投递中 / 近 24 小时成功与失败统计。</p>
+  <div class="table-wrap">
+<table>
+    <thead><tr><th>接口</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /admin/api/webhooks/jobs</code></td><td>投递队列分页列表（支持 <code>status</code> / <code>event</code> / <code>webhook_id</code> 筛选，按工作区隔离）</td></tr>
+      <tr><td><code>POST /admin/api/webhooks/jobs/:id/retry</code></td><td>把重试耗尽的失败任务重置为待投递并立即唤醒 worker（仅 <code>failed</code> 状态可重试）</td></tr>
+      <tr><td><code>GET /admin/api/monitor/webhooks</code></td><td>队列概览：待投递 / 投递中 / 24 小时成功与失败 / 最近失败任务（不返回请求载荷）</td></tr>
+    </tbody>
+  </table>
+  </div>
+
   <div class="footer">
     <p>© 2020–2026 <a href="https://github.com/motao123/dwz-shorturl">DWZ ShortURL</a></p>
   </div>

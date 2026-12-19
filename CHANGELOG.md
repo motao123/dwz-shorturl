@@ -3,6 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.12.0 — 2026-12-19
+
+**Webhook 持久化投递队列、团队工作区（多租户隔离）与中英文双语基础**
+
+- **Webhook 持久化投递队列**：新增迁移 `add_webhook_jobs.sql` 创建 `webhook_jobs` 表。事件不再直接起 goroutine 发送，而是先按订阅者落库（携带所属工作区）再由 4 个后台 worker 认领投递：认领租约 45 秒，进程崩溃后租约到期可被任意实例重新认领；失败按 30 秒 / 2 分钟 / 10 分钟退避，最多尝试 4 次；每次实际 HTTP 尝试仍写入 `webhook_deliveries`。新增 `GET /admin/api/webhooks/jobs`（按状态 / 事件 / Webhook 筛选）与 `POST /admin/api/webhooks/jobs/:id/retry`（仅失败任务可重试，重置为待投递并唤醒 worker）；管理台「Webhook 推送」新增「投递队列」页签（支持地址栏 `?tab=jobs` 直达）。监控页新增「Webhook 投递队列」卡片（待投递 / 投递中 / 近 24 小时成功与失败 / 最近失败任务）与 `GET /admin/api/monitor/webhooks`；`/metrics` 新增 `dwz_webhook_jobs_pending/processing/failed_24h/success_24h`；`alert-rules.yml` 新增投递失败与队列积压两条告警；待办与通知中心新增「Webhook 投递队列失败」；定时任务 `cleanup_webhook_jobs` 每日清理 30 天前的终态任务。
+- **团队 / 多租户工作区**：新增迁移 `add_workspaces.sql`：`workspaces`、`workspace_members`（`owner / admin / member`），为 `short_urls / domains / api_keys / webhooks / audit_logs` 增加 `workspace_id`（默认 1）与索引，存量数据自动归属默认工作区并把存量管理员按角色加入（超管/管理员为所有者，其余为成员）。新增 `GET/POST /admin/api/workspaces`、`PUT/DELETE /admin/api/workspaces/:id`、`GET/POST /admin/api/workspaces/:id/members`、`PUT/DELETE /admin/api/workspaces/:id/members/:uid`；请求通过 `X-Workspace-Id` 选择工作区，`WorkspaceContext` 中间件逐请求校验成员关系（非成员 / 已停用返回 403，超级管理员可访问任意启用工作区，无工作区归属按 403 处理）。短链、域名、API 密钥、Webhook 订阅/投递/队列、审计日志、统计概览/趋势/Top/国家与来源分布、全局搜索中的短链与域名均按工作区隔离；公开 API 密钥继承所属工作区，会员/PHP 前台入口默认归属默认工作区；新建管理员自动加入创建者当前工作区。工作区管理页支持新建/编辑/停用、按用户名或邮箱添加成员、调整角色与移除；至少保留一名所有者、默认工作区不可删除、管理员不可授予/修改所有者、仅所有者或超级管理员可停用工作区。系统级模块（管理员与角色、系统配置、系统监控、公开注册用户、违规审核）保持全局共享，不随工作区切换。管理台顶栏新增工作区切换器（切换后整页刷新并携带新工作区请求头）。
+- **国际化（中英文双语基础）**：新增轻量 `frontend/src/i18n`（`zh-CN` 默认 / `en-US`，localStorage 记忆，同步 `html lang` 与 Element Plus 语言包）；登录页与管理台顶栏新增语言切换按钮（切换后整页刷新）。已翻译范围：管理台导航壳层（侧栏菜单/分组、顶栏搜索、通知中心、账号菜单、登录设备与两步验证弹窗）、登录页、仪表盘（指标卡、待办工作台按条目 key 翻译、趋势图）、工作区管理页；其余业务页面按中文原文回退，可在 `i18n/index.ts` 字典中增量补齐。
+- **测试与文档**：Go 新增工作区服务（创建/成员规则/解析/越权/最后所有者保护）、工作区中间件、Webhook 队列（按工作区分发入队、成功/退避/耗尽、跨工作区重试拒绝、队列摘要与指标）单测；新增 `tests/integration/workspace_webhook_test.py`（真实栈验证工作区隔离、普通管理员访问边界、成员移除即时失效、默认工作区保护与队列接口）并接入 `deploy/e2e.sh`；浏览器回归 190 → 203 项（工作区切换/新建/成员管理、Webhook 队列页签与失败重试、监控队列卡、中英文切换与待办翻译）；自检基线 19 项迁移 + `workspaces/workspace_members/webhook_jobs` 表 + 5 张业务表 `workspace_id` 列；迁移演练基线 32 条并覆盖删表/删列后修复；OpenAPI 重新生成（142 条路径 / 173 个操作，生成器识别 `scoped` 与 `workspaces` 路由组），`api.html` 补充团队工作区与 Webhook 持久化队列章节；`deploy/prometheus/alert-rules.yml` 新增 2 条告警规则。
+
 ## v1.11.0 — 2026-12-19
 
 **管理端账号安全加固：登录设备管理、自助两步验证与高风险操作二次验证（补齐 P0-1）**

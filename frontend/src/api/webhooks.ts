@@ -73,3 +73,36 @@ export const WEBHOOK_EVENTS = [
 export function rotateWebhookSecret(id: number): Promise<{ id: number; secret: string; secret_rotated_at: string }> {
   return request.post<{ id: number; secret: string; secret_rotated_at: string }>(`/webhooks/${id}/rotate-secret`)
 }
+
+export interface WebhookJob {
+  id: number
+  workspace_id: number
+  webhook_id: number
+  event: string
+  payload: string
+  status: 'pending' | 'processing' | 'success' | 'failed' | string
+  attempts: number
+  max_attempts: number
+  next_attempt_at?: string | null
+  last_http_status: number
+  last_error: string
+  created_at: string
+  updated_at: string
+  finished_at?: string | null
+}
+
+export interface WebhookJobParams extends PageParams {
+  webhook_id?: number
+  event?: string
+  status?: string
+}
+
+/** Webhook 持久化投递队列列表 */
+export function listWebhookJobs(params: WebhookJobParams): Promise<PageResult<WebhookJob>> {
+  return request.get<PageResult<WebhookJob>>('/webhooks/jobs', { params })
+}
+
+/** 手动重试一条重试耗尽的投递任务 */
+export function retryWebhookJob(id: number): Promise<WebhookJob> {
+  return request.post<WebhookJob>(`/webhooks/jobs/${id}/retry`)
+}

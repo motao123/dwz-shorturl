@@ -226,3 +226,30 @@ export interface UpdateCheckResult {
 export function getUpdateCheck(): Promise<UpdateCheckResult> {
   return request.get<UpdateCheckResult>('/monitor/update-check')
 }
+
+/** Webhook 持久化投递队列卡片 */
+export interface WebhookQueueSummary {
+  available: boolean
+  pending: number
+  processing: number
+  success_24h: number
+  failed_24h: number
+  last_success_at?: string | null
+  recent_failed: {
+    id: number
+    webhook_id: number
+    event: string
+    status: string
+    attempts: number
+    max_attempts: number
+    last_http_status: number
+    last_error: string
+    created_at: string
+    finished_at?: string | null
+  }[]
+}
+
+/** Webhook 队列状态（只读，按 monitor.read 权限保护） */
+export function getWebhookQueueStatus(): Promise<WebhookQueueSummary> {
+  return request.get<WebhookQueueSummary>('/monitor/webhooks')
+}

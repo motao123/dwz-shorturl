@@ -44,6 +44,8 @@ var (
 	ErrExpireDaysNotAllowed = errors.New("有效期不在管理员允许的范围内")
 	ErrCustomCodeTaken      = errors.New("自定义短码已被占用")
 	ErrCodeCollision        = errors.New("短码生成冲突，请重试")
+	// ErrShortURLNotFound hides cross-workspace records behind a 404-style miss.
+	ErrShortURLNotFound = errors.New("short url not found")
 	// ErrMemberQuotaExceeded is the per-member live-link cap (#41). It counts
 	// against a limit an operator can raise in the config catalog, so the message
 	// points there instead of sounding like a hard error.
@@ -131,6 +133,10 @@ type ShortUrlService interface {
 	InvalidateCache(uid string)
 	// WithSettings attaches the runtime governance switches (#4/#62).
 	WithSettings(rc *RuntimeConfig) ShortUrlService
+	// WithWorkspace returns a view of the service whose reads/writes are scoped
+	// to one workspace (tenant). The zero value / workspace 1 keeps the legacy
+	// single-tenant behaviour used by member/public paths.
+	WithWorkspace(workspaceID uint64) ShortUrlService
 	// FillShortURLs / FillShortURL / FillShortURLOutcomes populate each record's
 	// absolute short_url from its own bound domain (#30). Handlers that return
 	// links to a client call these; the redirect path must not, since it never
@@ -150,13 +156,17 @@ type shortUrlService struct {
 	wjoyLog    repository.WjoyLogRepo
 	domainRepo repository.DomainRepo
 	violation  repository.ViolationRepo
-	sf         singleflightGroup
+	sf         *singleflightGroup
 	// settings resolves the admin governance switches (custom codes, expiry
 	// whitelist, batch cap) from system_configs (#4/#62). Nil-safe.
 	settings *RuntimeConfig
+	// workspaceID scopes every read/write to one workspace when non-zero.
+	// Zero is the unscoped base service (member API / internal callers); new
+	// rows created through it land in the default workspace.
+	workspaceID uint64
 	// legacyTable caches whether the admin DB exposes a wjoy_log table, so cache
 	// misses on unknown short codes don't hammer information_schema every time.
-	legacyTable legacyTableCheck
+	legacyTable *legacyTableCheck
 }
 
 type legacyTableCheck struct {
@@ -174,7 +184,10 @@ func (c *legacyTableCheck) tableExists(db *gorm.DB) bool {
 }
 
 func NewShortUrlService(repo repository.ShortUrlRepo, rdb *redis.Client, db *gorm.DB, wjoyLog repository.WjoyLogRepo, domainRepo repository.DomainRepo, violationRepo repository.ViolationRepo) ShortUrlService {
-	return &shortUrlService{repo: repo, rdb: rdb, db: db, wjoyLog: wjoyLog, domainRepo: domainRepo, violation: violationRepo}
+	return &shortUrlService{
+		repo: repo, rdb: rdb, db: db, wjoyLog: wjoyLog, domainRepo: domainRepo, violation: violationRepo,
+		sf: &singleflightGroup{}, legacyTable: &legacyTableCheck{},
+	}
 }
 
 // WithSettings attaches the runtime config resolver. Without it the service
@@ -187,6 +200,41 @@ func (s *shortUrlService) WithSettings(rc *RuntimeConfig) ShortUrlService {
 
 // Settings returns the runtime config resolver (may be nil when unattached).
 func (s *shortUrlService) Settings() *RuntimeConfig { return s.settings }
+
+// WithWorkspace returns a shallow copy scoped to workspaceID.
+func (s *shortUrlService) WithWorkspace(workspaceID uint64) ShortUrlService {
+	cp := *s
+	cp.workspaceID = workspaceID
+	return &cp
+}
+
+func (s *shortUrlService) effectiveWorkspace() uint64 {
+	if s.workspaceID > 0 {
+		return s.workspaceID
+	}
+	return DefaultWorkspaceID
+}
+
+func (s *shortUrlService) scoped() bool { return s.workspaceID > 0 }
+
+// urlScope keeps the historical hash scope ("w:0" for admin/API links, "m:<id>"
+// for member links) inside the default workspace so existing url_hash rows keep
+// deduplicating. Workspaces above 1 append "|ws:<id>" so the same long URL can
+// be shortened independently in different workspaces.
+func (s *shortUrlService) urlScope(memberID, createdBy *uint64) string {
+	key := urlScopeKey(memberID, createdBy)
+	if s.workspaceID > 1 {
+		return key + fmt.Sprintf("|ws:%d", s.workspaceID)
+	}
+	return key
+}
+
+func (s *shortUrlService) inWorkspace(rec *model.ShortUrl) bool {
+	if rec == nil {
+		return false
+	}
+	return !s.scoped() || rec.WorkspaceID == s.workspaceID
+}
 
 // allowCustomCode reports whether caller-supplied codes are accepted. Absent a
 // resolver the answer is "yes", matching pre-#4 behaviour.
@@ -246,6 +294,9 @@ func (s *shortUrlService) ValidateDomain(domainID *uint64) error {
 	if d.Status != 1 {
 		return ErrDomainInvalid
 	}
+	if s.scoped() && d.WorkspaceID != s.workspaceID {
+		return ErrDomainNotFound
+	}
 	return nil
 }
 
@@ -302,7 +353,8 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 		return nil, err
 	}
 
-	hash := urlHash(longURL, urlScopeKey(nil, createdBy))
+	scopeKey := s.urlScope(nil, createdBy)
+	hash := urlHash(longURL, scopeKey)
 
 	// Check if this URL already has a link inside the same owner scope.
 	existing, err := s.repo.FindByHash(hash)
@@ -352,10 +404,11 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 			// does not depend on the code — it comes from url_hash — so salting the
 			// first attempt costs nothing.
 			salt := fmt.Sprintf("|%d|%s", attempt, pkg.GenerateRandomCode(8))
-			uid = pkg.ShortURL(longURL + urlScopeSeparator + urlScopeKey(nil, createdBy) + salt)
+			uid = pkg.ShortURL(longURL + urlScopeSeparator + scopeKey + salt)
 		}
 
 		record := model.ShortUrl{
+			WorkspaceID:  s.effectiveWorkspace(),
 			UID:          uid,
 			LongURL:      longURL,
 			URLHash:      hash,
@@ -464,11 +517,19 @@ func (s *shortUrlService) findOwnedByKey(apiKeyID uint64, uid string) (*model.Sh
 	if record.APIKeyID == nil || *record.APIKeyID != apiKeyID {
 		return nil, ErrPublicAPINotFound
 	}
+	if !s.inWorkspace(record) {
+		return nil, ErrPublicAPINotFound
+	}
 	return record, nil
 }
 
 func (s *shortUrlService) ListPublicAPI(apiKeyID uint64, page, perPage int) ([]model.ShortUrl, int64, error) {
-	list, total, err := s.repo.List(page, perPage, repository.ShortUrlFilters{APIKeyID: &apiKeyID})
+	filters := repository.ShortUrlFilters{APIKeyID: &apiKeyID}
+	if s.scoped() {
+		ws := s.workspaceID
+		filters.WorkspaceID = &ws
+	}
+	list, total, err := s.repo.List(page, perPage, filters)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -520,6 +581,9 @@ func (s *shortUrlService) resurrectDeleted(hash string, expireDays int, domainID
 	if err != nil || !deleted.DeletedAt.Valid {
 		return nil, nil
 	}
+	if s.scoped() && deleted.WorkspaceID != s.workspaceID {
+		return nil, nil
+	}
 
 	var expireAt *time.Time
 	if expireDays > 0 {
@@ -534,6 +598,7 @@ func (s *shortUrlService) resurrectDeleted(hash string, expireDays int, domainID
 	deleted.CreatedBy = createdBy
 	deleted.Source = source
 	deleted.IP = ip
+	deleted.WorkspaceID = s.effectiveWorkspace()
 	// Restore the derived domain counter that was decremented on delete.
 	if err := s.repo.UpdateWithDomainCount(deleted, nil); err != nil {
 		return nil, err
@@ -681,7 +746,8 @@ func (s *shortUrlService) createWithTitle(longURL, title, custom string, expireD
 	if err := s.ValidateCreatePolicy(longURL, custom, &expireDays, source, ip); err != nil {
 		return nil, err
 	}
-	hash := urlHash(longURL, urlScopeKey(nil, createdBy))
+	scopeKey := s.urlScope(nil, createdBy)
+	hash := urlHash(longURL, scopeKey)
 
 	if existing, err := s.repo.FindByHash(hash); err == nil && existing != nil {
 		if custom != "" && custom != existing.UID {
@@ -722,9 +788,10 @@ func (s *shortUrlService) createWithTitle(longURL, title, custom string, expireD
 			// to brute-force a password-protected link's secret). Idempotency comes
 			// from url_hash, not from a deterministic code, so this costs nothing.
 			salt := fmt.Sprintf("|%d|%s", attempt, pkg.GenerateRandomCode(8))
-			uid = pkg.ShortURL(longURL + urlScopeSeparator + urlScopeKey(nil, createdBy) + salt)
+			uid = pkg.ShortURL(longURL + urlScopeSeparator + scopeKey + salt)
 		}
 		record := model.ShortUrl{
+			WorkspaceID:  s.effectiveWorkspace(),
 			UID:          uid,
 			LongURL:      longURL,
 			URLHash:      hash,
@@ -762,6 +829,9 @@ func (s *shortUrlService) GetByID(id uint64) (*model.ShortUrl, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !s.inWorkspace(rec) {
+		return nil, ErrShortURLNotFound
+	}
 	s.FillShortURL(rec)
 	return rec, nil
 }
@@ -772,6 +842,9 @@ func (s *shortUrlService) Restore(id uint64) (*model.ShortUrl, error) {
 	record, err := s.repo.FindByIDIncludingDeleted(id)
 	if err != nil {
 		return nil, err
+	}
+	if !s.inWorkspace(record) {
+		return nil, ErrShortURLNotFound
 	}
 	if !record.DeletedAt.Valid {
 		return nil, errors.New("short url is not deleted")
@@ -792,6 +865,9 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 	record, err := s.repo.FindByID(id)
 	if err != nil {
 		return nil, err
+	}
+	if !s.inWorkspace(record) {
+		return nil, ErrShortURLNotFound
 	}
 
 	if err := s.ValidateDomain(domainID); err != nil {
@@ -821,7 +897,7 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 			}
 		}
 		record.LongURL = longURL
-		record.URLHash = urlHash(longURL, urlScopeKey(record.MemberID, record.CreatedBy))
+		record.URLHash = urlHash(longURL, s.urlScope(record.MemberID, record.CreatedBy))
 	}
 
 	if title != "" {
@@ -923,6 +999,9 @@ func (s *shortUrlService) Delete(id uint64) error {
 	if err != nil {
 		return err
 	}
+	if !s.inWorkspace(record) {
+		return ErrShortURLNotFound
+	}
 	s.invalidateCache(record.UID)
 	if err := s.repo.SoftDeleteWithDomainCount(record); err != nil {
 		return err
@@ -968,6 +1047,9 @@ func (s *shortUrlService) BatchDelete(ids []uint64) error {
 		if err != nil {
 			return err
 		}
+		if !s.inWorkspace(record) {
+			return ErrShortURLNotFound
+		}
 		s.invalidateCache(record.UID)
 		records = append(records, *record)
 	}
@@ -996,6 +1078,10 @@ func (s *shortUrlService) BatchDelete(ids []uint64) error {
 }
 
 func (s *shortUrlService) List(page, perPage int, filters repository.ShortUrlFilters) ([]model.ShortUrl, int64, error) {
+	if s.scoped() {
+		ws := s.workspaceID
+		filters.WorkspaceID = &ws
+	}
 	urls, total, err := s.repo.List(page, perPage, filters)
 	if err != nil {
 		return nil, 0, err
@@ -1015,7 +1101,7 @@ func (s *shortUrlService) ExportQRCodes(ids []uint64, style pkg.QRCodeStyle) ([]
 	items := make([]QRExportItem, 0, len(targets))
 	for _, id := range targets {
 		rec, err := s.repo.FindByID(id)
-		if err != nil {
+		if err != nil || !s.inWorkspace(rec) {
 			continue
 		}
 		if rec.ShortURL == "" {
@@ -1034,6 +1120,10 @@ func (s *shortUrlService) ExportQRCodes(ids []uint64, style pkg.QRCodeStyle) ([]
 }
 
 func (s *shortUrlService) Export(filters repository.ShortUrlFilters) ([]byte, error) {
+	if s.scoped() {
+		ws := s.workspaceID
+		filters.WorkspaceID = &ws
+	}
 	// Fetch all matching records (up to 10000)
 	urls, _, err := s.repo.List(1, 10000, filters)
 	if err != nil {
@@ -1119,7 +1209,7 @@ func (s *shortUrlService) resolveAndCache(uid string) (*model.ShortUrl, error) {
 			ttl = until
 		}
 	}
-	rec := cachedShortURL{UID: record.UID, LongURL: record.LongURL, Status: record.Status, ExpireAt: record.ExpireAt, StartAt: record.StartAt, MaxVisits: record.MaxVisits, PasswordHash: record.PasswordHash}
+	rec := cachedShortURL{UID: record.UID, WorkspaceID: record.WorkspaceID, LongURL: record.LongURL, Status: record.Status, ExpireAt: record.ExpireAt, StartAt: record.StartAt, MaxVisits: record.MaxVisits, PasswordHash: record.PasswordHash}
 	if data, err := json.Marshal(&rec); err == nil {
 		s.rdb.Set(s.rdb.Context(), "shorturl:"+uid, data, ttl)
 	}
@@ -1144,6 +1234,7 @@ func (s *shortUrlService) validateRecord(record *model.ShortUrl) error {
 // cachedShortURL is the status-aware, JSON-serialisable cache payload.
 type cachedShortURL struct {
 	UID          string     `json:"uid"`
+	WorkspaceID  uint64     `json:"workspace_id,omitempty"`
 	LongURL      string     `json:"long_url"`
 	Status       int8       `json:"status"`
 	ExpireAt     *time.Time `json:"expire_at"`
@@ -1164,6 +1255,7 @@ func (c cachedShortURL) isNotStarted() bool {
 func (c cachedShortURL) toShortUrl() *model.ShortUrl {
 	return &model.ShortUrl{
 		UID:          c.UID,
+		WorkspaceID:  c.WorkspaceID,
 		LongURL:      c.LongURL,
 		Status:       c.Status,
 		ExpireAt:     c.ExpireAt,

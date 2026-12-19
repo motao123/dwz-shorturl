@@ -10,8 +10,10 @@ import (
 
 // ShortUrlFilters defines query filters for listing short URLs.
 type ShortUrlFilters struct {
-	Keyword string
-	Status  *int8
+	// WorkspaceID scopes the query to one tenant when set.
+	WorkspaceID *uint64
+	Keyword     string
+	Status      *int8
 	// Health filters by the last link-health verdict (P1-5):
 	// unknown / healthy / warning / broken.
 	Health     string
@@ -291,6 +293,9 @@ func (r *shortUrlRepo) List(page, perPage int, filters ShortUrlFilters) ([]model
 	if filters.IncludeDeleted {
 		// 回收站视图：只看已软删除的行
 		query = query.Unscoped().Where("deleted_at IS NOT NULL")
+	}
+	if filters.WorkspaceID != nil {
+		query = query.Where("workspace_id = ?", *filters.WorkspaceID)
 	}
 
 	if filters.Keyword != "" {

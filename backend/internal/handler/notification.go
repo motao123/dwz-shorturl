@@ -35,6 +35,7 @@ var notificationPermission = map[string]string{
 	"violations":    "violations.read",
 	"domain_ssl":    "domains.read",
 	"webhooks":      "webhooks.read",
+	"webhook_jobs":  "webhooks.read",
 	"members":       "members.read",
 	"expired_links": "short_urls.read",
 	"link_health":   "short_urls.read",

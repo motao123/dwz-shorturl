@@ -30,11 +30,12 @@ import (
 
 // ClickEvent represents a single click to be persisted asynchronously.
 type ClickEvent struct {
-	ShortUrlID uint64
-	UID        string // used as fallback lookup if ShortUrlID is 0
-	IP         string
-	UserAgent  string
-	Referer    string
+	ShortUrlID  uint64
+	WorkspaceID uint64 // owning workspace, used to route link.clicked webhooks
+	UID         string // used as fallback lookup if ShortUrlID is 0
+	IP          string
+	UserAgent   string
+	Referer     string
 }
 
 // ClickQueue is a buffered, non-blocking channel-backed click event queue.
@@ -49,7 +50,7 @@ type ClickQueue struct {
 	cancel     context.CancelFunc
 	pending    int64 // atomically tracked count of queued events
 	mu         sync.Mutex
-	onClick    func(uid string) // optional webhook callback per click
+	onClick    func(uid string, workspaceID uint64) // optional webhook callback per click
 
 	// Counters exposed through /metrics. They are the ones an operator actually
 	// needs to alert on: a rising drop count means the queue is saturated (and
@@ -114,7 +115,7 @@ func (q *ClickQueue) cacheLen() int {
 
 // SetOnClick registers a callback invoked once per recorded click (used to
 // dispatch link.clicked webhooks). Safe to call before the server starts.
-func (q *ClickQueue) SetOnClick(fn func(uid string)) {
+func (q *ClickQueue) SetOnClick(fn func(uid string, workspaceID uint64)) {
 	q.mu.Lock()
 	q.onClick = fn
 	q.mu.Unlock()
@@ -206,12 +207,16 @@ func (q *ClickQueue) persist(events []ClickEvent) {
 	// Resolve any zero IDs via uid lookup
 	for i := range events {
 		if events[i].ShortUrlID == 0 && events[i].UID != "" {
-			var id uint64
-			if err := q.db.Model(&model.ShortUrl{}).
-				Where("uid = ?", events[i].UID).
-				Limit(1).
-				Pluck("id", &id).Error; err == nil && id > 0 {
-				events[i].ShortUrlID = id
+			var row struct {
+				ID          uint64
+				WorkspaceID uint64
+			}
+			if err := q.db.Model(&model.ShortUrl{}).Select("id, workspace_id").
+				Where("uid = ?", events[i].UID).Limit(1).Scan(&row).Error; err == nil && row.ID > 0 {
+				events[i].ShortUrlID = row.ID
+				if events[i].WorkspaceID == 0 {
+					events[i].WorkspaceID = row.WorkspaceID
+				}
 			}
 		}
 	}
@@ -219,6 +224,7 @@ func (q *ClickQueue) persist(events []ClickEvent) {
 	// Batch insert click logs
 	clickLogs := make([]*model.ClickLog, 0, len(events))
 	uidToID := make(map[string]uint64, len(events))
+	uidToWorkspace := make(map[string]uint64, len(events))
 	for _, e := range events {
 		if e.ShortUrlID == 0 {
 			continue // could not resolve, skip
@@ -231,6 +237,9 @@ func (q *ClickQueue) persist(events []ClickEvent) {
 			Country:    q.countryFor(e.IP),
 		})
 		uidToID[e.UID] = e.ShortUrlID
+		if e.WorkspaceID > 0 {
+			uidToWorkspace[e.UID] = e.WorkspaceID
+		}
 	}
 
 	// Fire the per-click webhook callback (link.clicked) for each recorded click.
@@ -239,7 +248,7 @@ func (q *ClickQueue) persist(events []ClickEvent) {
 	q.mu.Unlock()
 	if onClick != nil {
 		for uid := range uidToID {
-			onClick(uid)
+			onClick(uid, uidToWorkspace[uid])
 		}
 	}
 
@@ -430,11 +439,12 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 
 	// Enqueue click event (non-blocking)
 	h.clickQueue.Enqueue(ClickEvent{
-		ShortUrlID: record.ID,
-		UID:        code,
-		IP:         c.ClientIP(),
-		UserAgent:  c.Request.UserAgent(),
-		Referer:    c.GetHeader("Referer"),
+		ShortUrlID:  record.ID,
+		WorkspaceID: record.WorkspaceID,
+		UID:         code,
+		IP:          c.ClientIP(),
+		UserAgent:   c.Request.UserAgent(),
+		Referer:     c.GetHeader("Referer"),
 	})
 
 	c.Redirect(http.StatusFound, record.LongURL)

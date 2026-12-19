@@ -5,6 +5,12 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import type { FormRules, FormInstance } from 'element-plus'
 import { User, Lock, Key } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import { locale, t, toggleLocale } from '@/i18n'
+
+function switchLanguage() {
+  toggleLocale()
+  window.location.reload()
+}
 
 const router = useRouter()
 const route = useRoute()
@@ -22,16 +28,16 @@ const form = reactive({
 
 const rules: FormRules = {
   username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 2, max: 32, message: '用户名长度为 2 - 32 个字符', trigger: 'blur' }
+    { required: true, message: t('请输入用户名'), trigger: 'blur' },
+    { min: 2, max: 32, message: t('用户名长度为 2 - 32 个字符'), trigger: 'blur' }
   ],
   password: [
-    { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, max: 64, message: '密码长度至少 6 位', trigger: 'blur' }
+    { required: true, message: t('请输入密码'), trigger: 'blur' },
+    { min: 6, max: 64, message: t('密码长度至少 6 位'), trigger: 'blur' }
   ],
   totp_code: [
-    { required: true, message: '请输入 6 位验证码', trigger: 'blur' },
-    { pattern: /^\d{6}$/, message: '验证码为 6 位数字', trigger: 'blur' }
+    { required: true, message: t('请输入 6 位验证码'), trigger: 'blur' },
+    { pattern: /^\d{6}$/, message: t('验证码为 6 位数字'), trigger: 'blur' }
   ]
 }
 
@@ -52,7 +58,7 @@ async function handleLogin() {
     }
     if (totpRequired.value) payload.totp_code = form.totp_code.trim()
     await authStore.login(payload)
-    ElMessage.success('登录成功，欢迎回来')
+    ElMessage.success(t('登录成功，欢迎回来'))
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
     router.push(redirect.startsWith('/') ? redirect : '/dashboard')
   } catch (err) {
@@ -60,7 +66,7 @@ async function handleLogin() {
     const data = e.data as { totp_required?: boolean } | undefined
     if (data?.totp_required) {
       totpRequired.value = true
-      ElMessage.warning('该账号已开启两步验证，请输入验证码')
+      ElMessage.warning(t('该账号已开启两步验证，请输入验证码'))
       // 聚焦验证码输入
       setTimeout(() => {
         const input = document.querySelector<HTMLInputElement>('input[name="totp"]')
@@ -68,7 +74,7 @@ async function handleLogin() {
       }, 100)
       return
     }
-    ElMessage.error(err instanceof Error ? err.message : '登录失败，请检查用户名或密码')
+    ElMessage.error(err instanceof Error ? err.message : t('登录失败，请检查用户名或密码'))
   } finally {
     loading.value = false
   }
@@ -82,36 +88,46 @@ async function handleLogin() {
       <div class="aside-brand">
         <div class="brand-mark" aria-hidden="true">↗</div>
         <div class="brand-text">
-          <span class="brand-name">DWZ 短网址</span>
-          <span class="brand-sub">管理后台</span>
+          <span class="brand-name">{{ t('DWZ 短网址') }}</span>
+          <span class="brand-sub">{{ t('管理后台') }}</span>
         </div>
       </div>
 
       <div class="aside-main">
-        <h1 class="aside-title">让每一条短链<br />都清晰可控。</h1>
+        <h1 class="aside-title">{{ t('让每一条短链都清晰可控。') }}</h1>
         <p class="aside-desc">
-          创建短链、查看访问趋势、管理域名与权限，日常运营所需的操作都集中在一个工作台里。
+          {{ t('创建短链、查看访问趋势、管理域名与权限，日常运营所需的操作都集中在一个工作台里。') }}
         </p>
         <ul class="aside-points">
-          <li><span class="point-dot" aria-hidden="true"></span>短链创建、分组与批量管理</li>
-          <li><span class="point-dot" aria-hidden="true"></span>点击趋势、来源与地域统计</li>
-          <li><span class="point-dot" aria-hidden="true"></span>角色权限、操作审计与安全防护</li>
+          <li><span class="point-dot" aria-hidden="true"></span>{{ t('短链创建、分组与批量管理') }}</li>
+          <li><span class="point-dot" aria-hidden="true"></span>{{ t('点击趋势、来源与地域统计') }}</li>
+          <li><span class="point-dot" aria-hidden="true"></span>{{ t('角色权限、操作审计与安全防护') }}</li>
         </ul>
       </div>
 
-      <p class="aside-foot">简单、稳健、专注于短网址管理</p>
+      <p class="aside-foot">{{ t('简单、稳健、专注于短网址管理') }}</p>
     </aside>
 
     <!-- 登录表单 -->
     <main class="login__panel">
       <div class="panel-inner">
+        <button
+          type="button"
+          class="panel-locale"
+          data-testid="login-locale-toggle"
+          :aria-label="`${locale === 'zh-CN' ? 'EN' : '中文'} · ${t('切换语言')}`"
+          :title="t('切换语言')"
+          @click="switchLanguage"
+        >
+          {{ locale === 'zh-CN' ? 'EN' : '中文' }}
+        </button>
         <div class="panel-brand">
           <div class="brand-mark" aria-hidden="true">↗</div>
-          <span>DWZ 短网址 · 管理后台</span>
+          <span>{{ t('DWZ 短网址 · 管理后台') }}</span>
         </div>
 
-        <h2 class="panel-title">登录管理后台</h2>
-        <p class="panel-sub">请输入管理员账号和密码</p>
+        <h2 class="panel-title">{{ t('登录管理后台') }}</h2>
+        <p class="panel-sub">{{ t('请输入管理员账号和密码') }}</p>
 
         <el-form
           ref="formRef"
@@ -124,7 +140,7 @@ async function handleLogin() {
           <el-form-item prop="username">
             <el-input
               v-model="form.username"
-              placeholder="用户名"
+              :placeholder="t('用户名')"
               :prefix-icon="User"
               clearable
               autocomplete="username"
@@ -134,7 +150,7 @@ async function handleLogin() {
             <el-input
               v-model="form.password"
               type="password"
-              placeholder="密码"
+              :placeholder="t('密码')"
               show-password
               :prefix-icon="Lock"
               autocomplete="current-password"
@@ -146,7 +162,7 @@ async function handleLogin() {
             <el-input
               v-model="form.totp_code"
               name="totp"
-              placeholder="6 位动态验证码"
+              :placeholder="t('6 位动态验证码')"
               :prefix-icon="Key"
               maxlength="6"
               inputmode="numeric"
@@ -161,11 +177,11 @@ async function handleLogin() {
             :loading="loading"
             @click="handleLogin"
           >
-            登录
+            {{ t('登录') }}
           </el-button>
         </el-form>
 
-        <p class="panel-foot">仅限授权管理员访问 · 所有操作都会被审计记录</p>
+        <p class="panel-foot">{{ t('仅限授权管理员访问 · 所有操作都会被审计记录') }}</p>
       </div>
     </main>
   </div>
@@ -282,6 +298,7 @@ async function handleLogin() {
 
 /* ---------------- 表单侧 ---------------- */
 .login__panel {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -289,6 +306,21 @@ async function handleLogin() {
   padding: 32px 24px;
   background: var(--dwz-paper);
 }
+
+.panel-locale {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  padding: 4px 10px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 999px;
+  background: var(--dwz-surface);
+  color: var(--dwz-text-dim);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.panel-locale:hover { color: var(--dwz-ink); border-color: var(--dwz-petrol); }
 
 .panel-inner {
   width: 100%;
