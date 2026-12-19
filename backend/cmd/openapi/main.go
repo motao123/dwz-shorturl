@@ -380,9 +380,13 @@ func specFromRouterSource(root, src, version string) (map[string]any, error) {
 					"type": "apiKey", "in": "cookie", "name": "dwz_admin_token",
 					"description": "管理台会话（HttpOnly Cookie，登录后由服务端下发）；亦可用 Authorization: Bearer <access_token>",
 				},
+				"memberCookie": map[string]any{
+					"type": "apiKey", "in": "cookie", "name": "dwz_member_token",
+					"description": "会员中心会话（HttpOnly + SameSite=Lax Cookie，登录后由 member.php 下发，浏览器自动携带）",
+				},
 				"memberJWT": map[string]any{
 					"type": "http", "scheme": "bearer", "bearerFormat": "JWT",
-					"description": "会员中心令牌（Cookie 或 Authorization: Bearer）",
+					"description": "会员 JWT（Authorization: Bearer，供非浏览器 API 客户端使用）",
 				},
 				"apiKey": map[string]any{
 					"type": "apiKey", "in": "header", "name": "X-API-Key",
@@ -444,7 +448,11 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 		if publicMember {
 			security = append(security, map[string][]string{})
 		} else {
-			security = append(security, map[string][]string{"memberJWT": {}})
+			// OR: browser consoles use the HttpOnly cookie, API clients use Bearer.
+			security = append(security,
+				map[string][]string{"memberCookie": {}},
+				map[string][]string{"memberJWT": {}},
+			)
 		}
 	default:
 		security = append(security, map[string][]string{})
@@ -464,8 +472,8 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 			switch k {
 			case "adminCookie":
 				authNote = "需要管理员会话（Cookie dwz_admin_token 或 Bearer access_token）。"
-			case "memberJWT":
-				authNote = "需要会员令牌（Cookie 或 Bearer JWT）。"
+			case "memberCookie", "memberJWT":
+				authNote = "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。"
 			case "apiKey":
 				authNote = "需要 API 密钥（X-API-Key 或 Bearer）。"
 			}
@@ -520,6 +528,10 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 		if sec, ok := security[0]["adminCookie"]; ok && sec != nil {
 			codes["401"] = true
 			codes["403"] = true
+		}
+		if _, ok := security[0]["memberCookie"]; ok {
+			codes["401"] = true
+			codes["429"] = true
 		}
 		if _, ok := security[0]["memberJWT"]; ok {
 			codes["401"] = true

@@ -1,13 +1,13 @@
 // Member console API layer.
-// Auth: PHP member.php (session cookie) issues a member JWT.
-// Data: Go /member/api/* endpoints (X-Member-Token header).
+// Auth: PHP member.php issues the member JWT in an HttpOnly + SameSite=Lax
+// cookie (dwz_member_token); the browser attaches it automatically to
+// /member.php and /member/api/* requests. JS never reads or stores the token.
+// Data: Go /member/api/* endpoints (cookie-authenticated).
 
-const TOKEN_KEY = 'dwz_member_token'
 const CSRF_KEY = 'dwz_member_csrf'
 
-// Token 持久化到 sessionStorage：F5 刷新后仍可读取，关闭标签页即清除。
-// 读取顺序：内存 → sessionStorage（避免页面刷新后会员接口全部 401）。
-let memberToken = ''
+// CSRF token is not a credential: it only has to survive page reloads until the
+// PHP session is destroyed (logout clears it below so the next login refetches).
 let memberCsrf = ''
 
 function safeStorage(): Storage | null {
@@ -16,22 +16,6 @@ function safeStorage(): Storage | null {
   } catch {
     return null
   }
-}
-
-export function setMemberToken(t: string) {
-  memberToken = t
-  const storage = safeStorage()
-  if (!storage) return
-  if (t) storage.setItem(TOKEN_KEY, t)
-  else storage.removeItem(TOKEN_KEY)
-}
-
-export function getMemberToken(): string {
-  if (memberToken) return memberToken
-  const storage = safeStorage()
-  if (!storage) return ''
-  memberToken = storage.getItem(TOKEN_KEY) || ''
-  return memberToken
 }
 
 function setMemberCsrf(token: string) {
@@ -83,8 +67,8 @@ async function phpHtml(action: string, params: Record<string, string> = {}): Pro
   return data
 }
 
-/** 获取当前登录态 + 会员 token（member.php 默认 action） */
-export async function fetchSession(): Promise<{ member: any; token: string }> {
+/** 获取当前登录态（会话由 HttpOnly Cookie 承载） + CSRF token */
+export async function fetchSession(): Promise<{ member: any }> {
   const body = new URLSearchParams()
   const res = await fetch('/member.php', {
     method: 'POST',
@@ -93,10 +77,8 @@ export async function fetchSession(): Promise<{ member: any; token: string }> {
   })
   const data = await res.json()
   const m = data.data?.member || null
-  const token = data.data?.token || ''
-  if (data.data?.csrf) setMemberCsrf(data.data.csrf)
-  setMemberToken(token)
-  return { member: m, token }
+  setMemberCsrf(data.data?.csrf || '')
+  return { member: m }
 }
 
 export async function login(
@@ -109,7 +91,6 @@ export async function login(
   if (totpCode) params.totp_code = totpCode
   if (recoveryCode) params.recovery_code = recoveryCode
   const data = await phpHtml('login', params)
-  setMemberToken(data.data?.token || '')
   return data.data?.member
 }
 
@@ -189,7 +170,6 @@ export async function closeAccount(
 export async function register(username: string, email: string, password: string): Promise<any> {
   // agree=1：后端强制要求明示同意协议与隐私政策
   const data = await phpHtml('register', { username, email, password, agree: '1' })
-  setMemberToken(data.data?.token || '')
   return data.data?.member
 }
 
@@ -199,7 +179,8 @@ export async function logout(): Promise<void> {
   } catch {
     /* ignore */
   }
-  setMemberToken('')
+  // PHP 会话已销毁，旧 CSRF 失效；清掉缓存，下次登录前会重新拉取会话。
+  setMemberCsrf('')
 }
 
 async function go<T = any>(path: string, opts: RequestInit = {}): Promise<T> {
@@ -207,8 +188,6 @@ async function go<T = any>(path: string, opts: RequestInit = {}): Promise<T> {
     'Content-Type': 'application/json',
     ...(opts.headers as Record<string, string>)
   }
-  const token = getMemberToken()
-  if (token) headers['X-Member-Token'] = token
   const res = await fetch(path, { ...opts, headers, credentials: 'same-origin' })
   const data = await res.json()
   if (data.code !== 0) throw new Error(data.msg || '请求失败')
@@ -271,11 +250,7 @@ export async function getOverview(days: 7 | 30): Promise<MemberOverview> {
 
 /** 导出我的短链为 CSV（直接触发浏览器下载） */
 export async function exportLinksCsv(): Promise<void> {
-  const token = getMemberToken()
-  const res = await fetch('/member/api/links/export', {
-    headers: token ? { 'X-Member-Token': token } : {},
-    credentials: 'same-origin'
-  })
+  const res = await fetch('/member/api/links/export', { credentials: 'same-origin' })
   if (!res.ok) {
     // 401/403 说明登录态已失效：必须给出可操作的提示，
     // 否则用户只看到笼统的「导出失败」，不知道需要重新登录。
@@ -578,13 +553,9 @@ export async function exportMemberLinkQRCodes(
   ids: number[],
   style: MemberQRCodeStyle = {}
 ): Promise<Blob> {
-  const token = getMemberToken()
   const res = await fetch('/member/api/links/qrcodes', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { 'X-Member-Token': token } : {})
-    },
+    headers: { 'Content-Type': 'application/json' },
     credentials: 'same-origin',
     body: JSON.stringify({ ids, ...style })
   })

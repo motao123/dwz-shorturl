@@ -106,6 +106,14 @@ def check(name, cond, detail=""):
         print("  FAIL  " + name + (" — " + str(detail)[:300] if detail else ""))
 
 
+def token_cookie_in_jar(jar):
+    """Return the dwz_member_token JWT stored in a CookieJar ('' if absent)."""
+    for c in jar:
+        if c.name == "dwz_member_token" and c.value and c.value.count(".") == 2:
+            return c.value
+    return ""
+
+
 def register_member(tag):
     jar = http.cookiejar.CookieJar()
     op = opener(jar)
@@ -116,8 +124,7 @@ def register_member(tag):
         "action": "register", "csrf": csrf, "agree": "1",
         "username": username, "email": username + "@example.com", "password": "Passw0rd!123",
     }, op=op)
-    data = (r.json or {}).get("data") or {}
-    return r, data.get("token") or "", username
+    return r, jar, username
 
 
 print("== F1-F4 integration tests: %s ==" % BASE)
@@ -178,31 +185,34 @@ admin_target = f"https://example.com/it-admin-owned/{SUFFIX}"
 r = req("POST", "/admin/api/short-urls", json_body={"url": admin_target}, token=admin_token)
 admin_uid = ((r.json or {}).get("data") or {}).get("uid") or ""
 
-reg, member_token, member_name = register_member("c")
-check("F1 注册测试会员", reg.status == 200 and bool(member_token), f"{reg.status} {reg.text()[:160]}")
+reg, member_jar, member_name = register_member("c")
+member_reg_data = (reg.json or {}).get("data") or {}
+check("F1 注册测试会员（令牌仅写入 HttpOnly Cookie，JSON 不含 token）",
+      reg.status == 200 and bool(token_cookie_in_jar(member_jar)) and "token" not in member_reg_data,
+      f"{reg.status} {reg.text()[:160]}")
 
-if guest_uid and member_token:
-    r = req("POST", "/member/api/links/claim", json_body={"uids": [guest_uid]}, token=member_token)
+if guest_uid and token_cookie_in_jar(member_jar):
+    r = req("POST", "/member/api/links/claim", json_body={"uids": [guest_uid]}, jar=member_jar)
     check("F1 仅提交 uid 的旧认领请求被拒绝 400", r.status == 400, f"{r.status} {r.text()[:120]}")
 
-    r = req("POST", "/member/api/links/claim", json_body={"links": [{"uid": guest_uid, "claim_token": "0" * 48}]}, token=member_token)
+    r = req("POST", "/member/api/links/claim", json_body={"links": [{"uid": guest_uid, "claim_token": "0" * 48}]}, jar=member_jar)
     d = (r.json or {}).get("data") or {}
     check("F1 错误 claim_token 无法认领", r.status == 200 and not d.get("claimed") and guest_uid in (d.get("failed") or []), f"{r.status} {r.text()[:200]}")
 
     if admin_uid:
-        r = req("POST", "/member/api/links/claim", json_body={"links": [{"uid": admin_uid, "claim_token": claim_token}]}, token=member_token)
+        r = req("POST", "/member/api/links/claim", json_body={"links": [{"uid": admin_uid, "claim_token": claim_token}]}, jar=member_jar)
         d = (r.json or {}).get("data") or {}
         check("F1 管理员创建的短链不可被会员认领", r.status == 200 and not d.get("claimed") and admin_uid in (d.get("failed") or []), f"{r.status} {r.text()[:200]}")
 
-    r = req("POST", "/member/api/links/claim", json_body={"links": [{"uid": guest_uid, "claim_token": claim_token}]}, token=member_token)
+    r = req("POST", "/member/api/links/claim", json_body={"links": [{"uid": guest_uid, "claim_token": claim_token}]}, jar=member_jar)
     d = (r.json or {}).get("data") or {}
     check("F1 正确 claim_token 认领成功", r.status == 200 and guest_uid in (d.get("claimed") or []), f"{r.status} {r.text()[:200]}")
 
-    r = req("GET", "/member/api/links?keyword=" + guest_uid, token=member_token)
+    r = req("GET", "/member/api/links?keyword=" + guest_uid, jar=member_jar)
     check("F1 认领后出现在会员短链列表", r.status == 200 and guest_uid in r.text(), f"{r.status} {r.text()[:200]}")
 
     # the token is cleared on claim, so replaying it must not re-claim
-    r = req("POST", "/member/api/links/claim", json_body={"links": [{"uid": guest_uid, "claim_token": claim_token}]}, token=member_token)
+    r = req("POST", "/member/api/links/claim", json_body={"links": [{"uid": guest_uid, "claim_token": claim_token}]}, jar=member_jar)
     d = (r.json or {}).get("data") or {}
     check("F1 已认领的短链再次提交进入 skipped（令牌已失效）", r.status == 200 and guest_uid in (d.get("skipped") or []) and not d.get("claimed"), f"{r.status} {r.text()[:200]}")
 

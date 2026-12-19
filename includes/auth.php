@@ -26,6 +26,23 @@ function member_id() {
     return isset($_SESSION['member_id']) ? (int)$_SESSION['member_id'] : 0;
 }
 
+/* Issue or clear the HttpOnly member JWT cookie shared with the Go member API.
+   The token is never returned in JSON or exposed to JS storage; browsers send
+   this cookie automatically on /member/api/* requests. Path=/, SameSite=Lax
+   blocks cross-site POSTs, and Secure follows dwz_is_https() so a TLS
+   terminating proxy does not silently drop it (#35). */
+function member_set_token_cookie($token) {
+    if (headers_sent()) return;
+    $name = 'dwz_member_token';
+    $base = array('path' => '/', 'domain' => '', 'secure' => dwz_is_https(), 'httponly' => true, 'samesite' => 'Lax');
+    if ($token === '' || $token === null) {
+        setcookie($name, '', $base + array('expires' => time() - 3600));
+        unset($_COOKIE[$name]);
+        return;
+    }
+    setcookie($name, (string)$token, $base + array('expires' => 0));
+}
+
 /* Drop only the member identity keys, keeping the session container (and its
    CSRF token) alive so the next request can still bootstrap cleanly. */
 function member_clear_session_state() {
@@ -305,6 +322,9 @@ function member_logout($DB = null) {
         setcookie(session_name(), '', time() - 42000, $p['path'], $p['domain'], $p['secure'], $p['httponly']);
     }
     session_destroy();
+    // Also drop the Go-facing member JWT cookie: otherwise a browser that just
+    // logged out would still authenticate /member/api/* until JWT expiry.
+    member_set_token_cookie('');
 }
 
 /* Change the logged-in member's password after verifying the current one.

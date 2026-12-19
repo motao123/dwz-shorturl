@@ -24,10 +24,11 @@ type MemberSessionStore interface {
 }
 
 // MemberAuth authenticates a public member via a member JWT (issued by the PHP
-// frontend on login). The token is read from the Authorization: Bearer header,
-// the X-Member-Token header, or the HttpOnly cookie. When getMember is provided
-// the member's token_version is verified so logged-out JWTs are rejected.
-// When sessions is provided, a jti-bearing token must also map to an active
+// frontend on login). Browsers carry the token only in the HttpOnly cookie
+// (dwz_member_token) set by member.php; API clients may still send it via the
+// Authorization: Bearer or X-Member-Token header. When getMember is provided the
+// member's token_version is verified so logged-out JWTs are rejected. When
+// sessions is provided, a jti-bearing token must also map to an active
 // (non-revoked) member_sessions row so single-device logout and admin forced
 // logout take effect immediately.
 func MemberAuth(getMember func(uint64) (*model.Member, error), sessions ...MemberSessionStore) gin.HandlerFunc {

@@ -184,6 +184,20 @@ def member_post(jar, csrf, form):
     return req("POST", "/member.php", form=body, jar=jar)
 
 
+def cookie_value(r, name):
+    """Extract the value of Set-Cookie `name` from a response ('' if absent)."""
+    c = r.cookie_header(name)
+    if not c:
+        return ""
+    return c.split("=", 1)[1].split(";", 1)[0]
+
+
+def cookie_cleared(r, name):
+    """True when the response expires `name` (Set-Cookie empty/deleted + past expiry)."""
+    c = r.cookie_header(name).lower()
+    return bool(c) and ("expires=" in c or "max-age=0" in c)
+
+
 def admin_short_url(admin_token, uid):
     r = req("GET", "/admin/api/short-urls?keyword=" + urllib.parse.quote(uid) + "&per_page=50", token=admin_token)
     rows = ((r.json or {}).get("data") or {}).get("list") or []
@@ -208,8 +222,10 @@ check("管理员登录", r.status == 200 and bool(admin_token), f"{r.status} {r.
 
 r = req("GET", "/member.php", extra={"X-Request-ID": "php-entry-test-0001"})
 data = (r.json or {}).get("data") or {}
-check("member.php 默认 GET 返回 JSON 会话包", r.status == 200 and (r.json or {}).get("code") == 1 and (r.json or {}).get("result") == 1 and data.get("member") is None and data.get("token") == "" and bool(data.get("csrf")),
+check("member.php 默认 GET 返回 JSON 会话包", r.status == 200 and (r.json or {}).get("code") == 1 and (r.json or {}).get("result") == 1 and data.get("member") is None and "token" not in data and bool(data.get("csrf")),
       f"{r.status} {r.text()[:200]}")
+check("未登录默认 GET 不写会员令牌 Cookie", cookie_value(r, "dwz_member_token") in ("", "deleted") and cookie_cleared(r, "dwz_member_token"),
+      r.cookie_header("dwz_member_token")[:160])
 check("member.php 响应 Content-Type / 禁止缓存", "application/json" in r.h("Content-Type").lower() and "no-store" in r.h("Cache-Control") and "private" in r.h("Cache-Control") and r.h("Pragma") == "no-cache",
       f"ct={r.h('Content-Type')} cc={r.h('Cache-Control')} pragma={r.h('Pragma')}")
 # nginx 用 $request_id 作为权威请求编号：覆盖客户端自带值（防伪造/保证与日志一致），
@@ -273,39 +289,48 @@ r = member_post(jar_member, csrf, {"action": "register", "agree": "1", "username
 reg_data = (r.json or {}).get("data") or {}
 member = reg_data.get("member") or {}
 member_id = member.get("id") or 0
-member_token = reg_data.get("token") or ""
-check("注册成功并自动登录返回会员令牌", r.status == 200 and (r.json or {}).get("code") == 1 and member_id > 0 and member.get("username") == username and member_token.count(".") == 2 and member.get("email_verified") == 0,
+reg_cookie = r.cookie_header("dwz_member_token")
+reg_jwt = cookie_value(r, "dwz_member_token")
+check("注册成功并自动登录（JWT 仅写入 Cookie，JSON 不返回 token）", r.status == 200 and (r.json or {}).get("code") == 1 and member_id > 0 and member.get("username") == username and "token" not in reg_data and reg_jwt.count(".") == 2 and member.get("email_verified") == 0,
       f"{r.status} {r.text()[:200]}")
+check("注册响应下发 HttpOnly + SameSite=Lax + Path=/ 的会员令牌 Cookie（明文 HTTP 不带 Secure）", bool(reg_cookie) and "httponly" in reg_cookie.lower() and "samesite=lax" in reg_cookie.lower() and "path=/" in reg_cookie.lower() and "secure" not in reg_cookie.lower(),
+      reg_cookie[:160])
 
 # duplicate registration must use a unified message (no username/email enumeration)
 _, csrf_dup = fresh_csrf(jar_member)
 r = member_post(jar_member, csrf_dup, {"action": "register", "agree": "1", "username": username, "email": "other" + SUFFIX + "@example.com", "password": password1})
 check("重复用户名注册 -> 400 统一占用提示", r.status == 400 and (r.json or {}).get("result") == 10017 and "注册信息已被占用" in r.text(), f"{r.status} {r.text()[:140]}")
 
-# default GET with session: member visible + token cookie issued
+# default GET with session: member visible + token cookie issued; JSON carries no token
 r, csrf = fresh_csrf(jar_member)
 data = (r.json or {}).get("data") or {}
 token_cookie = r.cookie_header("dwz_member_token")
-check("已登录会话 GET member.php 返回当前会员", r.status == 200 and (data.get("member") or {}).get("username") == username and bool(data.get("token")),
+member_jwt = cookie_value(r, "dwz_member_token")
+check("已登录会话 GET member.php 返回当前会员且响应不含 token 字段", r.status == 200 and (data.get("member") or {}).get("username") == username and "token" not in data,
       f"{r.status} {r.text()[:160]}")
-check("默认 GET 写入 HttpOnly 会员令牌 Cookie（明文下无 Secure）", bool(token_cookie) and "httponly" in token_cookie.lower() and "samesite=lax" in token_cookie.lower() and "secure" not in token_cookie.lower(),
+check("默认 GET 写入 HttpOnly 会员令牌 Cookie（JWT；明文下无 Secure）", bool(token_cookie) and member_jwt.count(".") == 2 and "httponly" in token_cookie.lower() and "samesite=lax" in token_cookie.lower() and "path=/" in token_cookie.lower() and "secure" not in token_cookie.lower(),
       token_cookie[:160])
 
-# PHP-issued member JWT is accepted by the Go member API (header and cookie fallback)
-r = req("GET", "/member/api/me", token=member_token)
-check("PHP 签发的会员令牌可访问 Go /member/api/me（Bearer）", r.status == 200 and ((r.json or {}).get("data") or {}).get("username") == username,
+# PHP-issued member JWT is accepted by the Go member API (cookie for browsers, Bearer for API clients)
+r = req("GET", "/member/api/me", token=member_jwt)
+check("API 客户端可用 Authorization: Bearer 访问 Go /member/api/me", r.status == 200 and ((r.json or {}).get("data") or {}).get("username") == username,
       f"{r.status} {r.text()[:160]}")
 r = req("GET", "/member/api/me", jar=jar_member)
-check("Go /member/api/me 支持回退读取 dwz_member_token Cookie", r.status == 200 and ((r.json or {}).get("data") or {}).get("username") == username,
+check("Go /member/api/me 通过 dwz_member_token Cookie 鉴权", r.status == 200 and ((r.json or {}).get("data") or {}).get("username") == username,
       f"{r.status} {r.text()[:160]}")
 
 # ---------------------------------------------------------------------------
 # 4. 退出登录 / 错误密码 / 正确登录
 # ---------------------------------------------------------------------------
 r = member_post(jar_member, csrf, {"action": "logout"})
+logout_cookie = r.cookie_header("dwz_member_token").lower()
 check("注销登录成功", r.status == 200 and (r.json or {}).get("code") == 1, f"{r.status} {r.text()[:120]}")
-r = req("GET", "/member/api/me", token=member_token)
+check("注销登录清除会员令牌 Cookie（HttpOnly + SameSite=Lax）", cookie_cleared(r, "dwz_member_token") and "httponly" in logout_cookie and "samesite=lax" in logout_cookie,
+      logout_cookie[:200])
+r = req("GET", "/member/api/me", token=member_jwt)
 check("退出登录后旧会员令牌立即失效（401）", r.status == 401, f"{r.status} {r.text()[:120]}")
+r = req("GET", "/member/api/me", jar=jar_member)
+check("退出登录后浏览器 Cookie 不再可用（401）", r.status == 401, f"{r.status} {r.text()[:120]}")
 
 jar_login = http.cookiejar.CookieJar()
 _, csrf_login = fresh_csrf(jar_login)
@@ -313,8 +338,10 @@ r = member_post(jar_login, csrf_login, {"action": "login", "username": username,
 check("错误密码登录 -> 401", r.status == 401 and (r.json or {}).get("result") == 10018, f"{r.status} {r.text()[:120]}")
 r = member_post(jar_login, csrf_login, {"action": "login", "username": username, "password": password1})
 login_data = (r.json or {}).get("data") or {}
-member_token = login_data.get("token") or ""
-check("正确密码登录成功并签发新令牌", r.status == 200 and (r.json or {}).get("code") == 1 and member_token.count(".") == 2, f"{r.status} {r.text()[:160]}")
+login_cookie = r.cookie_header("dwz_member_token").lower()
+member_jwt = cookie_value(r, "dwz_member_token")
+check("正确密码登录成功并签发新令牌（仅 HttpOnly SameSite=Lax Cookie）", r.status == 200 and (r.json or {}).get("code") == 1 and "token" not in login_data and member_jwt.count(".") == 2 and "httponly" in login_cookie and "samesite=lax" in login_cookie,
+      f"{r.status} {r.text()[:160]}")
 
 # ---------------------------------------------------------------------------
 # 5. 修改密码：校验、会话吊销与重新登录
@@ -322,7 +349,7 @@ check("正确密码登录成功并签发新令牌", r.status == 200 and (r.json 
 jar_login = http.cookiejar.CookieJar()  # 清掉旧会话 cookie，重新以新会话登录
 _, csrf = fresh_csrf(jar_login)
 r = member_post(jar_login, csrf, {"action": "login", "username": username, "password": password1})
-member_token = ((r.json or {}).get("data") or {}).get("token") or ""
+member_jwt = cookie_value(r, "dwz_member_token")
 
 r = member_post(jar_login, csrf, {"action": "change_password", "current_password": "WrongPass9", "new_password": "NewPassw0rd!456"})
 check("改密时当前密码错误 -> 422", r.status == 422 and (r.json or {}).get("result") == 10022, f"{r.status} {r.text()[:120]}")
@@ -331,18 +358,23 @@ check("改密时新密码强度不足 -> 422", r.status == 422 and (r.json or {}
 
 password2 = "NewPassw0rd!456"
 r = member_post(jar_login, csrf, {"action": "change_password", "current_password": password1, "new_password": password2})
+pw_logout_cookie = r.cookie_header("dwz_member_token").lower()
 check("修改密码成功并要求重新登录", r.status == 200 and (r.json or {}).get("code") == 1 and ((r.json or {}).get("data") or {}).get("must_login") is True,
       f"{r.status} {r.text()[:160]}")
-r = req("GET", "/member/api/me", token=member_token)
+check("修改密码成功后清除会员令牌 Cookie", cookie_cleared(r, "dwz_member_token") and "httponly" in pw_logout_cookie,
+      pw_logout_cookie[:200])
+r = req("GET", "/member/api/me", token=member_jwt)
 check("改密后旧会员令牌立即失效（401）", r.status == 401, f"{r.status} {r.text()[:120]}")
+r = req("GET", "/member/api/me", jar=jar_login)
+check("改密后浏览器 Cookie 会话失效（401）", r.status == 401, f"{r.status} {r.text()[:120]}")
 
 jar_pw = http.cookiejar.CookieJar()
 _, csrf = fresh_csrf(jar_pw)
 r = member_post(jar_pw, csrf, {"action": "login", "username": username, "password": password1})
 check("改密后旧密码无法登录 -> 401", r.status == 401 and (r.json or {}).get("result") == 10018, f"{r.status} {r.text()[:120]}")
 r = member_post(jar_pw, csrf, {"action": "login", "username": username, "password": password2})
-member_token = ((r.json or {}).get("data") or {}).get("token") or ""
-check("改密后新密码登录成功", r.status == 200 and bool(member_token), f"{r.status} {r.text()[:140]}")
+member_jwt = cookie_value(r, "dwz_member_token")
+check("改密后新密码登录成功", r.status == 200 and member_jwt.count(".") == 2, f"{r.status} {r.text()[:140]}")
 
 # ---------------------------------------------------------------------------
 # 6. 修改邮箱：校验、未验证归零与重新登录
@@ -355,14 +387,17 @@ check("改邮箱格式非法 -> 422", r.status == 422 and (r.json or {}).get("re
 new_email = username + ".new@example.com"
 r = member_post(jar_pw, csrf, {"action": "change_email", "password": password2, "email": new_email})
 check("修改邮箱成功并要求重新登录", r.status == 200 and ((r.json or {}).get("data") or {}).get("must_login") is True, f"{r.status} {r.text()[:160]}")
-r = req("GET", "/member/api/me", token=member_token)
+r = req("GET", "/member/api/me", token=member_jwt)
 check("改邮箱后旧会员令牌立即失效（401）", r.status == 401, f"{r.status} {r.text()[:120]}")
+r = req("GET", "/member/api/me", jar=jar_pw)
+check("改邮箱后浏览器 Cookie 会话失效（401）", r.status == 401, f"{r.status} {r.text()[:120]}")
 
 jar_email = http.cookiejar.CookieJar()
 _, csrf = fresh_csrf(jar_email)
 r = member_post(jar_email, csrf, {"action": "login", "username": username, "password": password2})
-member_token = ((r.json or {}).get("data") or {}).get("token") or ""
-check("改邮箱后用新凭证登录成功", r.status == 200 and bool(member_token), f"{r.status} {r.text()[:140]}")
+email_login_data = (r.json or {}).get("data") or {}
+member_jwt = cookie_value(r, "dwz_member_token")
+check("改邮箱后用新凭证登录成功", r.status == 200 and member_jwt.count(".") == 2 and "token" not in email_login_data, f"{r.status} {r.text()[:140]}")
 r, csrf = fresh_csrf(jar_email)
 me = ((r.json or {}).get("data") or {}).get("member") or {}
 check("改邮箱后邮箱已更新且验证状态归零", me.get("email") == new_email and me.get("email_verified") == 0, json.dumps(me, ensure_ascii=False)[:200])
@@ -796,11 +831,16 @@ check("注销账号确认口令错误 -> 422", r.status == 422 and (r.json or {}
 r = member_post(jar_email, csrf, {"action": "close_account", "password": "WrongPass9", "confirm": "DELETE"})
 check("注销账号密码错误 -> 422", r.status == 422 and (r.json or {}).get("result") == 10022, f"{r.status} {r.text()[:140]}")
 r = member_post(jar_email, csrf, {"action": "close_account", "password": password2, "confirm": "DELETE"})
+close_cookie = r.cookie_header("dwz_member_token").lower()
 check("正确确认后注销账号成功", r.status == 200 and (r.json or {}).get("code") == 1 and ((r.json or {}).get("data") or {}).get("must_login") is True,
       f"{r.status} {r.text()[:160]}")
+check("注销账号后清除会员令牌 Cookie", cookie_cleared(r, "dwz_member_token") and "httponly" in close_cookie,
+      close_cookie[:200])
 
-r = req("GET", "/member/api/me", token=member_token)
+r = req("GET", "/member/api/me", token=member_jwt)
 check("注销账号后旧会员令牌失效（401）", r.status == 401, f"{r.status} {r.text()[:120]}")
+r = req("GET", "/member/api/me", jar=jar_email)
+check("注销账号后浏览器 Cookie 会话失效（401）", r.status == 401, f"{r.status} {r.text()[:120]}")
 
 jar_dead = http.cookiejar.CookieJar()
 _, csrf_dead = fresh_csrf(jar_dead)
