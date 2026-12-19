@@ -284,12 +284,12 @@ onBeforeUnmount(() => {
 
     <!-- 首屏骨架：与真实卡片结构（标题 + 3/4/1 行键值 + 表格）同尺寸 -->
     <div v-if="isFirstLoad" class="monitor-grid" role="status" aria-busy="true" aria-label="监控数据加载中">
-      <section class="app-card app-card--pad monitor-card"><CardSkeleton :lines="3" title-width="84px" /></section>
-      <section class="app-card app-card--pad monitor-card"><CardSkeleton :lines="3" title-width="60px" /></section>
-      <section class="app-card app-card--pad monitor-card"><CardSkeleton :lines="1" title-width="60px" /></section>
-      <section class="app-card app-card--pad monitor-card"><CardSkeleton :lines="1" title-width="72px" /></section>
-      <section class="app-card app-card--pad wide monitor-card"><CardSkeleton :lines="4" title-width="120px" /></section>
-      <section class="app-card app-card--pad wide">
+      <section class="app-card app-card--content monitor-card"><CardSkeleton :lines="3" title-width="84px" /></section>
+      <section class="app-card app-card--content monitor-card"><CardSkeleton :lines="3" title-width="60px" /></section>
+      <section class="app-card app-card--content monitor-card"><CardSkeleton :lines="1" title-width="60px" /></section>
+      <section class="app-card app-card--content monitor-card"><CardSkeleton :lines="1" title-width="72px" /></section>
+      <section class="app-card app-card--content wide monitor-card"><CardSkeleton :lines="4" title-width="120px" /></section>
+      <section class="app-card app-card--content wide">
         <TableSkeleton header :rows="8" :widths="cronSkeletonWidths" />
       </section>
     </div>
@@ -304,7 +304,7 @@ onBeforeUnmount(() => {
       <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
 
       <!-- 系统信息 -->
-      <section class="app-card app-card--pad monitor-card">
+      <section class="app-card app-card--content monitor-card">
         <h3 class="card-title"><el-icon><Cpu /></el-icon>系统信息</h3>
         <dl class="kv">
           <div><dt>运行时长</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.uptime }}</dd></div>
@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- 数据库 -->
-      <section class="app-card app-card--pad monitor-card">
+      <section class="app-card app-card--content monitor-card">
         <h3 class="card-title">
           <el-icon><DataBoard /></el-icon>数据库
           <el-tag
@@ -335,7 +335,7 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- Redis -->
-      <section class="app-card app-card--pad monitor-card">
+      <section class="app-card app-card--content monitor-card">
         <h3 class="card-title">
           <el-icon><Connection /></el-icon>Redis
           <el-tag
@@ -354,7 +354,7 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- 点击队列 -->
-      <section class="app-card app-card--pad monitor-card">
+      <section class="app-card app-card--content monitor-card">
         <h3 class="card-title">
           <el-icon><Odometer /></el-icon>点击队列
         </h3>
@@ -364,7 +364,7 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- 版本与更新：整行宽卡，避免提醒命令在窄列里被逐字挤断 -->
-      <section class="app-card app-card--pad wide monitor-card monitor-card--update">
+      <section class="app-card app-card--content wide monitor-card monitor-card--update">
         <h3 class="card-title">
           <el-icon><Refresh /></el-icon>版本与更新
           <el-tag v-if="hasNewVersion" type="warning" size="small" round>可升级</el-tag>
@@ -406,7 +406,7 @@ onBeforeUnmount(() => {
       </section>
 
 <!-- click_logs 分区覆盖率 -->
-      <section class="app-card app-card--pad wide">
+      <section class="app-card app-card--content wide">
         <h3 class="card-title">
           <el-icon><Files /></el-icon>点击日志分区
           <el-tag
@@ -481,7 +481,7 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- 备份与恢复演练：读部署约定的备份目录/演练状态文件，只展示派生事实 -->
-      <section class="app-card app-card--pad wide backup-card" data-testid="backup-card">
+      <section class="app-card app-card--content wide backup-card" data-testid="backup-card">
         <h3 class="card-title">
           <el-icon><Coin /></el-icon>备份与恢复演练
           <el-tag
@@ -556,7 +556,7 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- 定时任务：轮询时局部静默更新，不再整表遮罩闪烁 -->
-      <section class="app-card app-card--pad wide">
+      <section class="app-card app-card--content wide">
         <h3 class="card-title"><el-icon><Timer /></el-icon>定时任务</h3>
         <div class="dwz-silent">
           <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />

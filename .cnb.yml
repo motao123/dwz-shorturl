@@ -404,10 +404,13 @@
           image: node:24
           script: |
             set -e
+            node ops/check_version_sync.mjs
+            node ops/check_api_docs.mjs
             cd frontend
             npm ci --no-audit --no-fund
             npm test
             npm run build
+            node ops/check_bundle_size.mjs
             # 生产与开发依赖的已知漏洞门禁（当前 0；新增高危依赖会在这里被拦住）。
             npm audit
 
@@ -817,10 +820,13 @@ master:
           image: node:24
           script: |
             set -e
+            node ops/check_version_sync.mjs
+            node ops/check_api_docs.mjs
             cd frontend
             npm ci --no-audit --no-fund
             npm test
             npm run build
+            node ops/check_bundle_size.mjs
             # 生产与开发依赖的已知漏洞门禁（当前 0；新增高危依赖会在这里被拦住）。
             npm audit
 

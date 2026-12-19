@@ -23,7 +23,7 @@ import { USER_STATUS } from '@/utils/constants'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import { useResponsive } from '@/composables/useResponsive'
 
-const { isMobile } = useResponsive()
+const { isMobile, isCompact, isNarrow } = useResponsive()
 
 /** 首屏加载：仅此时展示骨架屏 */
 const loading = ref(false)
@@ -37,7 +37,11 @@ const total = ref(0)
 /** 骨架行数取 page-size，尺寸与真实表格一致，避免 CLS */
 const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 /** 骨架列宽与真实列（用户 / 邮箱 / 验证 / 状态 / 两步验证 / 最近登录 / 注册 / 操作）对齐 */
-const skeletonWidths = ['minmax(146px, 1fr)', 'minmax(160px, 1fr)', '84px', '74px', '84px', '142px', '142px', '204px']
+const skeletonWidths = computed(() =>
+  isNarrow.value
+    ? ['minmax(142px, 1fr)', 'minmax(160px, 1fr)', '84px', '74px', '84px', '142px', '204px']
+    : ['minmax(142px, 1fr)', 'minmax(160px, 1fr)', '84px', '74px', '84px', '142px', '142px', '204px']
+)
 
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
@@ -292,13 +296,13 @@ onMounted(() => loadData(false))
         <el-button type="primary" :icon="Search" @click="query.page = 1; loadData()">查询</el-button>
       </div>
 
-      <div v-if="!isMobile" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
+      <div v-if="!isCompact" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
         <!-- 首屏骨架：行数取 page-size，尺寸与真实表格一致，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
         <!-- 静默刷新指示：翻页/筛选不再整表遮罩 -->
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
-          <el-table-column label="用户" min-width="146">
+          <el-table-column label="用户" min-width="142">
             <template #default="{ row }">
               <div class="user-cell">
                 <span class="user-cell__avatar">{{ row.username.slice(0, 1).toUpperCase() }}</span>
@@ -343,7 +347,7 @@ onMounted(() => loadData(false))
               <span v-else class="user-cell__sub">从未登录</span>
             </template>
           </el-table-column>
-          <el-table-column label="注册时间" width="142">
+          <el-table-column v-if="!isNarrow" label="注册时间" width="142">
             <template #default="{ row }">
               <span class="mono user-cell__sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
@@ -390,8 +394,8 @@ onMounted(() => loadData(false))
         </el-table>
       </div>
 
-      <!-- 移动端卡片（≤640px）：保留会员信息、验证状态与全部行操作 -->
-      <div v-if="isMobile" class="mobile-cards member-mobile dwz-silent" aria-label="注册用户卡片列表">
+      <!-- 窄屏卡片（≤1200px）：保留会员信息、验证状态与全部行操作 -->
+      <div v-if="isCompact" class="mobile-cards member-mobile dwz-silent" aria-label="注册用户卡片列表">
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
         <TableSkeleton v-if="showSkeleton" :rows="4" :widths="['100%']" />
         <template v-else>

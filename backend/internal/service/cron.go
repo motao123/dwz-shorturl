@@ -615,8 +615,10 @@ func (s *CronService) remindExpiring() {
 		}
 		b.WriteString("\n—— 短网址")
 
-		if err := s.email.Send(g.Email, subject, b.String()); err != nil {
-			s.logger.Error("expiry reminder email failed",
+		// Bulk reminders go through the bounded async queue (retries + timeout)
+		// so one slow SMTP host does not serialize/block the daily cron job.
+		if err := s.email.Enqueue(g.Email, subject, b.String()); err != nil {
+			s.logger.Error("expiry reminder email enqueue failed",
 				zap.Uint64("member_id", mid),
 				zap.String("to", maskEmail(g.Email)),
 				zap.Error(err))

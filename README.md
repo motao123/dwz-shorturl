@@ -81,7 +81,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.3.3`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.4.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -97,10 +97,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.3.3
+  --url=https://s.example.com --tag=v1.4.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.3.3`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.4.0`。
 
 **等价手动步骤：**
 
@@ -185,6 +185,18 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 
 - 当 `public_db.dbname` 与 `database.dbname` 相同时会自动按单库处理；`-baseline` 仅用于缺少 `schema_migrations` 记录的旧库，空库使用会跳过迁移；从其他目录运行二进制可用 `-config`、`-migrations` 指定路径。
 
+### 💾 备份与恢复
+
+- **Docker 一键部署**：`docker-compose.deploy.yml` 内置 `backup` 服务（`dwz-backup`），启动后立即备份一次，之后每 24 小时自动 `mysqldump` 成 `dwz-<时间>.sql.gz` 写入 `backup_data` 卷，按 `BACKUP_KEEP_DAYS`（默认 7 天）清理旧文件；`backend` 只读挂载 `/backups`，管理台「系统监控」展示最近备份时间、大小、数量与超期告警。
+- **手动备份**：`bash deploy/backup.sh`（主机部署，使用前按脚本头设置数据库账号与 `BACKUP_DIR`）或上方 `mysqldump` 命令。
+- **恢复**：源码/宝塔环境执行 `bash deploy/restore.sh --file /path/xxx.sql.gz`（默认先自动备份当前库并二次确认）；Docker 环境把备份文件拷出后导入，例如：
+  ```bash
+  docker compose -f docker-compose.deploy.yml cp backup:/backups/dwz-YYYYMMDD-HHMMSS.sql.gz .
+  gunzip -c dwz-YYYYMMDD-HHMMSS.sql.gz | docker compose -f docker-compose.deploy.yml exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$DB_NAME"'
+  ```
+- **恢复演练**：`bash deploy/restore.sh --check` 会把备份导入临时库并核对表数量与关键行数，写入 `restore_drill.json`（需具备 CREATE/DROP 权限的账号，如 root）；详细步骤与开发/测试说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+
 ## 🧩 相关页面
 
-📜 [用户协议](terms.html) · 🛡️ [隐私政策](privacy.html) · 🚨 [违法信息举报](report.html) · 🧾 [变更记录](CHANGELOG.md)
+📜 [用户协议](terms.html) · 🛡️ [隐私政策](privacy.html) · 🚨 [违法信息举报](report.html) · 🧾 [变更记录](CHANGELOG.md) · 🛠️ [开发与运维指南](CONTRIBUTING.md)

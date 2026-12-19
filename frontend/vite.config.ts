@@ -46,10 +46,11 @@ export default defineConfig({
       output: {
         // 函数形式的分包：仅把"实际被打包（tree-shake 后）"的模块归入对应 chunk，
         // 避免数组形式强制引入整个依赖图导致按需引入失效。
+        // 注意：不要把 element-plus 整包合并成单一 manualChunks chunk。
+        // 管理台与会员中心是两个入口；包级合并会让 member.html 也预加载
+        // 管理台才用到的全部组件。交给 Rollup 按实际引用关系拆包，
+        // 会员入口只加载自己用到的组件。
         manualChunks(id) {
-          if (id.includes('node_modules/element-plus') || id.includes('@element-plus/icons-vue')) {
-            return 'element-plus'
-          }
           if (id.includes('node_modules/echarts') || id.includes('node_modules/vue-echarts')) {
             return 'echarts'
           }

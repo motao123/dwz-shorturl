@@ -101,9 +101,12 @@ jobs:
       - name: npm ci / test / build
         working-directory: frontend
         run: |
+          node ../ops/check_version_sync.mjs
+          node ../ops/check_api_docs.mjs
           npm ci --no-audit --no-fund
           npm test
           npm run build
+          node ../ops/check_bundle_size.mjs
           npm audit
       - name: 安装 Playwright Chromium
         run: |

@@ -2,6 +2,10 @@
 /**
  * 首页动态渲染：读取数据库中的站点 / SEO 配置，替换 index.html 中的静态值。
  * Nginx 优先解析 index.php（index index.php index.html），因此本文件会先于 index.html 生效。
+ *
+ * 性能：完整渲染结果按「公开配置哈希 + 模板更新书 + 渲染器更新书」缓存到系统临时目录
+ * （每个 PHP-FPM 容器本地、原子写入、只保留最近 8 份）。配置一改缓存键立刻变化，
+ * 无需手工失效；渲染逻辑已抽到 includes/home_render.php 纯函数，便于单测。
  */
 define('SYSTEM_ROOT', __DIR__ . '/includes/');
 
@@ -20,14 +24,15 @@ if (!file_exists(__DIR__ . '/config.php')) {
 require __DIR__ . '/config.php';
 define('IN_CRONLITE', true);
 require SYSTEM_ROOT . 'db.class.php';
+require_once SYSTEM_ROOT . 'home_render.php';
 
 $DB = new DB($host, $user, $pwd, $dbname, $port ?? 3306);
 
-// 从 system_configs 读取公开配置（is_public=1）
+// 从 system_configs 读取公开配置（is_public=1）；ORDER BY 保证缓存键稳定
 $configs = [];
 if (!empty($DB->link)) {
     $result = $DB->link->query(
-        "SELECT config_key, config_value FROM system_configs WHERE is_public = 1"
+        "SELECT config_key, config_value FROM system_configs WHERE is_public = 1 ORDER BY config_key"
     );
     if ($result) {
         while ($row = $result->fetch_assoc()) {
@@ -37,152 +42,50 @@ if (!empty($DB->link)) {
 }
 $DB->close();
 
-$html = file_get_contents(__DIR__ . '/index.html');
-
-$cfg = static function (string $key, string $default = '') use ($configs): string {
-    $value = isset($configs[$key]) ? trim((string)$configs[$key]) : '';
-    return $value !== '' ? $value : $default;
-};
-$esc = static function (string $value): string {
-    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-};
-
+$templatePath = __DIR__ . '/index.html';
+$template = @file_get_contents($templatePath);
+if ($template === false) {
+    $template = '';
+}
 $origin = rtrim((string)($public_base_url ?? ''), '/');
-$absolute = static function (string $url) use ($origin): string {
-    $url = trim($url);
-    if ($url === '') return '';
-    if (preg_match('#^https?://#i', $url) || strpos($url, '//') === 0) return $url;
-    $path = '/' . ltrim($url, '/');
-    return $origin !== '' ? $origin . $path : $path;
-};
 
-$siteName = $cfg('site.name', 'DWZ 短网址');
-$seoTitle = $cfg('seo.title', '短网址生成 - 免费在线缩短链接');
-$seoDesc = $cfg('seo.description', '免费专业的网址缩短服务，支持自定义短码、有效期、访问密码、二维码与批量生成。注册即用，秒级生成，永久有效。');
-$seoKeywords = $cfg('seo.keywords', '缩短网址,网址压缩,网址缩短,短网址,短域名,短地址,短URL,免费缩短网址,短链接生成器,短网址生成,免费缩址,域名伪装,域名转向,网站推广,短链接,长网址变短网址');
-$seoRobots = $cfg('seo.robots', 'index, follow, max-image-preview:large');
-$ogTitle = $cfg('seo.og_title', $seoTitle);
-$ogDesc = $cfg('seo.og_description', $seoDesc);
-$ogImage = $absolute($cfg('seo.og_image', '/assets/og-cover.png'));
-$twitterCard = $cfg('seo.twitter_card', 'summary_large_image');
-$copyright = $cfg('site.copyright', '© 2020–2026 DWZ ShortURL');
-$icp = $cfg('site.icp', '');
-$policeIcp = $cfg('site.police_icp', '');
-$contactEmail = $cfg('site.contact_email', '');
+$cacheKey = hash('sha256', json_encode($configs) . '|' . $origin . '|'
+    . ((int)@filemtime($templatePath)) . '|' . ((int)@filemtime(SYSTEM_ROOT . 'home_render.php')));
+$cacheDir = rtrim(sys_get_temp_dir(), '/\\') . '/dwz-home-cache';
+$cacheFile = $cacheDir . '/home-' . substr($cacheKey, 0, 32) . '.html';
 
-// 基础 meta：标题 / 描述 / 关键词 / robots
-$html = preg_replace_callback('#<title>[^<]*</title>#u', static function () use ($seoTitle, $esc) {
-    return '<title>' . $esc($seoTitle) . '</title>';
-}, $html, 1);
-$html = preg_replace_callback('#<meta name="keywords" content="[^"]*">#u', static function () use ($seoKeywords, $esc) {
-    return '<meta name="keywords" content="' . $esc($seoKeywords) . '">';
-}, $html, 1);
-$html = preg_replace_callback('#<meta name="description" content="[^"]*">#u', static function () use ($seoDesc, $esc) {
-    return '<meta name="description" content="' . $esc($seoDesc) . '">';
-}, $html, 1);
-$html = preg_replace_callback('#<meta name="robots" content="[^"]*">#u', static function () use ($seoRobots, $esc) {
-    return '<meta name="robots" content="' . $esc($seoRobots) . '">';
-}, $html, 1);
-
-// Open Graph / Twitter Card
-$metaReplacements = [
-    '#<meta property="og:title" content="[^"]*">#u'       => '<meta property="og:title" content="' . $esc($ogTitle) . '">',
-    '#<meta property="og:description" content="[^"]*">#u' => '<meta property="og:description" content="' . $esc($ogDesc) . '">',
-    '#<meta property="og:site_name" content="[^"]*">#u'   => '<meta property="og:site_name" content="' . $esc($siteName) . '">',
-    '#<meta property="og:image" content="[^"]*">#u'       => '<meta property="og:image" content="' . $esc($ogImage) . '">',
-    '#<meta property="og:image:alt" content="[^"]*">#u'   => '<meta property="og:image:alt" content="' . $esc($ogTitle) . '">',
-    '#<meta name="twitter:card" content="[^"]*">#u'       => '<meta name="twitter:card" content="' . $esc($twitterCard) . '">',
-    '#<meta name="twitter:image" content="[^"]*">#u'      => '<meta name="twitter:image" content="' . $esc($ogImage) . '">',
-    '#<meta name="twitter:title" content="[^"]*">#u'      => '<meta name="twitter:title" content="' . $esc($ogTitle) . '">',
-    '#<meta name="twitter:description" content="[^"]*">#u' => '<meta name="twitter:description" content="' . $esc($ogDesc) . '">',
-];
-foreach ($metaReplacements as $pattern => $replacement) {
-    $html = preg_replace_callback($pattern, static function () use ($replacement) {
-        return $replacement;
-    }, $html, 1);
+$html = false;
+if (is_file($cacheFile)) {
+    $cached = @file_get_contents($cacheFile);
+    if (is_string($cached) && $cached !== '') {
+        $html = $cached;
+    }
 }
 
-// 结构化数据：按配置重建 WebApplication JSON-LD
-$ldJson = json_encode([
-    '@context' => 'https://schema.org',
-    '@type' => 'WebApplication',
-    'name' => $siteName,
-    'url' => $origin !== '' ? $origin . '/' : '/',
-    'description' => $seoDesc,
-    'applicationCategory' => 'UtilitiesApplication',
-    'operatingSystem' => 'Any',
-    'offers' => ['@type' => 'Offer', 'price' => '0', 'priceCurrency' => 'CNY'],
-    'featureList' => ['自定义短码', '短链有效期管理', '访问密码保护', '批量生成', '二维码生成', '点击统计'],
-], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-if ($ldJson !== false) {
-    $html = preg_replace_callback('#<script type="application/ld\+json">.*?</script>#s', static function () use ($ldJson) {
-        return '<script type="application/ld+json">' . "\n  " . $ldJson . "\n  " . '</script>';
-    }, $html, 1);
+if ($html === false) {
+    $html = home_render_html($template, $configs, $origin);
+    // 缓存写入失败不影响响应，下次请求重试即可
+    if (@is_dir($cacheDir) || @mkdir($cacheDir, 0755, true)) {
+        $tmp = $cacheFile . '.' . getmypid() . '.tmp';
+        if (@file_put_contents($tmp, $html, LOCK_EX) !== false) {
+            @rename($tmp, $cacheFile);
+            // 清理旧键缓存文件（配置多次变更后避免临时目录堆积），只保留最近 8 份
+            $files = glob($cacheDir . '/home-*.html') ?: [];
+            if (count($files) > 8) {
+                usort($files, static function ($a, $b) {
+                    return (int)@filemtime($a) <=> (int)@filemtime($b);
+                });
+                foreach (array_slice($files, 0, count($files) - 8) as $old) {
+                    if ($old !== $cacheFile) {
+                        @unlink($old);
+                    }
+                }
+            }
+        } else {
+            @unlink($tmp);
+        }
+    }
 }
-
-// 站长验证：仅在填写时输出对应 meta（按 content 整体替换，避免 codeva- 前缀重复）
-$verifyMetas = [
-    'baidu-site-verification' => $cfg('seo.baidu_verify', ''),
-    'google-site-verification' => $cfg('seo.google_verify', ''),
-    'msvalidate.01' => $cfg('seo.bing_verify', ''),
-];
-foreach ($verifyMetas as $metaName => $metaValue) {
-    $pattern = '#<meta name="' . preg_quote($metaName, '#') . '" content="[^"]*">#u';
-    $html = preg_replace_callback($pattern, static function () use ($metaName, $metaValue, $esc) {
-        return $metaValue !== ''
-            ? '<meta name="' . $metaName . '" content="' . $esc($metaValue) . '">'
-            : '';
-    }, $html, 1);
-}
-
-// 首页是全站唯一由 PHP 渲染的页面，因此把相对地址升级成绝对地址：canonical /
-// og:url / og:image 用绝对 URL 才是规范写法。仓库里存的是相对形式，这样在
-// config.php 缺失、或页面被静态直出时，也不会指向任何人的域名（#20）。
-if ($origin !== '') {
-    $safe = $esc($origin);
-    $html = str_replace(
-        ['<link rel="canonical" href="/">', '<meta property="og:url" content="/">', '"url": "/",'],
-        ['<link rel="canonical" href="' . $safe . '/">', '<meta property="og:url" content="' . $safe . '/">', '"url": "' . $safe . '/",'],
-        $html
-    );
-}
-
-// 统计脚本：ID 为空时移除整段，避免留下占位地址/空脚本
-$baiduId = preg_replace('/[^A-Za-z0-9_-]/', '', $cfg('seo.baidu_tongji_id', ''));
-if ($baiduId === '') {
-    $html = preg_replace('#\s*<!-- 百度统计 -->.*?</script>\s*#s', "\n", $html, 1);
-} else {
-    $html = str_replace('PLACEHOLDER_BAIDU_TONGJI_ID', $baiduId, $html);
-}
-$gaId = trim($cfg('seo.ga_id', ''));
-if ($gaId !== '' && stripos($gaId, 'G-') !== 0) $gaId = 'G-' . $gaId;
-$gaId = preg_replace('/[^A-Za-z0-9-]/', '', $gaId);
-if ($gaId === '') {
-    $html = preg_replace('#\s*<!-- Google Analytics -->.*?</body>#s', "\n</body>", $html, 1);
-} else {
-    $html = str_replace('G-PLACEHOLDER', $gaId, $html);
-}
-
-// 页脚：版权文案、ICP/公安备案与联系邮箱
-$html = preg_replace_callback('#<p id="seo-copyright">.*?</p>#s', static function () use ($copyright, $esc) {
-    return '<p id="seo-copyright">' . $esc($copyright) . '</p>';
-}, $html, 1);
-$filingParts = [];
-if ($contactEmail !== '') {
-    $filingParts[] = '<a href="mailto:' . $esc($contactEmail) . '">' . $esc($contactEmail) . '</a>';
-}
-if ($policeIcp !== '') {
-    $filingParts[] = $esc($policeIcp);
-}
-if ($icp !== '') {
-    $filingParts[] = '<a href="https://beian.miit.gov.cn/" rel="nofollow noopener" target="_blank">' . $esc($icp) . '</a>';
-}
-$filingHtml = $filingParts
-    ? '<p id="seo-filing">' . implode(' <span aria-hidden="true">·</span> ', $filingParts) . '</p>'
-    : '';
-$html = preg_replace_callback('#<p id="seo-filing">.*?</p>\s*#s', static function () use ($filingHtml) {
-    return $filingHtml . "\n      ";
-}, $html, 1);
 
 header('Content-Type: text/html; charset=utf-8');
 echo $html;

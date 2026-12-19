@@ -118,7 +118,7 @@ async function copy(text: string) {
 
     <div class="docs-grid">
       <!-- 快速开始 -->
-      <section class="app-card app-card--pad">
+      <section class="app-card app-card--content">
         <h3 class="card-title">快速开始</h3>
         <ol class="steps">
           <li>在「API 密钥」页创建密钥，复制一次性明文（仅显示一次）</li>
@@ -128,7 +128,7 @@ async function copy(text: string) {
       </section>
 
       <!-- 认证 -->
-      <section class="app-card app-card--pad">
+      <section class="app-card app-card--content">
         <h3 class="card-title">认证方式</h3>
         <p class="desc">公开接口使用 API 密钥鉴权，通过请求头传递：</p>
         <pre class="code-block"><code>X-API-Key: dwz_xxxxxxxx...      # 推荐
@@ -137,7 +137,7 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
       </section>
 
       <!-- 接口 -->
-      <section class="app-card app-card--pad wide">
+      <section class="app-card app-card--content wide">
         <h3 class="card-title">接口：创建短链</h3>
         <pre class="code-block"><code>POST {{ baseUrl }}/public/api/short-urls</code></pre>
 
@@ -185,7 +185,7 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
       </section>
 
       <!-- 批量创建 -->
-      <section class="app-card app-card--pad wide">
+      <section class="app-card app-card--content wide">
         <h3 class="card-title">接口：批量创建短链</h3>
         <pre class="code-block"><code>POST {{ baseUrl }}/public/api/short-urls/batch</code></pre>
         <div class="code-wrap">
@@ -210,14 +210,22 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
 </template>
 
 <style scoped>
+/* 显式两列：auto-fit + .wide(1/-1) 会在宽屏生成大量空轨道
+   （1440 空 1 列、1920 空 3 列、2560 空 5 列），导致两张说明卡靠左、右侧大片空白。 */
 .docs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
 .docs-grid .wide {
   grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .docs-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .card-title {

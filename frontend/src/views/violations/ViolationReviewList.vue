@@ -30,7 +30,7 @@ import {
 } from '@/api/violations'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
-const { isMobile } = useResponsive()
+const { isCompact, isNarrow } = useResponsive()
 
 /** 首屏加载：仅此时展示骨架屏 */
 const loading = ref(false)
@@ -46,7 +46,11 @@ const selectedIds = computed(() => selectedRows.value.map((r) => r.id))
 /** 骨架行数取 page-size，尺寸与真实表格一致，避免 CLS */
 const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 /** 骨架列宽与真实列（目标地址 / 命中原因 / 来源 / IP / 状态 / 备注 / 时间 / 操作）对齐 */
-const skeletonWidths = ['44px', 'minmax(140px, 1fr)', '90px', '76px', 'minmax(90px, 1fr)', '120px', '80px', 'minmax(96px, 1fr)', '70px', '136px', '114px']
+const skeletonWidths = computed(() =>
+  isNarrow.value
+    ? ['44px', 'minmax(140px, 1fr)', '90px', '120px', '80px', 'minmax(96px, 1fr)', '136px', '114px']
+    : ['44px', 'minmax(140px, 1fr)', '90px', '76px', 'minmax(90px, 1fr)', '120px', '80px', 'minmax(96px, 1fr)', '70px', '136px', '114px']
+)
 
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
@@ -290,7 +294,7 @@ onMounted(() => loadData(false))
         </template>
       </div>
 
-      <div v-if="!isMobile" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
+      <div v-if="!isCompact" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
         <!-- 首屏骨架：行数取 page-size，尺寸与真实表格一致，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
         <!-- 静默刷新指示：翻页/筛选不再整表遮罩 -->
@@ -308,7 +312,7 @@ onMounted(() => loadData(false))
               <el-tag size="small" effect="plain" round>{{ row.reason || '—' }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="来源" width="76" align="center">
+          <el-table-column v-if="!isNarrow" label="来源" width="76" align="center">
             <template #default="{ row }">
               <el-tag
                 size="small"
@@ -320,7 +324,7 @@ onMounted(() => loadData(false))
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="举报详情" min-width="90">
+          <el-table-column v-if="!isNarrow" label="举报详情" min-width="90">
             <template #default="{ row }">
               <div v-if="row.detail || row.contact" class="v-detail">
                 <div v-if="row.detail" class="v-detail__text">{{ row.detail }}</div>
@@ -362,7 +366,7 @@ onMounted(() => loadData(false))
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="备注" min-width="70">
+          <el-table-column v-if="!isNarrow" label="备注" min-width="70">
             <template #default="{ row }">
               <span class="row-sub">{{ row.note || '—' }}</span>
             </template>
@@ -399,8 +403,8 @@ onMounted(() => loadData(false))
         </el-table>
       </div>
 
-      <!-- 移动端卡片：审核/删除操作与桌面一致 -->
-      <div v-if="isMobile" class="mobile-cards violation-mobile" aria-label="违规记录卡片列表">
+      <!-- 窄屏卡片（≤1200px）：审核/删除操作与桌面一致 -->
+      <div v-if="isCompact" class="mobile-cards violation-mobile" aria-label="违规记录卡片列表">
         <TableSkeleton v-if="showSkeleton" :rows="3" :widths="['100%']" />
         <template v-else>
           <div v-for="row in rows" :key="row.id" class="mobile-card violation-card">

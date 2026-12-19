@@ -3,6 +3,29 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.4.0 — 2026-12-19
+
+界面响应式收口、首屏性能优化、邮件发送可靠性、Docker 自动备份与工程门禁补齐（无数据库迁移）。
+
+### 视觉样式与响应式
+- **API 文档网格**：`.docs-grid` 从 `repeat(auto-fit, minmax(280px, 1fr))` + `.wide (1/-1)` 改为显式两列（≤900px 单列），彻底消除 1440/1920/2560 下“两张说明卡占左侧 2 列、右侧空 1/3/5 列”的空轨道；`.app-page` 增加 `max-width: 1680px` 居中，超宽屏不再把表格/代码块拉到 2284px。
+- **宽表响应式**：移除全局 `.el-table .col-secondary { display:none }`（隐藏 td 但 colgroup 仍保留宽度，850px 下操作列被压至 104px 而 5 个按钮需 154px 被裁切）；新增 `isCompact`（≤1200px，四张宽表切卡片视图）与 `isNarrow`（≤1366px，`v-if` 隐藏次要列并让 Element Plus 重算列宽）。实测 850/1024/1200 卡片视图、1201/1280/1366 表格零溢出、操作列不被裁切；1440/1367 完整列无溢出。
+- **卡片契约**：`.app-card--pad` 更名为 `.app-card--content`（列表卡片 `.app-card` 靠子元素撑开、内容卡片必须带 `--content`），并写入 `DESIGN.md`。
+
+### 性能
+- **前端分包**：移除 Vite `manualChunks` 对 `element-plus` 的整包合并，Rollup 按实际引用拆包；`member.html` 不再预加载 926KB/300KB(gzip) 的管理台组件包，首屏入口 gzip 约 74KB（原 ~330KB），管理台入口约 99KB；新增 `ops/check_bundle_size.mjs` 预算门禁（会员 ≤130KB、管理台 ≤160KB）。
+- **首页渲染缓存**：`index.php` 将 SEO 渲染抽为纯函数 `includes/home_render.php`，按「公开配置哈希 + 模板/渲染器 mtime」缓存最终 HTML 到系统临时目录（原子写入、最多保留 8 份，配置变更即失效）。`tests/php/function_test.php` 新增 8 项渲染/转义断言。
+
+### 可靠性与运维
+- **邮件发送**：`EmailService` 的 SMTP 对话统一 8s 截止时间（dial + TLS 握手 + 收发共享 deadline，STARTTLS 与隐式 TLS 统一走自定义客户端），请求路径不再可能挂到系统 TCP 超时；新增有界异步队列 `Enqueue`（2 worker、最多 3 次重试、队列上限 256），到期提醒改用异步队列；新增 `email_test.go` 覆盖超时、header 注入、队列重试与队列满。
+- **Docker 自动备份**：`docker-compose.yml` 与 `docker-compose.deploy.yml` 新增 `backup` 服务（`mysql:8.0`），启动即备份一次、每 24h `mysqldump`（校验 `Dump completed` + gzip 校验 + 原子 rename）到 `backup_data` 卷，按 `BACKUP_KEEP_DAYS`（默认 7）清理旧备份；`init` 按 `BACKUP_DIR` 写入 `backup.dir=/backups`，`backend` 只读挂载供监控页展示。README/CONTRIBUTING 补充备份、恢复与演练说明。
+
+### 工程化与文档
+- 新增 `ops/bump_version.mjs`（单一命令同步 package.json / package-lock 根版本 / README / 浏览器回归版本断言 / openapi.json / CHANGELOG 骨架）与 `ops/check_version_sync.mjs`；`ops/check_api_docs.mjs` 校验 `api.html` 中 `METHOD /path` 全部存在于 OpenAPI 且 5 条公开 API 全覆盖；上述检查与首屏体积门禁均接入 GitHub `test-gate` 与 CNB 前端阶段。
+- 新增 `CONTRIBUTING.md`（架构、本地开发、测试矩阵、发布流程、备份恢复演练、布局约定）；README 增补备份/恢复章节与开发指南链接；`DESIGN.md` 增补卡片与响应式断点契约。
+- 浏览器回归 126 → 142 项：新增 1440/2560 文档网格几何、1280 四表列宽/操作按钮、850 卡片视图等 16 项布局守卫。
+
+
 ## v1.3.3 — 2026-12-19
 
 - 发布信息与文档同步：README 部署标签示例更新至 `v1.3.3`；运行时行为与 `v1.3.2` 一致（无功能变更）。

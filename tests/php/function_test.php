@@ -207,5 +207,38 @@ foreach (array('index.html', 'site/index.html') as $page) {
     check("$page: 无内联 style 属性", (bool)preg_match('/\sstyle\s*=\s*["\']/', $html) === false);
 }
 
+
+// ---- 首页 SEO 渲染纯函数（includes/home_render.php）----
+require_once dirname(__DIR__, 2) . '/includes/home_render.php';
+$homeTpl = '<title>x</title>'
+    . '<meta name="keywords" content="old"><meta name="description" content="old"><meta name="robots" content="old">'
+    . '<link rel="canonical" href="/">'
+    . '<meta property="og:title" content="old"><meta property="og:description" content="old"><meta property="og:site_name" content="old">'
+    . '<meta property="og:image" content="old"><meta property="og:image:alt" content="old"><meta property="og:url" content="/">'
+    . '<meta name="twitter:card" content="old"><meta name="twitter:image" content="old"><meta name="twitter:title" content="old"><meta name="twitter:description" content="old">'
+    . '<meta name="baidu-site-verification" content="old">'
+    . '<script type="application/ld+json">{}</script>'
+    . '<!-- 百度统计 --><script>PLACEHOLDER_BAIDU_TONGJI_ID</script>'
+    . '<!-- Google Analytics --><script>G-PLACEHOLDER</script></body>'
+    . '<p id="seo-copyright">old</p><p id="seo-filing">old</p>';
+$homeCfg = array(
+    'site.name' => '测试站点',
+    'site.icp' => '陕ICP备00000000号',
+    'site.contact_email' => 'hi@example.com',
+    'seo.title' => '标题 <b>&"',
+    'seo.description' => '描述内容',
+    'seo.keywords' => '短网址,短链',
+    'seo.baidu_verify' => 'codeva-XYZ',
+);
+$rendered = home_render_html($homeTpl, $homeCfg, 'https://links.example.com/');
+check('home_render: 标题转义且写入', strpos($rendered, '<title>标题 &lt;b&gt;&amp;&quot;</title>') !== false && strpos($rendered, '标题 <b>') === false);
+check('home_render: canonical/og:url 使用配置域名绝对地址', strpos($rendered, 'href="https://links.example.com/"') !== false && strpos($rendered, 'og:url" content="https://links.example.com/"') !== false);
+check('home_render: og:image 相对路径升级为绝对地址', strpos($rendered, 'og:image" content="https://links.example.com/assets/og-cover.png"') !== false);
+check('home_render: keywords/description/robots 替换', strpos($rendered, 'content="短网址,短链"') !== false && strpos($rendered, 'content="描述内容"') !== false && strpos($rendered, 'name="robots" content="index, follow, max-image-preview:large"') !== false);
+check('home_render: 站长验证 meta 按配置输出（空则移除）', strpos($rendered, 'baidu-site-verification" content="codeva-XYZ"') !== false && strpos($rendered, 'msvalidate.01') === false);
+check('home_render: 未配置统计 ID 时移除整段脚本', strpos($rendered, '百度统计') === false && strpos($rendered, 'Google Analytics') === false && strpos($rendered, 'PLACEHOLDER') === false);
+check('home_render: 页脚输出版权/备案/联系邮箱并转义', strpos($rendered, 'seo-filing') !== false && strpos($rendered, '陕ICP备00000000号') !== false && strpos($rendered, 'mailto:hi@example.com') !== false);
+check('home_render: JSON-LD 含站点名与配置域名', strpos($rendered, '测试站点') !== false && strpos($rendered, 'https://links.example.com/') !== false && strpos($rendered, '"@type":"WebApplication"') !== false);
+
 echo "\nSUMMARY passed=$passed failed=$failed\n";
 exit($failed > 0 ? 1 : 0);

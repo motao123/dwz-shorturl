@@ -20,12 +20,16 @@ import { useResponsive } from '@/composables/useResponsive'
 import { API_KEY_STATUS } from '@/utils/constants'
 import { copyText } from '@/utils/clipboard'
 
-const { isMobile } = useResponsive()
+const { isCompact, isNarrow } = useResponsive()
 const loading = ref(false)
 /** 首次加载是否完成：首屏骨架 → 内容，此后翻页不再整表遮罩（见 DESIGN.md 加载态规范） */
 const initialized = ref(false)
 const showSkeleton = computed(() => loading.value && !initialized.value)
-const skeletonWidths = ['minmax(150px, 1fr)', '148px', 'minmax(130px, 1fr)', '120px', '150px', '108px', '84px', '150px']
+const skeletonWidths = computed(() =>
+  isNarrow.value
+    ? ['minmax(150px, 1fr)', '148px', 'minmax(130px, 1fr)', '120px', '108px', '84px', '150px']
+    : ['minmax(150px, 1fr)', '148px', 'minmax(130px, 1fr)', '120px', '150px', '108px', '84px', '150px']
+)
 const rows = ref<ApiKey[]>([])
 const total = ref(0)
 const query = reactive({ page: 1, per_page: 20 })
@@ -261,7 +265,7 @@ onMounted(loadData)
     </div>
 
     <section class="app-card">
-      <div v-if="!isMobile" class="app-table-wrap u-pt-16">
+      <div v-if="!isCompact" class="app-table-wrap u-pt-16">
         <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="query.per_page" :widths="skeletonWidths" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
@@ -286,7 +290,7 @@ onMounted(loadData)
               <span class="mono key-rate">{{ row.rate_limit }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="最近使用" width="150">
+          <el-table-column v-if="!isNarrow" label="最近使用" width="150">
             <template #default="{ row }">
               <span v-if="row.last_used_at" class="mono cell-dim">
                 {{ dayjs(row.last_used_at).format('YYYY-MM-DD HH:mm') }}
@@ -347,8 +351,8 @@ onMounted(loadData)
         </el-table>
       </div>
 
-      <!-- 移动端卡片（≤640px）：保留密钥关键信息与全部操作 -->
-      <div v-if="isMobile" class="mobile-cards apikey-mobile" aria-label="API 密钥卡片列表">
+      <!-- 窄屏卡片（≤1200px）：保留密钥关键信息与全部操作 -->
+      <div v-if="isCompact" class="mobile-cards apikey-mobile" aria-label="API 密钥卡片列表">
         <TableSkeleton v-if="showSkeleton" :rows="4" :widths="['100%']" />
         <template v-else>
           <div v-for="row in rows" :key="row.id" class="mobile-card apikey-card">

@@ -43,6 +43,7 @@ import {
 } from '@/utils/constants'
 import { copyText } from '@/utils/clipboard'
 import { useListPage } from '@/composables/useListPage'
+import { useResponsive } from '@/composables/useResponsive'
 import { notifySyncResult, useBatchAction } from '@/composables/useBatchAction'
 import { useExportCsv } from '@/composables/useExportCsv'
 import ShortUrlForm from './ShortUrlForm.vue'
@@ -76,7 +77,10 @@ const page = useListPage<ShortUrl>({
 })
 
 // 暴露给模板与业务逻辑的列表状态（其余能力通过 `page` 命名空间访问）
-const { rows, total, loading, selected, pagerLayout, hasLoaded, refreshing, perPage, isMobile } = page
+const { rows, total, loading, selected, pagerLayout, hasLoaded, refreshing, perPage } = page
+// 响应式：≤1200px 使用卡片视图（避免宽表在平板/小笔记本挤压操作列）；
+// 1201–1366px 保留表格但隐藏次要列（由 Element Plus 重算列宽，不再用 CSS display:none）。
+const { isCompact, isNarrow } = useResponsive()
 const handleSearch = page.search
 const loadData = page.reload
 const { handlePageChange, handleSizeChange } = page
@@ -86,7 +90,11 @@ const showSkeleton = computed(() => loading.value && !hasLoaded.value)
 /** 骨架行数取当前分页 page-size，保证数据到达后无高度跳动 */
 const skeletonRows = computed(() => Math.min(perPage.value || 20, 20))
 /** 骨架列宽与真实列（选择 / 短码 / 目标 URL / 点击数 / 状态 / 分组 / 操作）对齐 */
-const skeletonWidths = ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '88px', '104px', '138px', '212px']
+const skeletonWidths = computed(() =>
+  isNarrow.value
+    ? ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '104px', '212px']
+    : ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '88px', '104px', '138px', '212px']
+)
 
 // 批量删除复用 useBatchAction 的确认/结果契约（含公共库同步失败提示）
 const batch = useBatchAction<ShortUrl>()
@@ -525,7 +533,7 @@ function formatExpire(row: ShortUrl): string {
       </div>
 
       <!-- 表格（窄屏切换为下方卡片列表） -->
-      <div v-if="!isMobile" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
+      <div v-if="!isCompact" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
         <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
         <el-table
@@ -583,7 +591,7 @@ function formatExpire(row: ShortUrl): string {
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="分组" width="88" class-name="col-secondary">
+          <el-table-column v-if="!isNarrow" label="分组" width="88">
             <template #default="{ row }">
               <span class="row-sub">{{ row.category_name || categoryName(row.category_id) }}</span>
             </template>
@@ -596,11 +604,11 @@ function formatExpire(row: ShortUrl): string {
             </template>
           </el-table-column>
           <el-table-column
+            v-if="!isNarrow"
             prop="created_at"
             label="创建时间"
             width="138"
             sortable="custom"
-            class-name="col-secondary"
           >
             <template #default="{ row }">
               <span class="mono row-sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
@@ -648,8 +656,8 @@ function formatExpire(row: ShortUrl): string {
         </el-table>
       </div>
 
-      <!-- 移动端卡片列表：短链列表在窄屏保留关键信息与全部行操作，不再依赖横向滚动 -->
-      <div v-if="isMobile" class="mobile-cards shortlink-mobile" aria-label="短链卡片列表">
+      <!-- 窄屏卡片列表（≤1200px）：保留短链关键信息与全部行操作，不再依赖横向滚动 -->
+      <div v-if="isCompact" class="mobile-cards shortlink-mobile" aria-label="短链卡片列表">
         <TableSkeleton v-if="showSkeleton" :rows="4" :widths="['100%']" />
         <template v-else>
           <div v-for="row in rows" :key="row.id" class="mobile-card shortlink-card">

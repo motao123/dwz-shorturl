@@ -197,6 +197,9 @@ body {
    Element Plus 的 .el-overlay 锁在内容高度内（弹窗打开时遮罩只盖住上半屏、
    页面底部露出未遮罩的空白），这也是各页弹窗位置异常的根因。 */
 .app-page {
+  /* 宽屏（1920/2560）限宽居中，避免表格行、图表与代码块被拉伸到 2000px+ 难读 */
+  max-width: 1680px;
+  margin-inline: auto;
   padding: 22px 26px 30px;
   animation: dwz-page-fade 0.24s ease both;
 }
@@ -243,10 +246,12 @@ body {
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 
-/* 内容型卡片（监控、API 文档等非列表页）：统一内边距。
-   列表页的 .app-card 由子元素 .app-toolbar / .app-table-wrap / .app-pager
-   自带内边距，保持表格贴边布局，因此不能直接给 .app-card 全局加 padding。 */
-.app-card--pad {
+/* 卡片契约（见 DESIGN.md）：
+   - 列表卡片 .app-card 由子元素 .app-toolbar / .app-table-wrap / .app-pager
+     自带内边距，表格可贴边；
+   - 内容卡片必须加 .app-card--content（监控、API 文档等非列表页），统一内边距。
+   新增内容页不要依赖 .app-card 自身 padding（基础类保持 0，避免列表页双重内边距）。 */
+.app-card--content {
   padding: 20px 22px;
 }
 
@@ -270,14 +275,6 @@ body {
 
 .app-table-wrap {
   padding: 8px 16px 6px;
-}
-
-/* P2-7：窄屏（<900px）隐藏次要列，避免表格只能靠横向滚动浏览。
-   保留短码、目标 URL、点击数、状态与固定操作列。 */
-@media (max-width: 900px) {
-  .el-table .col-secondary {
-    display: none;
-  }
 }
 
 .app-pager {
@@ -928,7 +925,7 @@ html.dark .mini-btn--danger:hover:not(:disabled) {
   }
   .app-table-wrap { padding: 6px 12px 4px; }
   .app-card { border-radius: 10px; }
-  .app-card--pad { padding: 14px 12px; }
+  .app-card--content { padding: 14px 12px; }
   .app-page__head { margin-bottom: 12px; }
   .app-toolbar .el-date-editor .el-range-input { font-size: 12px; }
 }

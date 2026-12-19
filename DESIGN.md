@@ -114,3 +114,15 @@
 - [ ] 系统开启"减少动态效果"后，微光与进度条停止动画，占位块仍可见。
 - [ ] 暗色模式下骨架对比度可辨（占位块与卡片底有明显区分）。
 - [ ] `npm run build` 通过。
+
+## 卡片与响应式布局契约（v1.4.0）
+
+- **卡片两分法**：列表卡片 `.app-card`（内部 `.app-toolbar` / `.app-table-wrap` / `.app-pager` 自带内边距）与内容卡片 `.app-card--content`（统一 `20px 22px`，≤640px `14px 12px`）。新增内容页必须加 `.app-card--content`，不要依赖基础类 padding。
+- **页面限宽**：`.app-page { max-width: 1680px; margin-inline: auto }`，避免 1920/2560 宽屏把表格、图表与代码块拉成超长行。
+- **API 文档网格**：`.docs-grid` 显式 `repeat(2, minmax(0, 1fr))`（≤900px 单列）。禁止再使用 `repeat(auto-fit, minmax(...))` 叠加 `.wide { grid-column: 1/-1 }`——宽屏会生成空轨道，两张说明卡靠左、右侧大片空白。
+- **断点（`useResponsive.ts` 与 CSS `@media` 同值）**：
+  - `>1366`：完整表格列；
+  - `1201–1366`（`isNarrow`）：隐藏次要列（短链：分组/创建时间；会员：注册时间；API 密钥：最近使用；违规：来源/举报详情/备注），**必须用 `v-if` 让 Element Plus 重新计算列宽**，禁止 CSS `display:none` 隐藏 `th/td`；
+  - `≤1200`（`isCompact`）：短链/会员/API 密钥/违规四张宽表切换已有卡片视图；
+  - `≤992`（`isTablet`）：管理台侧栏折叠为抽屉；`≤640`（`isMobile`）：紧凑排版。
+- **回归守卫**：`tests/ui/browser_regression.py` 在 1440 / 1280 / 2560 / 850 / 390 宽度断言卡片内边距、网格占满、列宽不溢出、操作按钮不被裁切。

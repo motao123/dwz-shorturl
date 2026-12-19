@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.3.3',
+    'update_tag': 'v1.4.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -668,7 +668,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.3.3' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.4.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v1.9.0'
@@ -688,7 +688,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.3.3'
+    state['update_tag'] = 'v1.4.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -718,11 +718,80 @@ with sync_playwright() as p:
     doc_pad = page.locator('.docs-grid .app-card').first.evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     doc_fit = page.evaluate("() => [...document.querySelectorAll('.docs-grid .app-card')].every(c => { const r = c.getBoundingClientRect(); const pre = c.querySelector('pre'); if (!pre) return true; const pr = pre.getBoundingClientRect(); return pr.left >= r.left + 8 && pr.right <= r.right - 8 })")
     check('管理台-API 文档: 文档卡片具备内边距且代码块不贴边', doc_pad >= 12 and doc_fit, f'pad={doc_pad} fit={doc_fit}')
+    doc1440 = page.evaluate("""() => {
+      const g = document.querySelector('.docs-grid'); const gr = g.getBoundingClientRect();
+      const cards = [...document.querySelectorAll('.docs-grid > .app-card')].map(c => c.getBoundingClientRect());
+      const intro = cards.slice(0, 2);
+      return {
+        cols: getComputedStyle(g).gridTemplateColumns.split(' ').length,
+        equal: Math.abs(intro[0].width - intro[1].width) < 1.5,
+        fill: Math.abs(intro[1].right - gr.right) < 2,
+        wide: Math.abs(cards[2].width - gr.width) <= 1,
+      };
+    }""")
+    check('管理台-API 文档(1440): 两列说明卡等宽占满第一行（不再留空列）', doc1440['cols'] == 2 and doc1440['equal'] and doc1440['fill'] and doc1440['wide'], str(doc1440))
     # P3-3: 收紧后的 CSP（无 style-src 'unsafe-inline'）下整轮桌面端交互无违规
     desk_viol = sorted(set(page.evaluate('window.__cspViolations || []')))
     check('管理台-CSP: 桌面端全流程无 style/script 违规', not desk_viol, str(desk_viol[:5]))
     # 对话框宽度与定位仍由 Vue/Element Plus 通过 CSSOM 设置，strict CSP 下不受影响
     check('管理台-CSP: 弹窗宽度仍由运行时正确计算', page.locator('.el-table').count() >= 1)
+
+    # ===== 宽屏 / 小笔记本 / 平板 响应式布局守卫 =====
+    # 2560：内容区限宽居中；API 文档两列占满不出现空轨道
+    page.set_viewport_size({'width': 2560, 'height': 1200})
+    page.goto(BASE + '/admin/api-docs', wait_until='networkidle')
+    page.wait_for_timeout(500)
+    wide = page.evaluate("""() => {
+      const app = document.querySelector('.app-page').getBoundingClientRect();
+      const grid = document.querySelector('.docs-grid');
+      const gr = grid.getBoundingClientRect();
+      const cards = [...document.querySelectorAll('.docs-grid > .app-card')].map(c => c.getBoundingClientRect());
+      const intro = cards.slice(0, 2);
+      return {
+        appW: Math.round(app.width),
+        cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+        twoEqual: Math.abs(intro[0].width - intro[1].width) < 1.5 && intro[0].width > 400,
+        fillRow: Math.abs(intro[1].right - gr.right) < 2,
+        wideW: Math.round(cards[2].width), gridW: Math.round(gr.width),
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      };
+    }""")
+    check('管理台-API 文档(2560): 内容区限宽居中（≤1680）且无横向溢出', 0 < wide['appW'] <= 1680 and not wide['overflow'], str(wide))
+    check('管理台-API 文档(2560): 两张说明卡等宽占满第一行（无空轨道）', wide['cols'] == 2 and wide['twoEqual'] and wide['fillRow'], str(wide))
+    check('管理台-API 文档(2560): 宽卡宽度等于内容区宽度', abs(wide['wideW'] - wide['gridW']) <= 1, str(wide))
+
+    # 1280：四张宽表收起次要列后仍为表格视图，列宽恰好不溢出、操作按钮不被裁切
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    for name, path, hidden in [
+        ('short-urls', '/admin/short-urls', ['分组', '创建时间']),
+        ('members', '/admin/members', ['注册时间']),
+        ('violations', '/admin/violations', ['举报详情', '备注']),
+        ('api-keys', '/admin/api-keys', ['最近使用']),
+    ]:
+        page.goto(BASE + path, wait_until='networkidle')
+        page.wait_for_timeout(550)
+        res = page.evaluate("""() => {
+          const cards = document.querySelectorAll('.mobile-cards').length > 0;
+          const wrap = document.querySelector('.el-table__body-wrapper .el-scrollbar__wrap');
+          const ops = [...document.querySelectorAll('.el-table__body-wrapper .ops')];
+          const clipped = ops.some(o => { const td = o.closest('td'); return td && o.getBoundingClientRect().right > td.getBoundingClientRect().right + 1; });
+          return { cards, overflow: wrap ? wrap.scrollWidth - wrap.clientWidth : null, clipped, header: (document.querySelector('.el-table__header')?.innerText || '') };
+        }""")
+        check(f'管理台-{name}(1280): 表格横向不溢出且操作列按钮不被裁切', not res['cards'] and res['overflow'] is not None and res['overflow'] <= 1 and not res['clipped'] and '操作' in res['header'], str(res)[:200])
+        still = [c for c in hidden if c in res['header']]
+        check(f'管理台-{name}(1280): 次要列已按窄屏断点隐藏（{"、".join(hidden)}）', not still, f'still={still}')
+
+    # 850：四张宽表切换卡片视图，无表格与页面横向溢出
+    page.set_viewport_size({'width': 850, 'height': 1000})
+    for name, path in [('short-urls', '/admin/short-urls'), ('members', '/admin/members'), ('violations', '/admin/violations'), ('api-keys', '/admin/api-keys')]:
+        page.goto(BASE + path, wait_until='networkidle')
+        page.wait_for_timeout(550)
+        res = page.evaluate("""() => ({
+          cards: document.querySelectorAll('.mobile-cards .mobile-card').length,
+          tables: document.querySelectorAll('.el-table').length,
+          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+        })""")
+        check(f'管理台-{name}(850): 平板宽度切换卡片视图且无页面横向溢出', res['cards'] >= 1 and res['tables'] == 0 and not res['overflow'], str(res))
     ctx.close()
 
     # Admin mobile overflow + cards + drawer nav
