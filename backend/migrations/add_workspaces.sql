@@ -1,4 +1,4 @@
--- migrate: after add_admin_sessions.sql
+-- migrate: after php/add_member_security.sql
 -- add_workspaces.sql
 -- 团队 / 多租户工作区：
 --   workspaces / workspace_members 记录工作区与成员角色（owner / admin / member）。
