@@ -149,9 +149,9 @@
     }
   },
   "info": {
-    "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Field-level guide: api.html; machine-readable spec: openapi.json.",
+    "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html; machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.9.1"
+    "version": "1.10.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -4618,6 +4618,105 @@
         ]
       }
     },
+    "/admin/api/monitor/link-health": {
+      "get": {
+        "description": "需要权限点 `monitor.read`。",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "active_total": {
+                          "type": "integer"
+                        },
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "broken": {
+                          "type": "integer"
+                        },
+                        "healthy": {
+                          "type": "integer"
+                        },
+                        "last_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "recent_broken": {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "unknown": {
+                          "type": "integer"
+                        },
+                        "warning": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/monitor/link-health",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/admin/api/monitor/mail": {
       "get": {
         "description": "需要权限点 `monitor.read`。",
@@ -4633,43 +4732,34 @@
                     },
                     "data": {
                       "properties": {
-                        "backup": {
-                          "description": "Backup reports the newest database backup and the last restore drill result, read from the deployment's backup directory (P2-3). The absolute path is never included.",
-                          "nullable": true,
-                          "type": "object"
+                        "enabled": {
+                          "type": "boolean"
                         },
-                        "cron": {
+                        "failed_24h": {
+                          "type": "integer"
+                        },
+                        "last_sent_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "outbox_available": {
+                          "type": "boolean"
+                        },
+                        "pending": {
+                          "type": "integer"
+                        },
+                        "recent": {
                           "items": {
                             "type": "object"
                           },
                           "type": "array"
                         },
-                        "db": {
-                          "nullable": true,
-                          "type": "object"
-                        },
-                        "goroutines": {
+                        "sending": {
                           "type": "integer"
                         },
-                        "partitions": {
-                          "description": "Partitions reports click_logs monthly partition coverage so an operator can see at a glance whether the maintenance task is keeping up.",
-                          "nullable": true,
-                          "type": "object"
-                        },
-                        "queue": {
-                          "nullable": true,
-                          "type": "object"
-                        },
-                        "redis": {
-                          "nullable": true,
-                          "type": "object"
-                        },
-                        "start_time": {
-                          "format": "date-time",
-                          "type": "string"
-                        },
-                        "uptime": {
-                          "type": "string"
+                        "sent_24h": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -5111,6 +5201,65 @@
           }
         ],
         "summary": "GET /admin/api/monitor/update-check",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/notifications": {
+      "get": {
+        "description": "需要管理员会话（Cookie dwz_admin_token 或 Bearer access_token）。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "依赖不可用（DB / Redis）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/notifications",
         "tags": [
           "public"
         ]
@@ -5900,6 +6049,107 @@
         ]
       }
     },
+    "/admin/api/search": {
+      "get": {
+        "description": "需要管理员会话（Cookie dwz_admin_token 或 Bearer access_token）。",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "groups": {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "query": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "依赖不可用（DB / Redis）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/search",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/admin/api/short-urls": {
       "get": {
         "description": "需要权限点 `short_urls.read`。",
@@ -5941,6 +6191,13 @@
             "in": "query",
             "schema": {
               "type": "integer"
+            }
+          },
+          {
+            "name": "health",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -6058,6 +6315,27 @@
                               },
                               "has_password": {
                                 "type": "boolean"
+                              },
+                              "health_checked_at": {
+                                "format": "date-time",
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "health_error": {
+                                "type": "string"
+                              },
+                              "health_fail_count": {
+                                "type": "integer"
+                              },
+                              "health_final_url": {
+                                "type": "string"
+                              },
+                              "health_http_status": {
+                                "type": "integer"
+                              },
+                              "health_status": {
+                                "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                                "type": "string"
                               },
                               "id": {
                                 "type": "integer"
@@ -6282,6 +6560,27 @@
                         "has_password": {
                           "type": "boolean"
                         },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
                         "id": {
                           "type": "integer"
                         },
@@ -6496,6 +6795,27 @@
                         "has_password": {
                           "type": "boolean"
                         },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
                         "id": {
                           "type": "integer"
                         },
@@ -6705,6 +7025,27 @@
                         "has_password": {
                           "type": "boolean"
                         },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
                         "id": {
                           "type": "integer"
                         },
@@ -6904,6 +7245,27 @@
                         "has_password": {
                           "type": "boolean"
                         },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
                         "id": {
                           "type": "integer"
                         },
@@ -7062,6 +7424,13 @@
             }
           },
           {
+            "name": "health",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "include_deleted",
             "in": "query",
             "description": "1 时包含回收站（软删除）中的记录",
@@ -7157,6 +7526,27 @@
                         },
                         "has_password": {
                           "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
                         },
                         "id": {
                           "type": "integer"
@@ -7354,6 +7744,27 @@
                         },
                         "has_password": {
                           "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
                         },
                         "id": {
                           "type": "integer"
@@ -7584,6 +7995,27 @@
                         },
                         "has_password": {
                           "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
                         },
                         "id": {
                           "type": "integer"
@@ -7848,6 +8280,27 @@
                         "has_password": {
                           "type": "boolean"
                         },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
                         "id": {
                           "type": "integer"
                         },
@@ -8086,6 +8539,27 @@
                         "has_password": {
                           "type": "boolean"
                         },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
                         "id": {
                           "type": "integer"
                         },
@@ -8261,6 +8735,27 @@
                         },
                         "has_password": {
                           "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
                         },
                         "id": {
                           "type": "integer"
@@ -8447,6 +8942,27 @@
                         },
                         "has_password": {
                           "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
                         },
                         "id": {
                           "type": "integer"
@@ -8997,6 +9513,27 @@
                           "has_password": {
                             "type": "boolean"
                           },
+                          "health_checked_at": {
+                            "format": "date-time",
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "health_error": {
+                            "type": "string"
+                          },
+                          "health_fail_count": {
+                            "type": "integer"
+                          },
+                          "health_final_url": {
+                            "type": "string"
+                          },
+                          "health_http_status": {
+                            "type": "integer"
+                          },
+                          "health_status": {
+                            "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                            "type": "string"
+                          },
                           "id": {
                             "type": "integer"
                           },
@@ -9268,6 +9805,27 @@
                           },
                           "has_password": {
                             "type": "boolean"
+                          },
+                          "health_checked_at": {
+                            "format": "date-time",
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "health_error": {
+                            "type": "string"
+                          },
+                          "health_fail_count": {
+                            "type": "integer"
+                          },
+                          "health_final_url": {
+                            "type": "string"
+                          },
+                          "health_http_status": {
+                            "type": "integer"
+                          },
+                          "health_status": {
+                            "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                            "type": "string"
                           },
                           "id": {
                             "type": "integer"
@@ -16472,7 +17030,8 @@
     },
     "/public/api/short-urls": {
       "get": {
-        "description": "需要 API 密钥持有 scope `short_urls.read`。",
+        "deprecated": true,
+        "description": "需要 API 密钥持有 scope `short_urls.read`。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
         "parameters": [
           {
             "name": "page",
@@ -16539,6 +17098,27 @@
                         },
                         "has_password": {
                           "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
                         },
                         "id": {
                           "type": "integer"
@@ -16664,7 +17244,8 @@
         ]
       },
       "post": {
-        "description": "需要 API 密钥持有 scope `short_urls.create`。 请求体：CreateShortUrlRequest。",
+        "deprecated": true,
+        "description": "需要 API 密钥持有 scope `short_urls.create`。 请求体：CreateShortUrlRequest。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16758,6 +17339,27 @@
                         },
                         "has_password": {
                           "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
                         },
                         "id": {
                           "type": "integer"
@@ -16885,7 +17487,8 @@
     },
     "/public/api/short-urls/batch": {
       "post": {
-        "description": "需要 API 密钥持有 scope `short_urls.batch`。 请求体：BatchCreateRequest。",
+        "deprecated": true,
+        "description": "需要 API 密钥持有 scope `short_urls.batch`。 请求体：BatchCreateRequest。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16962,6 +17565,27 @@
                         },
                         "has_password": {
                           "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
                         },
                         "id": {
                           "type": "integer"
@@ -17089,7 +17713,8 @@
     },
     "/public/api/short-urls/{uid}": {
       "delete": {
-        "description": "需要 API 密钥持有 scope `short_urls.delete`。",
+        "deprecated": true,
+        "description": "需要 API 密钥持有 scope `short_urls.delete`。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
         "parameters": [
           {
             "name": "uid",
@@ -17166,7 +17791,8 @@
         ]
       },
       "get": {
-        "description": "需要 API 密钥持有 scope `short_urls.read`。",
+        "deprecated": true,
+        "description": "需要 API 密钥持有 scope `short_urls.read`。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
         "parameters": [
           {
             "name": "uid",
@@ -17225,6 +17851,27 @@
                         },
                         "has_password": {
                           "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
                         },
                         "id": {
                           "type": "integer"
@@ -17352,7 +17999,8 @@
     },
     "/public/api/short-urls/{uid}/renew": {
       "post": {
-        "description": "需要 API 密钥持有 scope `short_urls.update`。 请求体：PublicRenewRequest。",
+        "deprecated": true,
+        "description": "需要 API 密钥持有 scope `short_urls.update`。 请求体：PublicRenewRequest。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
         "parameters": [
           {
             "name": "uid",
@@ -17431,6 +18079,27 @@
                         },
                         "has_password": {
                           "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
                         },
                         "id": {
                           "type": "integer"
@@ -17561,6 +18230,1207 @@
           }
         ],
         "summary": "POST /public/api/short-urls/{uid}/renew",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/v1/short-urls": {
+      "get": {
+        "description": "需要 API 密钥持有 scope `short_urls.read`。",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "页码，从 1 开始（默认 1）",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "每页条数（默认 20，上限 100）",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "api_key_id": {
+                          "description": "APIKeyID records which API key created the link, so the public API can scope list/read/delete/renew to the key that owns the record.",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "category_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "clicks": {
+                          "type": "integer"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "domain_id": {
+                          "description": "绑定域名 ID（可选）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "expire_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "group_name": {
+                          "description": "会员端分组名",
+                          "type": "string"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "long_url": {
+                          "description": "目标长网址",
+                          "type": "string"
+                        },
+                        "max_visits": {
+                          "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "member_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "reminder_sent_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "short_url": {
+                          "description": "ShortURL is the absolute, copy-ready address of this link. A link may live on its own bound domain, which the client cannot know from uid alone, so the service fills it in (see ShortUrlService.FillShortURLs). It is never guessed on the client: the admin UI used to fall back to a hard-coded third-party host, which made every copied link point at someone else's domain (#30).",
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "start_at": {
+                          "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "title": {
+                          "description": "标题 / 备注",
+                          "type": "string"
+                        },
+                        "uid": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url_hash": {
+                          "description": "URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner instead of globally unique, so the same URL can back one link per member (each with its own expiry/password) while dedup no longer depends on a bare MD5 of the URL.",
+                          "type": "string"
+                        },
+                        "visit_count": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/v1/short-urls",
+        "tags": [
+          "public/api"
+        ]
+      },
+      "post": {
+        "description": "需要 API 密钥持有 scope `short_urls.create`。 请求体：CreateShortUrlRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "custom": {
+                    "description": "自定义短码（6-8 位 a-z 与 0-5）",
+                    "type": "string"
+                  },
+                  "domain_id": {
+                    "description": "绑定域名 ID（可选）",
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "expire_days": {
+                    "description": "有效期天数（0 = 永久有效）",
+                    "type": "integer"
+                  },
+                  "max_visits": {
+                    "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "password": {
+                    "description": "访问密码（可选）",
+                    "type": "string"
+                  },
+                  "start_at": {
+                    "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "目标长网址（http/https）",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "api_key_id": {
+                          "description": "APIKeyID records which API key created the link, so the public API can scope list/read/delete/renew to the key that owns the record.",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "category_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "clicks": {
+                          "type": "integer"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "domain_id": {
+                          "description": "绑定域名 ID（可选）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "expire_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "group_name": {
+                          "description": "会员端分组名",
+                          "type": "string"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "long_url": {
+                          "description": "目标长网址",
+                          "type": "string"
+                        },
+                        "max_visits": {
+                          "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "member_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "reminder_sent_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "short_url": {
+                          "description": "ShortURL is the absolute, copy-ready address of this link. A link may live on its own bound domain, which the client cannot know from uid alone, so the service fills it in (see ShortUrlService.FillShortURLs). It is never guessed on the client: the admin UI used to fall back to a hard-coded third-party host, which made every copied link point at someone else's domain (#30).",
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "start_at": {
+                          "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "title": {
+                          "description": "标题 / 备注",
+                          "type": "string"
+                        },
+                        "uid": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url_hash": {
+                          "description": "URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner instead of globally unique, so the same URL can back one link per member (each with its own expiry/password) while dedup no longer depends on a bare MD5 of the URL.",
+                          "type": "string"
+                        },
+                        "visit_count": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "POST /public/api/v1/short-urls",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/v1/short-urls/batch": {
+      "post": {
+        "description": "需要 API 密钥持有 scope `short_urls.batch`。 请求体：BatchCreateRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "domain_id": {
+                    "description": "绑定域名 ID（可选）",
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "urls": {
+                    "description": "No `max=100` binding here: the effective cap is the runtime switch batch.max_urls (1..1000, default 100), and a static validator made the admin setting unreachable — raising it to 500 still rejected at 101 (#50/#63).",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minLength": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "urls"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "api_key_id": {
+                          "description": "APIKeyID records which API key created the link, so the public API can scope list/read/delete/renew to the key that owns the record.",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "category_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "clicks": {
+                          "type": "integer"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "domain_id": {
+                          "description": "绑定域名 ID（可选）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "expire_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "group_name": {
+                          "description": "会员端分组名",
+                          "type": "string"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "long_url": {
+                          "description": "目标长网址",
+                          "type": "string"
+                        },
+                        "max_visits": {
+                          "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "member_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "reminder_sent_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "short_url": {
+                          "description": "ShortURL is the absolute, copy-ready address of this link. A link may live on its own bound domain, which the client cannot know from uid alone, so the service fills it in (see ShortUrlService.FillShortURLs). It is never guessed on the client: the admin UI used to fall back to a hard-coded third-party host, which made every copied link point at someone else's domain (#30).",
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "start_at": {
+                          "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "title": {
+                          "description": "标题 / 备注",
+                          "type": "string"
+                        },
+                        "uid": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url_hash": {
+                          "description": "URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner instead of globally unique, so the same URL can back one link per member (each with its own expiry/password) while dedup no longer depends on a bare MD5 of the URL.",
+                          "type": "string"
+                        },
+                        "visit_count": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "POST /public/api/v1/short-urls/batch",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/v1/short-urls/{uid}": {
+      "delete": {
+        "description": "需要 API 密钥持有 scope `short_urls.delete`。",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "DELETE /public/api/v1/short-urls/{uid}",
+        "tags": [
+          "public/api"
+        ]
+      },
+      "get": {
+        "description": "需要 API 密钥持有 scope `short_urls.read`。",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "api_key_id": {
+                          "description": "APIKeyID records which API key created the link, so the public API can scope list/read/delete/renew to the key that owns the record.",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "category_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "clicks": {
+                          "type": "integer"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "domain_id": {
+                          "description": "绑定域名 ID（可选）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "expire_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "group_name": {
+                          "description": "会员端分组名",
+                          "type": "string"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "long_url": {
+                          "description": "目标长网址",
+                          "type": "string"
+                        },
+                        "max_visits": {
+                          "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "member_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "reminder_sent_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "short_url": {
+                          "description": "ShortURL is the absolute, copy-ready address of this link. A link may live on its own bound domain, which the client cannot know from uid alone, so the service fills it in (see ShortUrlService.FillShortURLs). It is never guessed on the client: the admin UI used to fall back to a hard-coded third-party host, which made every copied link point at someone else's domain (#30).",
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "start_at": {
+                          "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "title": {
+                          "description": "标题 / 备注",
+                          "type": "string"
+                        },
+                        "uid": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url_hash": {
+                          "description": "URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner instead of globally unique, so the same URL can back one link per member (each with its own expiry/password) while dedup no longer depends on a bare MD5 of the URL.",
+                          "type": "string"
+                        },
+                        "visit_count": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/v1/short-urls/{uid}",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/v1/short-urls/{uid}/renew": {
+      "post": {
+        "description": "需要 API 密钥持有 scope `short_urls.update`。 请求体：PublicRenewRequest。",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "expire_days": {
+                    "description": "有效期天数（0 = 永久有效）",
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "expire_days"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "api_key_id": {
+                          "description": "APIKeyID records which API key created the link, so the public API can scope list/read/delete/renew to the key that owns the record.",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "category_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "clicks": {
+                          "type": "integer"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "domain_id": {
+                          "description": "绑定域名 ID（可选）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "expire_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "group_name": {
+                          "description": "会员端分组名",
+                          "type": "string"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "long_url": {
+                          "description": "目标长网址",
+                          "type": "string"
+                        },
+                        "max_visits": {
+                          "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "member_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "reminder_sent_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "short_url": {
+                          "description": "ShortURL is the absolute, copy-ready address of this link. A link may live on its own bound domain, which the client cannot know from uid alone, so the service fills it in (see ShortUrlService.FillShortURLs). It is never guessed on the client: the admin UI used to fall back to a hard-coded third-party host, which made every copied link point at someone else's domain (#30).",
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "start_at": {
+                          "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "title": {
+                          "description": "标题 / 备注",
+                          "type": "string"
+                        },
+                        "uid": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url_hash": {
+                          "description": "URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner instead of globally unique, so the same URL can back one link per member (each with its own expiry/password) while dedup no longer depends on a bare MD5 of the URL.",
+                          "type": "string"
+                        },
+                        "visit_count": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "POST /public/api/v1/short-urls/{uid}/renew",
         "tags": [
           "public/api"
         ]

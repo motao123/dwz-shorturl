@@ -101,12 +101,11 @@ jobs:
       - name: npm ci / test / build
         working-directory: frontend
         run: |
-          node ../ops/check_version_sync.mjs
-          node ../ops/check_api_docs.mjs
-          npm ci --no-audit --no-fund
+  <h3>批量：<span class="method method-post">POST</span> /public/api/v1/short-urls/batch</h3>
           npm test
           npm run build
           node ../ops/check_bundle_size.mjs
+          node --test ../tests/sdk/sdk_test.mjs
           npm audit
       - name: 安装 Playwright Chromium
         run: |

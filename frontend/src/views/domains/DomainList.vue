@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
@@ -29,8 +30,20 @@ const skeletonWidths = ['44px', 'minmax(180px, 1fr)', '70px', '90px', '70px', 'm
 const rows = ref<Domain[]>([])
 const selected = ref<Domain[]>([])
 
-const searchKeyword = ref('')
+// 全局搜索跳转带 ?keyword=…：初始化与同页跳转时同步到搜索框并重新加载
+const route = useRoute()
+const initialKeyword = typeof route.query.keyword === 'string' ? route.query.keyword : ''
+const searchKeyword = ref(initialKeyword)
 const statusFilter = ref<number | ''>('')
+watch(
+  () => route.query.keyword,
+  (k) => {
+    const next = typeof k === 'string' ? k : ''
+    if (next === searchKeyword.value) return
+    searchKeyword.value = next
+    void loadData()
+  }
+)
 
 /* ---------------- 弹窗 ---------------- */
 

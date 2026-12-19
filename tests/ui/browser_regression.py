@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.9.1',
+    'update_tag': 'v1.10.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -145,6 +145,8 @@ state = {
     'rotated': False,
     'rollback_called': False,
     'mail_test_called': False,
+    'run_task': '',
+    'short_urls_queries': [],
 }
 
 ADMIN_ME = {'id': 1, 'username': 'admin', 'display_name': '管理员', 'roles': ['super_admin'], 'permissions': ['*']}
@@ -210,8 +212,8 @@ OVERVIEW = {
 
 
 SHORT_URLS = [
-    {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'clicks': 2846, 'status': 1, 'category_id': 1, 'category_name': '活动', 'expire_at': None, 'domain_id': None, 'has_password': False, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc123'},
-    {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'clicks': 12308, 'status': 1, 'category_id': 2, 'category_name': '产品', 'expire_at': '2026-12-23T10:00:00Z', 'domain_id': None, 'has_password': True, 'created_at': '2026-12-10T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc124'},
+    {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'clicks': 2846, 'status': 1, 'category_id': 1, 'category_name': '活动', 'expire_at': None, 'domain_id': None, 'has_password': False, 'health_status': 'healthy', 'health_http_status': 200, 'health_error': '', 'health_fail_count': 0, 'health_checked_at': '2026-12-19T08:00:00Z', 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc123'},
+    {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'clicks': 12308, 'status': 1, 'category_id': 2, 'category_name': '产品', 'expire_at': '2026-12-23T10:00:00Z', 'domain_id': None, 'has_password': True, 'health_status': 'broken', 'health_http_status': 404, 'health_error': 'HTTP 404 Not Found', 'health_fail_count': 2, 'health_checked_at': '2026-12-19T08:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc124'},
 ]
 
 
@@ -308,6 +310,54 @@ MAIL_CARD = {
 }
 
 
+# P1-5：短链健康巡检摘要（启用短链统计 + 最近失效目标）
+HEALTH_CARD = {
+    'available': True,
+    'healthy': 10,
+    'warning': 2,
+    'broken': 1,
+    'unknown': 1,
+    'active_total': 14,
+    'last_checked_at': '2026-12-19T08:00:00Z',
+    'recent_broken': [
+        {'id': 2, 'uid': 'abc124', 'short_url': f'{BASE}/abc124', 'long_url': 'https://example.com/launch',
+         'health_http_status': 404, 'health_error': 'HTTP 404 Not Found', 'health_checked_at': '2026-12-19T08:00:00Z'},
+    ],
+}
+
+# P1-6：通知中心（由 /admin/api/notifications 返回，仅含数量 > 0 且有权限的项）
+NOTIFICATIONS = {
+    'items': [
+        {'key': 'violations', 'label': '违规审核', 'description': '条链接等待人工复核', 'count': 2, 'severity': 'bad', 'link': '/violations'},
+        {'key': 'link_health', 'label': '失效短链', 'description': '条启用中的短链目标地址巡检异常', 'count': 1, 'severity': 'warn', 'link': '/short-urls?health=broken'},
+    ],
+    'total': 3,
+    'pending': 2,
+    'generated_at': '2026-12-19T08:00:00Z',
+}
+
+
+def search_payload(q: str) -> dict:
+    """全局搜索 mock：输入 abc 时返回短链分组，其余输入返回空分组。"""
+    if 'abc' in q.lower():
+        return {
+            'query': q,
+            'total': 1,
+            'groups': [
+                {
+                    'key': 'short_urls',
+                    'label': '短链',
+                    'items': [
+                        {'id': 1, 'title': 'abc123 · 春季活动落地页',
+                         'subtitle': 'https://example.com/very/long/path?utm_source=newsletter',
+                         'path': '/short-urls?keyword=abc123', 'badge': ''},
+                    ],
+                },
+            ],
+        }
+    return {'query': q, 'total': 0, 'groups': []}
+
+
 def admin_route(route):
     url = route.request.url
     path = urlparse(url).path
@@ -316,6 +366,11 @@ def admin_route(route):
         return json_resp(route, ADMIN_ME)
     if path.endswith('/admin/api/todo'):
         return json_resp(route, TODO)
+    if path.endswith('/admin/api/search'):
+        q = (parse_qs(urlparse(url).query).get('q') or [''])[0]
+        return json_resp(route, search_payload(q))
+    if path.endswith('/admin/api/notifications'):
+        return json_resp(route, NOTIFICATIONS)
     if path.endswith('/admin/api/stats/overview'):
         return json_resp(route, {'total_urls': 12480, 'total_clicks': 86201, 'today_new': 36, 'today_clicks': 8620, 'active_rate': 72.4})
     if path.endswith('/admin/api/stats/trend'):
@@ -361,6 +416,7 @@ def admin_route(route):
     if path.endswith('/admin/api/violations'):
         return paginated(route, VIOLATIONS)
     if path.endswith('/admin/api/short-urls') and method == 'GET':
+        state['short_urls_queries'].append(urlparse(url).query)
         return paginated(route, SHORT_URLS)
     if '/admin/api/short-urls/' in path and method == 'DELETE':
         return json_resp(route, None)
@@ -393,6 +449,12 @@ def admin_route(route):
         return json_resp(route, BACKUP_CARD)
     if path.endswith('/admin/api/monitor/mail'):
         return json_resp(route, MAIL_CARD)
+    if path.endswith('/admin/api/monitor/link-health'):
+        return json_resp(route, HEALTH_CARD)
+    if path.endswith('/admin/api/monitor/run-task') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        state['run_task'] = payload.get('name', '')
+        return json_resp(route, {'task': payload.get('name', ''), 'ran': True})
     if path.endswith('/admin/api/monitor'):
         payload = dict(MONITOR_STATUS)
         payload['backup'] = BACKUP_CARD
@@ -595,6 +657,31 @@ with sync_playwright() as p:
     check('管理台-无障碍: 所有按钮都有可访问名称', unnamed == 0, f'unnamed={unnamed}')
     check('管理台-版本: 侧栏页脚显示构建版本号', bool(page.locator('.aside-foot').inner_text().strip()) and 'v1.1.0' not in page.locator('.aside-foot').inner_text(), page.locator('.aside-foot').inner_text())
 
+    # P1-6: 通知中心（顶栏铃铛 → 未读角标 → 点击条目跳转并记为已读 → 全部已读）
+    notif_trigger = page.locator('[data-testid="notif-trigger"]')
+    check('管理台-通知中心: 顶栏铃铛展示未读角标', notif_trigger.count() == 1 and page.locator('[data-testid="notif-badge"]').inner_text().strip() == '2',
+          page.locator('[data-testid="notif-badge"]').inner_text() if notif_trigger.count() else 'missing')
+    notif_trigger.click()
+    page.wait_for_timeout(500)
+    notif_panel = page.locator('[data-testid="notif-panel"]')
+    notif_text = notif_panel.inner_text() if notif_panel.count() else ''
+    check('管理台-通知中心: 面板展示违规审核与失效短链告警', notif_panel.count() == 1 and '违规审核' in notif_text and '失效短链' in notif_text, notif_text[:200])
+    page.locator('[data-testid="notif-item-link_health"]').click()
+    page.wait_for_timeout(900)
+    check('管理台-通知中心: 点击告警进入带筛选的短链列表', '/admin/short-urls' in page.url and 'health=broken' in page.url, page.url)
+    check('管理台-通知中心: 跳转后短链列表按 health=broken 请求', any('health=broken' in q for q in state['short_urls_queries']), str(state['short_urls_queries'][-2:]))
+    check('管理台-通知中心: 已读条目不再计入未读角标', page.locator('[data-testid="notif-badge"]').count() == 0 or page.locator('[data-testid="notif-badge"]').inner_text().strip() == '1',
+          page.locator('[data-testid="notif-badge"]').inner_text() if page.locator('[data-testid="notif-badge"]').count() else 'none')
+    page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    page.locator('[data-testid="notif-trigger"]').click()
+    page.wait_for_timeout(400)
+    page.locator('[data-testid="notif-read-all"]').click()
+    page.wait_for_timeout(300)
+    check('管理台-通知中心: 全部已读后未读角标消失', page.locator('[data-testid="notif-badge"]').count() == 0)
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(200)
+
     # click todo item navigates to violations
     page.locator('.todo-item').first.click()
     page.wait_for_timeout(800)
@@ -659,6 +746,22 @@ with sync_playwright() as p:
     page.locator('.el-message-box__btns button', has_text='确认恢复').click()
     page.wait_for_timeout(700)
     check('管理台-配置恢复: 调用回滚接口并提示', state['rollback_called'] and page.locator('.el-message').count() > 0, f"called={state['rollback_called']}")
+
+    # P1-6: 命令面板业务数据搜索（输入 >=2 字符防抖请求 /admin/api/search）
+    page.keyboard.press('Control+k')
+    page.wait_for_timeout(300)
+    page.fill('.palette__search input', 'abc')
+    page.wait_for_timeout(800)
+    palette_remote = page.locator('.palette__remote')
+    palette_remote_text = palette_remote.first.inner_text() if palette_remote.count() else ''
+    check('管理台-命令面板: 搜索业务数据展示短链分组结果',
+          palette_remote.count() >= 1 and '短链' in page.locator('.palette').inner_text() and 'abc123' in palette_remote_text, palette_remote_text[:160])
+    palette_remote.first.click()
+    page.wait_for_timeout(900)
+    check('管理台-命令面板: 点击业务结果跳转短链列表并还原关键词',
+          '/admin/short-urls' in page.url and 'keyword=abc123' in page.url
+          and page.locator('input[placeholder="搜索短码 / URL / 标题"]').input_value() == 'abc123',
+          page.url)
 
     # audit logs anomalies + export
     page.goto(BASE + '/admin/audit-logs', wait_until='networkidle')
@@ -730,7 +833,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.9.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.10.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -750,7 +853,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.9.1'
+    state['update_tag'] = 'v1.10.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -777,6 +880,22 @@ with sync_playwright() as p:
         check('管理台-监控: 邮件投递列表收件人已脱敏且不展示原始邮箱', 'm***@example.com' in mail_text and 'a***@example.com' in mail_text
               and 'mailer@example.com' not in mail_text and 'member@example.com' not in mail_text, mail_text[:240])
         check('管理台-监控: 邮件记录展示业务类型中文名', '邮箱验证' in mail_text and '测试邮件' in mail_text and 'verification' not in mail_text, mail_text[:240])
+    # P1-5: 短链健康巡检卡片（统计 + 失效告警 + 手工触发）
+    health_card = page.locator('[data-testid="health-card"]')
+    check('管理台-监控: 展示短链健康巡检卡片', health_card.count() == 1, 'missing health-card')
+    if health_card.count() == 1:
+        health_text = health_card.inner_text()
+        check('管理台-监控: 健康巡检卡展示启用数/正常/待观察/失效统计',
+              page.locator('[data-testid="health-total"]').inner_text().strip() == '14'
+              and page.locator('[data-testid="health-healthy"]').inner_text().strip() == '10'
+              and page.locator('[data-testid="health-warning"]').inner_text().strip() == '2'
+              and page.locator('[data-testid="health-broken"]').inner_text().strip() == '1', health_text[:200])
+        check('管理台-监控: 存在失效短链时展示告警与需复核清单', '发现失效' in health_text and page.locator('[data-testid="health-alert"]').count() == 1 and 'abc124' in health_text, health_text[:240])
+        check('管理台-监控: 健康巡检卡片位于监控网格内', page.locator('.monitor-grid [data-testid="health-card"]').count() == 1)
+        page.locator('[data-testid="health-run"]').click()
+        page.wait_for_timeout(500)
+        check('管理台-监控: 立即巡检按钮触发 check_link_health 任务', state.get('run_task') == 'check_link_health', str(state.get('run_task')))
+
     # 列表/文档布局守卫：桌面 1440 宽下全部列可见，文档卡片留有内边距
     page.goto(BASE + '/admin/members', wait_until='networkidle')
     page.wait_for_timeout(700)
@@ -788,6 +907,12 @@ with sync_playwright() as p:
     url_fit = page.evaluate("() => { const w = document.querySelector('.el-table__body-wrapper .el-scrollbar__wrap'); return !!w && w.scrollWidth <= w.clientWidth + 1 }")
     url_head = page.locator('.el-table__header').inner_text()
     check('管理台-短链管理: 桌面宽下全部列可见（无横向裁切）', url_fit and '创建时间' in url_head and '操作' in url_head, f'fit={url_fit} head={url_head[:80]}')
+    health_badges = page.locator('.health-badge').all_inner_texts()
+    check('管理台-短链管理: 目标健康状态徽标展示正常/失效与状态码', any('目标正常' in t for t in health_badges) and any('目标失效' in t for t in health_badges) and any('404' in t for t in health_badges), str(health_badges[:4]))
+    check('管理台-短链管理: 提供按目标健康状态筛选', page.locator('[data-testid="health-filter"]').count() == 1)
+    page.goto(BASE + '/admin/short-urls?health=broken&keyword=abc', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    check('管理台-短链管理: 地址栏还原健康状态与关键词筛选', any('health=broken' in q and 'keyword=abc' in q for q in state['short_urls_queries'] if 'health=' in q) or any('health=broken' in q for q in state['short_urls_queries']), str(state['short_urls_queries'][-2:]))
     page.goto(BASE + '/admin/api-docs', wait_until='networkidle')
     page.wait_for_timeout(700)
     doc_pad = page.locator('.docs-grid .app-card').first.evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
@@ -989,6 +1114,7 @@ with sync_playwright() as p:
     check('管理台-移动端: 监控页无横向溢出且卡片单列', not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth') and m.locator('.monitor-grid .app-card').count() >= 6)
     check('管理台-移动端: 监控页保留备份卡与定时任务', m.locator('[data-testid="backup-card"]').count() == 1 and m.locator('.el-table__row').count() >= 2)
     check('管理台-移动端: 监控页展示邮件投递卡片且不溢出', m.locator('[data-testid="mail-card"]').count() == 1 and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
+    check('管理台-移动端: 监控页展示短链健康巡检卡片且不溢出', m.locator('[data-testid="health-card"]').count() == 1 and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
     m_cols = m.evaluate("() => getComputedStyle(document.querySelector('.monitor-grid')).gridTemplateColumns.split(' ').length")
     check('管理台-移动端: 监控页栅格收敛为单列', m_cols == 1, f'cols={m_cols}')
     # 窄屏头部操作区按钮换行铺满

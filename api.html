@@ -204,9 +204,22 @@ https://example.com/c"</code></pre>
 
   <div class="note"><strong>请求级错误</strong>（空列表、超 100 条、body 过大、限流、方法错误）返回单个 JSON 对象而非数组，HTTP 状态码非 200。</div>
 
-  <h2>方式二：API 密钥调用 <span class="method method-post">POST</span> /public/api/short-urls</h2>
+  <h2>方式二：API 密钥调用 <span class="method method-post">POST</span> /public/api/v1/short-urls</h2>
 
   <p>使用管理台创建的 API 密钥调用，走 Go 后端，配额与用量可在后台按密钥查看。</p>
+
+  <div class="note"><strong>版本化（P1-7）：</strong>公开 API 的规范路径为 <code>/public/api/v1/*</code>，响应统一带 <code>X-DWZ-API-Version: v1</code>。旧版未版本化路径 <code>/public/api/*</code> 继续兼容，但响应带 <code>Deprecation: true</code> 与 <code>Link: &lt;/public/api/v1/…&gt;; rel="successor-version"</code>，新集成请直接使用 <code>/v1</code>。下文的 <code>/public/api/...</code> 示例均可将前缀替换为 <code>/public/api/v1</code> 使用；机读契约见 <a href="./openapi.json"><code>openapi.json</code></a>（旧路径已标记 <code>deprecated: true</code>）。</div>
+
+  <h3>轻量 JS SDK（零依赖）</h3>
+  <p>仓库提供由 <code>openapi.json</code> 驱动生成的 SDK（<code>sdk/dwz-shorturl.mjs</code> 与类型声明 <code>sdk/dwz-shorturl.d.ts</code>）：</p>
+  <pre><code>import { DwzShortUrlClient } from './sdk/dwz-shorturl.mjs'
+
+const client = new DwzShortUrlClient({
+  baseUrl: 'https://your-domain.com',
+  apiKey: 'dwz_xxxxxxxxxxxxxxxx'
+})
+const link = await client.createShortUrl('https://example.com/long-page', { custom: 'mylink', expire_days: 30 })
+// 其它方法：batchCreateShortUrls / listShortUrls / getShortUrl / renewShortUrl / deleteShortUrl</code></pre>
 
   <h3>鉴权</h3>
   <div class="table-wrap">
@@ -236,7 +249,7 @@ https://example.com/c"</code></pre>
   </div>
 
   <h3>curl 示例</h3>
-  <pre><code>curl -X POST https://your-domain.com/public/api/short-urls \
+  <pre><code>curl -X POST https://your-domain.com/public/api/v1/short-urls \
   -H "X-API-Key: dwz_xxxxxxxxxxxxxxxx" \
   -H "Content-Type: application/json" \
   -d '{"url":"https://example.com/long-page","custom":"mylink","expire_days":30}'</code></pre>
@@ -254,7 +267,7 @@ https://example.com/c"</code></pre>
   }
 }</code></pre>
 
-  <h3>批量：<span class="method method-post">POST</span> /public/api/short-urls/batch</h3>
+  <h3>批量：<span class="method method-post">POST</span> /public/api/v1/short-urls/batch</h3>
   <p>请求体 <code>{"urls":["https://a.com","https://b.com"],"domain_id":1}</code>（1–100 条）。响应含成功列表与 <code>error_items</code>（携带输入下标与原因）：</p>
   <pre><code>{
   "code": 0,
@@ -271,14 +284,14 @@ https://example.com/c"</code></pre>
 <table>
     <thead><tr><th>接口</th><th>所需范围</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td><code>GET /public/api/short-urls?page=1&amp;per_page=20</code></td><td><code>short_urls.read</code></td><td>分页列出本密钥创建的短链</td></tr>
-      <tr><td><code>GET /public/api/short-urls/{uid}</code></td><td><code>short_urls.read</code></td><td>查看单条短链详情</td></tr>
-      <tr><td><code>POST /public/api/short-urls/{uid}/renew</code></td><td><code>short_urls.update</code></td><td>续期，请求体 <code>{"expire_days":30}</code></td></tr>
-      <tr><td><code>DELETE /public/api/short-urls/{uid}</code></td><td><code>short_urls.delete</code></td><td>软删除本密钥创建的短链</td></tr>
+      <tr><td><code>GET /public/api/v1/short-urls?page=1&amp;per_page=20</code></td><td><code>short_urls.read</code></td><td>分页列出本密钥创建的短链</td></tr>
+      <tr><td><code>GET /public/api/v1/short-urls/{uid}</code></td><td><code>short_urls.read</code></td><td>查看单条短链详情</td></tr>
+      <tr><td><code>POST /public/api/v1/short-urls/{uid}/renew</code></td><td><code>short_urls.update</code></td><td>续期，请求体 <code>{"expire_days":30}</code></td></tr>
+      <tr><td><code>DELETE /public/api/v1/short-urls/{uid}</code></td><td><code>short_urls.delete</code></td><td>软删除本密钥创建的短链</td></tr>
     </tbody>
   </table>
   </div>
-  <pre><code>curl -X POST https://your-domain.com/public/api/short-urls/mylink/renew \
+  <pre><code>curl -X POST https://your-domain.com/public/api/v1/short-urls/mylink/renew \
   -H "X-API-Key: dwz_xxxxxxxxxxxxxxxx" \
   -H "Content-Type: application/json" \
   -d '{"expire_days":30}'</code></pre>

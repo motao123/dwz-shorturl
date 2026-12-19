@@ -210,12 +210,20 @@ type ShortUrl struct {
 	// anonymous visitor creates a guest link through the PHP frontend. It is the
 	// only proof accepted by the member claim endpoint (never the public uid),
 	// and is cleared once the link is claimed. Never serialised.
-	ClaimTokenHash string         `gorm:"size:64" json:"-"`
-	IP             string         `gorm:"size:45" json:"ip"`
-	ReminderSentAt *time.Time     `json:"reminder_sent_at"`
-	CreatedAt      time.Time      `json:"created_at"`
-	UpdatedAt      time.Time      `json:"updated_at"`
-	DeletedAt      gorm.DeletedAt `gorm:"index" json:"-"`
+	ClaimTokenHash string     `gorm:"size:64" json:"-"`
+	IP             string     `gorm:"size:45" json:"ip"`
+	ReminderSentAt *time.Time `json:"reminder_sent_at"`
+	// Health check state (P1-5). Only observes the destination URL; a broken
+	// link is flagged for manual review and never disabled automatically.
+	HealthStatus     string         `gorm:"size:16;default:unknown;not null" json:"health_status"`
+	HealthHTTPStatus int            `gorm:"default:0;not null" json:"health_http_status"`
+	HealthError      string         `gorm:"size:255;default:'';not null" json:"health_error"`
+	HealthFinalURL   string         `gorm:"size:1024;default:'';not null" json:"health_final_url"`
+	HealthFailCount  int            `gorm:"default:0;not null" json:"health_fail_count"`
+	HealthCheckedAt  *time.Time     `json:"health_checked_at"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
+	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (ShortUrl) TableName() string { return "short_urls" }

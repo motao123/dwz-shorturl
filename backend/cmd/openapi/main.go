@@ -52,6 +52,7 @@ var (
 var groupPrefix = map[string]string{
 	"engine":     "",
 	"public":     "/public/api",
+	"publicV1":   "/public/api/v1",
 	"member":     "/member/api",
 	"admin":      "/admin/api",
 	"auth":       "/admin/api",
@@ -330,6 +331,17 @@ func specFromRouterSource(root, src, version string) (map[string]any, error) {
 		}
 		method := strings.ToLower(rd.method)
 		op := buildOperation(rd, full, prefix, fieldTypes, idx)
+		// P1-7: the unversioned /public/api/* aliases are deprecated in favour
+		// of /public/api/v1/*. Mark them so generated docs/SDKs steer new
+		// integrations to the versioned contract.
+		if prefix == "/public/api" {
+			op["deprecated"] = true
+			if desc, _ := op["description"].(string); desc != "" {
+				op["description"] = desc + "（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）"
+			} else {
+				op["description"] = "旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点。"
+			}
+		}
 		ensurePathParams(op, full)
 		paths[full][method] = op
 	}
@@ -369,7 +381,10 @@ func specFromRouterSource(root, src, version string) (map[string]any, error) {
 			"title":   "DWZ ShortURL API",
 			"version": version,
 			"description": "Go router paths (with request/query/response schemas derived from the handlers) " +
-				"plus the PHP front-end endpoints. Field-level guide: api.html; machine-readable spec: openapi.json.",
+				"plus the PHP front-end endpoints. Public API-key endpoints are versioned under " +
+				"/public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases " +
+				"are deprecated (Deprecation: true + Link rel=successor-version). " +
+				"Field-level guide: api.html; machine-readable spec: openapi.json.",
 		},
 		"servers": []map[string]any{{"url": "/"}},
 		"paths":   ordered,
@@ -401,6 +416,9 @@ func specFromRouterSource(root, src, version string) (map[string]any, error) {
 // (the URL prefix under /admin/api, or the group path otherwise) so adding
 // schemas does not churn existing tags.
 func routeTag(prefix string) string {
+	if prefix == "/public/api/v1" {
+		return "public/api"
+	}
 	tag := strings.TrimPrefix(strings.TrimPrefix(prefix, "/admin/api"), "/")
 	if tag == "" {
 		return "public"
@@ -437,7 +455,7 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 		} else if publicAdmin {
 			security = append(security, map[string][]string{})
 		}
-	case prefix == "/public/api":
+	case prefix == "/public/api" || prefix == "/public/api/v1":
 		if strings.HasPrefix(full, "/public/api/report-status") {
 			security = append(security, map[string][]string{})
 		} else {
@@ -731,10 +749,18 @@ func modelForRoute(full string) string {
 		return "PartitionStatus"
 	case strings.Contains(full, "/monitor/update-check"):
 		return "UpdateCheckResult"
+	case strings.Contains(full, "/monitor/link-health"):
+		return "LinkHealthSummary"
+	case strings.Contains(full, "/monitor/mail"):
+		return "MailDeliverySummary"
 	case strings.Contains(full, "/monitor"):
 		return "MonitorStatus"
 	case strings.Contains(full, "/todo"):
 		return "TodoSummary"
+	case strings.HasSuffix(full, "/notifications"):
+		return "NotificationSummary"
+	case strings.HasSuffix(full, "/search"):
+		return "SearchResult"
 	case strings.Contains(full, "/stats/overview"):
 		return "OverviewResult"
 	case strings.Contains(full, "/stats/trend"), strings.Contains(full, "/stats/countries"), strings.Contains(full, "/stats/referrer-types"):

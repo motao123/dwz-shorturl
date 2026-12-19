@@ -45,6 +45,10 @@ type CronService struct {
 	// scan from holding s.mu while other callers read LastRun.
 	deepMu         sync.Mutex
 	deepScanCursor uint64
+
+	// link health inspection state (network-bound, same isolation as deep scan).
+	healthMu     sync.Mutex
+	healthCursor uint64
 }
 
 // NewCronService creates and returns a CronService. Tasks are registered
@@ -146,6 +150,13 @@ func (s *CronService) registerTasks() {
 	// privacy policy retention statement). Runs daily at 03:50.
 	if _, err := s.cron.AddFunc("50 3 * * *", s.task("cleanup_member_sessions", func() { s.cleanupMemberSessions() })); err != nil {
 		s.logger.Error("failed to register member-session cleanup task", zap.Error(err))
+	}
+
+	// Task 12: Link health inspection (P1-5). Probes a bounded batch of active
+	// links every 2 hours through the SSRF-safe client and records HTTP status /
+	// errors for manual review. Never disables a link automatically.
+	if _, err := s.cron.AddFunc("0 */2 * * *", s.task("check_link_health", func() { s.checkLinkHealth() })); err != nil {
+		s.logger.Error("failed to register link health check task", zap.Error(err))
 	}
 }
 
@@ -398,6 +409,8 @@ func (s *CronService) RunTask(name string) (bool, error) {
 		s.cleanupOldAuditLogs()
 	case "scan_violations_deep":
 		s.scanViolationsDeep()
+	case "check_link_health":
+		s.checkLinkHealth()
 	default:
 		unknown = true
 	}
@@ -511,6 +524,104 @@ func truncateDeepReason(reason string) string {
 		return reason
 	}
 	return string(runes[:maxRunes])
+}
+
+const (
+	// Bound one health pass so a large installation cannot monopolise the
+	// worker; the cursor walks the table across passes.
+	linkHealthBatchSize = 20
+	linkHealthWorkers   = 4
+)
+
+// checkLinkHealth performs one bounded pass of destination health probing
+// (P1-5). Each pass checks up to linkHealthBatchSize active, unexpired links
+// in id order, advancing a cursor that wraps around so every live link is
+// eventually re-checked without a full-table scan in one run.
+//
+// Results are observations only: a broken destination is stored on the row for
+// the admin list/health card/todo, never auto-disabled.
+func (s *CronService) checkLinkHealth() {
+	if s.db == nil {
+		return
+	}
+	if !s.healthMu.TryLock() {
+		s.logger.Warn("link health check skipped: previous pass still running")
+		return
+	}
+	defer s.healthMu.Unlock()
+
+	now := time.Now()
+	loadBatch := func(cursor uint64) ([]model.ShortUrl, error) {
+		var links []model.ShortUrl
+		err := s.db.Where("status = 1 AND (expire_at IS NULL OR expire_at > ?) AND id > ?", now, cursor).
+			Order("id ASC").Limit(linkHealthBatchSize).Find(&links).Error
+		return links, err
+	}
+	links, err := loadBatch(s.healthCursor)
+	if err != nil {
+		s.logger.Error("link health check: query failed", zap.Error(err))
+		return
+	}
+	if len(links) == 0 && s.healthCursor != 0 {
+		// Wrap around so old links are re-checked on later passes.
+		s.healthCursor = 0
+		links, err = loadBatch(0)
+		if err != nil {
+			s.logger.Error("link health check: wrapped query failed", zap.Error(err))
+			return
+		}
+	}
+	if len(links) == 0 {
+		return
+	}
+
+	client := pkg.NewLinkHealthClient()
+	sem := make(chan struct{}, linkHealthWorkers)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	counts := map[string]int{}
+	for i := range links {
+		link := links[i]
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+
+			res := pkg.CheckLinkHealth(context.Background(), client, link.LongURL)
+			status, failCount := pkg.ClassifyLinkHealth(res, link.HealthFailCount)
+			updates := map[string]interface{}{
+				"health_status":      status,
+				"health_http_status": res.HTTPStatus,
+				"health_error":       pkg.HealthErrorText(res),
+				"health_final_url":   res.FinalURL,
+				"health_fail_count":  failCount,
+				"health_checked_at":  time.Now(),
+			}
+			if err := s.db.Model(&model.ShortUrl{}).
+				Where("id = ? AND deleted_at IS NULL", link.ID).
+				UpdateColumns(updates).Error; err != nil {
+				s.logger.Warn("link health check: update failed", zap.String("uid", link.UID), zap.Error(err))
+				return
+			}
+			mu.Lock()
+			counts[status]++
+			mu.Unlock()
+			if status == pkg.HealthStatusBroken && link.HealthStatus != pkg.HealthStatusBroken {
+				s.logger.Warn("link health check flagged broken destination",
+					zap.String("uid", link.UID),
+					zap.Int("http_status", res.HTTPStatus),
+					zap.String("error", pkg.HealthErrorText(res)))
+			}
+		}()
+	}
+	wg.Wait()
+	s.healthCursor = links[len(links)-1].ID
+	s.logger.Info("link health check pass finished",
+		zap.Int("checked", len(links)),
+		zap.Int("healthy", counts[pkg.HealthStatusHealthy]),
+		zap.Int("warning", counts[pkg.HealthStatusWarning]),
+		zap.Int("broken", counts[pkg.HealthStatusBroken]))
 }
 
 // remindExpiring emails members whose short links expire within 7 days. Each

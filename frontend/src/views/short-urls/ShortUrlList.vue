@@ -64,6 +64,7 @@ const page = useListPage<ShortUrl>({
   filters: {
     keyword: '',
     status: '' as ShortUrlStatus | '',
+    health: '' as string,
     category_id: '' as number | '',
     domain_id: '' as number | '',
     date_start: '',
@@ -101,6 +102,30 @@ const batch = useBatchAction<ShortUrl>()
 
 const keyword = page.filterRef<string>('keyword')
 const statusFilter = page.filterRef<ShortUrlStatus | ''>('status')
+/** 目标健康状态筛选（P1-5）：healthy / warning / broken / unknown */
+const healthFilter = page.filterRef<string>('health')
+const HEALTH_OPTIONS = [
+  { value: 'broken', label: '目标失效' },
+  { value: 'warning', label: '目标待观察' },
+  { value: 'healthy', label: '目标正常' },
+  { value: 'unknown', label: '未巡检' }
+] as const
+const HEALTH_LABEL: Record<string, string> = {
+  healthy: '目标正常',
+  warning: '目标待观察',
+  broken: '目标失效',
+  unknown: '未巡检'
+}
+function healthLabel(row: ShortUrl): string {
+  return HEALTH_LABEL[row.health_status ?? 'unknown'] ?? HEALTH_LABEL.unknown
+}
+function healthDetail(row: ShortUrl): string {
+  const parts = [healthLabel(row)]
+  if (row.health_http_status) parts.push(`HTTP ${row.health_http_status}`)
+  if (row.health_error) parts.push(row.health_error)
+  if (row.health_checked_at) parts.push(`检查于 ${dayjs(row.health_checked_at).format('MM-DD HH:mm')}`)
+  return parts.join(' · ')
+}
 const categoryFilter = page.filterRef<number | ''>('category_id')
 const domainFilter = page.filterRef<number | ''>('domain_id')
 
@@ -498,6 +523,17 @@ function formatExpire(row: ShortUrl): string {
           <el-option label="已过期" :value="2" />
         </el-select>
         <el-select
+          v-model="healthFilter"
+          placeholder="目标状态"
+          aria-label="按目标健康状态筛选"
+          data-testid="health-filter"
+          clearable
+          class="u-w-130"
+          @change="handleSearch"
+        >
+          <el-option v-for="o in HEALTH_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+        </el-select>
+        <el-select
           v-model="categoryFilter"
           placeholder="分组"
           aria-label="按分组筛选"
@@ -568,6 +604,11 @@ function formatExpire(row: ShortUrl): string {
               <el-tooltip :content="row.long_url" placement="top" :show-after="400">
                 <span class="long-url mono">{{ truncateUrl(row.long_url) }}</span>
               </el-tooltip>
+              <div v-if="row.health_status && row.health_status !== 'unknown'" class="health-badge" :title="healthDetail(row as ShortUrl)">
+                <span class="health-dot" :class="`health-dot--${row.health_status}`" aria-hidden="true"></span>
+                <span class="health-text">{{ healthLabel(row as ShortUrl) }}</span>
+                <span v-if="row.health_http_status" class="health-code mono">{{ row.health_http_status }}</span>
+              </div>
             </template>
           </el-table-column>
           <el-table-column prop="clicks" label="点击数" width="108" sortable="custom" align="right">
@@ -675,6 +716,10 @@ function formatExpire(row: ShortUrl): string {
             </div>
             <div v-if="row.title" class="mobile-card__title">{{ row.title }}</div>
             <div class="mobile-card__url">{{ row.long_url }}</div>
+            <div v-if="row.health_status && row.health_status !== 'unknown'" class="health-badge health-badge--card">
+              <span class="health-dot" :class="`health-dot--${row.health_status}`" aria-hidden="true"></span>
+              <span class="health-text">{{ healthDetail(row) }}</span>
+            </div>
             <div class="mobile-card__meta">
               <span>点击 <b class="clicks mono">{{ row.clicks.toLocaleString() }}</b></span>
               <span>分组 {{ row.category_name || categoryName(row.category_id) || '未分组' }}</span>
@@ -832,6 +877,49 @@ function formatExpire(row: ShortUrl): string {
   font-size: 12.5px;
   color: var(--dwz-text);
   word-break: break-all;
+}
+
+.health-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--dwz-text-dim);
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.health-badge--card {
+  margin-top: 6px;
+}
+
+.health-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--dwz-text-dim);
+}
+
+.health-dot--healthy {
+  background: var(--dwz-good, #2e9e5b);
+}
+
+.health-dot--warning {
+  background: var(--dwz-amber, #d98a00);
+}
+
+.health-dot--broken {
+  background: var(--dwz-bad, #d64545);
+}
+
+.health-code {
+  font-size: 10.5px;
+  opacity: 0.8;
 }
 
 .row-sub {

@@ -124,6 +124,7 @@ assert_col() {
 }
 # F3：add_p2_enhancements.sql 给 webhooks 加的两列
 assert_col webhooks secret_rotated_at
+assert_col short_urls health_status
 assert_col webhooks secret
 # F1：游客认领令牌
 assert_col short_urls claim_token_hash
@@ -141,6 +142,12 @@ assert_col members totp_enabled
 assert_col members totp_recovery_codes
 assert_col members totp_enabled_at
 assert_col member_sessions session_id
+assert_col short_urls health_status
+assert_col short_urls health_http_status
+assert_col short_urls health_error
+assert_col short_urls health_final_url
+assert_col short_urls health_fail_count
+assert_col short_urls health_checked_at
 assert_col wjoy_log url_hash
 assert_col violation_reviews reviewed
 assert_col violation_reviews uid
@@ -183,7 +190,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 28 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 29 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -210,6 +217,7 @@ $MYSQL -e "
   DELETE rp FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
     WHERE p.resource IN ('api_keys','webhooks') AND p.action = 'update';
   DELETE FROM permissions WHERE resource IN ('api_keys','webhooks') AND action = 'update';
+  ALTER TABLE short_urls DROP INDEX idx_short_urls_health, DROP COLUMN health_status, DROP COLUMN health_http_status, DROP COLUMN health_error, DROP COLUMN health_final_url, DROP COLUMN health_fail_count, DROP COLUMN health_checked_at;
   DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title','security.admin_require_2fa') OR config_key LIKE 'smtp.%';
   DELETE FROM schema_migrations WHERE version IN (
     'fix_webhook_secret_column.sql',
@@ -221,7 +229,8 @@ $MYSQL -e "
     'add_site_seo_config.sql',
     'add_smtp_config.sql',
     'add_admin_require_2fa.sql',
-    'add_email_outbox.sql'
+    'add_email_outbox.sql',
+    'add_link_health.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {

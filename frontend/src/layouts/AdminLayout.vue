@@ -16,6 +16,7 @@ import {
   Key,
   Connection,
   WarningFilled,
+  Bell,
   BellFilled,
   Expand,
   Fold,
@@ -30,6 +31,8 @@ import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
 import { hasPermission } from '@/utils/permission'
+import { searchAdmin, type SearchResult } from '@/api/search'
+import { getNotifications, type NotificationItem } from '@/api/notifications'
 
 const route = useRoute()
 const router = useRouter()
@@ -154,17 +157,112 @@ const paletteResults = computed(() => {
   )
 })
 
+// 业务数据搜索（P1-6）：输入 ≥2 个字符后防抖请求 /admin/api/search，
+// 与本地页面匹配结果一起展示；结果按权限过滤由后端完成。
+const paletteRemote = ref<SearchResult | null>(null)
+const paletteLoading = ref(false)
+let paletteTimer: ReturnType<typeof setTimeout> | null = null
+let paletteSeq = 0
+watch(paletteQuery, (raw) => {
+  if (paletteTimer) clearTimeout(paletteTimer)
+  const query = raw.trim()
+  if (query.length < 2) {
+    paletteSeq++
+    paletteLoading.value = false
+    paletteRemote.value = null
+    return
+  }
+  paletteLoading.value = true
+  const seq = ++paletteSeq
+  paletteTimer = setTimeout(async () => {
+    try {
+      const res = await searchAdmin(query)
+      if (seq !== paletteSeq) return
+      paletteRemote.value = res
+    } catch {
+      if (seq !== paletteSeq) return
+      paletteRemote.value = null
+    } finally {
+      if (seq === paletteSeq) paletteLoading.value = false
+    }
+  }, 220)
+})
+const firstRemotePath = computed(() => paletteRemote.value?.groups?.[0]?.items?.[0]?.path ?? '')
+function onPaletteEnter() {
+  if (paletteResults.value.length) {
+    goFromPalette(paletteResults.value[0].path)
+  } else if (firstRemotePath.value) {
+    goFromPalette(firstRemotePath.value)
+  }
+}
+
 function openPalette() {
   paletteQuery.value = ''
+  paletteRemote.value = null
+  paletteLoading.value = false
   paletteOpen.value = true
   nextTick(() => paletteInput.value?.focus())
 }
 function closePalette() {
   paletteOpen.value = false
+  if (paletteTimer) clearTimeout(paletteTimer)
+  paletteQuery.value = ''
+  paletteRemote.value = null
+  paletteLoading.value = false
 }
 function goFromPalette(path: string) {
   closePalette()
   router.push(path)
+}
+
+// 通知中心（P1-6）：聚合违规审核 / 证书 / Webhook / 会员 / 失效短链 / 邮件失败，
+// 仅展示当前管理员有权限且数量 > 0 的条目；已读状态以「key:数量」签名存于本地，
+// 数量变化后会重新出现未读角标。
+const notifications = ref<NotificationItem[]>([])
+const notifOpen = ref(false)
+const NOTIF_SEEN_KEY = 'dwz_notif_seen_v1'
+function readSeenNotifications(): string[] {
+  try {
+    const raw = localStorage.getItem(NOTIF_SEEN_KEY)
+    const arr = raw ? JSON.parse(raw) : []
+    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+const seenSignatures = ref<string[]>(readSeenNotifications())
+const pendingNotifications = computed(() =>
+  notifications.value.filter((n) => n.count > 0 && n.severity !== 'ok')
+)
+function notifSignature(n: NotificationItem): string {
+  return `${n.key}:${n.count}`
+}
+const unseenNotifications = computed(() =>
+  pendingNotifications.value.filter((n) => !seenSignatures.value.includes(notifSignature(n)))
+)
+async function loadNotifications() {
+  try {
+    const res = await getNotifications()
+    notifications.value = res?.items ?? []
+  } catch {
+    // 通知中心失败不影响后台主操作，保留上次结果
+  }
+}
+function persistSeen(next: string[]) {
+  seenSignatures.value = next
+  try {
+    localStorage.setItem(NOTIF_SEEN_KEY, JSON.stringify(next))
+  } catch {
+    /* localStorage 不可用时只影响角标记忆 */
+  }
+}
+function markAllNotificationsRead() {
+  persistSeen(Array.from(new Set([...seenSignatures.value, ...pendingNotifications.value.map(notifSignature)])))
+}
+function openNotification(n: NotificationItem) {
+  persistSeen(Array.from(new Set([...seenSignatures.value, notifSignature(n)])))
+  notifOpen.value = false
+  router.push(n.link)
 }
 // 移动端抽屉式侧栏：选中菜单后自动收起，避免遮住内容区
 function handleMenuSelect() {
@@ -180,8 +278,15 @@ function onGlobalKeydown(e: KeyboardEvent) {
     closePalette()
   }
 }
-onMounted(() => window.addEventListener('keydown', onGlobalKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', onGlobalKeydown)
+  void loadNotifications()
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGlobalKeydown)
+  if (paletteTimer) clearTimeout(paletteTimer)
+})
+watch(() => route.path, () => { void loadNotifications() })
 
 const roleLabel = computed(() => {
   const map: Record<string, string> = {
@@ -271,9 +376,42 @@ async function handleLogout() {
         </div>
 
         <div class="header-right">
-          <button class="search-trigger" type="button" aria-label="搜索功能 ⌘K" @click="openPalette">
+          <el-popover v-model:visible="notifOpen" placement="bottom-end" :width="350" trigger="click" popper-class="notif-popover" @show="loadNotifications">
+            <template #reference>
+              <button class="icon-btn notif-trigger" type="button" :aria-label="unseenNotifications.length ? `通知中心，${unseenNotifications.length} 项未读` : '通知中心'" title="通知中心" data-testid="notif-trigger">
+                <el-icon :size="17"><Bell /></el-icon>
+                <span v-if="unseenNotifications.length" class="notif-badge" data-testid="notif-badge" :aria-label="`${unseenNotifications.length} 项新通知`">
+                  {{ unseenNotifications.length }}
+                </span>
+              </button>
+            </template>
+            <div class="notif-panel" data-testid="notif-panel">
+              <div class="notif-panel__head">
+                <strong>通知中心</strong>
+                <button v-if="pendingNotifications.length" type="button" class="notif-read-all" data-testid="notif-read-all" @click="markAllNotificationsRead">
+                  全部已读
+                </button>
+              </div>
+              <ul v-if="pendingNotifications.length" class="notif-list">
+                <li v-for="n in pendingNotifications" :key="n.key" class="notif-item" :class="`notif-item--${n.severity}`">
+                  <button type="button" class="notif-item__btn" :data-testid="`notif-item-${n.key}`" @click="openNotification(n)">
+                    <span class="notif-item__dot" aria-hidden="true"></span>
+                    <span class="notif-item__body">
+                      <span class="notif-item__title">
+                        {{ n.label }}
+                        <b class="notif-item__count">{{ n.count }}</b>
+                      </span>
+                      <span class="notif-item__desc">{{ n.description }}</span>
+                    </span>
+                  </button>
+                </li>
+              </ul>
+              <p v-else class="notif-empty">暂无待办通知</p>
+            </div>
+          </el-popover>
+          <button class="search-trigger" type="button" aria-label="搜索功能 / 数据 ⌘K" @click="openPalette">
             <el-icon :size="15"><Search /></el-icon>
-            <span class="search-trigger__text">搜索功能</span>
+            <span class="search-trigger__text">搜索功能 / 数据</span>
             <kbd>⌘K</kbd>
           </button>
           <button class="quick-btn" type="button" @click="router.push('/short-urls')">
@@ -321,18 +459,39 @@ async function handleLogout() {
       <section class="palette">
         <div class="palette__search">
           <el-icon :size="16"><Search /></el-icon>
-          <input ref="paletteInput" v-model="paletteQuery" placeholder="搜索功能…" aria-label="搜索功能" @keyup.enter="paletteResults[0] && goFromPalette(paletteResults[0].path)" />
+          <input ref="paletteInput" v-model="paletteQuery" placeholder="搜索功能、短码、会员、域名…" aria-label="搜索功能与业务数据" @keyup.enter="onPaletteEnter" />
           <kbd>ESC</kbd>
         </div>
         <ul class="palette__list">
-          <li v-for="item in paletteResults" :key="item.path">
-            <button type="button" @click="goFromPalette(item.path)">
-              <el-icon :size="15"><component :is="item.icon" /></el-icon>
-              <span>{{ item.title }}</span>
-              <span class="palette__group">{{ item.group }}</span>
-            </button>
-          </li>
-          <li v-if="!paletteResults.length" class="palette__empty">没有匹配的功能</li>
+          <template v-if="paletteResults.length">
+            <li class="palette__section">功能页面</li>
+            <li v-for="item in paletteResults" :key="item.path">
+              <button type="button" @click="goFromPalette(item.path)">
+                <el-icon :size="15"><component :is="item.icon" /></el-icon>
+                <span>{{ item.title }}</span>
+                <span class="palette__group">{{ item.group }}</span>
+              </button>
+            </li>
+          </template>
+          <template v-if="paletteQuery.trim().length >= 2">
+            <li v-if="paletteLoading" class="palette__empty">正在搜索业务数据…</li>
+            <template v-else-if="paletteRemote && paletteRemote.groups.length">
+              <template v-for="group in paletteRemote.groups" :key="group.key">
+                <li class="palette__section">{{ group.label }}</li>
+                <li v-for="it in group.items" :key="group.key + '-' + it.id">
+                  <button type="button" class="palette__remote" @click="goFromPalette(it.path)">
+                    <span class="palette__remote-main">
+                      <span class="palette__remote-title">{{ it.title }}</span>
+                      <span class="palette__sub">{{ it.subtitle }}</span>
+                    </span>
+                    <span v-if="it.badge" class="palette__badge">{{ it.badge }}</span>
+                  </button>
+                </li>
+              </template>
+            </template>
+            <li v-else-if="!paletteLoading" class="palette__empty">没有匹配的业务数据</li>
+          </template>
+          <li v-if="!paletteResults.length && paletteQuery.trim().length < 2" class="palette__empty">没有匹配的功能</li>
         </ul>
       </section>
     </div>
@@ -612,6 +771,91 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
 .palette__list li button:hover { background: var(--dwz-brand-soft); color: var(--dwz-petrol-strong); }
 .palette__group { margin-left: auto; font-size: 11px; color: var(--dwz-text-dim); }
 .palette__empty { padding: 18px; text-align: center; color: var(--dwz-text-dim); font-size: 12px; list-style: none; }
+
+.notif-trigger {
+  position: relative;
+}
+.notif-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--dwz-amber-deep, #c2571a);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.notif-panel { min-width: 0; }
+.notif-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--dwz-line);
+  font-size: 13px;
+  color: var(--dwz-ink);
+}
+.notif-read-all {
+  border: 0;
+  background: transparent;
+  color: var(--dwz-petrol);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.notif-read-all:hover { background: var(--dwz-brand-soft); }
+.notif-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+.notif-item__btn {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--dwz-text);
+}
+.notif-item__btn:hover { background: var(--dwz-surface-2); }
+.notif-item__dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; background: var(--dwz-amber-deep, #c2571a); }
+.notif-item--bad .notif-item__dot { background: var(--dwz-bad, #d64545); }
+.notif-item__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.notif-item__title { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--dwz-ink); }
+.notif-item__count { font-size: 11px; padding: 0 5px; border-radius: 999px; background: var(--dwz-surface-2); color: var(--dwz-text); font-weight: 700; }
+.notif-item__desc { font-size: 11.5px; line-height: 1.45; color: var(--dwz-text-dim); overflow-wrap: anywhere; }
+.notif-empty { margin: 14px 0 6px; text-align: center; font-size: 12px; color: var(--dwz-text-dim); }
+
+.palette__section {
+  list-style: none;
+  padding: 8px 10px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--dwz-text-dim);
+}
+.palette__remote { height: auto !important; padding: 7px 10px !important; align-items: flex-start !important; }
+.palette__remote-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.palette__remote-title { font-size: 13px; font-weight: 650; color: var(--dwz-text); overflow-wrap: anywhere; }
+.palette__sub { font-size: 11px; font-weight: 400; color: var(--dwz-text-dim); overflow-wrap: anywhere; }
+.palette__badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--dwz-surface-2);
+  color: var(--dwz-text-dim);
+  font-size: 10px;
+  font-weight: 600;
+}
 
 .skip-link {
   position: fixed;

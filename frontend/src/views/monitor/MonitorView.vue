@@ -9,10 +9,13 @@ import {
   ensurePartitions,
   getUpdateCheck,
   getMailStatus,
+  getLinkHealthStatus,
+  runTask,
   type MonitorStatus,
   type PartitionStatus,
   type UpdateCheckResult,
-  type MailDeliverySummary
+  type MailDeliverySummary,
+  type LinkHealthSummary
 } from '@/api/monitor'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import {
@@ -101,7 +104,8 @@ const CRON_LABELS: Record<string, string> = {
   remind_expiring: '到期邮件提醒',
   reconcile_dual_write: '双写对账',
   reconcile_clicks: '点击数对账',
-  ensure_partitions: '分区维护'
+  ensure_partitions: '分区维护',
+  check_link_health: '短链健康巡检'
 }
 
 /** 定时任务表骨架列宽，与真实列（任务自适应 / 上次运行 200px）对齐 */
@@ -129,7 +133,7 @@ async function load(silent = false) {
 
   inFlight = (async () => {
     try {
-      const [st] = await Promise.all([getMonitorStatus(), loadMail()])
+      const [st] = await Promise.all([getMonitorStatus(), loadMail(), loadLinkHealth()])
       status.value = st
       initialized.value = true
     } catch (err) {
@@ -200,6 +204,47 @@ async function loadMail() {
     mail.value = await getMailStatus()
   } catch {
     // 邮件状态单独接口失败时不影响监控主数据；卡片保持上次/空状态
+  }
+}
+
+// --- 短链健康巡检（P1-5，只观测不自动停用） ---
+const linkHealth = ref<LinkHealthSummary | null>(null)
+const healthRunning = ref(false)
+const healthTagType = computed(() => {
+  const h = linkHealth.value
+  if (!h || !h.available) return 'info'
+  if (h.broken > 0) return 'danger'
+  if (h.warning > 0) return 'warning'
+  if (h.active_total > 0 && h.unknown === h.active_total) return 'info'
+  return 'success'
+})
+const healthStatusText = computed(() => {
+  const h = linkHealth.value
+  if (!h) return '加载中'
+  if (!h.available) return '不可用'
+  if (h.active_total === 0) return '暂无启用短链'
+  if (h.unknown === h.active_total) return '尚未巡检'
+  if (h.broken > 0) return '发现失效'
+  if (h.warning > 0) return '有待观察'
+  return '全部正常'
+})
+async function loadLinkHealth() {
+  try {
+    linkHealth.value = await getLinkHealthStatus()
+  } catch {
+    // 健康摘要接口失败不影响监控主数据
+  }
+}
+async function handleRunHealthCheck() {
+  healthRunning.value = true
+  try {
+    await runTask('check_link_health')
+    ElMessage.success('已执行一轮短链健康巡检')
+    await loadLinkHealth()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '健康巡检执行失败')
+  } finally {
+    healthRunning.value = false
   }
 }
 
@@ -598,6 +643,79 @@ onBeforeUnmount(() => {
         </p>
       </section>
 
+      <!-- 短链健康巡检：目标 URL 最近检查结果（P1-5），仅观测不自动停用 -->
+      <section class="app-card app-card--content wide" data-testid="health-card">
+        <h3 class="card-title">
+          <el-icon><Connection /></el-icon>短链健康巡检
+          <el-tag :type="healthTagType" size="small" round data-testid="health-status-tag">
+            {{ healthStatusText }}
+          </el-tag>
+          <el-button
+            class="health-run"
+            size="small"
+            type="primary"
+            plain
+            :loading="healthRunning"
+            aria-label="立即巡检短链目标"
+            data-testid="health-run"
+            @click="handleRunHealthCheck"
+          >
+            立即巡检
+          </el-button>
+        </h3>
+        <el-alert
+          v-if="linkHealth && linkHealth.broken > 0"
+          type="error"
+          show-icon
+          :closable="false"
+          class="backup-alert"
+          data-testid="health-alert"
+          :title="`有 ${linkHealth.broken} 条启用中的短链目标地址失效，系统不会自动停用；请在短链管理中复核后手动停用或修复目标地址`"
+        />
+        <dl class="kv">
+          <div>
+            <dt>启用短链</dt>
+            <dd class="mono" data-testid="health-total">{{ linkHealth?.active_total ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>目标正常</dt>
+            <dd class="mono" data-testid="health-healthy">{{ linkHealth?.healthy ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>待观察</dt>
+            <dd class="mono" data-testid="health-warning">{{ linkHealth?.warning ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>目标失效</dt>
+            <dd class="mono" data-testid="health-broken">{{ linkHealth?.broken ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>未巡检</dt>
+            <dd class="mono" data-testid="health-unknown">{{ linkHealth?.unknown ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>最近检查</dt>
+            <dd class="mono">{{ linkHealth?.last_checked_at ? fmtTime(linkHealth.last_checked_at) : '尚未检查' }}</dd>
+          </div>
+        </dl>
+        <div v-if="linkHealth && linkHealth.recent_broken.length" class="health-broken">
+          <p class="backup-hint">最近判定的失效目标（连续检查失败，需人工复核）：</p>
+          <ul class="health-broken__list">
+            <li v-for="b in linkHealth.recent_broken" :key="b.id" class="health-broken__item">
+              <router-link :to="{ path: '/short-urls', query: { keyword: b.uid } }" class="mono health-broken__uid">
+                {{ b.uid }}
+              </router-link>
+              <span class="mono health-broken__url">{{ b.long_url }}</span>
+              <span class="health-broken__err">{{ b.health_error || (b.health_http_status ? `HTTP ${b.health_http_status}` : '请求失败') }}</span>
+            </li>
+          </ul>
+        </div>
+        <p class="backup-hint">
+          每 2 小时自动巡检一批启用中的短链（经 SSRF 防护客户端请求，超时与响应体均有上限）；连续失败 2 次或返回 404/410 判定为失效。
+          巡检只记录结果，不会自动停用短链，可在「短链管理」按目标状态筛选复核。
+        </p>
+      </section>
+
       <!-- 邮件投递：持久化 outbox 的 24 小时统计与最近记录（脱敏、无正文） -->
       <section class="app-card app-card--content wide" data-testid="mail-card">
         <h3 class="card-title">
@@ -770,6 +888,51 @@ onBeforeUnmount(() => {
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--el-fill-color-light);
+}
+
+.health-run {
+  margin-left: auto;
+}
+
+.health-broken {
+  margin-top: 12px;
+}
+
+.health-broken__list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.health-broken__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--dwz-bad) 26%, var(--dwz-line));
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.health-broken__uid {
+  font-weight: 700;
+  color: var(--dwz-petrol);
+  text-decoration: none;
+}
+
+.health-broken__url {
+  color: var(--dwz-text);
+  overflow-wrap: anywhere;
+}
+
+.health-broken__err {
+  color: var(--dwz-bad);
+  overflow-wrap: anywhere;
 }
 
 .mail-recent {

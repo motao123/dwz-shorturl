@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
@@ -47,6 +48,24 @@ const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
 
 const query = reactive({ page: 1, per_page: 20, keyword: '', status: '' as MemberStatus | '' })
+
+// 全局搜索/通知中心跳转会带 ?keyword=…：首次进入与同页跳转都从地址栏还原关键词
+const route = useRoute()
+function routeKeyword(): string {
+  const k = route.query.keyword
+  return typeof k === 'string' ? k : ''
+}
+if (routeKeyword()) query.keyword = routeKeyword()
+watch(
+  () => route.query.keyword,
+  (k) => {
+    const next = typeof k === 'string' ? k : ''
+    if (next === query.keyword) return
+    query.keyword = next
+    query.page = 1
+    void loadData()
+  }
+)
 
 /**
  * 加载注册用户列表。

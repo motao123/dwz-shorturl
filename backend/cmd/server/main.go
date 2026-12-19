@@ -253,7 +253,9 @@ func main() {
 			service.NewMemberSecurityService(memberRepo), auditSvc),
 		Metrics: handler.NewMetricsHandler(db, publicDB, rdb, cfg.Redis.Addr != "", clickQueue).
 			WithMail(emailSvc).WithBackups(backupReader),
-		Todo: handler.NewTodoHandler(todoSvc),
+		Todo:         handler.NewTodoHandler(todoSvc),
+		Search:       handler.NewSearchHandler(service.NewSearchService(db)),
+		Notification: handler.NewNotificationHandler(todoSvc),
 	}
 
 	// Permission loader function for RBAC middleware

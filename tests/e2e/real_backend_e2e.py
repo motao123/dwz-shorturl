@@ -222,6 +222,50 @@ with sync_playwright() as p:
     else:
         skip('管理台: 列表可见与跳转断言', '未创建出短链')
 
+    # P1-7: 公开 API 版本化：v1 规范路径带版本头，旧路径带弃用提示
+    v1_resp = page.request.get(BASE + '/public/api/v1/short-urls')
+    v1_headers = {k.lower(): v for k, v in v1_resp.headers.items()}
+    check('公开 API: /public/api/v1 未认证返回 401 且带 X-DWZ-API-Version: v1',
+          v1_resp.status == 401 and v1_headers.get('x-dwz-api-version') == 'v1' and 'deprecation' not in v1_headers,
+          f"{v1_resp.status} {v1_headers.get('x-dwz-api-version')}")
+    legacy_resp = page.request.get(BASE + '/public/api/short-urls')
+    legacy_headers = {k.lower(): v for k, v in legacy_resp.headers.items()}
+    check('公开 API: 旧版 /public/api 仍可用（401）并返回 Deprecation 与 successor Link',
+          legacy_resp.status == 401 and legacy_headers.get('deprecation') == 'true'
+          and '/public/api/v1/short-urls' in legacy_headers.get('link', ''),
+          f"{legacy_resp.status} dep={legacy_headers.get('deprecation')} link={legacy_headers.get('link')}")
+
+    # P1-5: 监控页短链健康巡检卡片 + P1-6 通知中心 / 全局搜索（真实 DB）
+    page.goto(BASE + '/admin/monitor', wait_until='networkidle')
+    page.wait_for_timeout(900)
+    health_card = page.locator('[data-testid="health-card"]')
+    check('管理台: 监控页展示短链健康巡检卡片', health_card.count() == 1 and '立即巡检' in health_card.inner_text(), health_card.inner_text()[:120] if health_card.count() else 'missing')
+    page.locator('[data-testid="notif-trigger"]').click()
+    page.wait_for_timeout(600)
+    notif_panel = page.locator('[data-testid="notif-panel"]')
+    check('管理台: 通知中心可打开且返回结构正常',
+          notif_panel.count() == 1 and ('通知中心' in notif_panel.inner_text()) and ('暂无待办通知' in notif_panel.inner_text() or page.locator('.notif-item').count() >= 1),
+          notif_panel.inner_text()[:140] if notif_panel.count() else 'missing')
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(200)
+    if admin_uid:
+        page.keyboard.press('Control+k')
+        page.wait_for_timeout(300)
+        page.fill('.palette__search input', admin_uid)
+        page.wait_for_timeout(1000)
+        remote = page.locator('.palette__remote')
+        check('管理台: 全局搜索命中新建短链并展示分组结果', remote.count() >= 1 and admin_uid in page.locator('.palette').inner_text(),
+              page.locator('.palette').inner_text()[:160])
+        if remote.count() >= 1:
+            remote.first.click()
+            page.wait_for_timeout(900)
+            kw_input = page.locator('input[placeholder="搜索短码 / URL / 标题"]')
+            check('管理台: 全局搜索结果跳转短链列表并还原关键词',
+                  '/admin/short-urls' in page.url and 'keyword=' in page.url and kw_input.count() == 1 and kw_input.input_value() == admin_uid,
+                  f"{page.url} kw={kw_input.input_value() if kw_input.count() else 'missing'}")
+    else:
+        skip('管理台: 全局搜索短链', '未创建出短链')
+
     # 真实响应头：收紧后的 CSP 与关键安全头在位
     hdr = page.request.get(BASE + '/admin/login')
     headers = {k.lower(): v for k, v in hdr.headers.items()}

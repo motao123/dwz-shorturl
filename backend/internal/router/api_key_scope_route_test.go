@@ -28,37 +28,38 @@ func TestEveryPublicApiRouteDeclaresScope(t *testing.T) {
 	}
 	body := string(src)
 
-	// Isolate the public API group body (from `public := engine.Group("/public/api")`
-	// to the closing brace at the same indentation).
-	start := strings.Index(body, `public := engine.Group("/public/api")`)
-	if start < 0 {
-		t.Fatal(`could not find the /public/api group; update this test if it was renamed`)
-	}
-	// Find the end of the group: the first line that is exactly "\t}" after start.
-	rest := body[start:]
-	end := strings.Index(rest, "\n\t}\n")
-	if end < 0 {
-		t.Fatal("could not find the end of the /public/api group block")
-	}
-	group := rest[:end]
-
-	routeRe := regexp.MustCompile(`public\.(GET|POST|PUT|PATCH|DELETE)\(`)
-	matches := routeRe.FindAllStringIndex(group, -1)
-	if len(matches) == 0 {
-		t.Fatal("no /public/api routes found; update this test if the routes moved")
-	}
-
-	// Each route declaration spans from its `public.METHOD(` up to the closing
-	// parenthesis of that call. Walk braces/parens to slice it precisely rather
-	// than relying on line boundaries (the calls are multi-line).
-	for _, m := range matches {
-		call := sliceCall(group[m[0]:])
-		if !strings.Contains(call, "middleware.RequireApiKey(") {
-			t.Errorf("a /public/api route is missing RequireApiKey:\n%s", call)
+	// Isolate each public API group body (canonical /public/api/v1 + deprecated
+	// /public/api alias) and verify every route declares a scope (#42 / P1-7).
+	for _, groupVar := range []string{"public", "publicV1"} {
+		start := strings.Index(body, groupVar+` := engine.Group("/public/api`)
+		if start < 0 {
+			t.Fatalf("could not find the %s group; update this test if it was renamed", groupVar)
 		}
-		if !strings.Contains(call, "middleware.ScopeApiKey(") {
-			t.Errorf("a /public/api route does not declare a required scope (#42): "+
-				"an API key with no permissions would be able to call it.\n%s", call)
+		rest := body[start:]
+		end := strings.Index(rest, "\n\t}\n")
+		if end < 0 {
+			t.Fatalf("could not find the end of the %s group block", groupVar)
+		}
+		group := rest[:end]
+
+		routeRe := regexp.MustCompile(groupVar + `\.(GET|POST|PUT|PATCH|DELETE)\(`)
+		matches := routeRe.FindAllStringIndex(group, -1)
+		if len(matches) == 0 {
+			t.Fatalf("no %s routes found; update this test if the routes moved", groupVar)
+		}
+
+		// Each route declaration spans from its `group.METHOD(` up to the closing
+		// parenthesis of that call. Walk braces/parens to slice it precisely rather
+		// than relying on line boundaries (the calls are multi-line).
+		for _, m := range matches {
+			call := sliceCall(group[m[0]:])
+			if !strings.Contains(call, "middleware.RequireApiKey(") {
+				t.Errorf("a %s route is missing RequireApiKey://n%s", groupVar, call)
+			}
+			if !strings.Contains(call, "middleware.ScopeApiKey(") {
+				t.Errorf("a %s route does not declare a required scope (#42): "+
+					"an API key with no permissions would be able to call it.\n%s", groupVar, call)
+			}
 		}
 	}
 }
