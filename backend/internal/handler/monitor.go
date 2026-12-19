@@ -18,10 +18,17 @@ type MailStatusProvider interface {
 	OutboxSummary(limit int) (*service.MailDeliverySummary, error)
 }
 
+// WebhookStatusProvider is the slice of *service.WebhookService used by the
+// monitor "Webhook 投递" card.
+type WebhookStatusProvider interface {
+	QueueSummary() *service.WebhookQueueSummary
+}
+
 type MonitorHandler struct {
 	svc      service.MonitorService
 	auditSvc service.AuditService
 	mail     MailStatusProvider
+	webhooks WebhookStatusProvider
 }
 
 func NewMonitorHandler(svc service.MonitorService, auditSvc service.AuditService) *MonitorHandler {
@@ -32,6 +39,21 @@ func NewMonitorHandler(svc service.MonitorService, auditSvc service.AuditService
 func (h *MonitorHandler) WithMail(m MailStatusProvider) *MonitorHandler {
 	h.mail = m
 	return h
+}
+
+// WithWebhooks wires the durable webhook queue summary card.
+func (h *MonitorHandler) WithWebhooks(w WebhookStatusProvider) *MonitorHandler {
+	h.webhooks = w
+	return h
+}
+
+// WebhookStatus reports the durable webhook queue depth and recent failures.
+func (h *MonitorHandler) WebhookStatus(c *gin.Context) {
+	if h.webhooks == nil {
+		pkg.Fail(c, http.StatusServiceUnavailable, pkg.CodeInternalError, "Webhook 队列状态不可用")
+		return
+	}
+	pkg.Success(c, h.webhooks.QueueSummary())
 }
 
 func (h *MonitorHandler) Status(c *gin.Context) {

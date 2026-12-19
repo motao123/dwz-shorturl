@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.11.0',
+    'update_tag': 'v1.12.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -147,7 +147,7 @@ state = {
     'mail_test_called': False,
     'run_task': '',
     'short_urls_queries': [],
-    # v1.11.0 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
+    # v1.12.0 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
     'totp_enabled': False,
     'require_step_up': False,
     'step_up_428': 0,
@@ -197,7 +197,7 @@ ANOMALIES = [
     {'key': 'off_hours', 'label': '非工作时间敏感操作', 'description': '凌晨敏感操作', 'count': 1, 'window': '近 7 天 00:00–06:00', 'severity': 'bad'},
     {'key': 'bulk_import', 'label': '批量导入', 'description': '批量导入', 'count': 0, 'window': '近 24 小时', 'severity': 'ok'},
 ]
-# v1.11.0：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
+# v1.12.0：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
 ADMIN_SESSIONS = [
     {'id': 1, 'ip': '127.0.0.1', 'user_agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', 'device': 'Chrome',
      'created_at': '2026-12-19T09:00:00Z', 'last_active_at': '2026-12-19T10:00:00Z', 'expires_at': '2026-12-26T09:00:00Z', 'current': True},
@@ -210,6 +210,36 @@ USER_SESSIONS = [
     {'id': 11, 'ip': '198.51.100.7', 'user_agent': 'Mozilla/5.0 (Macintosh) Chrome/120', 'device': 'Chrome',
      'created_at': '2026-12-19T08:00:00Z', 'last_active_at': '2026-12-19T09:30:00Z', 'expires_at': '2026-12-26T08:00:00Z', 'current': False},
 ]
+# v1.12.0：团队工作区、Webhook 持久化投递队列
+WORKSPACES = [
+    {'id': 1, 'name': '默认工作区', 'description': '系统默认工作区', 'owner_id': 1, 'status': 1,
+     'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-01T10:00:00Z', 'my_role': 'owner', 'member_count': 2},
+    {'id': 2, 'name': '品牌 A', 'description': '品牌活动专用工作区', 'owner_id': 1, 'status': 1,
+     'created_at': '2026-12-10T10:00:00Z', 'updated_at': '2026-12-10T10:00:00Z', 'my_role': 'owner', 'member_count': 1},
+]
+state['workspaces'] = [dict(w) for w in WORKSPACES]
+state['workspace_members'] = {
+    1: [
+        {'id': 1, 'workspace_id': 1, 'user_id': 1, 'role': 'owner', 'username': 'admin', 'email': 'admin@example.com', 'display_name': '管理员', 'created_at': '2026-12-01T10:00:00Z'},
+        {'id': 2, 'workspace_id': 1, 'user_id': 2, 'role': 'member', 'username': 'operator', 'email': 'operator@example.com', 'display_name': '运营小王', 'created_at': '2026-12-02T10:00:00Z'},
+    ],
+    2: [
+        {'id': 3, 'workspace_id': 2, 'user_id': 1, 'role': 'owner', 'username': 'admin', 'email': 'admin@example.com', 'display_name': '管理员', 'created_at': '2026-12-10T10:00:00Z'},
+    ],
+}
+WEBHOOK_JOBS = [
+    {'id': 21, 'workspace_id': 1, 'webhook_id': 1, 'event': 'link.created', 'payload': '{"id":"wh_1_1","event":"link.created","data":{"uid":"abc123"}}', 'status': 'failed', 'attempts': 4, 'max_attempts': 4, 'next_attempt_at': None, 'last_http_status': 500, 'last_error': 'HTTP 500', 'created_at': '2026-12-19T09:00:00Z', 'updated_at': '2026-12-19T09:10:00Z', 'finished_at': '2026-12-19T09:10:00Z'},
+    {'id': 22, 'workspace_id': 1, 'webhook_id': 1, 'event': 'link.clicked', 'payload': '{"id":"wh_1_2","event":"link.clicked","data":{"uid":"abc124"}}', 'status': 'success', 'attempts': 1, 'max_attempts': 4, 'next_attempt_at': None, 'last_http_status': 200, 'last_error': '', 'created_at': '2026-12-19T09:20:00Z', 'updated_at': '2026-12-19T09:20:00Z', 'finished_at': '2026-12-19T09:20:00Z'},
+]
+state['webhook_jobs'] = [dict(j) for j in WEBHOOK_JOBS]
+WEBHOOK_QUEUE_CARD = {
+    'available': True, 'pending': 2, 'processing': 1, 'success_24h': 12, 'failed_24h': 1,
+    'last_success_at': '2026-12-19T09:20:00Z',
+    'recent_failed': [
+        {'id': 21, 'webhook_id': 1, 'event': 'link.created', 'status': 'failed', 'attempts': 4, 'max_attempts': 4,
+         'last_http_status': 500, 'last_error': 'HTTP 500', 'created_at': '2026-12-19T09:00:00Z', 'finished_at': '2026-12-19T09:10:00Z'},
+    ],
+}
 VIOLATIONS = [
     {'id': 1, 'url': 'https://example.com/phishing', 'uid': 'abc123', 'reason': '诈骗钓鱼', 'detail': '伪装银行登录页', 'contact': 'reporter@example.com', 'ip': '203.0.113.10', 'source': 'report', 'reviewed': 0, 'reviewed_at': None, 'note': None, 'created_at': '2026-12-16T10:00:00Z'},
     {'id': 2, 'url': 'https://bad.example/y', 'uid': '', 'reason': '垃圾广告', 'detail': '', 'contact': '', 'ip': '127.0.0.1', 'source': 'batch', 'reviewed': 0, 'reviewed_at': None, 'note': None, 'created_at': '2026-12-16T10:00:00Z'},
@@ -383,7 +413,89 @@ def admin_route(route):
     method = route.request.method
     if path.endswith('/admin/api/auth/me'):
         return json_resp(route, ADMIN_ME)
-    # v1.11.0：登录设备 / 自助两步验证 / 高风险操作二次验证
+    # v1.12.0：工作区管理
+    if path.endswith('/admin/api/workspaces') and method == 'GET':
+        return json_resp(route, state['workspaces'])
+    if path.endswith('/admin/api/workspaces') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        nid = max([w['id'] for w in state['workspaces']] + [0]) + 1
+        ws = {'id': nid, 'name': payload.get('name', ''), 'description': payload.get('description', ''),
+              'owner_id': 1, 'status': 1, 'created_at': '2026-12-19T12:00:00Z', 'updated_at': '2026-12-19T12:00:00Z',
+              'my_role': 'owner', 'member_count': 1}
+        state['workspaces'].append(ws)
+        state['workspace_members'][nid] = [{'id': 100 + nid, 'workspace_id': nid, 'user_id': 1, 'role': 'owner',
+                                            'username': 'admin', 'email': 'admin@example.com', 'display_name': '管理员',
+                                            'created_at': '2026-12-19T12:00:00Z'}]
+        return json_resp(route, ws)
+    m_ws = re.match(r'/admin/api/workspaces/(\d+)$', path)
+    if m_ws and method == 'PUT':
+        wid = int(m_ws.group(1))
+        payload = json.loads(route.request.post_data or '{}')
+        for w in state['workspaces']:
+            if w['id'] == wid:
+                if payload.get('name'):
+                    w['name'] = payload['name']
+                w['description'] = payload.get('description', '')
+                return json_resp(route, w)
+        return json_resp(route, None)
+    if m_ws and method == 'DELETE':
+        wid = int(m_ws.group(1))
+        state['workspaces'] = [w for w in state['workspaces'] if w['id'] != wid]
+        state['workspace_members'].pop(wid, None)
+        return json_resp(route, None)
+    m_mem = re.match(r'/admin/api/workspaces/(\d+)/members$', path)
+    if m_mem and method == 'GET':
+        wid = int(m_mem.group(1))
+        return json_resp(route, {'members': state['workspace_members'].get(wid, [])})
+    if m_mem and method == 'POST':
+        wid = int(m_mem.group(1))
+        payload = json.loads(route.request.post_data or '{}')
+        members = state['workspace_members'].setdefault(wid, [])
+        login = payload.get('login', '')
+        new_m = {'id': 200 + len(members), 'workspace_id': wid, 'user_id': 90 + len(members),
+                 'role': payload.get('role', 'member'), 'username': login.split('@')[0], 'email': login if '@' in login else login + '@example.com',
+                 'display_name': login, 'created_at': '2026-12-19T12:10:00Z'}
+        members.append(new_m)
+        for w in state['workspaces']:
+            if w['id'] == wid:
+                w['member_count'] = len(members)
+        return json_resp(route, new_m)
+    m_mem_u = re.match(r'/admin/api/workspaces/(\d+)/members/(\d+)$', path)
+    if m_mem_u and method == 'PUT':
+        wid, uid = int(m_mem_u.group(1)), int(m_mem_u.group(2))
+        payload = json.loads(route.request.post_data or '{}')
+        for m in state['workspace_members'].get(wid, []):
+            if m['user_id'] == uid:
+                m['role'] = payload.get('role', m['role'])
+        return json_resp(route, None)
+    if m_mem_u and method == 'DELETE':
+        wid, uid = int(m_mem_u.group(1)), int(m_mem_u.group(2))
+        members = [m for m in state['workspace_members'].get(wid, []) if m['user_id'] != uid]
+        state['workspace_members'][wid] = members
+        for w in state['workspaces']:
+            if w['id'] == wid:
+                w['member_count'] = len(members)
+        return json_resp(route, None)
+    # Webhook 持久化投递队列
+    if path.endswith('/admin/api/monitor/webhooks'):
+        return json_resp(route, WEBHOOK_QUEUE_CARD)
+    if path.endswith('/admin/api/webhooks/jobs') and method == 'GET':
+        qs = parse_qs(urlparse(url).query)
+        st_filter = (qs.get('status') or [''])[0]
+        items = [j for j in state['webhook_jobs'] if not st_filter or j['status'] == st_filter]
+        return paginated(route, items)
+    m_job = re.match(r'/admin/api/webhooks/jobs/(\d+)/retry$', path)
+    if m_job and method == 'POST':
+        jid = int(m_job.group(1))
+        for j in state['webhook_jobs']:
+            if j['id'] == jid:
+                j['status'] = 'pending'
+                j['attempts'] = 0
+                j['last_error'] = ''
+                state['retried_job'] = jid
+                return json_resp(route, j)
+        return json_resp(route, None)
+    # v1.12.0：登录设备 / 自助两步验证 / 高风险操作二次验证
     if path.endswith('/admin/api/auth/sessions') and method == 'GET':
         return json_resp(route, {'sessions': state['admin_sessions']})
     if path.endswith('/admin/api/auth/sessions/revoke-others') and method == 'POST':
@@ -925,7 +1037,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.11.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.12.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -945,7 +1057,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.11.0'
+    state['update_tag'] = 'v1.12.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1023,7 +1135,7 @@ with sync_playwright() as p:
     }""")
     check('管理台-API 文档(1440): 两列说明卡等宽占满第一行（不再留空列）', doc1440['cols'] == 2 and doc1440['equal'] and doc1440['fill'] and doc1440['wide'], str(doc1440))
     # ============================================================
-    # v1.11.0：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
+    # v1.12.0：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(500)
@@ -1144,6 +1256,106 @@ with sync_playwright() as p:
     udialog.locator('.el-dialog__footer button', has_text='关闭').click()
     page.wait_for_timeout(350)
 
+    # ============================================================
+    # v1.12.0：团队工作区（切换/创建/成员）、Webhook 投递队列、中英文切换
+    # ============================================================
+    page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
+    page.wait_for_timeout(650)
+    ws_trigger = page.locator('[data-testid="workspace-switcher"]')
+    check('管理台-工作区: 顶栏展示当前工作区切换器', ws_trigger.count() == 1 and '默认工作区' in ws_trigger.inner_text(), ws_trigger.inner_text() if ws_trigger.count() else 'missing')
+    ws_trigger.click()
+    page.wait_for_timeout(350)
+    ws_menu = ' '.join(page.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-工作区: 切换菜单列出可访问工作区与管理工作区入口', '默认工作区' in ws_menu and '品牌 A' in ws_menu and '管理工作区' in ws_menu, ws_menu[:160])
+    page.locator('.el-dropdown-menu__item:visible', has_text='管理工作区').click()
+    page.wait_for_timeout(800)
+    check('管理台-工作区: 进入工作区管理页并展示工作区卡片', '/admin/workspaces' in page.url and page.locator('[data-testid="workspace-card"]').count() == 2, f"url={page.url} cards={page.locator('[data-testid="workspace-card"]').count()}")
+    first_card_text = page.locator('[data-testid="workspace-card"]').first.inner_text()
+    check('管理台-工作区: 当前工作区带标记并展示角色与成员数',
+          page.locator('[data-testid="workspace-current-badge"]').count() == 1 and '当前工作区' in first_card_text and '所有者' in first_card_text and '2 位成员' in first_card_text,
+          first_card_text[:160])
+    page.locator('[data-testid="workspace-create"]').click()
+    page.wait_for_timeout(350)
+    create_dialog = page.locator('.el-dialog:visible', has_text='新建工作区')
+    create_dialog.locator('input').first.fill('测试工作区')
+    create_dialog.locator('textarea').fill('自动化回归创建')
+    page.locator('[data-testid="workspace-save"]').click()
+    page.wait_for_timeout(750)
+    check('管理台-工作区: 新建工作区后卡片列表即时更新',
+          page.locator('[data-testid="workspace-card"]').count() == 3 and '测试工作区' in page.locator('.ws-grid').inner_text(),
+          str(page.locator('[data-testid="workspace-card"]').count()))
+    brand_card = page.locator('[data-testid="workspace-card"]', has_text='品牌 A')
+    brand_card.locator('[data-testid="workspace-members-open"]').click()
+    page.wait_for_timeout(650)
+    mdialog = page.locator('.el-dialog:visible', has_text='工作区成员')
+    check('管理台-工作区: 成员弹窗展示现有成员与添加栏',
+          mdialog.count() == 1 and mdialog.locator('[data-testid="member-row"]').count() == 1 and 'admin' in mdialog.inner_text()
+          and mdialog.locator('.member-add input').count() >= 1,
+          mdialog.inner_text()[:160] if mdialog.count() else 'missing')
+    mdialog.locator('.member-add input').first.fill('alice@example.com')
+    mdialog.locator('[data-testid="member-add-btn"]').click()
+    page.wait_for_timeout(750)
+    check('管理台-工作区: 按邮箱添加成员成功并刷新成员列表',
+          page.locator('.el-dialog:visible', has_text='工作区成员').locator('[data-testid="member-row"]').count() == 2
+          and 'alice@example.com' in page.locator('.el-dialog:visible', has_text='工作区成员').inner_text(),
+          str(page.locator('.el-dialog:visible', has_text='工作区成员').locator('[data-testid="member-row"]').count()))
+    page.locator('.el-dialog:visible', has_text='工作区成员').locator('.el-dialog__footer button', has_text='关闭').click()
+    page.wait_for_timeout(350)
+
+    # Webhook 持久化投递队列页签 + 失败任务重试
+    page.goto(BASE + '/admin/webhooks?tab=jobs', wait_until='networkidle')
+    page.wait_for_timeout(750)
+    job_pane = page.locator('.el-tab-pane:visible').first
+    job_pane_text = job_pane.inner_text() if job_pane.count() else ''
+    check('管理台-Webhook队列: 从地址栏直达投递队列页签并展示任务',
+          '投递队列' in page.locator('.el-tabs__item.is-active').inner_text()
+          and job_pane.locator('.el-table__row').count() == 2
+          and '重试耗尽' in job_pane_text and '#21' in job_pane_text,
+          job_pane_text[:200])
+    page.locator('[data-testid="job-retry-21"]').click()
+    page.wait_for_timeout(750)
+    job21 = next((j for j in state['webhook_jobs'] if j['id'] == 21), {})
+    check('管理台-Webhook队列: 失败任务可手动重试并回到待投递',
+          state.get('retried_job') == 21 and job21.get('status') == 'pending'
+          and '已重新加入队列' in ' '.join(page.locator('.el-message').all_inner_texts()),
+          f"retried={state.get('retried_job')} status={job21.get('status')}")
+
+    # 监控页 Webhook 投递队列卡片
+    page.goto(BASE + '/admin/monitor', wait_until='networkidle')
+    page.wait_for_timeout(900)
+    wq_card = page.locator('[data-testid="webhook-queue-card"]')
+    wq_text = wq_card.inner_text() if wq_card.count() else ''
+    check('管理台-监控: 展示 Webhook 投递队列卡片与统计',
+          wq_card.count() == 1 and wq_card.locator('[data-testid="webhook-queue-pending"]').inner_text().strip() == '2'
+          and wq_card.locator('[data-testid="webhook-queue-success"]').inner_text().strip() == '12'
+          and wq_card.locator('[data-testid="webhook-queue-failed"]').inner_text().strip() == '1'
+          and page.locator('[data-testid="webhook-queue-alert"]').count() == 1,
+          wq_text[:200])
+
+    # 中英文切换：切到 English 后导航、页面标题、登录页与仪表盘待办均切换，再切回中文
+    page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
+    page.wait_for_timeout(500)
+    page.locator('[data-testid="locale-toggle"]').click()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(800)
+    en_menu = page.locator('.layout__menu').inner_text()
+    check('管理台-国际化: 切换英文后侧栏导航与顶栏搜索为英文',
+          'Dashboard' in en_menu and 'Workspaces' in en_menu and 'Short Links' in en_menu
+          and 'Search pages / data' in page.locator('.search-trigger').inner_text(),
+          en_menu[:180])
+    todo_en = page.locator('.todo-card').inner_text() if page.locator('.todo-card').count() else ''
+    check('管理台-国际化: 仪表盘待办工作台标题与条目翻译为英文',
+          'Action items' in todo_en and 'Review queue' in todo_en and 'pending' in todo_en,
+          todo_en[:180])
+    page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-english.png'))
+    page.locator('[data-testid="locale-toggle"]').click()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(800)
+    check('管理台-国际化: 切回简体中文后导航恢复中文', '仪表盘' in page.locator('.layout__menu').inner_text())
+
+    page.goto(BASE + '/admin/api-docs', wait_until='networkidle')
+    page.wait_for_timeout(500)
+
     # P3-3: 收紧后的 CSP（无 style-src 'unsafe-inline'）下整轮桌面端交互无违规
     desk_viol = sorted(set(page.evaluate('window.__cspViolations || []')))
     check('管理台-CSP: 桌面端全流程无 style/script 违规', not desk_viol, str(desk_viol[:5]))
@@ -1257,7 +1469,7 @@ with sync_playwright() as p:
         m.goto(BASE + path, wait_until='networkidle')
         m.wait_for_timeout(800)
         cnt = m.locator(sel).count()
-        check(f'管理台-移动端: {label}页切换为卡片视图', cnt >= min_count and not m.locator('.app-table-wrap').is_visible() and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'), f'{path} cards={cnt}')
+        check(f'管理台-移动端: {label}页切换为卡片视图', cnt >= min_count and m.locator('.app-table-wrap:visible').count() == 0 and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'), f'{path} cards={cnt}')
 
     # P3-1: 剩余管理台页面（用户 / 域名 / 会员 / 系统配置 / 统计 / 监控）≤640px 移动端
     mobile_pages_rest = [
@@ -1269,7 +1481,7 @@ with sync_playwright() as p:
         m.goto(BASE + path, wait_until='networkidle')
         m.wait_for_timeout(800)
         cnt = m.locator(sel).count()
-        check(f'管理台-移动端: {label}页切换为卡片视图', cnt >= min_count and not m.locator('.app-table-wrap').is_visible() and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'), f'{path} cards={cnt}')
+        check(f'管理台-移动端: {label}页切换为卡片视图', cnt >= min_count and m.locator('.app-table-wrap:visible').count() == 0 and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'), f'{path} cards={cnt}')
     # 用户：卡片保留账号信息与全部行操作
     m.goto(BASE + '/admin/users', wait_until='networkidle')
     m.wait_for_timeout(800)

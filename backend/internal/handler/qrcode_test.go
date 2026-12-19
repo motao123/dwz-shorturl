@@ -32,6 +32,8 @@ type qrFakeService struct {
 	err     error
 }
 
+func (f *qrFakeService) WithWorkspace(uint64) service.ShortUrlService { return f }
+
 func (f *qrFakeService) ExportQRCodes(ids []uint64, style pkg.QRCodeStyle) ([]byte, error) {
 	f.called++
 	f.lastIDs = ids

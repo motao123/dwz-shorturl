@@ -19,6 +19,11 @@ func NewDomainHandler(svc service.DomainService, auditSvc service.AuditService) 
 	return &DomainHandler{svc: svc, auditSvc: auditSvc}
 }
 
+// scoped returns the tenant-scoped domain service.
+func (h *DomainHandler) scoped(c *gin.Context) service.DomainService {
+	return h.svc.WithWorkspace(workspaceID(c))
+}
+
 type CreateDomainRequest struct {
 	Domain   string `json:"domain" binding:"required"`
 	Scheme   string `json:"scheme"`
@@ -59,7 +64,7 @@ func (h *DomainHandler) List(c *gin.Context) {
 		}
 	}
 
-	domains, err := h.svc.List(status)
+	domains, err := h.scoped(c).List(status)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
 		return
@@ -75,7 +80,7 @@ func (h *DomainHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	domain, err := h.svc.GetByID(id)
+	domain, err := h.scoped(c).GetByID(id)
 	if err != nil {
 		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "domain not found")
 		return
@@ -91,7 +96,7 @@ func (h *DomainHandler) Create(c *gin.Context) {
 		return
 	}
 
-	domain, err := h.svc.Create(req.Domain, req.Scheme, req.Name, req.Project, req.Priority)
+	domain, err := h.scoped(c).Create(req.Domain, req.Scheme, req.Name, req.Project, req.Priority)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -114,7 +119,7 @@ func (h *DomainHandler) Update(c *gin.Context) {
 		return
 	}
 
-	domain, err := h.svc.Update(id, req.Domain, req.Scheme, req.Name, req.Project, req.Status, req.Priority)
+	domain, err := h.scoped(c).Update(id, req.Domain, req.Scheme, req.Name, req.Project, req.Status, req.Priority)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -131,7 +136,7 @@ func (h *DomainHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	if err := h.svc.Delete(id); err != nil {
+	if err := h.scoped(c).Delete(id); err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
 	}
@@ -148,13 +153,13 @@ func (h *DomainHandler) Check(c *gin.Context) {
 	}
 
 	// Re-fetch after the (synchronous) check to return fresh statuses.
-	if err := h.svc.CheckDomain(id); err != nil {
+	if err := h.scoped(c).CheckDomain(id); err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
 	}
 
 	auditLog(c, h.auditSvc, "domain", "domain_check", id, "")
-	domain, err := h.svc.GetByID(id)
+	domain, err := h.scoped(c).GetByID(id)
 	if err != nil {
 		pkg.Success(c, gin.H{"id": id})
 		return
@@ -172,7 +177,7 @@ func (h *DomainHandler) BatchStatus(c *gin.Context) {
 
 	var failed []uint64
 	for _, id := range req.IDs {
-		_, err := h.svc.Update(id, "", "", "", "", &req.Status, nil)
+		_, err := h.scoped(c).Update(id, "", "", "", "", &req.Status, nil)
 		if err != nil {
 			failed = append(failed, id)
 		} else {
@@ -190,7 +195,8 @@ func (h *DomainHandler) BatchStatus(c *gin.Context) {
 // minimal projection (id, domain, scheme, name, priority).
 func (h *DomainHandler) Active(c *gin.Context) {
 	active := int8(1)
-	domains, err := h.svc.List(&active)
+	// Public route (no auth): expose the default workspace's active domains only.
+	domains, err := h.svc.WithWorkspace(service.DefaultWorkspaceID).List(&active)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
 		return

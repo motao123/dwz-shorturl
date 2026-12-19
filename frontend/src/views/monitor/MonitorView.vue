@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { copyText } from '@/utils/clipboard'
-import { Refresh, Cpu, Connection, DataBoard, Timer, Odometer, Files, Coin } from '@element-plus/icons-vue'
+import { Refresh, Cpu, Connection, DataBoard, Timer, Odometer, Files, Coin, Bell } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
   getMonitorStatus,
@@ -10,12 +10,14 @@ import {
   getUpdateCheck,
   getMailStatus,
   getLinkHealthStatus,
+  getWebhookQueueStatus,
   runTask,
   type MonitorStatus,
   type PartitionStatus,
   type UpdateCheckResult,
   type MailDeliverySummary,
-  type LinkHealthSummary
+  type LinkHealthSummary,
+  type WebhookQueueSummary
 } from '@/api/monitor'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import {
@@ -105,7 +107,8 @@ const CRON_LABELS: Record<string, string> = {
   reconcile_dual_write: '双写对账',
   reconcile_clicks: '点击数对账',
   ensure_partitions: '分区维护',
-  check_link_health: '短链健康巡检'
+  check_link_health: '短链健康巡检',
+  cleanup_webhook_jobs: '清理 Webhook 投递队列'
 }
 
 /** 定时任务表骨架列宽，与真实列（任务自适应 / 上次运行 200px）对齐 */
@@ -133,7 +136,7 @@ async function load(silent = false) {
 
   inFlight = (async () => {
     try {
-      const [st] = await Promise.all([getMonitorStatus(), loadMail(), loadLinkHealth()])
+      const [st] = await Promise.all([getMonitorStatus(), loadMail(), loadLinkHealth(), loadWebhooks()])
       status.value = st
       initialized.value = true
     } catch (err) {
@@ -204,6 +207,31 @@ async function loadMail() {
     mail.value = await getMailStatus()
   } catch {
     // 邮件状态单独接口失败时不影响监控主数据；卡片保持上次/空状态
+  }
+}
+
+// --- Webhook 持久化投递队列 ---
+const webhookQueue = ref<WebhookQueueSummary | null>(null)
+const webhookTagType = computed(() => {
+  const w = webhookQueue.value
+  if (!w || !w.available) return 'info'
+  if (w.failed_24h > 0) return 'warning'
+  if (w.pending > 0 || w.processing > 0) return 'info'
+  return 'success'
+})
+const webhookStatusText = computed(() => {
+  const w = webhookQueue.value
+  if (!w) return '加载中'
+  if (!w.available) return '不可用'
+  if (w.failed_24h > 0) return '有失败'
+  if (w.pending > 0 || w.processing > 0) return '投递中'
+  return '运行正常'
+})
+async function loadWebhooks() {
+  try {
+    webhookQueue.value = await getWebhookQueueStatus()
+  } catch {
+    // 队列状态接口失败不影响监控主数据
   }
 }
 
@@ -778,6 +806,63 @@ onBeforeUnmount(() => {
               <span class="mono mail-recent__to">{{ r.recipient }}</span>
               <span class="mail-recent__subj">{{ r.subject }}</span>
               <span v-if="r.last_error" class="mail-recent__err">{{ r.last_error }}</span>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Webhook 持久化投递队列：待投递/投递中与 24 小时结果 -->
+      <section class="app-card app-card--content wide" data-testid="webhook-queue-card">
+        <h3 class="card-title">
+          <el-icon><Bell /></el-icon>Webhook 投递队列
+          <el-tag :type="webhookTagType" size="small" round data-testid="webhook-queue-tag">
+            {{ webhookStatusText }}
+          </el-tag>
+        </h3>
+        <el-alert
+          v-if="webhookQueue && webhookQueue.failed_24h > 0"
+          type="warning"
+          show-icon
+          :closable="false"
+          class="backup-alert"
+          data-testid="webhook-queue-alert"
+          :title="`近 24 小时有 ${webhookQueue.failed_24h} 个 Webhook 投递任务重试耗尽，可在「Webhook 推送 → 投递队列」手动重试`"
+        />
+        <dl class="kv">
+          <div>
+            <dt>待投递</dt>
+            <dd class="mono" data-testid="webhook-queue-pending">{{ webhookQueue?.pending ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>投递中</dt>
+            <dd class="mono">{{ webhookQueue?.processing ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>近 24 小时已送达</dt>
+            <dd class="mono" data-testid="webhook-queue-success">{{ webhookQueue?.success_24h ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>近 24 小时失败</dt>
+            <dd class="mono" data-testid="webhook-queue-failed">{{ webhookQueue?.failed_24h ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>最近成功投递</dt>
+            <dd class="mono">{{ webhookQueue?.last_success_at ? fmtTime(webhookQueue.last_success_at) : '无记录' }}</dd>
+          </div>
+        </dl>
+        <div v-if="webhookQueue && (webhookQueue.recent_failed?.length ?? 0) > 0" class="mail-recent">
+          <p class="backup-hint">最近失败任务（新事件先落库再由后台 worker 异步投递，重启/多实例不丢）：</p>
+          <ul class="mail-recent__list">
+            <li
+              v-for="j in webhookQueue.recent_failed.slice(0, 5)"
+              :key="j.id"
+              class="mail-recent__item mail-recent__item--fail"
+            >
+              <span class="mono mail-recent__time">{{ fmtTime(j.created_at) }}</span>
+              <span class="mail-recent__kind">#{{ j.id }} · {{ j.event }}</span>
+              <span>尝试 {{ j.attempts }}/{{ j.max_attempts }}</span>
+              <span class="mono">Webhook #{{ j.webhook_id }}</span>
+              <span class="mail-recent__subj">{{ j.last_error || '投递失败' }}</span>
             </li>
           </ul>
         </div>

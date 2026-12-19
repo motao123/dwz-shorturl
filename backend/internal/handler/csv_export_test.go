@@ -20,6 +20,8 @@ import (
 // F7：统计导出与审计导出此前各写一份引号转义，只有短链导出做了公式防护。
 // 链接标题、User-Agent 都是攻击者可控内容，导出后一打开就是公式执行。
 // 这里直接跑两个导出的 handler，断言危险单元格被前缀单引号中和。
+func (f *fakeStatsForExport) WithWorkspace(uint64) service.StatsService { return f }
+
 func TestStatsExportNeutralisesFormulaCells(t *testing.T) {
 	h := NewStatsHandler(&fakeStatsForExport{})
 	router := gin.New()

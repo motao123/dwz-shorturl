@@ -20,8 +20,13 @@ func NewStatsHandler(svc service.StatsService) *StatsHandler {
 	return &StatsHandler{svc: svc}
 }
 
+// scoped returns the tenant-scoped stats service.
+func (h *StatsHandler) scoped(c *gin.Context) service.StatsService {
+	return h.svc.WithWorkspace(workspaceID(c))
+}
+
 func (h *StatsHandler) Overview(c *gin.Context) {
-	result, err := h.svc.Overview()
+	result, err := h.scoped(c).Overview()
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get overview")
 		return
@@ -46,7 +51,7 @@ func (h *StatsHandler) Trend(c *gin.Context) {
 		}
 	}
 
-	result, err := h.svc.Trend(granularity, dateFrom, dateTo)
+	result, err := h.scoped(c).Trend(granularity, dateFrom, dateTo)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get trend")
 		return
@@ -89,7 +94,7 @@ func (h *StatsHandler) TopN(c *gin.Context) {
 	n := queryLimit(c, 10)
 	dateFrom, dateTo := queryDateRange(c)
 
-	result, err := h.svc.TopN(n, dateFrom, dateTo)
+	result, err := h.scoped(c).TopN(n, dateFrom, dateTo)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get top urls")
 		return
@@ -104,7 +109,7 @@ func (h *StatsHandler) LinkStats(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
 		return
 	}
-	result, err := h.svc.LinkStats(id)
+	result, err := h.scoped(c).LinkStats(id)
 	if err != nil {
 		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
 		return
@@ -115,7 +120,7 @@ func (h *StatsHandler) LinkStats(c *gin.Context) {
 func (h *StatsHandler) Recent(c *gin.Context) {
 	n := queryLimit(c, 20)
 
-	result, err := h.svc.Recent(n)
+	result, err := h.scoped(c).Recent(n)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get recent urls")
 		return
@@ -127,7 +132,7 @@ func (h *StatsHandler) Recent(c *gin.Context) {
 // Countries returns the global traffic-source country distribution (30 days).
 func (h *StatsHandler) Countries(c *gin.Context) {
 	limit := queryLimit(c, 12)
-	result, err := h.svc.Countries(limit)
+	result, err := h.scoped(c).Countries(limit)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get country distribution")
 		return
@@ -138,7 +143,7 @@ func (h *StatsHandler) Countries(c *gin.Context) {
 // ReferrerTypes returns the global referrer-type breakdown (30 days).
 func (h *StatsHandler) ReferrerTypes(c *gin.Context) {
 	limit := queryLimit(c, 8)
-	result, err := h.svc.ReferrerTypes(limit)
+	result, err := h.scoped(c).ReferrerTypes(limit)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get referrer types")
 		return
@@ -154,17 +159,17 @@ func (h *StatsHandler) Export(c *gin.Context) {
 	granularity := c.DefaultQuery("granularity", "day")
 	dateFrom, dateTo := queryDateRange(c)
 
-	overview, err := h.svc.Overview()
+	overview, err := h.scoped(c).Overview()
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get overview")
 		return
 	}
-	trend, err := h.svc.Trend(granularity, dateFrom, dateTo)
+	trend, err := h.scoped(c).Trend(granularity, dateFrom, dateTo)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get trend")
 		return
 	}
-	top, err := h.svc.TopN(50, dateFrom, dateTo)
+	top, err := h.scoped(c).TopN(50, dateFrom, dateTo)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get top links")
 		return

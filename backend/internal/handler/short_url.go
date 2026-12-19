@@ -29,6 +29,16 @@ func NewShortUrlHandler(svc service.ShortUrlService, rl *pkg.RateLimiter, rlCfg 
 	return &ShortUrlHandler{svc: svc, rl: rl, rlCfg: rlCfg, auditSvc: auditSvc, webhookSvc: webhookSvc}
 }
 
+// scoped returns the short-URL service scoped to the request workspace.
+func (h *ShortUrlHandler) scoped(c *gin.Context) service.ShortUrlService {
+	return h.svc.WithWorkspace(workspaceID(c))
+}
+
+// scopedPublic returns the service scoped to the workspace owning the API key.
+func (h *ShortUrlHandler) scopedPublic(c *gin.Context) service.ShortUrlService {
+	return h.svc.WithWorkspace(apiKeyWorkspace(c))
+}
+
 type CreateShortUrlRequest struct {
 	URL        string  `json:"url" binding:"required"`
 	Custom     string  `json:"custom"`
@@ -86,7 +96,7 @@ func (h *ShortUrlHandler) CheckLink(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
 		return
 	}
-	record, err := h.svc.GetByID(id)
+	record, err := h.scoped(c).GetByID(id)
 	if err != nil {
 		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
 		return
@@ -195,7 +205,7 @@ func (h *ShortUrlHandler) Create(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
 		return
 	}
-	record, err := h.svc.Create(req.URL, req.Custom, req.ExpireDays, req.DomainID, &userID, "admin", c.ClientIP(), req.Password, linkOpts)
+	record, err := h.scoped(c).Create(req.URL, req.Custom, req.ExpireDays, req.DomainID, &userID, "admin", c.ClientIP(), req.Password, linkOpts)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -206,12 +216,17 @@ func (h *ShortUrlHandler) Create(c *gin.Context) {
 	pkg.Success(c, record)
 }
 
-// dispatchCreated fires the link.created webhook event for a newly created link.
+// dispatchCreated fires the link.created webhook event for a newly created link
+// inside the link's own workspace only.
 func (h *ShortUrlHandler) dispatchCreated(record *model.ShortUrl) {
 	if h.webhookSvc == nil {
 		return
 	}
-	h.webhookSvc.Dispatch("link.created", map[string]interface{}{
+	ws := record.WorkspaceID
+	if ws == 0 {
+		ws = service.DefaultWorkspaceID
+	}
+	h.webhookSvc.Dispatch(ws, "link.created", map[string]interface{}{
 		"id":        record.ID,
 		"uid":       record.UID,
 		"long_url":  record.LongURL,
@@ -234,7 +249,7 @@ func (h *ShortUrlHandler) CreatePublic(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
 		return
 	}
-	record, err := h.svc.CreatePublicAPIForKey(c.GetUint64("api_key_id"), req.URL, req.Custom, req.ExpireDays, req.DomainID, c.ClientIP(), req.Password, linkOpts)
+	record, err := h.scopedPublic(c).CreatePublicAPIForKey(c.GetUint64("api_key_id"), req.URL, req.Custom, req.ExpireDays, req.DomainID, c.ClientIP(), req.Password, linkOpts)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -272,7 +287,7 @@ func (h *ShortUrlHandler) BatchCreatePublic(c *gin.Context) {
 		return
 	}
 
-	outcomes := h.svc.BatchCreatePublicAPIForKey(c.GetUint64("api_key_id"), req.URLs, req.DomainID, c.ClientIP())
+	outcomes := h.scopedPublic(c).BatchCreatePublicAPIForKey(c.GetUint64("api_key_id"), req.URLs, req.DomainID, c.ClientIP())
 
 	out := make([]gin.H, 0, len(outcomes))
 	errItems := make([]gin.H, 0)
@@ -332,7 +347,7 @@ func (h *ShortUrlHandler) BatchCreate(c *gin.Context) {
 		}
 	}
 
-	outcomes := h.svc.BatchCreate(req.URLs, req.DomainID, &userID, c.ClientIP())
+	outcomes := h.scoped(c).BatchCreate(req.URLs, req.DomainID, &userID, c.ClientIP())
 
 	// results 仅包含成功行，但每项带 index 明确对应输入下标；
 	// error_items 同样带 index，调用方无需依赖两个数组的下标对齐。
@@ -404,7 +419,7 @@ func (h *ShortUrlHandler) Import(c *gin.Context) {
 		}
 	}
 
-	outcomes := h.svc.BatchImport(items, req.DomainID, &userID, c.ClientIP())
+	outcomes := h.scoped(c).BatchImport(items, req.DomainID, &userID, c.ClientIP())
 	results := make([]batchResultRow, 0, len(outcomes))
 	errList := make([]string, 0)
 	errItems := make([]gin.H, 0)
@@ -471,7 +486,7 @@ func (h *ShortUrlHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	record, err := h.svc.GetByID(id)
+	record, err := h.scoped(c).GetByID(id)
 	if err != nil {
 		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
 		return
@@ -492,7 +507,7 @@ func (h *ShortUrlHandler) BatchUpdate(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "ids 不能为空")
 		return
 	}
-	updated, err := h.svc.BatchUpdate(req.IDs, req.Status, req.ExpireDays)
+	updated, err := h.scoped(c).BatchUpdate(req.IDs, req.Status, req.ExpireDays)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -519,7 +534,7 @@ func (h *ShortUrlHandler) Update(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
 		return
 	}
-	record, err := h.svc.Update(id, req.LongURL, req.Title, req.ExpireDays, req.Status, req.CategoryID, req.DomainID, req.Password, updateOpts...)
+	record, err := h.scoped(c).Update(id, req.LongURL, req.Title, req.ExpireDays, req.Status, req.CategoryID, req.DomainID, req.Password, updateOpts...)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -536,7 +551,7 @@ func (h *ShortUrlHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	if err := h.svc.Delete(id); err != nil {
+	if err := h.scoped(c).Delete(id); err != nil {
 		// A PublicSyncError means the admin-side delete succeeded but the public
 		// wjoy_log mirror did not. Report it as a partial success so the operator
 		// sees the affected UID and knows the periodic reconcile will retry,
@@ -567,7 +582,7 @@ func (h *ShortUrlHandler) BatchDelete(c *gin.Context) {
 		return
 	}
 
-	if err := h.svc.BatchDelete(req.IDs); err != nil {
+	if err := h.scoped(c).BatchDelete(req.IDs); err != nil {
 		// Local rows are already deleted; only the public wjoy_log mirror failed.
 		// Return a partial success carrying the affected UIDs so the console can
 		// report "local delete done, public sync pending" instead of a 400.
@@ -598,7 +613,7 @@ func (h *ShortUrlHandler) Restore(c *gin.Context) {
 		return
 	}
 
-	record, err := h.svc.Restore(id)
+	record, err := h.scoped(c).Restore(id)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -690,7 +705,7 @@ func (h *ShortUrlHandler) List(c *gin.Context) {
 	page, perPage := pkg.ParsePagination(c)
 	filters := parseShortUrlFilters(c)
 
-	list, total, err := h.svc.List(page, perPage, filters)
+	list, total, err := h.scoped(c).List(page, perPage, filters)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
 		return
@@ -701,7 +716,7 @@ func (h *ShortUrlHandler) List(c *gin.Context) {
 
 func (h *ShortUrlHandler) Export(c *gin.Context) {
 	// #26: 与 List 共用同一份筛选解析，导出必须等于屏幕上看到的那些行。
-	data, err := h.svc.Export(parseShortUrlFilters(c))
+	data, err := h.scoped(c).Export(parseShortUrlFilters(c))
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "export failed")
 		return
@@ -715,7 +730,7 @@ func (h *ShortUrlHandler) Export(c *gin.Context) {
 // ListPublic lists links created by the calling API key.
 func (h *ShortUrlHandler) ListPublic(c *gin.Context) {
 	page, perPage := pkg.ParsePagination(c)
-	list, total, err := h.svc.ListPublicAPI(c.GetUint64("api_key_id"), page, perPage)
+	list, total, err := h.scopedPublic(c).ListPublicAPI(c.GetUint64("api_key_id"), page, perPage)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
 		return
@@ -725,7 +740,7 @@ func (h *ShortUrlHandler) ListPublic(c *gin.Context) {
 
 // GetPublic returns one link created by the calling API key.
 func (h *ShortUrlHandler) GetPublic(c *gin.Context) {
-	record, err := h.svc.GetPublicAPI(c.GetUint64("api_key_id"), c.Param("uid"))
+	record, err := h.scopedPublic(c).GetPublicAPI(c.GetUint64("api_key_id"), c.Param("uid"))
 	if err != nil {
 		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
 		return
@@ -744,7 +759,7 @@ func (h *ShortUrlHandler) RenewPublic(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "expire_days 必须为正整数")
 		return
 	}
-	record, err := h.svc.RenewPublicAPI(c.GetUint64("api_key_id"), c.Param("uid"), req.ExpireDays)
+	record, err := h.scopedPublic(c).RenewPublicAPI(c.GetUint64("api_key_id"), c.Param("uid"), req.ExpireDays)
 	if err != nil {
 		if errors.Is(err, service.ErrPublicAPINotFound) {
 			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
@@ -762,7 +777,7 @@ func (h *ShortUrlHandler) RenewPublic(c *gin.Context) {
 
 // DeletePublic soft-deletes a link owned by the calling API key.
 func (h *ShortUrlHandler) DeletePublic(c *gin.Context) {
-	if err := h.svc.DeletePublicAPI(c.GetUint64("api_key_id"), c.Param("uid")); err != nil {
+	if err := h.scopedPublic(c).DeletePublicAPI(c.GetUint64("api_key_id"), c.Param("uid")); err != nil {
 		if errors.Is(err, service.ErrPublicAPINotFound) {
 			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
 			return

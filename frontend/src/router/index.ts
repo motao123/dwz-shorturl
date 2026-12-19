@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import NProgress from 'nprogress'
 import { useAuthStore } from '@/stores/auth'
+import { useWorkspaceStore } from '@/stores/workspace'
+import { t } from '@/i18n'
 import { hasPermission } from '@/utils/permission'
 
 NProgress.configure({ showSpinner: false, easing: 'ease', speed: 500 })
@@ -106,6 +108,12 @@ const routes: RouteRecordRaw[] = [
         name: 'Webhooks',
         component: () => import('@/views/webhooks/WebhookList.vue'),
         meta: { title: 'Webhook', icon: 'BellFilled', perm: 'webhooks.read' }
+      },
+      {
+        path: 'workspaces',
+        name: 'Workspaces',
+        component: () => import('@/views/workspaces/WorkspacesView.vue'),
+        meta: { title: '工作区', icon: 'OfficeBuilding' }
       }
     ]
   },
@@ -122,7 +130,7 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   NProgress.start()
-  document.title = to.meta.title ? `${to.meta.title as string} · 短网址管理后台` : '短网址管理后台'
+  document.title = to.meta.title ? `${t(to.meta.title as string)} · ${t('管理后台')}` : t('管理后台')
 
   const auth = useAuthStore()
 
@@ -147,6 +155,13 @@ router.beforeEach(async (to) => {
   // P1: 路由级权限校验，防止低权限用户直接改 URL 进入无权限页面
   if (to.meta.perm && !hasPermission(to.meta.perm as string)) {
     return { path: '/403' }
+  }
+
+  // 进入管理台前先确认工作区列表：记住的 id 失效时立即回退到可用工作区，
+  // 避免页面带着越权/已停用的 X-Workspace-Id 发出首批请求。
+  const workspace = useWorkspaceStore()
+  if (!workspace.loaded) {
+    await workspace.load()
   }
 
   return true

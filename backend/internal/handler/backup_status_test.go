@@ -131,7 +131,7 @@ func TestBackupCardWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(routerSrc),
-		`auth.GET("/monitor/backup", middleware.RequirePermission("monitor", "read"), h.Monitor.BackupStatus)`) {
+		`scoped.GET("/monitor/backup", middleware.RequirePermission("monitor", "read"), h.Monitor.BackupStatus)`) {
 		t.Error("router.go 缺少 monitor/backup 的权限绑定")
 	}
 	svcSrc, err := os.ReadFile(filepath.Join(root, "backend", "internal", "service", "monitor.go"))

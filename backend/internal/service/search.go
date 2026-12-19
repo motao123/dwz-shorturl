@@ -44,7 +44,7 @@ type SearchResult struct {
 
 // SearchService executes permission-aware admin search.
 type SearchService interface {
-	Search(query string, perms []string, super bool) (*SearchResult, error)
+	Search(query string, perms []string, super bool, workspaceID uint64) (*SearchResult, error)
 }
 
 type searchService struct {
@@ -85,7 +85,7 @@ func truncateRunes(v string, max int) string {
 	return string(r[:max]) + "…"
 }
 
-func (s *searchService) Search(query string, perms []string, super bool) (*SearchResult, error) {
+func (s *searchService) Search(query string, perms []string, super bool, workspaceID uint64) (*SearchResult, error) {
 	out := &SearchResult{Query: query, Groups: []SearchGroup{}}
 	if s.db == nil || len([]rune(query)) < searchMinRunes {
 		return out, nil
@@ -94,10 +94,13 @@ func (s *searchService) Search(query string, perms []string, super bool) (*Searc
 
 	if searchAllowed(perms, super, "short_urls.read") {
 		var rows []model.ShortUrl
-		if err := s.db.Model(&model.ShortUrl{}).
+		q := s.db.Model(&model.ShortUrl{}).
 			Select("id, uid, long_url, title, health_status").
-			Where("uid LIKE ? OR title LIKE ? OR long_url LIKE ?", like, like, like).
-			Order("id DESC").Limit(searchGroupLimit).Find(&rows).Error; err != nil {
+			Where("uid LIKE ? OR title LIKE ? OR long_url LIKE ?", like, like, like)
+		if workspaceID > 0 {
+			q = q.Where("workspace_id = ?", workspaceID)
+		}
+		if err := q.Order("id DESC").Limit(searchGroupLimit).Find(&rows).Error; err != nil {
 			return nil, err
 		}
 		group := SearchGroup{Key: "short_urls", Label: "短链", Items: []SearchItem{}}
@@ -151,10 +154,13 @@ func (s *searchService) Search(query string, perms []string, super bool) (*Searc
 
 	if searchAllowed(perms, super, "domains.read") {
 		var rows []model.Domain
-		if err := s.db.Model(&model.Domain{}).
+		q := s.db.Model(&model.Domain{}).
 			Select("id, domain, name, status").
-			Where("domain LIKE ? OR name LIKE ?", like, like).
-			Order("id DESC").Limit(searchGroupLimit).Find(&rows).Error; err != nil {
+			Where("domain LIKE ? OR name LIKE ?", like, like)
+		if workspaceID > 0 {
+			q = q.Where("workspace_id = ?", workspaceID)
+		}
+		if err := q.Order("id DESC").Limit(searchGroupLimit).Find(&rows).Error; err != nil {
 			return nil, err
 		}
 		group := SearchGroup{Key: "domains", Label: "域名", Items: []SearchItem{}}

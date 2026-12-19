@@ -11,8 +11,10 @@ import (
 // WebhookDeliveryFilters defines query filters for webhook delivery logs.
 type WebhookDeliveryFilters struct {
 	WebhookID *uint64
-	Event     string
-	Success   *int8
+	// WorkspaceID scopes deliveries to webhooks owned by one workspace.
+	WorkspaceID *uint64
+	Event       string
+	Success     *int8
 }
 
 // WebhookRepo manages webhook subscriptions and delivery logs.
@@ -77,6 +79,9 @@ func (r *webhookRepo) ListDeliveries(page, perPage int, filters WebhookDeliveryF
 	var total int64
 
 	query := r.db.Model(&model.WebhookDelivery{})
+	if filters.WorkspaceID != nil {
+		query = query.Where("webhook_id IN (SELECT id FROM webhooks WHERE workspace_id = ? AND deleted_at IS NULL)", *filters.WorkspaceID)
+	}
 	if filters.WebhookID != nil {
 		query = query.Where("webhook_id = ?", *filters.WebhookID)
 	}

@@ -45,7 +45,7 @@ func NewTodoService(db *gorm.DB, violationRepo repository.ViolationRepo, domainR
 func (s *todoService) Summary() (*TodoSummary, error) {
 	now := time.Now()
 	out := &TodoSummary{GeneratedAt: now}
-	items := make([]TodoItem, 0, 7)
+	items := make([]TodoItem, 0, 8)
 
 	// 1. Violations awaiting review.
 	unreviewed := int8(0)
@@ -111,6 +111,22 @@ func (s *todoService) Summary() (*TodoSummary, error) {
 		Count:       failedWebhooks,
 		Severity:    severity(failedWebhooks > 0, "warn"),
 		Link:        "/webhooks",
+	})
+
+	// 3b. Durable webhook jobs that exhausted retries in the last 24 hours.
+	var failedWebhookJobs int64
+	if s.db != nil {
+		_ = s.db.Model(&model.WebhookJob{}).
+			Where("status = ? AND finished_at >= ?", "failed", now.Add(-24*time.Hour)).
+			Count(&failedWebhookJobs).Error
+	}
+	items = append(items, TodoItem{
+		Key:         "webhook_jobs",
+		Label:       "Webhook 投递队列失败",
+		Description: "个 Webhook 投递任务重试耗尽，可在「Webhook 推送 → 投递队列」手动重试",
+		Count:       failedWebhookJobs,
+		Severity:    severity(failedWebhookJobs > 0, "warn"),
+		Link:        "/webhooks?tab=jobs",
 	})
 
 	// 4. Unverified members.

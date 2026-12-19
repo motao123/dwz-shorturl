@@ -78,14 +78,29 @@ func auditDetail(detail string) *json.RawMessage {
 }
 
 func (s *auditService) Log(userID *uint64, action, resource, resourceID, detail, ip, ua string) error {
+	return s.logWithWorkspace(DefaultWorkspaceID, userID, action, resource, resourceID, detail, ip, ua)
+}
+
+// LogWorkspace records an audit row inside a workspace. Handlers call it via
+// type assertion so test fakes implementing the smaller AuditService interface
+// keep compiling.
+func (s *auditService) LogWorkspace(workspaceID uint64, userID *uint64, action, resource, resourceID, detail, ip, ua string) error {
+	if workspaceID == 0 {
+		workspaceID = DefaultWorkspaceID
+	}
+	return s.logWithWorkspace(workspaceID, userID, action, resource, resourceID, detail, ip, ua)
+}
+
+func (s *auditService) logWithWorkspace(workspaceID uint64, userID *uint64, action, resource, resourceID, detail, ip, ua string) error {
 	log := &model.AuditLog{
-		UserID:     userID,
-		Action:     action,
-		Resource:   resource,
-		ResourceID: resourceID,
-		Detail:     auditDetail(detail),
-		IP:         ip,
-		UserAgent:  ua,
+		WorkspaceID: workspaceID,
+		UserID:      userID,
+		Action:      action,
+		Resource:    resource,
+		ResourceID:  resourceID,
+		Detail:      auditDetail(detail),
+		IP:          ip,
+		UserAgent:   ua,
 	}
 	err := s.repo.Create(log)
 	if err != nil && s.logger != nil {

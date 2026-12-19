@@ -111,6 +111,11 @@ func RequireApiKey(apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimite
 		}
 
 		c.Set("api_key_id", record.ID)
+		ws := record.WorkspaceID
+		if ws == 0 {
+			ws = 1
+		}
+		c.Set("api_key_workspace", ws)
 		c.Set("api_key_permissions", ParseApiKeyPermissions(record.Permissions))
 		_ = apiKeyRepo.UpdateLastUsed(record.ID)
 		c.Next()

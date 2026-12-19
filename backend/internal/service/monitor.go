@@ -265,6 +265,7 @@ func (s *monitorService) Status() (*MonitorStatus, error) {
 				ConsecutiveFailures: failures,
 			},
 			{Name: "check_link_health", LastRun: s.cron.LastRun("check_link_health")},
+			{Name: "cleanup_webhook_jobs", LastRun: s.cron.LastRun("cleanup_webhook_jobs")},
 		}
 	}
 

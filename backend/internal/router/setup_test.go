@@ -42,6 +42,7 @@ func newWiredEngine(t *testing.T) *gin.Engine {
 		Todo:           &handler.TodoHandler{},
 		Search:         &handler.SearchHandler{},
 		Notification:   &handler.NotificationHandler{},
+		Workspace:      &handler.WorkspaceHandler{},
 	}
 	Setup(engine, handlers,
 		func(uint64) ([]string, error) { return nil, nil },
@@ -50,6 +51,7 @@ func newWiredEngine(t *testing.T) *gin.Engine {
 		repository.NewApiKeyRepo(nil),
 		nil,
 		repository.NewMemberRepo(nil),
+		nil,
 		nil,
 	)
 	return engine
@@ -100,6 +102,17 @@ func TestSetupRegistersSecuritySensitiveRoutes(t *testing.T) {
 		"GET /admin/api/search",
 		"GET /admin/api/notifications",
 		"GET /admin/api/monitor/link-health",
+		"GET /admin/api/monitor/webhooks",
+		"GET /admin/api/webhooks/jobs",
+		"POST /admin/api/webhooks/jobs/:id/retry",
+		"GET /admin/api/workspaces",
+		"POST /admin/api/workspaces",
+		"PUT /admin/api/workspaces/:id",
+		"DELETE /admin/api/workspaces/:id",
+		"GET /admin/api/workspaces/:id/members",
+		"POST /admin/api/workspaces/:id/members",
+		"PUT /admin/api/workspaces/:id/members/:uid",
+		"DELETE /admin/api/workspaces/:id/members/:uid",
 		"POST /public/api/v1/short-urls",
 		"POST /public/api/v1/short-urls/batch",
 		"GET /public/api/v1/short-urls",

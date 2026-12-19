@@ -89,7 +89,7 @@ func (h *ShortUrlHandler) ExportQRCodes(c *gin.Context) {
 		}
 	}
 
-	payload, err := h.svc.ExportQRCodes(ids, style)
+	payload, err := h.scoped(c).ExportQRCodes(ids, style)
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrNoQRTarget):

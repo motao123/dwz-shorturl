@@ -30,10 +30,33 @@ type DomainService interface {
 	BuildShortURL(uid string, domainID *uint64) string
 	IncrementLinkCount(id uint64) error
 	DecrementLinkCount(id uint64) error
+	// WithWorkspace returns a tenant-scoped view of the service.
+	WithWorkspace(workspaceID uint64) DomainService
 }
 
 type domainService struct {
-	repo repository.DomainRepo
+	repo        repository.DomainRepo
+	workspaceID uint64
+}
+
+func (s *domainService) WithWorkspace(workspaceID uint64) DomainService {
+	cp := *s
+	cp.workspaceID = workspaceID
+	return &cp
+}
+
+func (s *domainService) effectiveWorkspace() uint64 {
+	if s.workspaceID > 0 {
+		return s.workspaceID
+	}
+	return DefaultWorkspaceID
+}
+
+func (s *domainService) inWorkspace(d *model.Domain) bool {
+	if d == nil {
+		return false
+	}
+	return s.workspaceID == 0 || d.WorkspaceID == s.workspaceID
 }
 
 func NewDomainService(repo repository.DomainRepo) DomainService {
@@ -41,12 +64,22 @@ func NewDomainService(repo repository.DomainRepo) DomainService {
 }
 
 func (s *domainService) List(status *int8) ([]model.Domain, error) {
-	return s.repo.List(status)
+	list, err := s.repo.List(status)
+	if err != nil || s.workspaceID == 0 {
+		return list, err
+	}
+	out := make([]model.Domain, 0, len(list))
+	for _, d := range list {
+		if d.WorkspaceID == s.workspaceID {
+			out = append(out, d)
+		}
+	}
+	return out, nil
 }
 
 func (s *domainService) GetByID(id uint64) (*model.Domain, error) {
 	d, err := s.repo.FindByID(id)
-	if err != nil {
+	if err != nil || !s.inWorkspace(d) {
 		return nil, ErrDomainNotFound
 	}
 	return d, nil
@@ -77,15 +110,16 @@ func (s *domainService) Create(domain, scheme, name, project string, priority in
 	}
 
 	d := &model.Domain{
-		Domain:    domain,
-		Scheme:    scheme,
-		Name:      name,
-		Project:   project,
-		Status:    1,
-		Priority:  priority,
-		DNSStatus: "pending",
-		SSLStatus: "pending",
-		LinkCount: 0,
+		WorkspaceID: s.effectiveWorkspace(),
+		Domain:      domain,
+		Scheme:      scheme,
+		Name:        name,
+		Project:     project,
+		Status:      1,
+		Priority:    priority,
+		DNSStatus:   "pending",
+		SSLStatus:   "pending",
+		LinkCount:   0,
 	}
 
 	if err := s.repo.Create(d); err != nil {
@@ -102,7 +136,7 @@ func (s *domainService) Create(domain, scheme, name, project string, priority in
 
 func (s *domainService) Update(id uint64, domain, scheme, name, project string, status *int8, priority *int) (*model.Domain, error) {
 	d, err := s.repo.FindByID(id)
-	if err != nil {
+	if err != nil || !s.inWorkspace(d) {
 		return nil, ErrDomainNotFound
 	}
 
@@ -147,7 +181,8 @@ func (s *domainService) Update(id uint64, domain, scheme, name, project string, 
 }
 
 func (s *domainService) Delete(id uint64) error {
-	if _, err := s.repo.FindByID(id); err != nil {
+	d, err := s.repo.FindByID(id)
+	if err != nil || !s.inWorkspace(d) {
 		return ErrDomainNotFound
 	}
 	return s.repo.SoftDelete(id)
@@ -156,7 +191,7 @@ func (s *domainService) Delete(id uint64) error {
 // CheckDomain performs a live DNS and SSL handshake check and persists the results.
 func (s *domainService) CheckDomain(id uint64) error {
 	d, err := s.repo.FindByID(id)
-	if err != nil {
+	if err != nil || !s.inWorkspace(d) {
 		return ErrDomainNotFound
 	}
 

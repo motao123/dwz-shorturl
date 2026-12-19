@@ -36,16 +36,26 @@ const service: AxiosInstance = axios.create({
   withCredentials: true
 })
 
-// 已通过二次验证时，后续敏感请求自动带上短期凭据（仅内存，刷新/退出即失效）。
+function setRequestHeader(config: InternalAxiosRequestConfig, name: string, value: string) {
+  const headers = config.headers as unknown as { set?: (k: string, v: string) => void }
+  if (typeof headers?.set === 'function') {
+    headers.set(name, value)
+  } else {
+    config.headers = { ...(config.headers as Record<string, string>), [name]: value } as never
+  }
+}
+
+// 每个管理端请求都带上：
+//   - X-Admin-Step-Up：已通过二次验证时的短期凭据（仅内存，刷新/退出即失效）
+//   - X-Workspace-Id：当前选择的工作区（localStorage，由工作区切换器维护）
 service.interceptors.request.use((config) => {
   const token = getStepUpToken()
-  if (token) {
-    const headers = config.headers as unknown as { set?: (k: string, v: string) => void }
-    if (typeof headers?.set === 'function') {
-      headers.set('X-Admin-Step-Up', token)
-    } else {
-      config.headers = { ...(config.headers as Record<string, string>), 'X-Admin-Step-Up': token } as never
-    }
+  if (token) setRequestHeader(config, 'X-Admin-Step-Up', token)
+  try {
+    const wid = localStorage.getItem('dwz_workspace_id')
+    if (wid && Number(wid) > 0) setRequestHeader(config, 'X-Workspace-Id', wid)
+  } catch {
+    /* localStorage 不可用时后端回落到默认工作区 */
   }
   return config
 })

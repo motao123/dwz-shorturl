@@ -56,6 +56,8 @@ var groupPrefix = map[string]string{
 	"member":     "/member/api",
 	"admin":      "/admin/api",
 	"auth":       "/admin/api",
+	"scoped":     "/admin/api",
+	"workspaces": "/admin/api/workspaces",
 	"shortUrls":  "/admin/api/short-urls",
 	"domains":    "/admin/api/domains",
 	"stats":      "/admin/api/stats",

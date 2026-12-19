@@ -22,6 +22,18 @@ type UserHandler struct {
 	// stepUpRequired reports the high-risk step-up policy. While on, unbinding
 	// TOTP would leave the account unable to pass re-verification.
 	stepUpRequired func() bool
+	// workspaces adds newly created administrators to the creator's workspace.
+	workspaces interface {
+		EnsureMember(workspaceID, userID uint64, role string) error
+	}
+}
+
+// WithWorkspaceMembership wires workspace auto-membership for new users.
+func (h *UserHandler) WithWorkspaceMembership(w interface {
+	EnsureMember(workspaceID, userID uint64, role string) error
+}) *UserHandler {
+	h.workspaces = w
+	return h
 }
 
 func NewUserHandler(svc service.UserService, auditSvc service.AuditService) *UserHandler {
@@ -107,6 +119,10 @@ func (h *UserHandler) Create(c *gin.Context) {
 		}
 	}
 
+	// 新管理员默认加入创建者当前工作区（作为普通成员，后续可由工作区所有者调整）。
+	if h.workspaces != nil {
+		_ = h.workspaces.EnsureMember(workspaceID(c), user.ID, service.WorkspaceRoleMember)
+	}
 	auditLog(c, h.auditSvc, "user", "user_create", user.ID, `{"username":`+strconv.Quote(user.Username)+`}`)
 	pkg.Success(c, user)
 }

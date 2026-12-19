@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -148,6 +149,8 @@ func main() {
 	violationRepo := repository.NewViolationRepo(publicDB)
 	wjoyLogRepo := repository.NewWjoyLogRepo(publicDB)
 	webhookRepo := repository.NewWebhookRepo(db)
+	webhookQueueRepo := repository.NewWebhookQueueRepo(db)
+	workspaceRepo := repository.NewWorkspaceRepo(db)
 
 	// Runtime governance switches (#4): one resolver, consulted by the create path,
 	// and invalidated whenever the admin UI saves a config so a toggle takes effect
@@ -190,13 +193,18 @@ func main() {
 	backupReader := service.NewBackupStatusReader(
 		cfg.Backup.Dir, cfg.Backup.DrillStatusFile, cfg.Backup.MaxAgeHours, cfg.Backup.DrillMaxAgeDays)
 	monitorSvc := service.NewMonitorService(db, rdb, clickQueue, cronSvc, zapLogger).WithBackupReader(backupReader)
-	webhookSvc := service.NewWebhookService(webhookRepo, zapLogger)
+	webhookSvc := service.NewWebhookService(webhookRepo, zapLogger).WithQueue(webhookQueueRepo)
+	webhookSvc.Start()
+	workspaceSvc := service.NewWorkspaceService(workspaceRepo, userRepo)
 	memberApiSvc := service.NewMemberApiService(shortUrlRepo, wjoyLogRepo, memberRepo, db, emailSvc, shortUrlSvc)
 	todoSvc := service.NewTodoService(db, violationRepo, domainRepo, memberRepo)
 
-	// Dispatch link.clicked webhooks when clicks are recorded.
-	clickQueue.SetOnClick(func(uid string) {
-		webhookSvc.Dispatch("link.clicked", map[string]interface{}{
+	// Dispatch link.clicked webhooks when clicks are recorded (workspace-scoped).
+	clickQueue.SetOnClick(func(uid string, workspaceID uint64) {
+		if workspaceID == 0 {
+			workspaceID = service.DefaultWorkspaceID
+		}
+		webhookSvc.Dispatch(workspaceID, "link.clicked", map[string]interface{}{
 			"uid":       uid,
 			"short_url": service.PublicShortURL(uid),
 		})
@@ -229,7 +237,7 @@ func main() {
 		if st.AlertLevel == "ok" {
 			event = "system.partition_ok"
 		}
-		webhookSvc.Dispatch(event, payload)
+		webhookSvc.Dispatch(0, event, payload)
 	})
 
 	// Rate limiter (Redis-backed, shared across handlers)
@@ -255,7 +263,8 @@ func main() {
 		User: handler.NewUserHandler(userSvc, auditSvc).
 			WithTwoFactorPolicy(func() bool { return runtimeCfg.AdminRequire2FA() }).
 			WithStepUpPolicy(func() bool { return runtimeCfg.AdminStepUp() }).
-			WithSessions(adminSessions),
+			WithSessions(adminSessions).
+			WithWorkspaceMembership(workspaceSvc),
 		Role:      handler.NewRoleHandler(roleSvc, auditSvc),
 		Stats:     handler.NewStatsHandler(statsSvc),
 		Config:    handler.NewConfigHandler(configSvc, auditSvc).WithMail(emailSvc).WithLimiter(rateLimiter).WithTotpChecker(userSvc.TotpStatus),
@@ -265,16 +274,17 @@ func main() {
 		Domain:    handler.NewDomainHandler(domainSvc, auditSvc),
 		Member:    handler.NewMemberHandler(memberSvc, auditSvc),
 		Violation: handler.NewViolationHandler(violationSvc, auditSvc).WithLimiter(rateLimiter),
-		Monitor:   handler.NewMonitorHandler(monitorSvc, auditSvc).WithMail(emailSvc),
+		Monitor:   handler.NewMonitorHandler(monitorSvc, auditSvc).WithMail(emailSvc).WithWebhooks(webhookSvc),
 		Webhook:   handler.NewWebhookHandler(webhookSvc, auditSvc),
 		MemberApi: handler.NewMemberApiHandler(memberApiSvc),
 		MemberSecurity: handler.NewMemberSecurityHandler(
 			service.NewMemberSecurityService(memberRepo), auditSvc),
 		Metrics: handler.NewMetricsHandler(db, publicDB, rdb, cfg.Redis.Addr != "", clickQueue).
-			WithMail(emailSvc).WithBackups(backupReader),
+			WithMail(emailSvc).WithWebhooks(webhookSvc).WithBackups(backupReader),
 		Todo:         handler.NewTodoHandler(todoSvc),
 		Search:       handler.NewSearchHandler(service.NewSearchService(db)),
 		Notification: handler.NewNotificationHandler(todoSvc),
+		Workspace:    handler.NewWorkspaceHandler(workspaceSvc, auditSvc),
 	}
 
 	// Permission loader function for RBAC middleware
@@ -294,8 +304,21 @@ func main() {
 		zapLogger.Fatal("invalid trusted_proxies configuration", zap.Error(err))
 	}
 
+	// 工作区解析器：把 service 层的 ResolveWorkspace 适配为中间件签名。
+	workspaceResolver := func(userID uint64, super bool, requestedID uint64) (uint64, string, bool, error) {
+		ws, role, allowed, err := workspaceSvc.ResolveWorkspace(userID, super, requestedID)
+		// "No workspace joined yet" is a permission outcome (403), not a server error.
+		if errors.Is(err, service.ErrWorkspaceNoAccess) {
+			return 0, "", false, nil
+		}
+		if err != nil || !allowed || ws == nil {
+			return 0, "", allowed, err
+		}
+		return ws.ID, role, true, nil
+	}
+
 	// Register routes
-	router.Setup(engine, handlers, permFunc, zapLogger, cfg, apiKeyRepo, rateLimiter, memberRepo, runtimeCfg)
+	router.Setup(engine, handlers, permFunc, zapLogger, cfg, apiKeyRepo, rateLimiter, memberRepo, runtimeCfg, workspaceResolver)
 
 	// Create HTTP server
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
@@ -349,6 +372,10 @@ func main() {
 	zapLogger.Info("flushing click queue...")
 	clickQueue.Stop()
 	zapLogger.Info("click queue stopped")
+
+	// 2b. Stop webhook queue workers (in-flight jobs finish within lease)
+	webhookSvc.Stop()
+	zapLogger.Info("webhook workers stopped")
 
 	// 3. Close Redis
 	if err := rdb.Close(); err != nil {

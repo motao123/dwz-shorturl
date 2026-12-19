@@ -51,11 +51,31 @@ type StatsService interface {
 	Countries(limit int) ([]TrendPoint, error)
 	// ReferrerTypes returns the global referrer-type breakdown.
 	ReferrerTypes(limit int) ([]TrendPoint, error)
+	// WithWorkspace returns a tenant-scoped view of the stats service.
+	WithWorkspace(workspaceID uint64) StatsService
 }
 
 type statsService struct {
 	shortUrlRepo repository.ShortUrlRepo
 	db           *gorm.DB
+	workspaceID  uint64
+}
+
+// WithWorkspace returns a shallow copy scoped to one workspace.
+func (s *statsService) WithWorkspace(workspaceID uint64) StatsService {
+	cp := *s
+	cp.workspaceID = workspaceID
+	return &cp
+}
+
+// workspaceClickLogs returns the click_logs base query restricted to the
+// workspace's links when the service is scoped.
+func (s *statsService) workspaceClickLogs() *gorm.DB {
+	q := s.db.Model(&model.ClickLog{})
+	if s.workspaceID > 0 {
+		q = q.Where("short_url_id IN (?)", s.db.Model(&model.ShortUrl{}).Select("id").Where("workspace_id = ?", s.workspaceID))
+	}
+	return q
 }
 
 func NewStatsService(shortUrlRepo repository.ShortUrlRepo, db *gorm.DB) StatsService {
@@ -63,6 +83,9 @@ func NewStatsService(shortUrlRepo repository.ShortUrlRepo, db *gorm.DB) StatsSer
 }
 
 func (s *statsService) Overview() (*OverviewResult, error) {
+	if s.workspaceID > 0 {
+		return s.scopedOverview()
+	}
 	totalUrls, err := s.shortUrlRepo.Count()
 	if err != nil {
 		return nil, err
@@ -111,6 +134,42 @@ func (s *statsService) Overview() (*OverviewResult, error) {
 	}, nil
 }
 
+// scopedOverview aggregates only the current workspace's links and clicks.
+func (s *statsService) scopedOverview() (*OverviewResult, error) {
+	ws := s.workspaceID
+	var totalUrls, todayNew, totalClicks, todayClicks, activeCount int64
+	if err := s.db.Model(&model.ShortUrl{}).Where("workspace_id = ?", ws).Count(&totalUrls).Error; err != nil {
+		return nil, err
+	}
+	today := time.Now().Format("2006-01-02")
+	if err := s.db.Model(&model.ShortUrl{}).
+		Where("workspace_id = ? AND DATE(created_at) = ?", ws, today).
+		Count(&todayNew).Error; err != nil {
+		return nil, err
+	}
+	if err := s.db.Model(&model.ShortUrl{}).Where("workspace_id = ?", ws).
+		Select("COALESCE(SUM(clicks), 0)").Scan(&totalClicks).Error; err != nil {
+		return nil, err
+	}
+	if err := s.workspaceClickLogs().Where("DATE(created_at) = ?", today).Count(&todayClicks).Error; err != nil {
+		return nil, err
+	}
+	if err := s.db.Model(&model.ShortUrl{}).Where("workspace_id = ? AND clicks > 0", ws).Count(&activeCount).Error; err != nil {
+		return nil, err
+	}
+	var activeRate float64
+	if totalUrls > 0 {
+		activeRate = float64(activeCount) / float64(totalUrls) * 100
+	}
+	return &OverviewResult{
+		TotalUrls:   totalUrls,
+		TotalClicks: totalClicks,
+		TodayNew:    todayNew,
+		TodayClicks: todayClicks,
+		ActiveRate:  activeRate,
+	}, nil
+}
+
 func (s *statsService) Trend(granularity string, dateFrom, dateTo *time.Time) ([]TrendPoint, error) {
 	results := make([]TrendPoint, 0)
 
@@ -130,7 +189,7 @@ func (s *statsService) Trend(granularity string, dateFrom, dateTo *time.Time) ([
 	}
 	var rows []row
 
-	clickQuery := s.db.Model(&model.ClickLog{})
+	clickQuery := s.workspaceClickLogs()
 	if dateFrom != nil {
 		clickQuery = clickQuery.Where("created_at >= ?", *dateFrom)
 	}
@@ -154,6 +213,9 @@ func (s *statsService) Trend(granularity string, dateFrom, dateTo *time.Time) ([
 	var bucketRows []bucketRow
 
 	newQuery := s.db.Model(&model.ShortUrl{})
+	if s.workspaceID > 0 {
+		newQuery = newQuery.Where("workspace_id = ?", s.workspaceID)
+	}
 	if dateFrom != nil {
 		newQuery = newQuery.Where("created_at >= ?", *dateFrom)
 	}
@@ -204,6 +266,14 @@ func (s *statsService) TopN(n int, dateFrom, dateTo *time.Time) ([]model.ShortUr
 	if n <= 0 || n > 100 {
 		n = 10
 	}
+	if s.workspaceID > 0 {
+		urls, err := s.scopedTopN(n, dateFrom, dateTo)
+		if err != nil {
+			return nil, err
+		}
+		s.fillAddresses(urls)
+		return urls, nil
+	}
 	urls, err := s.shortUrlRepo.FindTopN(n, dateFrom, dateTo)
 	if err != nil {
 		return nil, err
@@ -212,9 +282,42 @@ func (s *statsService) TopN(n int, dateFrom, dateTo *time.Time) ([]model.ShortUr
 	return urls, nil
 }
 
+func (s *statsService) scopedTopN(n int, dateFrom, dateTo *time.Time) ([]model.ShortUrl, error) {
+	var urls []model.ShortUrl
+	ws := s.workspaceID
+	if dateFrom != nil || dateTo != nil {
+		logQuery := s.db.Model(&model.ClickLog{}).Select("short_url_id, COUNT(*) AS clicks")
+		if dateFrom != nil {
+			logQuery = logQuery.Where("created_at >= ?", *dateFrom)
+		}
+		if dateTo != nil {
+			logQuery = logQuery.Where("created_at <= ?", *dateTo)
+		}
+		logQuery = logQuery.Group("short_url_id")
+		err := s.db.Model(&model.ShortUrl{}).
+			Joins("JOIN (?) AS lc ON lc.short_url_id = short_urls.id", logQuery).
+			Where("short_urls.workspace_id = ?", ws).
+			Select("short_urls.*, lc.clicks AS clicks").
+			Order("lc.clicks DESC").Limit(n).Find(&urls).Error
+		return urls, err
+	}
+	err := s.db.Model(&model.ShortUrl{}).Where("workspace_id = ?", ws).
+		Order("clicks DESC").Limit(n).Find(&urls).Error
+	return urls, err
+}
+
 func (s *statsService) Recent(n int) ([]model.ShortUrl, error) {
 	if n <= 0 || n > 100 {
 		n = 20
+	}
+	if s.workspaceID > 0 {
+		var urls []model.ShortUrl
+		if err := s.db.Model(&model.ShortUrl{}).Where("workspace_id = ?", s.workspaceID).
+			Order("created_at DESC").Limit(n).Find(&urls).Error; err != nil {
+			return nil, err
+		}
+		s.fillAddresses(urls)
+		return urls, nil
 	}
 	urls, err := s.shortUrlRepo.FindRecent(n)
 	if err != nil {
@@ -242,6 +345,9 @@ func (s *statsService) LinkStats(shortURLID uint64) (*LinkStatsResult, error) {
 	record, err := s.shortUrlRepo.FindByID(shortURLID)
 	if err != nil {
 		return nil, err
+	}
+	if s.workspaceID > 0 && record.WorkspaceID != s.workspaceID {
+		return nil, gorm.ErrRecordNotFound
 	}
 	res := &LinkStatsResult{UID: record.UID}
 
@@ -354,7 +460,7 @@ func (s *statsService) Countries(limit int) ([]TrendPoint, error) {
 		Clicks  int64
 	}
 	var rows []row
-	if err := s.db.Model(&model.ClickLog{}).
+	if err := s.workspaceClickLogs().
 		Select("country, COUNT(*) as clicks").
 		Where("created_at >= ? AND country <> ''", since).
 		Group("country").
@@ -377,7 +483,7 @@ func (s *statsService) ReferrerTypes(limit int) ([]TrendPoint, error) {
 	}
 	since := time.Now().AddDate(0, 0, -30)
 	var refs []string
-	if err := s.db.Model(&model.ClickLog{}).
+	if err := s.workspaceClickLogs().
 		Where("created_at >= ?", since).
 		Limit(50000).
 		Pluck("referer", &refs).Error; err != nil {

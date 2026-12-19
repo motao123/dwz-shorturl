@@ -151,7 +151,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html; machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.11.0"
+    "version": "1.12.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -215,6 +215,9 @@
                                 "type": "integer"
                               },
                               "user_id": {
+                                "type": "integer"
+                              },
+                              "workspace_id": {
                                 "type": "integer"
                               }
                             },
@@ -376,6 +379,9 @@
                           "type": "integer"
                         },
                         "user_id": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -576,6 +582,9 @@
                         },
                         "user_id": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -700,6 +709,9 @@
                         },
                         "user_id": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -823,6 +835,9 @@
                           "type": "integer"
                         },
                         "user_id": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -978,6 +993,9 @@
                               "user_id": {
                                 "nullable": true,
                                 "type": "integer"
+                              },
+                              "workspace_id": {
+                                "type": "integer"
                               }
                             },
                             "type": "object"
@@ -1092,6 +1110,9 @@
                         },
                         "user_id": {
                           "nullable": true,
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -1228,6 +1249,9 @@
                         "user_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -1338,6 +1362,9 @@
                         },
                         "user_id": {
                           "nullable": true,
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -2706,6 +2733,9 @@
                               "updated_at": {
                                 "format": "date-time",
                                 "type": "string"
+                              },
+                              "workspace_id": {
+                                "type": "integer"
                               }
                             },
                             "type": "object"
@@ -2870,6 +2900,9 @@
                         "updated_at": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -2991,6 +3024,9 @@
                         "updated_at": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -3117,6 +3153,9 @@
                         "updated_at": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -3305,6 +3344,9 @@
                         "updated_at": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -3478,6 +3520,9 @@
                         "updated_at": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -3609,6 +3654,9 @@
                         "updated_at": {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -4761,26 +4809,6 @@
             },
             "description": "成功（统一信封 code / msg / data）"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -4793,9 +4821,7 @@
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "GET /admin/api/monitor",
         "tags": [
@@ -4890,26 +4916,6 @@
             },
             "description": "成功（统一信封 code / msg / data）"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -4922,9 +4928,7 @@
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "GET /admin/api/monitor/backup",
         "tags": [
@@ -5025,32 +5029,10 @@
               }
             },
             "description": "请求非法或参数校验失败（code 40000 / 42200）"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "POST /admin/api/monitor/ensure-partitions",
         "tags": [
@@ -5115,26 +5097,6 @@
             },
             "description": "成功（统一信封 code / msg / data）"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5147,9 +5109,7 @@
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "GET /admin/api/monitor/link-health",
         "tags": [
@@ -5214,26 +5174,6 @@
             },
             "description": "成功（统一信封 code / msg / data）"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5256,9 +5196,7 @@
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "GET /admin/api/monitor/mail",
         "tags": [
@@ -5398,26 +5336,6 @@
             },
             "description": "成功（统一信封 code / msg / data）"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5430,9 +5348,7 @@
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "GET /admin/api/monitor/partitions",
         "tags": [
@@ -5534,32 +5450,10 @@
               }
             },
             "description": "请求非法或参数校验失败（code 40000 / 42200）"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "POST /admin/api/monitor/run-task",
         "tags": [
@@ -5613,32 +5507,10 @@
               }
             },
             "description": "成功（统一信封 code / msg / data）"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "GET /admin/api/monitor/update-check",
         "tags": [
@@ -5646,32 +5518,98 @@
         ]
       }
     },
+    "/admin/api/monitor/webhooks": {
+      "get": {
+        "description": "需要权限点 `monitor.read`。",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "events": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "description": "名称",
+                          "type": "string"
+                        },
+                        "secret_rotated_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url": {
+                          "description": "目标长网址（http/https）",
+                          "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "依赖不可用（DB / Redis）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /admin/api/monitor/webhooks",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/admin/api/notifications": {
       "get": {
-        "description": "需要管理员会话（Cookie dwz_admin_token 或 Bearer access_token）。",
+        "description": "公开端点，无需鉴权。",
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
           },
           "500": {
             "content": {
@@ -5695,9 +5633,7 @@
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "GET /admin/api/notifications",
         "tags": [
@@ -5748,26 +5684,6 @@
             },
             "description": "成功（统一信封 code / msg / data）"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -5780,9 +5696,7 @@
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "GET /admin/api/permissions",
         "tags": [
@@ -6491,7 +6405,7 @@
     },
     "/admin/api/search": {
       "get": {
-        "description": "需要管理员会话（Cookie dwz_admin_token 或 Bearer access_token）。",
+        "description": "公开端点，无需鉴权。",
         "parameters": [
           {
             "name": "q",
@@ -6538,26 +6452,6 @@
             },
             "description": "成功（统一信封 code / msg / data）"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -6580,9 +6474,7 @@
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "GET /admin/api/search",
         "tags": [
@@ -6835,6 +6727,9 @@
                               },
                               "visit_count": {
                                 "type": "integer"
+                              },
+                              "workspace_id": {
+                                "type": "integer"
                               }
                             },
                             "type": "object"
@@ -7079,6 +6974,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -7314,6 +7212,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -7544,6 +7445,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -7763,6 +7667,9 @@
                           "type": "string"
                         },
                         "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -8046,6 +7953,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -8263,6 +8173,9 @@
                           "type": "string"
                         },
                         "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -8514,6 +8427,9 @@
                           "type": "string"
                         },
                         "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -8799,6 +8715,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -9058,6 +8977,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -9254,6 +9176,9 @@
                           "type": "string"
                         },
                         "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -9461,6 +9386,9 @@
                           "type": "string"
                         },
                         "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -10032,6 +9960,9 @@
                           },
                           "visit_count": {
                             "type": "integer"
+                          },
+                          "workspace_id": {
+                            "type": "integer"
                           }
                         },
                         "type": "object"
@@ -10325,6 +10256,9 @@
                           },
                           "visit_count": {
                             "type": "integer"
+                          },
+                          "workspace_id": {
+                            "type": "integer"
                           }
                         },
                         "type": "object"
@@ -10548,26 +10482,6 @@
             },
             "description": "成功（统一信封 code / msg / data）"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "未认证：缺少或无效的凭证（code 40100）"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -10580,9 +10494,7 @@
           }
         },
         "security": [
-          {
-            "adminCookie": []
-          }
+          {}
         ],
         "summary": "GET /admin/api/todo",
         "tags": [
@@ -13582,6 +13494,9 @@
                               "url": {
                                 "description": "目标长网址（http/https）",
                                 "type": "string"
+                              },
+                              "workspace_id": {
+                                "type": "integer"
                               }
                             },
                             "type": "object"
@@ -13738,6 +13653,9 @@
                         "url": {
                           "description": "目标长网址（http/https）",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -13882,6 +13800,9 @@
                         "url": {
                           "description": "目标长网址（http/https）",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -13997,6 +13918,9 @@
                         "url": {
                           "description": "目标长网址（http/https）",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -14068,6 +13992,292 @@
           }
         ],
         "summary": "POST /admin/api/webhooks/deliveries/{id}/retry",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/admin/api/webhooks/jobs": {
+      "get": {
+        "description": "需要权限点 `webhooks.read`。",
+        "parameters": [
+          {
+            "name": "event",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "页码，从 1 开始（默认 1）",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "每页条数（默认 20，上限 100）",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "状态过滤（语义随资源而定）",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "webhook_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "events": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "description": "名称",
+                          "type": "string"
+                        },
+                        "secret_rotated_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url": {
+                          "description": "目标长网址（http/https）",
+                          "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/webhooks/jobs",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/admin/api/webhooks/jobs/{id}/retry": {
+      "post": {
+        "description": "需要权限点 `webhooks.update`。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "events": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "description": "名称",
+                          "type": "string"
+                        },
+                        "secret_rotated_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url": {
+                          "description": "目标长网址（http/https）",
+                          "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "POST /admin/api/webhooks/jobs/{id}/retry",
         "tags": [
           "webhooks"
         ]
@@ -14201,6 +14411,9 @@
                         "url": {
                           "description": "目标长网址（http/https）",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -14336,6 +14549,9 @@
                         "url": {
                           "description": "目标长网址（http/https）",
                           "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -14409,6 +14625,573 @@
         "summary": "POST /admin/api/webhooks/{id}/rotate-secret",
         "tags": [
           "webhooks"
+        ]
+      }
+    },
+    "/admin/api/workspaces": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "list": {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "分页列表"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /admin/api/workspaces",
+        "tags": [
+          "workspaces"
+        ]
+      },
+      "post": {
+        "description": "公开端点，无需鉴权。 请求体：workspaceRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "description": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "名称",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "POST /admin/api/workspaces",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
+    "/admin/api/workspaces/{id}": {
+      "delete": {
+        "description": "公开端点，无需鉴权。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "DELETE /admin/api/workspaces/{id}",
+        "tags": [
+          "workspaces"
+        ]
+      },
+      "put": {
+        "description": "公开端点，无需鉴权。 请求体：workspaceRequest。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "description": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "名称",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "PUT /admin/api/workspaces/{id}",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
+    "/admin/api/workspaces/{id}/members": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "email": {
+                          "description": "邮箱地址",
+                          "type": "string"
+                        },
+                        "email_verified": {
+                          "type": "integer"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "last_login_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_login_ip": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "token_version": {
+                          "type": "integer"
+                        },
+                        "totp_enabled": {
+                          "type": "integer"
+                        },
+                        "totp_enabled_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "username": {
+                          "description": "用户名",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /admin/api/workspaces/{id}/members",
+        "tags": [
+          "workspaces"
+        ]
+      },
+      "post": {
+        "description": "公开端点，无需鉴权。 请求体：workspaceMemberRequest。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "login": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "email": {
+                          "description": "邮箱地址",
+                          "type": "string"
+                        },
+                        "email_verified": {
+                          "type": "integer"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "last_login_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_login_ip": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "token_version": {
+                          "type": "integer"
+                        },
+                        "totp_enabled": {
+                          "type": "integer"
+                        },
+                        "totp_enabled_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "username": {
+                          "description": "用户名",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "POST /admin/api/workspaces/{id}/members",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
+    "/admin/api/workspaces/{id}/members/{uid}": {
+      "delete": {
+        "description": "公开端点，无需鉴权。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "DELETE /admin/api/workspaces/{id}/members/{uid}",
+        "tags": [
+          "workspaces"
+        ]
+      },
+      "put": {
+        "description": "公开端点，无需鉴权。 请求体：workspaceMemberRoleRequest。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "role": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "email": {
+                          "description": "邮箱地址",
+                          "type": "string"
+                        },
+                        "email_verified": {
+                          "type": "integer"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "last_login_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_login_ip": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "token_version": {
+                          "type": "integer"
+                        },
+                        "totp_enabled": {
+                          "type": "integer"
+                        },
+                        "totp_enabled_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "username": {
+                          "description": "用户名",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "PUT /admin/api/workspaces/{id}/members/{uid}",
+        "tags": [
+          "workspaces"
         ]
       }
     },
@@ -17956,6 +18739,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -18197,6 +18983,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -18422,6 +19211,9 @@
                           "type": "string"
                         },
                         "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -18709,6 +19501,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -18937,6 +19732,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -19161,6 +19959,9 @@
                           "type": "string"
                         },
                         "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -19402,6 +20203,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -19626,6 +20430,9 @@
                           "type": "string"
                         },
                         "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },
@@ -19911,6 +20718,9 @@
                         },
                         "visit_count": {
                           "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
                         }
                       },
                       "type": "object"
@@ -20137,6 +20947,9 @@
                           "type": "string"
                         },
                         "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
                           "type": "integer"
                         }
                       },

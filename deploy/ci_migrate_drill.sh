@@ -170,6 +170,17 @@ mail_tbl=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table
 [ "$mail_tbl" = "1" ] || { echo "email_deliveries 表缺失：add_email_outbox.sql 未生效"; fail=1; }
 admin_sess_tbl=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='admin_sessions'")
 [ "$admin_sess_tbl" = "1" ] || { echo "admin_sessions 表缺失：add_admin_sessions.sql 未生效"; fail=1; }
+ws_tbls=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('workspaces','workspace_members','webhook_jobs')")
+[ "$ws_tbls" = "3" ] || { echo "工作区/Webhook 队列表缺失（$ws_tbls/3）：add_workspaces.sql / add_webhook_jobs.sql 未生效"; fail=1; }
+for tbl in short_urls domains api_keys webhooks audit_logs; do
+  assert_col "$tbl" workspace_id
+done
+ws_default=$($MYSQL -e "SELECT COUNT(*) FROM workspaces WHERE id=1 AND status=1")
+[ "$ws_default" = "1" ] || { echo "默认工作区缺失：add_workspaces.sql 未生效"; fail=1; }
+ws_members=$($MYSQL -e "SELECT COUNT(*) FROM workspace_members WHERE workspace_id=1")
+[ "$ws_members" -ge 1 ] || { echo "存量管理员未加入默认工作区"; fail=1; }
+assert_col webhook_jobs payload
+assert_col webhook_jobs locked_until
 step_up_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key='security.admin_step_up'")
 [ "$step_up_cfg" = "1" ] || { echo "高风险操作二次验证配置缺失（$step_up_cfg/1）：add_admin_sessions.sql 未生效"; fail=1; }
 assert_col admin_sessions session_id
@@ -196,7 +207,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 30 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 32 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -225,6 +236,14 @@ $MYSQL -e "
   DELETE FROM permissions WHERE resource IN ('api_keys','webhooks') AND action = 'update';
   ALTER TABLE short_urls DROP INDEX idx_short_urls_health, DROP COLUMN health_status, DROP COLUMN health_http_status, DROP COLUMN health_error, DROP COLUMN health_final_url, DROP COLUMN health_fail_count, DROP COLUMN health_checked_at;
   DROP TABLE admin_sessions;
+  DROP TABLE IF EXISTS webhook_jobs;
+  DROP TABLE IF EXISTS workspace_members;
+  DROP TABLE IF EXISTS workspaces;
+  ALTER TABLE short_urls DROP COLUMN workspace_id;
+  ALTER TABLE domains DROP COLUMN workspace_id;
+  ALTER TABLE api_keys DROP COLUMN workspace_id;
+  ALTER TABLE webhooks DROP COLUMN workspace_id;
+  ALTER TABLE audit_logs DROP COLUMN workspace_id;
   DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title','security.admin_require_2fa','security.admin_step_up') OR config_key LIKE 'smtp.%';
   DELETE FROM schema_migrations WHERE version IN (
     'fix_webhook_secret_column.sql',
@@ -238,7 +257,9 @@ $MYSQL -e "
     'add_admin_require_2fa.sql',
     'add_email_outbox.sql',
     'add_link_health.sql',
-    'add_admin_sessions.sql'
+    'add_admin_sessions.sql',
+    'add_workspaces.sql',
+    'add_webhook_jobs.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {
@@ -251,6 +272,16 @@ assert_perm webhooks update
 seo_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key IN ('site.name','seo.title')")
 [ "$seo_cfg" = "2" ] || { echo "修复迁移后站点/SEO 配置未恢复（$seo_cfg/2）"; fail=1; }
 assert_col admin_sessions session_id
+assert_col short_urls workspace_id
+assert_col domains workspace_id
+assert_col api_keys workspace_id
+assert_col webhooks workspace_id
+assert_col audit_logs workspace_id
+assert_col webhook_jobs locked_until
+ws_tbls=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('workspaces','workspace_members','webhook_jobs')")
+[ "$ws_tbls" = "3" ] || { echo "修复迁移后工作区/队列数据表未恢复（$ws_tbls/3）"; fail=1; }
+ws_default=$($MYSQL -e "SELECT COUNT(*) FROM workspaces WHERE id=1 AND status=1")
+[ "$ws_default" = "1" ] || { echo "修复迁移后默认工作区未恢复"; fail=1; }
 step_up_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key='security.admin_step_up'")
 [ "$step_up_cfg" = "1" ] || { echo "修复迁移后高风险操作二次验证配置未恢复（$step_up_cfg/1）"; fail=1; }
 n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.name='admin' AND p.resource IN ('api_keys','webhooks') AND p.action='update'")

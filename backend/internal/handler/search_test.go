@@ -15,17 +15,19 @@ import (
 )
 
 type fakeSearchProvider struct {
-	gotQuery string
-	gotPerms []string
-	gotSuper bool
-	calls    int
-	res      *service.SearchResult
-	err      error
+	gotQuery     string
+	gotPerms     []string
+	gotSuper     bool
+	gotWorkspace uint64
+	calls        int
+	res          *service.SearchResult
+	err          error
 }
 
-func (f *fakeSearchProvider) Search(query string, perms []string, super bool) (*service.SearchResult, error) {
+func (f *fakeSearchProvider) Search(query string, perms []string, super bool, workspaceID uint64) (*service.SearchResult, error) {
 	f.calls++
 	f.gotQuery, f.gotPerms, f.gotSuper = query, perms, super
+	f.gotWorkspace = workspaceID
 	return f.res, f.err
 }
 

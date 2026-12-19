@@ -25,6 +25,7 @@ import {
   ArrowDown,
   SwitchButton,
   Lock,
+  OfficeBuilding,
   Sunny,
   Moon,
   Search,
@@ -44,6 +45,8 @@ import {
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
+import { useWorkspaceStore } from '@/stores/workspace'
+import { locale, t, toggleLocale } from '@/i18n'
 import { hasPermission } from '@/utils/permission'
 import { searchAdmin, type SearchResult } from '@/api/search'
 import { getNotifications, type NotificationItem } from '@/api/notifications'
@@ -54,6 +57,7 @@ const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const themeStore = useThemeStore()
+const workspaceStore = useWorkspaceStore()
 
 // 窄屏（≤992px）自动折叠侧栏，宽屏时恢复展开（仅当用户此前未手动折叠）
 let mediaQuery: MediaQueryList | null = null
@@ -87,53 +91,53 @@ interface MenuGroup {
 
 // 后台菜单按职能分组：总览 / 短链业务 / 用户与权限 / 系统运维 / 开放能力。
 // perm 为该菜单项所需权限点，无权限时整项隐藏，分组内全部隐藏时整组隐藏。
-const menuGroups: MenuGroup[] = [
+const menuGroups = computed<MenuGroup[]>(() => [
   {
-    title: '总览',
-    entries: [{ path: '/dashboard', title: '仪表盘', icon: Odometer, perm: 'stats.read' }]
+    title: t('总览'),
+    entries: [{ path: '/dashboard', title: t('仪表盘'), icon: Odometer, perm: 'stats.read' }]
   },
   {
-    title: '短链业务',
+    title: t('短链业务'),
     entries: [
-      { path: '/short-urls', title: '短链管理', icon: Link, perm: 'short_urls.read' },
-      { path: '/domains', title: '域名管理', icon: Connection, perm: 'domains.read' },
-      { path: '/stats', title: '统计分析', icon: TrendCharts, perm: 'stats.read' }
+      { path: '/short-urls', title: t('短链管理'), icon: Link, perm: 'short_urls.read' },
+      { path: '/domains', title: t('域名管理'), icon: Connection, perm: 'domains.read' },
+      { path: '/stats', title: t('统计分析'), icon: TrendCharts, perm: 'stats.read' }
     ]
   },
   {
-    title: '用户与权限',
+    title: t('用户与权限'),
     entries: [
-      { path: '/users', title: '用户管理', icon: User, perm: 'users.read' },
-      { path: '/members', title: '注册用户', icon: UserFilled, perm: 'members.read' },
-      { path: '/roles', title: '角色管理', icon: Stamp, perm: 'roles.read' }
+      { path: '/users', title: t('用户管理'), icon: User, perm: 'users.read' },
+      { path: '/members', title: t('注册用户'), icon: UserFilled, perm: 'members.read' },
+      { path: '/roles', title: t('角色管理'), icon: Stamp, perm: 'roles.read' },
+      { path: '/workspaces', title: t('工作区'), icon: OfficeBuilding }
     ]
   },
   {
-    title: '内容与安全',
+    title: t('内容与安全'),
     entries: [
-      { path: '/violations', title: '违规审核', icon: WarningFilled, perm: 'violations.read' }
+      { path: '/violations', title: t('违规审核'), icon: WarningFilled, perm: 'violations.read' }
     ]
   },
   {
-    title: '系统运维',
+    title: t('系统运维'),
     entries: [
-      { path: '/monitor', title: '系统监控', icon: Monitor, perm: 'monitor.read' },
-      { path: '/configs', title: '系统配置', icon: Setting, perm: 'configs.read' },
-      { path: '/audit-logs', title: '审计日志', icon: Document, perm: 'audit.read' }
+      { path: '/monitor', title: t('系统监控'), icon: Monitor, perm: 'monitor.read' },
+      { path: '/configs', title: t('系统配置'), icon: Setting, perm: 'configs.read' },
+      { path: '/audit-logs', title: t('审计日志'), icon: Document, perm: 'audit.read' }
     ]
   },
   {
-    title: '开放能力',
+    title: t('开放能力'),
     entries: [
-      { path: '/api-keys', title: 'API 密钥', icon: Key, perm: 'api_keys.read' },
-      { path: '/api-docs', title: 'API 文档', icon: Document, perm: 'api_keys.read' },
-      { path: '/webhooks', title: 'Webhook 推送', icon: BellFilled, perm: 'webhooks.read' }
+      { path: '/api-keys', title: t('API 密钥'), icon: Key, perm: 'api_keys.read' },
+      { path: '/api-docs', title: t('API 文档'), icon: Document, perm: 'api_keys.read' },
+      { path: '/webhooks', title: t('Webhook 推送'), icon: BellFilled, perm: 'webhooks.read' }
     ]
   }
-]
-
+])
 const visibleMenus = computed(() =>
-  menuGroups
+  menuGroups.value
     .map((group) => ({
       title: group.title,
       entries: group.entries.filter((m) => !m.perm || hasPermission(m.perm))
@@ -150,7 +154,7 @@ const activeMenu = computed(() => '/' + (route.path.split('/')[1] || 'dashboard'
 const crumbs = computed(() => {
   const current = allMenus.value.find((m) => m.path === activeMenu.value)
   return [
-    { title: '首页', path: '/dashboard' },
+    { title: t('首页'), path: '/dashboard' },
     ...(current ? [{ title: current.title, path: current.path }] : [])
   ]
 })
@@ -315,27 +319,46 @@ watch(() => route.path, () => { void loadNotifications() })
 
 const roleLabel = computed(() => {
   const map: Record<string, string> = {
-    super_admin: '超级管理员',
-    admin: '管理员',
-    operator: '运营',
-    viewer: '只读'
+    super_admin: t('超级管理员'),
+    admin: t('管理员'),
+    operator: t('运营'),
+    viewer: t('只读')
   }
   const first = authStore.roles[0]
   return first ? map[first] ?? first : '—'
 })
 
+/* ---------------- 工作区切换 / 语言切换 ---------------- */
+function handleWorkspaceCommand(cmd: string) {
+  if (cmd === 'manage') {
+    router.push('/workspaces')
+    return
+  }
+  if (cmd.startsWith('switch:')) {
+    const id = Number(cmd.slice('switch:'.length))
+    if (!id || id === workspaceStore.currentId) return
+    workspaceStore.setCurrent(id)
+    window.location.reload()
+  }
+}
+
+function handleLocaleToggle() {
+  toggleLocale()
+  window.location.reload()
+}
+
 async function handleLogout() {
   try {
-    await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
-      confirmButtonText: '退出登录',
-      cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('确定要退出登录吗？'), t('提示'), {
+      confirmButtonText: t('退出登录'),
+      cancelButtonText: t('取消'),
       type: 'warning'
     })
   } catch {
     return
   }
   await authStore.logout()
-  ElMessage.success('已退出登录')
+  ElMessage.success(t('已退出登录'))
   router.push('/login')
 }
 
@@ -391,7 +414,7 @@ async function handleRevokeOthers() {
   }
   try {
     const res = await revokeOtherAdminSessions()
-    ElMessage.success(res.revoked > 0 ? `已退出 ${res.revoked} 台其他设备` : '没有其他登录设备需要退出')
+    ElMessage.success(res.revoked > 0 ? t('已退出 {n} 台其他设备', { n: res.revoked }) : t('没有其他登录设备需要退出'))
     await loadSessions()
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '操作失败')
@@ -434,13 +457,13 @@ async function openTotp() {
 async function handleEnableTotp() {
   const code = totpCode.value.trim()
   if (!/^\d{6}$/.test(code)) {
-    ElMessage.warning('请输入身份验证器显示的 6 位数字验证码')
+    ElMessage.warning(t('请输入身份验证器显示的 6 位数字验证码'))
     return
   }
   totpSubmitting.value = true
   try {
     await enableAdminTotp(code, totpSecret.value)
-    ElMessage.success('两步验证已开启')
+    ElMessage.success(t('两步验证已开启'))
     totpVisible.value = false
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '开启失败')
@@ -452,12 +475,12 @@ async function handleEnableTotp() {
 async function handleDisableTotp() {
   const code = totpDisableCode.value.trim()
   if (!/^\d{6}$/.test(code)) {
-    ElMessage.warning('请输入当前动态验证码后再关闭')
+    ElMessage.warning(t('请输入当前动态验证码后再关闭'))
     return
   }
   try {
-    await confirmDanger('关闭后登录只需密码，目标设备上的敏感操作也不再要求动态码二次确认。确定关闭吗？', '关闭两步验证', {
-      confirmButtonText: '关闭两步验证'
+    await confirmDanger(t('关闭后登录只需密码，目标设备上的敏感操作也不再要求动态码二次确认。确定关闭吗？'), t('关闭两步验证'), {
+      confirmButtonText: t('关闭两步验证')
     })
   } catch {
     return
@@ -465,7 +488,7 @@ async function handleDisableTotp() {
   totpSubmitting.value = true
   try {
     await disableAdminTotp(code)
-    ElMessage.success('两步验证已关闭')
+    ElMessage.success(t('两步验证已关闭'))
     totpVisible.value = false
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '关闭失败')
@@ -483,7 +506,7 @@ function handleUserCommand(cmd: string) {
 
 <template>
   <el-container class="layout" :class="{ 'layout--sidebar-open': !appStore.sidebarCollapsed }">
-    <a class="skip-link" href="#main-content">跳到主内容</a>
+    <a class="skip-link" href="#main-content">{{ t('跳到主内容') }}</a>
     <!-- 移动端侧栏展开时的遮罩；桌面端由 CSS 隐藏 -->
     <div v-if="!appStore.sidebarCollapsed" class="layout__scrim" aria-hidden="true" @click="appStore.setSidebarCollapsed(true)"></div>
     <!-- 侧栏 -->
@@ -492,8 +515,8 @@ function handleUserCommand(cmd: string) {
         <div class="brand__mark" aria-hidden="true">↗</div>
         <transition name="brand-text">
           <div v-show="!appStore.sidebarCollapsed" class="brand__text">
-            <span class="brand__name">DWZ 短网址</span>
-            <span class="brand__sub">管理后台</span>
+            <span class="brand__name">{{ t('DWZ 短网址') }}</span>
+            <span class="brand__sub">{{ t('管理后台') }}</span>
           </div>
         </transition>
       </div>
@@ -523,7 +546,7 @@ function handleUserCommand(cmd: string) {
       </el-menu>
 
       <div v-show="!appStore.sidebarCollapsed" class="aside-foot">
-        <span class="aside-foot__dot" aria-hidden="true"></span> v{{ appVersion }} · 服务运行中
+        <span class="aside-foot__dot" aria-hidden="true"></span> v{{ appVersion }} · {{ t('服务运行中') }}
       </div>
     </el-aside>
 
@@ -531,7 +554,7 @@ function handleUserCommand(cmd: string) {
       <!-- 顶栏 -->
       <el-header class="layout__header" height="58px">
         <div class="header-left">
-          <button class="icon-btn" aria-label="切换侧栏" :title="appStore.sidebarCollapsed ? '展开菜单' : '收起菜单'" @click="appStore.toggleSidebar()">
+          <button class="icon-btn" aria-label="切换侧栏" :title="appStore.sidebarCollapsed ? t('展开菜单') : t('收起菜单')" @click="appStore.toggleSidebar()">
             <el-icon :size="17"><component :is="appStore.sidebarCollapsed ? Expand : Fold" /></el-icon>
           </button>
           <el-breadcrumb separator="/" class="crumbs">
@@ -539,6 +562,26 @@ function handleUserCommand(cmd: string) {
               {{ c.title }}
             </el-breadcrumb-item>
           </el-breadcrumb>
+          <el-dropdown trigger="click" @command="handleWorkspaceCommand">
+            <button class="workspace-chip" type="button" data-testid="workspace-switcher">
+              <el-icon :size="14"><OfficeBuilding /></el-icon>
+              <span class="workspace-chip__name">{{ workspaceStore.current?.name || t('工作区') }}</span>
+              <el-icon :size="11"><ArrowDown /></el-icon>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-for="w in workspaceStore.workspaces" :key="w.id" :command="`switch:${w.id}`">
+                  <span class="ws-menu-item">
+                    <span>{{ w.name }}</span>
+                    <span v-if="w.id === workspaceStore.currentId" class="ws-menu-current">{{ t('当前工作区') }}</span>
+                  </span>
+                </el-dropdown-item>
+                <el-dropdown-item divided command="manage">
+                  <el-icon><Setting /></el-icon>{{ t('管理工作区') }}
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
 
         <div class="header-right">
@@ -553,9 +596,9 @@ function handleUserCommand(cmd: string) {
             </template>
             <div class="notif-panel" data-testid="notif-panel">
               <div class="notif-panel__head">
-                <strong>通知中心</strong>
+                <strong>{{ t('通知中心') }}</strong>
                 <button v-if="pendingNotifications.length" type="button" class="notif-read-all" data-testid="notif-read-all" @click="markAllNotificationsRead">
-                  全部已读
+                  {{ t('全部已读') }}
                 </button>
               </div>
               <ul v-if="pendingNotifications.length" class="notif-list">
@@ -572,16 +615,16 @@ function handleUserCommand(cmd: string) {
                   </button>
                 </li>
               </ul>
-              <p v-else class="notif-empty">暂无待办通知</p>
+              <p v-else class="notif-empty">{{ t('暂无待办通知') }}</p>
             </div>
           </el-popover>
-          <button class="search-trigger" type="button" aria-label="搜索功能 / 数据 ⌘K" @click="openPalette">
+          <button class="search-trigger" type="button" :aria-label="t('搜索功能 / 数据 ⌘K')" @click="openPalette">
             <el-icon :size="15"><Search /></el-icon>
-            <span class="search-trigger__text">搜索功能 / 数据</span>
+            <span class="search-trigger__text">{{ t('搜索功能 / 数据') }}</span>
             <kbd>⌘K</kbd>
           </button>
           <button class="quick-btn" type="button" @click="router.push('/short-urls')">
-            <el-icon :size="14"><Plus /></el-icon><span>短链管理</span>
+            <el-icon :size="14"><Plus /></el-icon><span>{{ t('短链管理') }}</span>
           </button>
           <el-dropdown trigger="click" @command="handleUserCommand">
             <div class="user-chip" data-testid="user-menu-trigger">
@@ -595,22 +638,25 @@ function handleUserCommand(cmd: string) {
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item disabled>
-                  <span class="user-handle">当前账号：{{ authStore.userInfo?.username }}</span>
+                  <span class="user-handle">{{ t('当前账号：{name}', { name: authStore.userInfo?.username ?? '' }) }}</span>
                 </el-dropdown-item>
                 <el-dropdown-item command="sessions">
-                  <el-icon><Monitor /></el-icon>登录设备
+                  <el-icon><Monitor /></el-icon>{{ t('登录设备') }}
                 </el-dropdown-item>
                 <el-dropdown-item command="totp">
-                  <el-icon><Lock /></el-icon>两步验证
+                  <el-icon><Lock /></el-icon>{{ t('两步验证') }}
                 </el-dropdown-item>
                 <el-dropdown-item divided command="logout">
-                  <el-icon><SwitchButton /></el-icon>退出登录
+                  <el-icon><SwitchButton /></el-icon>{{ t('退出登录') }}
                 </el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
 
-          <button class="icon-btn" aria-label="切换主题" :title="themeStore.dark ? '切换到浅色' : '切换到深色'" @click="themeStore.toggle()">
+          <button class="icon-btn locale-toggle" type="button" data-testid="locale-toggle" :aria-label="`${locale === 'zh-CN' ? 'EN' : '中'} · ${t('切换语言')}`" :title="t('切换语言')" @click="handleLocaleToggle">
+            {{ locale === 'zh-CN' ? 'EN' : '中' }}
+          </button>
+          <button class="icon-btn" aria-label="切换主题" :title="themeStore.dark ? t('切换到浅色') : t('切换到深色')" @click="themeStore.toggle()">
             <el-icon :size="17"><component :is="themeStore.dark ? Sunny : Moon" /></el-icon>
           </button>
         </div>
@@ -631,12 +677,12 @@ function handleUserCommand(cmd: string) {
       <section class="palette">
         <div class="palette__search">
           <el-icon :size="16"><Search /></el-icon>
-          <input ref="paletteInput" v-model="paletteQuery" placeholder="搜索功能、短码、会员、域名…" aria-label="搜索功能与业务数据" @keyup.enter="onPaletteEnter" />
+          <input ref="paletteInput" v-model="paletteQuery" :placeholder="t('搜索功能与业务数据')" :aria-label="t('搜索功能与业务数据')" @keyup.enter="onPaletteEnter" />
           <kbd>ESC</kbd>
         </div>
         <ul class="palette__list">
           <template v-if="paletteResults.length">
-            <li class="palette__section">功能页面</li>
+            <li class="palette__section">{{ t('功能页面') }}</li>
             <li v-for="item in paletteResults" :key="item.path">
               <button type="button" @click="goFromPalette(item.path)">
                 <el-icon :size="15"><component :is="item.icon" /></el-icon>
@@ -646,7 +692,7 @@ function handleUserCommand(cmd: string) {
             </li>
           </template>
           <template v-if="paletteQuery.trim().length >= 2">
-            <li v-if="paletteLoading" class="palette__empty">正在搜索业务数据…</li>
+            <li v-if="paletteLoading" class="palette__empty">{{ t('正在搜索业务数据…') }}</li>
             <template v-else-if="paletteRemote && paletteRemote.groups.length">
               <template v-for="group in paletteRemote.groups" :key="group.key">
                 <li class="palette__section">{{ group.label }}</li>
@@ -661,19 +707,19 @@ function handleUserCommand(cmd: string) {
                 </li>
               </template>
             </template>
-            <li v-else-if="!paletteLoading" class="palette__empty">没有匹配的业务数据</li>
+            <li v-else-if="!paletteLoading" class="palette__empty">{{ t('没有匹配的业务数据') }}</li>
           </template>
-          <li v-if="!paletteResults.length && paletteQuery.trim().length < 2" class="palette__empty">没有匹配的功能</li>
+          <li v-if="!paletteResults.length && paletteQuery.trim().length < 2" class="palette__empty">{{ t('没有匹配的功能') }}</li>
         </ul>
       </section>
     </div>
 
     <!-- 当前账号：登录设备 -->
-    <el-dialog v-model="sessionsVisible" title="登录设备" width="580px" append-to-body data-testid="sessions-dialog">
+    <el-dialog v-model="sessionsVisible" :title="t('登录设备')" width="min(580px, 94vw)" append-to-body data-testid="sessions-dialog">
       <div class="session-bar">
-        <span class="session-bar__hint">共 {{ sessions.length }} 台活跃设备。退出后该设备上的登录状态立即失效。</span>
+        <span class="session-bar__hint">{{ t('共 {n} 台活跃设备。退出后该设备上的登录状态立即失效。', { n: sessions.length }) }}</span>
         <div class="session-bar__ops">
-          <el-button size="small" :loading="sessionsLoading" @click="loadSessions">刷新</el-button>
+          <el-button size="small" :loading="sessionsLoading" @click="loadSessions">{{ t('刷新') }}</el-button>
           <el-button
             size="small"
             type="danger"
@@ -682,7 +728,7 @@ function handleUserCommand(cmd: string) {
             :loading="sessionsLoading"
             data-testid="sessions-revoke-others"
             @click="handleRevokeOthers"
-          >退出其他设备</el-button>
+          >{{ t('退出其他设备') }}</el-button>
         </div>
       </div>
       <div v-loading="sessionsLoading" class="session-list">
@@ -690,7 +736,7 @@ function handleUserCommand(cmd: string) {
           <div class="session-main">
             <div class="session-title">
               {{ s.device || '未知设备' }}
-              <span v-if="s.current" class="session-current">当前设备</span>
+              <span v-if="s.current" class="session-current">{{ t('当前设备') }}</span>
             </div>
             <span class="mono session-ip">{{ s.ip || '—' }}</span>
             <small v-if="s.user_agent" class="session-ua" :title="s.user_agent">{{ s.user_agent }}</small>
@@ -705,28 +751,28 @@ function handleUserCommand(cmd: string) {
             plain
             data-testid="session-revoke"
             @click="handleRevokeSession(s)"
-          >退出</el-button>
+          >{{ t('退出') }}</el-button>
         </div>
-        <el-empty v-if="!sessionsLoading && !sessions.length" description="暂无登录设备" :image-size="56" />
+        <el-empty v-if="!sessionsLoading && !sessions.length" :description="t('暂无登录设备')" :image-size="56" />
       </div>
       <template #footer>
-        <el-button @click="sessionsVisible = false">关闭</el-button>
+        <el-button @click="sessionsVisible = false">{{ t('关闭') }}</el-button>
       </template>
     </el-dialog>
 
     <!-- 当前账号：两步验证 -->
-    <el-dialog v-model="totpVisible" title="两步验证" width="480px" append-to-body data-testid="totp-dialog">
+    <el-dialog v-model="totpVisible" :title="t('两步验证')" width="min(480px, 94vw)" append-to-body data-testid="totp-dialog">
       <div v-loading="totpLoading" class="totp-body">
         <template v-if="totpEnabled">
           <div class="totp-enabled">
             <el-icon :size="40" color="#6ea0ff"><Lock /></el-icon>
-            <p>当前账号已开启两步验证（TOTP）。</p>
-            <p class="totp-hint">登录时需要输入 6 位动态验证码；开启「强制管理员两步验证」或「高风险操作二次验证」后，关闭入口会被锁定。</p>
+            <p>{{ t('当前账号已开启两步验证（TOTP）。') }}</p>
+            <p class="totp-hint">{{ t('登录时需要输入 6 位动态验证码；开启「强制管理员两步验证」或「高风险操作二次验证」后，关闭入口会被锁定。') }}</p>
           </div>
-          <p class="totp-step">如需关闭，请输入身份验证器当前显示的 6 位动态验证码：</p>
+          <p class="totp-step">{{ t('如需关闭，请输入身份验证器当前显示的 6 位动态验证码：') }}</p>
           <el-input
             v-model="totpDisableCode"
-            placeholder="6 位动态验证码"
+            :placeholder="t('6 位动态验证码')"
             :maxlength="6"
             inputmode="numeric"
             data-testid="totp-disable-code"
@@ -738,18 +784,18 @@ function handleUserCommand(cmd: string) {
             :loading="totpSubmitting"
             data-testid="totp-disable"
             @click="handleDisableTotp"
-          >关闭两步验证</el-button>
+          >{{ t('关闭两步验证') }}</el-button>
         </template>
         <template v-else>
-          <p class="totp-step">1. 使用身份验证器 App（Google Authenticator 等）扫描二维码，或手动输入密钥：</p>
+          <p class="totp-step">{{ t('1. 使用身份验证器 App（Google Authenticator 等）扫描二维码，或手动输入密钥：') }}</p>
           <div class="totp-qr">
             <img v-if="totpQr" :src="totpQr" alt="两步验证二维码" width="200" height="200" />
           </div>
           <div class="totp-secret mono" data-testid="totp-secret">{{ totpSecret }}</div>
-          <p class="totp-step">2. 输入 App 显示的 6 位动态验证码完成绑定：</p>
+          <p class="totp-step">{{ t('2. 输入 App 显示的 6 位动态验证码完成绑定：') }}</p>
           <el-input
             v-model="totpCode"
-            placeholder="6 位动态验证码"
+            :placeholder="t('6 位动态验证码')"
             :maxlength="6"
             inputmode="numeric"
             data-testid="totp-code"
@@ -760,11 +806,11 @@ function handleUserCommand(cmd: string) {
             :loading="totpSubmitting"
             data-testid="totp-enable"
             @click="handleEnableTotp"
-          >确认并开启</el-button>
+          >{{ t('确认并开启') }}</el-button>
         </template>
       </div>
       <template #footer>
-        <el-button @click="totpVisible = false">关闭</el-button>
+        <el-button @click="totpVisible = false">{{ t('关闭') }}</el-button>
       </template>
     </el-dialog>
   </el-container>
@@ -1129,6 +1175,28 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   font-weight: 600;
 }
 
+.workspace-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-left: 12px;
+  padding: 0 10px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 8px;
+  background: var(--dwz-surface);
+  color: var(--dwz-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 220px;
+}
+.workspace-chip:hover { border-color: var(--dwz-petrol); color: var(--dwz-ink); }
+.workspace-chip__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+.ws-menu-item { display: inline-flex; align-items: center; justify-content: space-between; gap: 14px; min-width: 150px; }
+.ws-menu-current { font-size: 11px; color: var(--dwz-petrol); }
+.locale-toggle { font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
+
 .skip-link {
   position: fixed;
   top: -48px;
@@ -1178,7 +1246,7 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
 
 @media (max-width: 992px) {
   .layout__header { padding: 0 12px; }
-  .crumbs, .user-chip__meta, .user-chip__caret, .search-trigger__text, .search-trigger kbd, .quick-btn span { display: none; }
+  .crumbs, .user-chip__meta, .user-chip__caret, .search-trigger__text, .search-trigger kbd, .quick-btn span, .workspace-chip { display: none; }
   .search-trigger { min-width: 34px; width: 34px; padding: 0; justify-content: center; }
   .user-chip { padding: 2px; }
 }

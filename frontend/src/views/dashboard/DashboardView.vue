@@ -15,6 +15,7 @@ import { getOverview, getTrend } from '@/api/stats'
 import type { StatsOverview } from '@/api/stats'
 import { useChartTheme } from '@/composables/useChartTheme'
 import { getTodo, type TodoSummary } from '@/api/todo'
+import { t, todoText } from '@/i18n'
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, DataZoomComponent])
 type ECOption = ComposeOption<LineSeriesOption | GridComponentOption | TooltipComponentOption | DataZoomComponentOption>
@@ -87,7 +88,7 @@ async function loadOverview() {
       animateTo('rate', rateToPercent(data.active_rate ?? 0), 1)
     }
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '概览数据加载失败')
+    ElMessage.error(err instanceof Error ? err.message : t('概览数据加载失败'))
   } finally {
     loading.value = false
   }
@@ -133,7 +134,7 @@ async function loadTrend() {
       },
       series: [
         {
-          name: '点击量',
+          name: t('点击量'),
           type: 'line',
           smooth: true,
           symbol: 'circle',
@@ -156,7 +157,7 @@ async function loadTrend() {
       ]
     }
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '趋势数据加载失败')
+    ElMessage.error(err instanceof Error ? err.message : t('趋势数据加载失败'))
   } finally {
     chartLoading.value = false
   }
@@ -177,10 +178,10 @@ interface StatCard {
 }
 
 const statCards: StatCard[] = [
-  { key: 'total', label: '短链总数', icon: Link, tone: 'petrol' },
-  { key: 'newToday', label: '今日新增', icon: Sunny, tone: 'amber' },
-  { key: 'clicksToday', label: '今日点击', icon: Pointer, tone: 'green' },
-  { key: 'rate', label: '活跃率', icon: PieChart, tone: 'steel', suffix: '%' }
+  { key: 'total', label: t('短链总数'), icon: Link, tone: 'petrol' },
+  { key: 'newToday', label: t('今日新增'), icon: Sunny, tone: 'amber' },
+  { key: 'clicksToday', label: t('今日点击'), icon: Pointer, tone: 'green' },
+  { key: 'rate', label: t('活跃率'), icon: PieChart, tone: 'steel', suffix: '%' }
 ]
 
 onMounted(reload)
@@ -191,10 +192,10 @@ onMounted(reload)
     <div class="app-page__head">
       <div>
         <h1 class="app-page__title">
-          仪表盘
+          {{ t('仪表盘') }}
         </h1>
       </div>
-      <el-button :icon="Refresh" circle aria-label="刷新数据" @click="reload" title="刷新数据" />
+      <el-button :icon="Refresh" circle :aria-label="t('刷新数据')" @click="reload" :title="t('刷新数据')" />
     </div>
 
     <!-- 指标卡 -->
@@ -220,11 +221,11 @@ onMounted(reload)
       <section class="todo-card app-card">
         <header class="chart-card__head">
           <div>
-            <h3 class="chart-card__title">待办工作台</h3>
-            <p class="chart-card__sub">需要关注和处理的异常与待办</p>
+            <h3 class="chart-card__title">{{ t('待办工作台') }}</h3>
+            <p class="chart-card__sub">{{ t('需要关注和处理的异常与待办') }}</p>
           </div>
           <span class="todo-total" :class="{ 'todo-total--clear': (todo?.total ?? 0) === 0 }">
-            {{ (todo?.total ?? 0) === 0 ? '全部正常' : `${todo?.total ?? 0} 项待处理` }}
+            {{ (todo?.total ?? 0) === 0 ? t('全部正常') : t('{n} 项待处理', { n: todo?.total ?? 0 }) }}
           </span>
         </header>
         <div v-loading="todoLoading" class="todo-list">
@@ -238,15 +239,15 @@ onMounted(reload)
           >
             <span class="todo-dot" aria-hidden="true"></span>
             <span class="todo-body">
-              <b>{{ item.label }}</b>
+              <b>{{ todoText(item.key, item.label) }}</b>
               <small>
-                <template v-if="item.count > 0"><span class="mono">{{ item.count }}</span> {{ item.description }}</template>
-                <template v-else>暂无待处理事项</template>
+                <template v-if="item.count > 0"><span class="mono">{{ item.count }}</span> {{ todoText(item.key, item.description) }}</template>
+                <template v-else>{{ t('暂无待处理事项') }}</template>
               </small>
             </span>
             <el-icon class="todo-arrow"><ArrowRight /></el-icon>
           </button>
-          <el-empty v-if="!todoLoading && !todo" description="待办数据加载失败" :image-size="60" />
+          <el-empty v-if="!todoLoading && !todo" :description="t('待办数据加载失败')" :image-size="60" />
         </div>
       </section>
 
@@ -254,16 +255,16 @@ onMounted(reload)
       <section class="chart-card app-card">
       <header class="chart-card__head">
         <div>
-          <h3 class="chart-card__title">近 7 日点击趋势</h3>
-          <p class="chart-card__sub">最近 7 天每日点击量</p>
+          <h3 class="chart-card__title">{{ t('近 7 日点击趋势') }}</h3>
+          <p class="chart-card__sub">{{ t('最近 7 天每日点击量') }}</p>
         </div>
         <span class="chart-card__legend">
-          <i></i>点击量
+          <i></i>{{ t('点击量') }}
         </span>
       </header>
       <div v-loading="chartLoading" class="chart-card__body">
         <VChart v-if="Object.keys(chartOption).length" :option="chartOption" autoresize class="chart" />
-        <el-empty v-else-if="!chartLoading" description="暂无趋势数据" />
+        <el-empty v-else-if="!chartLoading" :description="t('暂无趋势数据')" />
       </div>
       </section>
     </div>

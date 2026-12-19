@@ -35,9 +35,10 @@ type Handlers struct {
 	Todo           *handler.TodoHandler
 	Search         *handler.SearchHandler
 	Notification   *handler.NotificationHandler
+	Workspace      *handler.WorkspaceHandler
 }
 
-func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig) {
+func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig, workspaceResolver middleware.WorkspaceResolver) {
 	// 高风险操作二次验证（security.admin_step_up）：策略关闭时直接放行，
 	// 开启后敏感路由要求携带动态口令换取的短期凭据（X-Admin-Step-Up）。
 	stepUp := middleware.AdminStepUp(func() bool { return runtimeCfg != nil && runtimeCfg.AdminStepUp() })
@@ -228,8 +229,25 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			auth.POST("/auth/totp/enable", h.Auth.EnableTotp)
 			auth.DELETE("/auth/totp", h.Auth.DisableTotp)
 
+			// 团队 / 多租户工作区管理（不经过工作区上下文中间件：尚无工作区的用户也要能创建）
+			workspaces := auth.Group("/workspaces")
+			{
+				workspaces.GET("", h.Workspace.List)
+				workspaces.POST("", h.Workspace.Create)
+				workspaces.PUT("/:id", h.Workspace.Update)
+				workspaces.DELETE("/:id", stepUp, h.Workspace.Delete)
+				workspaces.GET("/:id/members", h.Workspace.ListMembers)
+				workspaces.POST("/:id/members", stepUp, h.Workspace.AddMember)
+				workspaces.PUT("/:id/members/:uid", stepUp, h.Workspace.UpdateMember)
+				workspaces.DELETE("/:id/members/:uid", stepUp, h.Workspace.RemoveMember)
+			}
+
+			// 以下业务路由统一经过工作区上下文（X-Workspace-Id，缺省为默认工作区）
+			scoped := auth.Group("")
+			scoped.Use(middleware.WorkspaceContext(workspaceResolver))
+
 			// Short URLs
-			shortUrls := auth.Group("/short-urls")
+			shortUrls := scoped.Group("/short-urls")
 			{
 				shortUrls.GET("", middleware.RequirePermission("short_urls", "read"), h.ShortUrl.List)
 				shortUrls.GET("/export", middleware.RequirePermission("short_urls", "export"), h.ShortUrl.Export)
@@ -248,7 +266,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// Domains
-			domains := auth.Group("/domains")
+			domains := scoped.Group("/domains")
 			{
 				domains.GET("", middleware.RequirePermission("domains", "read"), h.Domain.List)
 				domains.GET("/:id", middleware.RequirePermission("domains", "read"), h.Domain.GetByID)
@@ -260,7 +278,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// Stats
-			stats := auth.Group("/stats")
+			stats := scoped.Group("/stats")
 			{
 				stats.GET("/overview", middleware.RequirePermission("stats", "read"), h.Stats.Overview)
 				stats.GET("/export", middleware.RequirePermission("stats", "export"), h.Stats.Export)
@@ -273,27 +291,29 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// System monitoring
-			auth.GET("/todo", middleware.RequirePermission("stats", "read"), h.Todo.Summary)
+			scoped.GET("/todo", middleware.RequirePermission("stats", "read"), h.Todo.Summary)
 			// Global admin search + notification center (P1-6): per-group
 			// visibility is enforced by the handlers from loaded permissions.
-			auth.GET("/search", h.Search.Search)
-			auth.GET("/notifications", h.Notification.List)
-			auth.GET("/monitor", middleware.RequirePermission("monitor", "read"), h.Monitor.Status)
-			auth.GET("/monitor/update-check", middleware.RequirePermission("monitor", "read"), h.Monitor.UpdateCheck)
-			auth.POST("/monitor/run-task", middleware.RequirePermission("monitor", "update"), h.Monitor.RunTask)
-			auth.POST("/monitor/ensure-partitions", middleware.RequirePermission("monitor", "update"), h.Monitor.EnsurePartitions)
+			scoped.GET("/search", h.Search.Search)
+			scoped.GET("/notifications", h.Notification.List)
+			scoped.GET("/monitor", middleware.RequirePermission("monitor", "read"), h.Monitor.Status)
+			scoped.GET("/monitor/update-check", middleware.RequirePermission("monitor", "read"), h.Monitor.UpdateCheck)
+			scoped.POST("/monitor/run-task", middleware.RequirePermission("monitor", "update"), h.Monitor.RunTask)
+			scoped.POST("/monitor/ensure-partitions", middleware.RequirePermission("monitor", "update"), h.Monitor.EnsurePartitions)
 			// Read-only partition coverage, safe to poll (no DDL).
-			auth.GET("/monitor/partitions", middleware.RequirePermission("monitor", "read"), h.Monitor.PartitionStatus)
+			scoped.GET("/monitor/partitions", middleware.RequirePermission("monitor", "read"), h.Monitor.PartitionStatus)
 			// P2-3: newest backup + last restore drill result (derived facts only,
 			// the backup directory path is never returned).
-			auth.GET("/monitor/backup", middleware.RequirePermission("monitor", "read"), h.Monitor.BackupStatus)
+			scoped.GET("/monitor/backup", middleware.RequirePermission("monitor", "read"), h.Monitor.BackupStatus)
 			// 邮件投递状态：持久化 outbox 的 24 小时统计与最近投递（收件人脱敏、不返回正文）。
-			auth.GET("/monitor/mail", middleware.RequirePermission("monitor", "read"), h.Monitor.MailStatus)
+			scoped.GET("/monitor/mail", middleware.RequirePermission("monitor", "read"), h.Monitor.MailStatus)
 			// 短链健康巡检摘要（目标站可达性与失效短链清单，P1-5）。
-			auth.GET("/monitor/link-health", middleware.RequirePermission("monitor", "read"), h.Monitor.LinkHealthStatus)
+			scoped.GET("/monitor/link-health", middleware.RequirePermission("monitor", "read"), h.Monitor.LinkHealthStatus)
+			// Webhook 持久化投递队列摘要。
+			scoped.GET("/monitor/webhooks", middleware.RequirePermission("monitor", "read"), h.Monitor.WebhookStatus)
 
 			// Users
-			users := auth.Group("/users")
+			users := scoped.Group("/users")
 			{
 				users.GET("", middleware.RequirePermission("users", "read"), h.User.List)
 				users.GET("/:id", middleware.RequirePermission("users", "read"), h.User.GetByID)
@@ -314,7 +334,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// Public members (registered users on the PHP frontend).
-			members := auth.Group("/members")
+			members := scoped.Group("/members")
 			{
 				members.GET("", middleware.RequirePermission("members", "read"), h.Member.List)
 				members.PUT("/:id/status", middleware.RequirePermission("members", "update"), stepUp, h.Member.UpdateStatus)
@@ -329,7 +349,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// Violation reviews (blocked URLs awaiting moderation).
-			violations := auth.Group("/violations")
+			violations := scoped.Group("/violations")
 			{
 				violations.GET("", middleware.RequirePermission("violations", "read"), h.Violation.List)
 				violations.POST("/batch-review", middleware.RequirePermission("violations", "update"), h.Violation.BatchReview)
@@ -343,7 +363,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// Roles
-			roles := auth.Group("/roles")
+			roles := scoped.Group("/roles")
 			{
 				roles.GET("", middleware.RequirePermission("roles", "read"), h.Role.List)
 				roles.POST("", middleware.RequirePermission("roles", "create"), stepUp, h.Role.Create)
@@ -354,10 +374,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// Permissions
-			auth.GET("/permissions", middleware.RequirePermission("roles", "read"), h.Role.GetAllPermissions)
+			scoped.GET("/permissions", middleware.RequirePermission("roles", "read"), h.Role.GetAllPermissions)
 
 			// System Configs
-			configs := auth.Group("/configs")
+			configs := scoped.Group("/configs")
 			{
 				configs.GET("", middleware.RequirePermission("configs", "read"), h.Config.GetAll)
 				configs.GET("/history", middleware.RequirePermission("configs", "read"), h.Config.ListHistory)
@@ -368,7 +388,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// Audit Logs
-			auditLogs := auth.Group("/audit-logs")
+			auditLogs := scoped.Group("/audit-logs")
 			{
 				auditLogs.GET("", middleware.RequirePermission("audit", "read"), h.Audit.List)
 				auditLogs.GET("/anomalies", middleware.RequirePermission("audit", "read"), h.Audit.Anomalies)
@@ -377,7 +397,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// API Keys
-			apiKeys := auth.Group("/api-keys")
+			apiKeys := scoped.Group("/api-keys")
 			{
 				apiKeys.GET("", middleware.RequirePermission("api_keys", "read"), h.ApiKey.List)
 				apiKeys.POST("", middleware.RequirePermission("api_keys", "create"), stepUp, h.ApiKey.Create)
@@ -388,7 +408,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			}
 
 			// Webhooks
-			webhooks := auth.Group("/webhooks")
+			webhooks := scoped.Group("/webhooks")
 			{
 				webhooks.GET("", middleware.RequirePermission("webhooks", "read"), h.Webhook.List)
 				webhooks.POST("", middleware.RequirePermission("webhooks", "create"), stepUp, h.Webhook.Create)
@@ -396,6 +416,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				webhooks.POST("/:id/ping", middleware.RequirePermission("webhooks", "update"), h.Webhook.TestPing)
 				webhooks.GET("/deliveries", middleware.RequirePermission("webhooks", "read"), h.Webhook.ListDeliveries)
 				webhooks.POST("/deliveries/:id/retry", middleware.RequirePermission("webhooks", "update"), h.Webhook.RetryDelivery)
+				webhooks.GET("/jobs", middleware.RequirePermission("webhooks", "read"), h.Webhook.ListJobs)
+				webhooks.POST("/jobs/:id/retry", middleware.RequirePermission("webhooks", "update"), stepUp, h.Webhook.RetryJob)
 				webhooks.POST("/:id/rotate-secret", middleware.RequirePermission("webhooks", "update"), stepUp, h.Webhook.RotateSecret)
 			}
 		}

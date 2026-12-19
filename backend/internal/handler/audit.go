@@ -23,8 +23,10 @@ func NewAuditHandler(svc service.AuditService) *AuditHandler {
 }
 
 func parseAuditFilters(c *gin.Context) repository.AuditFilters {
+	ws := workspaceID(c)
 	filters := repository.AuditFilters{
-		Action: c.Query("action"),
+		WorkspaceID: &ws,
+		Action:      c.Query("action"),
 	}
 
 	if uid := c.Query("user_id"); uid != "" {
@@ -139,7 +141,7 @@ func (h *AuditHandler) GetByID(c *gin.Context) {
 	}
 
 	log, err := h.svc.GetByID(id)
-	if err != nil {
+	if err != nil || log.WorkspaceID != workspaceID(c) {
 		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "audit log not found")
 		return
 	}
@@ -154,5 +156,11 @@ func auditLog(c *gin.Context, auditSvc service.AuditService, resource, action st
 		return
 	}
 	uid := c.GetUint64("user_id")
+	if wl, ok := auditSvc.(interface {
+		LogWorkspace(workspaceID uint64, userID *uint64, action, resource, resourceID, detail, ip, ua string) error
+	}); ok {
+		_ = wl.LogWorkspace(workspaceID(c), &uid, action, resource, strconv.FormatUint(resourceID, 10), detail, c.ClientIP(), c.GetHeader("User-Agent"))
+		return
+	}
 	_ = auditSvc.Log(&uid, action, resource, strconv.FormatUint(resourceID, 10), detail, c.ClientIP(), c.GetHeader("User-Agent"))
 }

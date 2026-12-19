@@ -21,6 +21,11 @@ func NewApiKeyHandler(svc service.ApiKeyService, auditSvc service.AuditService) 
 	return &ApiKeyHandler{svc: svc, auditSvc: auditSvc}
 }
 
+// scoped returns the tenant-scoped API key service.
+func (h *ApiKeyHandler) scoped(c *gin.Context) service.ApiKeyService {
+	return h.svc.WithWorkspace(workspaceID(c))
+}
+
 type CreateApiKeyRequest struct {
 	Name        string `json:"name" binding:"required"`
 	Permissions string `json:"permissions"`
@@ -48,7 +53,7 @@ func (h *ApiKeyHandler) Create(c *gin.Context) {
 		expiresAt = &t
 	}
 
-	result, err := h.svc.Create(userID, req.Name, req.Permissions, req.RateLimit, expiresAt, req.AllowedIPs)
+	result, err := h.scoped(c).Create(userID, req.Name, req.Permissions, req.RateLimit, expiresAt, req.AllowedIPs)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -64,7 +69,7 @@ func (h *ApiKeyHandler) Create(c *gin.Context) {
 func (h *ApiKeyHandler) List(c *gin.Context) {
 	userID := c.GetUint64("user_id")
 
-	keys, err := h.svc.List(userID)
+	keys, err := h.scoped(c).List(userID)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
 		return
@@ -84,7 +89,7 @@ func (h *ApiKeyHandler) Revoke(c *gin.Context) {
 	// bare id, so any holder of api_keys.revoke could enumerate ids and revoke
 	// every API key on the platform.
 	actorID := c.GetUint64("user_id")
-	if err := h.svc.RevokeAs(actorID, id); err != nil {
+	if err := h.scoped(c).RevokeAs(actorID, id); err != nil {
 		apiKeyFail(c, err)
 		return
 	}
@@ -104,7 +109,7 @@ func (h *ApiKeyHandler) GetStats(c *gin.Context) {
 	// #40: same ownership constraint as Revoke — the stats payload exposes key
 	// metadata (prefix, quota, usage) that belongs to a single account.
 	actorID := c.GetUint64("user_id")
-	key, err := h.svc.GetByIDAs(actorID, id)
+	key, err := h.scoped(c).GetByIDAs(actorID, id)
 	if err != nil {
 		apiKeyFail(c, err)
 		return
@@ -147,7 +152,7 @@ func (h *ApiKeyHandler) Rotate(c *gin.Context) {
 		return
 	}
 	actorID := c.GetUint64("user_id")
-	result, err := h.svc.RotateAs(actorID, id)
+	result, err := h.scoped(c).RotateAs(actorID, id)
 	if err != nil {
 		apiKeyFail(c, err)
 		return
@@ -174,7 +179,7 @@ func (h *ApiKeyHandler) UpdateIPs(c *gin.Context) {
 		return
 	}
 	actorID := c.GetUint64("user_id")
-	key, err := h.svc.UpdateAllowedIPsAs(actorID, id, req.AllowedIPs)
+	key, err := h.scoped(c).UpdateAllowedIPsAs(actorID, id, req.AllowedIPs)
 	if err != nil {
 		apiKeyFail(c, err)
 		return

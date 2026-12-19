@@ -56,10 +56,13 @@ type ApiKeyService interface {
 	// RevokeAs / GetByIDAs are the caller-aware variants. See assertCanTouch.
 	RevokeAs(actorID, id uint64) error
 	GetByIDAs(actorID, id uint64) (*model.ApiKey, error)
+	// WithWorkspace returns a tenant-scoped view of the service.
+	WithWorkspace(workspaceID uint64) ApiKeyService
 }
 
 type apiKeyService struct {
-	repo repository.ApiKeyRepo
+	repo        repository.ApiKeyRepo
+	workspaceID uint64
 	// isSuperAdmin reports whether a user holds super_admin. Injected so the
 	// ownership rule can be unit-tested without a user repository; nil means
 	// "nobody is a super_admin", which is the safe default (it makes the
@@ -73,6 +76,25 @@ type apiKeyService struct {
 // super-admin resolver as "nobody is a super_admin", i.e. owner-only.
 func NewApiKeyService(repo repository.ApiKeyRepo) *apiKeyService {
 	return &apiKeyService{repo: repo}
+}
+
+// WithWorkspace returns a shallow copy whose creates and reads are scoped to
+// one workspace.
+func (s *apiKeyService) WithWorkspace(workspaceID uint64) ApiKeyService {
+	cp := *s
+	cp.workspaceID = workspaceID
+	return &cp
+}
+
+func (s *apiKeyService) effectiveWorkspace() uint64 {
+	if s.workspaceID > 0 {
+		return s.workspaceID
+	}
+	return DefaultWorkspaceID
+}
+
+func (s *apiKeyService) inWorkspace(key *model.ApiKey) bool {
+	return key != nil && (s.workspaceID == 0 || key.WorkspaceID == s.workspaceID)
 }
 
 // WithSuperAdminChecker injects the super_admin resolver used by the ownership
@@ -190,6 +212,7 @@ func (s *apiKeyService) Create(userID uint64, name string, permissions string, r
 	}
 
 	key := &model.ApiKey{
+		WorkspaceID: s.effectiveWorkspace(),
 		UserID:      userID,
 		Name:        name,
 		KeyPrefix:   prefix,
@@ -218,7 +241,17 @@ func (s *apiKeyService) Create(userID uint64, name string, permissions string, r
 }
 
 func (s *apiKeyService) List(userID uint64) ([]model.ApiKey, error) {
-	return s.repo.ListByUser(userID)
+	keys, err := s.repo.ListByUser(userID)
+	if err != nil || s.workspaceID == 0 {
+		return keys, err
+	}
+	out := make([]model.ApiKey, 0, len(keys))
+	for _, k := range keys {
+		if k.WorkspaceID == s.workspaceID {
+			out = append(out, k)
+		}
+	}
+	return out, nil
 }
 
 func (s *apiKeyService) Revoke(id uint64) error {
@@ -236,7 +269,7 @@ func (s *apiKeyService) GetByID(id uint64) (*model.ApiKey, error) {
 // stops working immediately; the new one is returned once.
 func (s *apiKeyService) RotateAs(actorID, id uint64) (*ApiKeyCreateResult, error) {
 	key, err := s.repo.FindByID(id)
-	if err != nil {
+	if err != nil || !s.inWorkspace(key) {
 		return nil, ErrApiKeyNotFound
 	}
 	if err := s.assertCanTouch(actorID, key); err != nil {
@@ -271,7 +304,7 @@ func (s *apiKeyService) RotateAs(actorID, id uint64) (*ApiKeyCreateResult, error
 
 func (s *apiKeyService) UpdateAllowedIPsAs(actorID, id uint64, allowedIPs string) (*model.ApiKey, error) {
 	key, err := s.repo.FindByID(id)
-	if err != nil {
+	if err != nil || !s.inWorkspace(key) {
 		return nil, ErrApiKeyNotFound
 	}
 	if err := s.assertCanTouch(actorID, key); err != nil {
@@ -294,7 +327,7 @@ func (s *apiKeyService) UpdateAllowedIPsAs(actorID, id uint64, allowedIPs string
 // two cases cannot be told apart by probing ids.
 func (s *apiKeyService) RevokeAs(actorID, id uint64) error {
 	key, err := s.repo.FindByID(id)
-	if err != nil {
+	if err != nil || !s.inWorkspace(key) {
 		return ErrApiKeyNotFound
 	}
 	if err := s.assertCanTouch(actorID, key); err != nil {
@@ -306,7 +339,7 @@ func (s *apiKeyService) RevokeAs(actorID, id uint64) error {
 // GetByIDAs is RevokeAs for reads (the stats endpoint).
 func (s *apiKeyService) GetByIDAs(actorID, id uint64) (*model.ApiKey, error) {
 	key, err := s.repo.FindByID(id)
-	if err != nil {
+	if err != nil || !s.inWorkspace(key) {
 		return nil, ErrApiKeyNotFound
 	}
 	if err := s.assertCanTouch(actorID, key); err != nil {

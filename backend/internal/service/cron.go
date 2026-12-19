@@ -158,6 +158,27 @@ func (s *CronService) registerTasks() {
 	if _, err := s.cron.AddFunc("0 */2 * * *", s.task("check_link_health", func() { s.checkLinkHealth() })); err != nil {
 		s.logger.Error("failed to register link health check task", zap.Error(err))
 	}
+
+	// Task 13: Prune finished webhook queue jobs older than 30 days.
+	if _, err := s.cron.AddFunc("40 3 * * *", s.task("cleanup_webhook_jobs", func() { s.cleanupWebhookJobs() })); err != nil {
+		s.logger.Error("failed to register webhook job cleanup task", zap.Error(err))
+	}
+}
+
+// cleanupWebhookJobs removes terminal webhook_jobs rows older than 30 days.
+// Pending / processing rows are never touched (the worker owns them).
+func (s *CronService) cleanupWebhookJobs() {
+	if s.db == nil {
+		return
+	}
+	cutoff := time.Now().AddDate(0, 0, -30)
+	res := s.db.Where("status IN ? AND finished_at IS NOT NULL AND finished_at < ?", []string{"success", "failed"}, cutoff).
+		Delete(&model.WebhookJob{})
+	if res.Error != nil {
+		s.logger.Warn("cleanup webhook_jobs failed", zap.Error(res.Error))
+		return
+	}
+	s.logger.Info("cleanup webhook_jobs completed", zap.Int64("deleted", res.RowsAffected))
 }
 
 // cleanupMemberSessions deletes member_sessions rows that have been revoked
@@ -411,6 +432,8 @@ func (s *CronService) RunTask(name string) (bool, error) {
 		s.scanViolationsDeep()
 	case "check_link_health":
 		s.checkLinkHealth()
+	case "cleanup_webhook_jobs":
+		s.cleanupWebhookJobs()
 	default:
 		unknown = true
 	}
