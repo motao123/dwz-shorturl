@@ -124,7 +124,9 @@ const visibleMenus = computed(() =>
     .filter((group) => group.entries.length > 0)
 )
 
-const allMenus = computed(() => visibleMenus.value.flatMap((g) => g.entries))
+const allMenus = computed(() =>
+  visibleMenus.value.flatMap((g) => g.entries.map((entry) => ({ ...entry, group: g.title })))
+)
 
 const activeMenu = computed(() => '/' + (route.path.split('/')[1] || 'dashboard'))
 
@@ -147,7 +149,9 @@ const paletteQuery = ref('')
 const paletteInput = ref<HTMLInputElement | null>(null)
 const paletteResults = computed(() => {
   const q = paletteQuery.value.trim().toLowerCase()
-  return allMenus.value.filter((m) => !q || m.title.toLowerCase().includes(q) || m.path.toLowerCase().includes(q))
+  return allMenus.value.filter(
+    (m) => !q || m.title.toLowerCase().includes(q) || m.group.toLowerCase().includes(q)
+  )
 })
 
 function openPalette() {
@@ -217,8 +221,8 @@ async function handleLogout() {
         <div class="brand__mark" aria-hidden="true">↗</div>
         <transition name="brand-text">
           <div v-show="!appStore.sidebarCollapsed" class="brand__text">
-            <span class="brand__name">DWZ 控制台</span>
-            <span class="brand__sub mono">SHORTURL CONSOLE</span>
+            <span class="brand__name">DWZ 短网址</span>
+            <span class="brand__sub">管理后台</span>
           </div>
         </transition>
       </div>
@@ -247,7 +251,7 @@ async function handleLogout() {
         </template>
       </el-menu>
 
-      <div v-show="!appStore.sidebarCollapsed" class="aside-foot mono">
+      <div v-show="!appStore.sidebarCollapsed" class="aside-foot">
         <span class="aside-foot__dot" aria-hidden="true"></span> v{{ appVersion }} · 服务运行中
       </div>
     </el-aside>
@@ -267,10 +271,10 @@ async function handleLogout() {
         </div>
 
         <div class="header-right">
-          <button class="search-trigger" type="button" aria-label="搜索页面 / 功能 ⌘K" @click="openPalette">
+          <button class="search-trigger" type="button" aria-label="搜索功能 ⌘K" @click="openPalette">
             <el-icon :size="15"><Search /></el-icon>
-            <span class="search-trigger__text">搜索页面 / 功能</span>
-            <kbd class="mono">⌘K</kbd>
+            <span class="search-trigger__text">搜索功能</span>
+            <kbd>⌘K</kbd>
           </button>
           <button class="quick-btn" type="button" @click="router.push('/short-urls')">
             <el-icon :size="14"><Plus /></el-icon><span>短链管理</span>
@@ -280,14 +284,14 @@ async function handleLogout() {
               <span class="user-chip__avatar">{{ authStore.displayName.slice(0, 1).toUpperCase() }}</span>
               <span class="user-chip__meta">
                 <span class="user-chip__name">{{ authStore.displayName }}</span>
-                <span class="user-chip__role mono">{{ roleLabel }}</span>
+                <span class="user-chip__role">{{ roleLabel }}</span>
               </span>
               <el-icon class="user-chip__caret"><ArrowDown /></el-icon>
             </div>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item disabled>
-                  <span class="mono u-fs-12">@{{ authStore.userInfo?.username }}</span>
+                  <span class="user-handle">当前账号：{{ authStore.userInfo?.username }}</span>
                 </el-dropdown-item>
                 <el-dropdown-item divided command="logout">
                   <el-icon><SwitchButton /></el-icon>退出登录
@@ -317,18 +321,18 @@ async function handleLogout() {
       <section class="palette">
         <div class="palette__search">
           <el-icon :size="16"><Search /></el-icon>
-          <input ref="paletteInput" v-model="paletteQuery" placeholder="输入页面名称或路径…" aria-label="搜索页面" @keyup.enter="paletteResults[0] && goFromPalette(paletteResults[0].path)" />
-          <kbd class="mono">ESC</kbd>
+          <input ref="paletteInput" v-model="paletteQuery" placeholder="搜索功能…" aria-label="搜索功能" @keyup.enter="paletteResults[0] && goFromPalette(paletteResults[0].path)" />
+          <kbd>ESC</kbd>
         </div>
         <ul class="palette__list">
           <li v-for="item in paletteResults" :key="item.path">
             <button type="button" @click="goFromPalette(item.path)">
               <el-icon :size="15"><component :is="item.icon" /></el-icon>
               <span>{{ item.title }}</span>
-              <span class="mono palette__path">{{ item.path }}</span>
+              <span class="palette__group">{{ item.group }}</span>
             </button>
           </li>
-          <li v-if="!paletteResults.length" class="palette__empty">没有匹配的页面</li>
+          <li v-if="!paletteResults.length" class="palette__empty">没有匹配的功能</li>
         </ul>
       </section>
     </div>
@@ -363,22 +367,22 @@ html.dark .layout__aside { background: var(--dwz-surface); }
 }
 .brand--mini { justify-content: center; padding: 0; }
 .brand__mark {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-radius: 8px;
-  background: #0b1220;
-  color: #fff;
-  font-family: var(--dwz-font-mono);
-  font-size: 15px;
+  border-radius: 9px;
+  background: var(--dwz-petrol);
+  color: var(--el-color-white, #fff);
+  font-family: var(--dwz-font-body);
+  font-size: 17px;
+  font-weight: 700;
   line-height: 1;
 }
-html.dark .brand__mark { background: var(--dwz-text); color: var(--dwz-paper); }
-.brand__text { display: flex; flex-direction: column; line-height: 1.25; white-space: nowrap; }
-.brand__name { color: var(--dwz-ink); font-weight: 800; font-size: 14.5px; letter-spacing: -0.02em; }
-.brand__sub { font-size: 8.5px; letter-spacing: 0.16em; color: var(--dwz-text-dim); }
+.brand__text { display: flex; flex-direction: column; line-height: 1.3; white-space: nowrap; }
+.brand__name { color: var(--dwz-text); font-weight: 700; font-size: 14.5px; letter-spacing: -0.01em; }
+.brand__sub { font-size: 11px; color: var(--dwz-text-dim); }
 .brand-text-enter-active, .brand-text-leave-active { transition: opacity 0.16s ease; }
 .brand-text-enter-from, .brand-text-leave-to { opacity: 0; }
 
@@ -393,22 +397,20 @@ html.dark .brand__mark { background: var(--dwz-text); color: var(--dwz-paper); }
   --el-menu-text-color: var(--dwz-text-dim);
   --el-menu-hover-bg-color: color-mix(in srgb, var(--dwz-ink) 5%, transparent);
   --el-menu-active-color: var(--dwz-petrol);
-  --el-menu-item-height: 38px;
+  --el-menu-item-height: 40px;
 }
 .layout__menu-group {
-  padding: 12px 10px 4px;
-  font-family: var(--dwz-font-mono);
-  font-size: 9px;
-  letter-spacing: 0.14em;
+  padding: 14px 12px 6px;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--dwz-text-dim);
-  text-transform: uppercase;
   list-style: none;
 }
 .layout__menu :deep(.el-menu-item) {
   border-radius: 8px;
   margin-bottom: 2px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--dwz-text-dim) !important;
   transition: background-color 0.16s ease, color 0.16s ease;
 }
@@ -418,9 +420,10 @@ html.dark .brand__mark { background: var(--dwz-text); color: var(--dwz-paper); }
 }
 .layout__menu :deep(.el-menu-item.is-active) {
   background: var(--dwz-brand-soft) !important;
-  color: var(--dwz-petrol) !important;
-  font-weight: 700;
+  color: var(--dwz-petrol-strong) !important;
+  font-weight: 600;
 }
+.layout__menu :deep(.el-menu-item.is-active .el-icon) { color: var(--dwz-petrol); }
 .layout__menu :deep(.el-menu-item .el-icon) { font-size: 16px; }
 
 .aside-foot {
@@ -429,7 +432,7 @@ html.dark .brand__mark { background: var(--dwz-text); color: var(--dwz-paper); }
   align-items: center;
   gap: 7px;
   padding: 13px 16px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--dwz-text-dim);
   border-top: 1px solid var(--dwz-line);
   white-space: nowrap;
@@ -475,40 +478,41 @@ html.dark .brand__mark { background: var(--dwz-text); color: var(--dwz-paper); }
   align-items: center;
   gap: 7px;
   height: 34px;
-  min-width: 210px;
+  min-width: 200px;
   padding: 0 9px 0 10px;
   border: 1px solid var(--dwz-line);
   border-radius: 8px;
-  background: var(--dwz-surface);
-  color: var(--dwz-text-dim);
-  font-size: 12px;
-  cursor: pointer;
-  transition: border-color 0.16s ease, color 0.16s ease;
-}
-.search-trigger:hover { border-color: var(--dwz-petrol); color: var(--dwz-petrol); }
-.search-trigger__text { flex: 1; text-align: left; }
-.search-trigger kbd, .palette kbd {
-  padding: 1px 5px;
-  border: 1px solid var(--dwz-line);
-  border-radius: 5px;
   background: var(--dwz-surface-2);
   color: var(--dwz-text-dim);
-  font-size: 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+.search-trigger:hover { border-color: var(--dwz-petrol); color: var(--dwz-petrol); background: var(--dwz-surface); }
+.search-trigger__text { flex: 1; text-align: left; }
+.search-trigger kbd, .palette kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 5px;
+  background: var(--dwz-surface);
+  color: var(--dwz-text-dim);
+  font-family: var(--dwz-font-body);
+  font-size: 10.5px;
 }
 .quick-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 34px;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 1px solid var(--dwz-petrol);
   border-radius: 8px;
   background: var(--dwz-petrol);
   /* 前景跟着 --el-color-white 走：亮色是白（#155eef 上 5.41:1），
      暗色下令牌把它改成深墨（#6ea0ff 上 7.25:1）—— 浅色主色配白字只有 2.58:1。 */
   color: var(--el-color-white, #fff);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
 }
 .quick-btn:hover { background: var(--dwz-petrol-strong); border-color: var(--dwz-petrol-strong); }
@@ -537,10 +541,11 @@ html.dark .quick-btn { background: var(--dwz-petrol); border-color: var(--dwz-pe
   font-size: 12px;
 }
 html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-paper); }
-.user-chip__meta { display: flex; flex-direction: column; line-height: 1.2; }
-.user-chip__name { font-size: 12.5px; font-weight: 700; color: var(--dwz-ink); }
-.user-chip__role { font-size: 9.5px; letter-spacing: 0.06em; color: var(--dwz-text-dim); }
+.user-chip__meta { display: flex; flex-direction: column; line-height: 1.25; }
+.user-chip__name { font-size: 12.5px; font-weight: 600; color: var(--dwz-text); }
+.user-chip__role { font-size: 11px; color: var(--dwz-text-dim); }
 .user-chip__caret { color: var(--dwz-text-dim); font-size: 12px; }
+.user-handle { font-size: 12px; color: var(--dwz-text-dim); }
 
 /* ---------------- 内容区 ---------------- */
 .layout__main {
@@ -604,9 +609,9 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   cursor: pointer;
   text-align: left;
 }
-.palette__list li button:hover { background: var(--dwz-brand-soft); color: var(--dwz-petrol); }
-.palette__path { margin-left: auto; font-size: 10.5px; color: var(--dwz-text-dim); }
-.palette__empty { padding: 18px; text-align: center; color: var(--dwz-text-dim); font-size: 12px; }
+.palette__list li button:hover { background: var(--dwz-brand-soft); color: var(--dwz-petrol-strong); }
+.palette__group { margin-left: auto; font-size: 11px; color: var(--dwz-text-dim); }
+.palette__empty { padding: 18px; text-align: center; color: var(--dwz-text-dim); font-size: 12px; list-style: none; }
 
 .skip-link {
   position: fixed;

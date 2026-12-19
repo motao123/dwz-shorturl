@@ -429,7 +429,6 @@ function formatExpire(row: ShortUrl): string {
       <div>
         <h1 class="app-page__title">
           短链管理
-          <small>SHORT URLS · 创建 / 编辑 / 追踪</small>
         </h1>
         <p class="app-page__desc">共 {{ total.toLocaleString() }} 条短链记录</p>
       </div>

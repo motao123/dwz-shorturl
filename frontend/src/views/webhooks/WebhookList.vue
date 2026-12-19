@@ -179,7 +179,6 @@ onMounted(() => loadData(false))
       <div>
         <h1 class="app-page__title">
           Webhook
-          <small>WEBHOOK · 事件通知</small>
         </h1>
         <p class="app-page__desc">短链创建 / 点击时向回调地址推送事件，支持签名与投递重试</p>
       </div>

@@ -215,21 +215,21 @@ body {
 
 .app-page__title {
   margin: 0;
-  font-size: 26px;
-  font-weight: 800;
+  font-size: 24px;
+  font-weight: 700;
   letter-spacing: -0.02em;
-  line-height: 1.2;
+  line-height: 1.25;
   color: var(--dwz-ink);
 }
 
 .app-page__title small {
   display: block;
-  margin-top: 4px;
-  font-family: var(--dwz-font-mono);
-  font-size: 11px;
+  margin-top: 6px;
+  font-family: var(--dwz-font-body);
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   color: var(--dwz-text-dim);
 }
 
@@ -326,11 +326,11 @@ body {
 }
 
 .el-button:active {
-  transform: translateY(1px) scale(0.99);
+  transform: translateY(1px);
 }
 
 .el-button--primary {
-  box-shadow: 0 2px 6px rgba(21, 94, 239, 0.25);
+  box-shadow: none;
 }
 
 /* ---------- 卡片 ---------- */
@@ -397,13 +397,12 @@ body {
 /* ---------- NProgress 品牌化 ---------- */
 
 #nprogress .bar {
-  background: var(--dwz-amber) !important;
+  background: var(--dwz-petrol) !important;
   height: 3px !important;
-  box-shadow: 0 0 8px rgba(240, 85, 61, 0.6);
 }
 
 #nprogress .peg {
-  box-shadow: 0 0 10px var(--dwz-amber), 0 0 5px var(--dwz-amber) !important;
+  box-shadow: none !important;
 }
 
 /* ---------- 滚动条 ---------- */

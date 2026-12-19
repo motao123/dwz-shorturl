@@ -4,7 +4,7 @@ import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Refresh, Check, Operation, Clock } from '@element-plus/icons-vue'
+import { Refresh, Check, Operation, Clock, Search } from '@element-plus/icons-vue'
 import { getAllConfigs, batchUpdateConfigs, getConfigHistory, rollbackConfig, type ConfigItem, type ConfigHistoryItem } from '@/api/configs'
 import { runTask } from '@/api/monitor'
 import CardSkeleton from '@/components/CardSkeleton.vue'
@@ -19,25 +19,146 @@ const initialized = ref(false)
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const saving = ref(false)
 const configs = ref<ConfigItem[]>([])
-/** 编辑缓冲：config_key -> 字符串值 */
+/** 编辑缓冲：config_key -> 字符串值（键名只用于程序内部，绝不直接展示到界面） */
 const edits = ref<Record<string, string>>({})
 /** 记录已被修改的 key */
 const dirtyKeys = ref<Set<string>>(new Set())
+const configQuery = ref('')
+
+/**
+ * 配置项展示名称：后台面向运营与管理员，界面只出现可读中文名称。
+ * 内部键名、值类型（如 site.contact_email / string）不写入可见文案。
+ */
+const CONFIG_LABELS: Record<string, string> = {
+  'site.name': '站点名称',
+  'site.icp': 'ICP 备案号',
+  'site.police_icp': '公安备案号',
+  'site.contact_email': '联系邮箱',
+  'site.copyright': '页脚版权文案',
+  'site.public_base_url': '站点访问地址',
+  'seo.title': '首页标题',
+  'seo.description': '首页描述',
+  'seo.keywords': '首页关键词',
+  'seo.robots': '搜索引擎抓取规则',
+  'seo.og_title': '分享标题',
+  'seo.og_description': '分享描述',
+  'seo.og_image': '分享封面图',
+  'seo.twitter_card': '社交分享卡片',
+  'seo.baidu_verify': '百度站长验证',
+  'seo.google_verify': 'Google 站长验证',
+  'seo.bing_verify': 'Bing 站长验证',
+  'seo.baidu_tongji_id': '百度统计 ID',
+  'seo.ga_id': 'Google Analytics ID',
+  'shorturl.allow_custom_code': '允许自定义短码',
+  'shorturl.default_expire_days': '默认有效期',
+  'shorturl.anon_rate_max': '匿名建链次数上限',
+  'shorturl.anon_rate_window': '匿名建链限流窗口',
+  'shorturl.require_registration': '仅注册用户可用',
+  'short_url.allowed_expire_days': '可选有效期（天）',
+  'short_url.cache_ttl': '短链缓存时长（秒）',
+  'short_url.min_custom_length': '自定义短码最短长度',
+  'short_url.max_custom_length': '自定义短码最长长度',
+  'batch.max_urls': '单次批量生成上限',
+  'member.api_rate_max': '会员接口请求上限',
+  'member.api_rate_window': '会员接口限流窗口',
+  'member.max_links': '会员短链数量上限',
+  'member.batch_requires_verified': '批量生成需验证邮箱',
+  'rate_limit.single_max': '单条建链请求上限',
+  'rate_limit.single_window': '单条建链限流窗口',
+  'rate_limit.batch_max': '批量建链请求上限',
+  'rate_limit.batch_window': '批量建链限流窗口',
+  'analytics.audit_log_retention_days': '审计日志保留天数',
+  'analytics.click_logs_retention_days': '点击明细保留天数',
+  'analytics.stats_hourly_retention_days': '统计小时数据保留天数',
+  'stats.click_log_retention_days': '点击日志保留天数',
+  'ssrf.enabled': '开启外链安全校验'
+}
+
+/** 配置项说明：后台只展示面向运营的中文解释，不暴露内部字段名与技术术语 */
+const CONFIG_DESCRIPTIONS: Record<string, string> = {
+  'site.name': '显示在分享卡片与搜索引擎结果中的站点名称',
+  'site.icp': '页面底部展示的 ICP 备案号，留空则不显示',
+  'site.police_icp': '页面底部展示的公安备案号，选填',
+  'site.contact_email': '页面底部展示的联系邮箱，用于接收问题反馈',
+  'site.copyright': '页面底部展示的版权归属文案',
+  'site.public_base_url': '站点对外的访问地址，用于生成短链与分享链接',
+  'seo.title': '浏览器标题与分享卡片的默认标题，建议 30 字以内',
+  'seo.description': '搜索引擎与分享卡片展示的站点简介，建议 80 字以内',
+  'seo.keywords': '供搜索引擎参考的关键词，多个关键词用英文逗号分隔',
+  'seo.robots': '控制搜索引擎是否收录首页，例如 index, follow 或 noindex, nofollow',
+  'seo.og_title': '分享到社交平台时展示的标题，留空沿用首页标题',
+  'seo.og_description': '分享到社交平台时展示的描述，留空沿用首页描述',
+  'seo.og_image': '分享卡片封面图片的地址，建议尺寸 1200×630',
+  'seo.twitter_card': '分享到社交平台时的卡片展示样式',
+  'seo.baidu_verify': '百度站长平台提供的验证串，留空不显示',
+  'seo.google_verify': 'Google Search Console 提供的验证串，留空不显示',
+  'seo.bing_verify': 'Bing 站长平台提供的验证串，留空不显示',
+  'seo.baidu_tongji_id': '百度统计的站点标识，留空不加载统计代码',
+  'seo.ga_id': 'Google Analytics 的衡量 ID（如 G-XXXXXXX），留空不加载',
+  'shorturl.allow_custom_code': '关闭后，所有自定义短码的请求都会被拒绝',
+  'shorturl.default_expire_days': '新建短链未指定有效期时采用的默认值',
+  'shorturl.anon_rate_max': '同一 IP 在统计窗口内可匿名创建的最大次数',
+  'shorturl.anon_rate_window': '匿名创建次数统计窗口的长度（秒）',
+  'shorturl.require_registration': '开启后，匿名访客需要注册或登录后才能创建短链',
+  'short_url.allowed_expire_days': '新建短链时可选择的有效期天数列表',
+  'short_url.cache_ttl': '短链跳转缓存的保存时长（秒）',
+  'short_url.min_custom_length': '自定义短码允许的最短长度',
+  'short_url.max_custom_length': '自定义短码允许的最长长度',
+  'batch.max_urls': '单次批量生成允许提交的最大链接条数',
+  'member.api_rate_max': '单个会员在窗口内可请求会员接口的最大次数（0 为不限）',
+  'member.api_rate_window': '会员接口限流统计窗口的长度（秒）',
+  'member.max_links': '每位会员可持有的有效短链数量上限（0 为不限）',
+  'member.batch_requires_verified': '开启后，会员需先验证邮箱才能批量生成短链',
+  'rate_limit.single_max': '单个来源在窗口内可创建短链的最大次数',
+  'rate_limit.single_window': '单条创建限流统计窗口的长度（秒）',
+  'rate_limit.batch_max': '单个来源在窗口内可批量创建的最大条数',
+  'rate_limit.batch_window': '批量创建限流统计窗口的长度（秒）',
+  'analytics.audit_log_retention_days': '操作审计记录的保留天数，过期后由清理任务删除',
+  'analytics.click_logs_retention_days': '点击明细的保留天数，过期后由清理任务删除',
+  'analytics.stats_hourly_retention_days': '按小时汇总的统计数据保留天数',
+  'stats.click_log_retention_days': '点击日志的保留天数',
+  'ssrf.enabled': '开启后会在创建短链时拦截内网地址与云元数据地址'
+}
 
 const GROUP_LABELS: Record<string, string> = {
   site: '站点信息',
   seo: 'SEO 与分享',
   shorturl: '短链规则',
   batch: '批量生成',
-  member: '会员策略',
-  stats: '统计页面',
-  url: '短链规则',
-  security: '安全策略',
-  rate: '限流策略',
-  cache: '缓存配置',
-  notify: '通知配置',
-  storage: '存储配置',
-  other: '其他'
+  member: '会员与接口',
+  security: '安全与访问',
+  rate_limit: '限流策略',
+  analytics: '数据与日志',
+  cache: '缓存',
+  notify: '通知',
+  storage: '存储',
+  other: '其他设置'
+}
+
+const GROUP_ORDER = [
+  'site',
+  'seo',
+  'shorturl',
+  'batch',
+  'member',
+  'security',
+  'rate_limit',
+  'analytics',
+  'cache',
+  'notify',
+  'storage',
+  'other'
+]
+
+const GROUP_ALIAS: Record<string, string> = {
+  short_url: 'shorturl',
+  ssrf: 'security',
+  stats: 'analytics'
+}
+
+function groupOf(key: string): string {
+  const prefix = key.includes('.') ? key.split('.')[0] : 'other'
+  return GROUP_ALIAS[prefix] ?? (GROUP_LABELS[prefix] ? prefix : 'other')
 }
 
 /** 长文本配置项：用多行输入避免 SEO 描述/关键词在单行里截断 */
@@ -56,19 +177,23 @@ const ENUM_OPTIONS: Record<string, { value: string; label: string }[]> = {
     { value: '7', label: '7 天' },
     { value: '30', label: '30 天' },
     { value: '365', label: '1 年' }
+  ],
+  'seo.twitter_card': [
+    { value: 'summary_large_image', label: '大图卡片' },
+    { value: 'summary', label: '摘要卡片' }
   ]
 }
 
-/** 运维操作：手动触发后端 cron 任务（与「系统监控」页同一套任务） */
+/** 运维操作：手动触发后端定时任务（与「系统监控」页同一套任务） */
 const OPS_TASKS: { name: string; label: string; hint: string; danger?: boolean }[] = [
   { name: 'mark_expired', label: '标记过期短链', hint: '扫描到期链接并置为过期状态' },
   { name: 'reconcile_dual_write', label: '双写对账', hint: '合并 PHP 前台与后台的短链数据' },
   { name: 'reconcile_clicks', label: '点击数校准', hint: '双向校准两表的点击计数' },
   { name: 'cleanup_click_logs', label: '清理过期点击日志', hint: '删除超出保留期的点击明细', danger: true },
   { name: 'remind_expiring', label: '发送到期提醒', hint: '给临期链接的属主发送提醒（需邮件服务）' },
-  { name: 'ensure_partitions', label: '补齐日志分区', hint: '创建缺失的 click_logs 月度分区（幂等）' },
+  { name: 'ensure_partitions', label: '补齐日志分区', hint: '创建缺失的月度日志分区（幂等）' },
   { name: 'scan_violations_deep', label: '违规深度扫描', hint: '抓取短链目标页正文，关键词命中写入违规审核队列（不自动封禁）' },
-  { name: 'cleanup_audit_logs', label: '清理过期审计日志', hint: '按 analytics.audit_log_retention_days 删除过期审计记录', danger: true }
+  { name: 'cleanup_audit_logs', label: '清理过期审计日志', hint: '按「审计日志保留天数」删除过期审计记录', danger: true }
 ]
 const runningTask = ref('')
 
@@ -99,31 +224,78 @@ interface ConfigGroup {
   items: ConfigItem[]
 }
 
+/** 读取配置项的界面名称；未知项回退到说明文案，不暴露内部键名 */
+function labelOf(item: ConfigItem): string {
+  if (CONFIG_LABELS[item.config_key]) return CONFIG_LABELS[item.config_key]
+  const desc = (item.description || '').trim()
+  if (desc) return desc.split(/[：:（(，,。;；]/)[0].slice(0, 18) || '未命名设置'
+  return '未命名设置'
+}
+
+/** 配置说明里可能引用内部键名（如「沿用 seo.description」），展示前替换成中文名称 */
+const CONFIG_KEY_PATTERN = new RegExp(
+  '(' +
+    Object.keys(CONFIG_LABELS)
+      .sort((a, b) => b.length - a.length)
+      .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('|') +
+    ')',
+  'g'
+)
+
+function descriptionOf(item: ConfigItem): string {
+  if (CONFIG_DESCRIPTIONS[item.config_key]) return CONFIG_DESCRIPTIONS[item.config_key]
+  const raw = (item.description || '').trim()
+  if (!raw) return ''
+  return raw.replace(CONFIG_KEY_PATTERN, (k) => `「${CONFIG_LABELS[k] ?? '相关设置'}」`)
+}
+
+/** 历史记录只有键名：同样翻译为界面名称，未知项统一显示为「其他设置」 */
+function labelOfKey(key: string): string {
+  if (CONFIG_LABELS[key]) return CONFIG_LABELS[key]
+  const item = configs.value.find((c) => c.config_key === key)
+  return item ? labelOf(item) : '其他设置'
+}
+
+/** 历史值展示：布尔值转为可读状态，空值显示为「未设置」 */
+function displayValue(key: string, value: string | null | undefined): string {
+  const v = value ?? ''
+  if (v === '') return '未设置'
+  const item = configs.value.find((c) => c.config_key === key)
+  if (item?.value_type === 'bool') return ['true', '1'].includes(v) ? '已开启' : '已关闭'
+  return v
+}
+
+function isEnabled(value: string | undefined): boolean {
+  return ['true', '1'].includes(value ?? '')
+}
+
 const groups = computed<ConfigGroup[]>(() => {
+  const q = configQuery.value.trim().toLowerCase()
   const map = new Map<string, ConfigItem[]>()
   for (const c of configs.value) {
-    const prefix = c.config_key.includes('.')
-      ? c.config_key.split('.')[0]
-      : c.config_key.includes('_')
-        ? c.config_key.split('_')[0]
-        : 'other'
-    const arr = map.get(prefix) ?? []
+    if (q) {
+      const hay = `${labelOf(c)} ${c.description || ''} ${c.config_key}`.toLowerCase()
+      if (!hay.includes(q)) continue
+    }
+    const gk = groupOf(c.config_key)
+    const arr = map.get(gk) ?? []
     arr.push(c)
-    map.set(prefix, arr)
+    map.set(gk, arr)
   }
-  const known = Object.keys(GROUP_LABELS).filter((k) => k !== 'other')
-  const sortedKeys = [...map.keys()].sort((a, b) => {
-    const ia = known.indexOf(a)
-    const ib = known.indexOf(b)
+  const keys = [...map.keys()].sort((a, b) => {
+    const ia = GROUP_ORDER.indexOf(a)
+    const ib = GROUP_ORDER.indexOf(b)
     return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
   })
-  return sortedKeys.map((k) => ({
+  return keys.map((k) => ({
     key: k,
-    label: GROUP_LABELS[k] ?? k.toUpperCase(),
+    label: GROUP_LABELS[k] ?? '其他设置',
     items: map.get(k)!
   }))
 })
 
+const matchedCount = computed(() => groups.value.reduce((sum, g) => sum + g.items.length, 0))
 const dirtyCount = computed(() => dirtyKeys.value.size)
 
 async function loadConfigs() {
@@ -157,17 +329,18 @@ function isDirty(key: string): boolean {
 }
 
 function validateValue(item: ConfigItem, value: string): string | null {
+  const name = `「${labelOf(item)}」`
   if (item.value_type === 'int' && value !== '' && !/^-?\d+$/.test(value)) {
-    return `「${item.config_key}」需要整数值`
+    return `${name}需要填写整数`
   }
   if (item.value_type === 'bool' && !['true', 'false', '0', '1'].includes(value)) {
-    return `「${item.config_key}」需要布尔值（true / false）`
+    return `${name}需要选择开启或关闭`
   }
   if (item.value_type === 'json' && value.trim()) {
     try {
       JSON.parse(value)
     } catch {
-      return `「${item.config_key}」不是合法 JSON`
+      return `${name}格式不正确，请检查后重试`
     }
   }
   return null
@@ -197,7 +370,7 @@ async function handleSave() {
       config_value: edits.value[key] ?? ''
     }))
     await batchUpdateConfigs(items)
-    ElMessage.success(`已保存 ${items.length} 项配置`)
+    ElMessage.success(`已保存 ${items.length} 项设置`)
     loadConfigs()
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '保存配置失败')
@@ -211,7 +384,7 @@ function resetAll() {
   for (const c of configs.value) buf[c.config_key] = c.config_value
   edits.value = buf
   dirtyKeys.value = new Set()
-  ElMessage.info('已还原未保存的修改')
+  ElMessage.info('已放弃未保存的修改')
 }
 
 /* ---------------- 变更历史与回滚 ---------------- */
@@ -234,9 +407,9 @@ async function loadHistory() {
 async function handleRollback(row: ConfigHistoryItem) {
   try {
     await confirmDanger(
-      `确定将「${row.config_key}」回滚到 ${dayjs(row.created_at).format('YYYY-MM-DD HH:mm')} 修改前的值吗？回滚会立即生效并记录一条新的变更历史。`,
-      '配置回滚确认',
-      { confirmButtonText: '确认回滚' }
+      `确定将「${labelOfKey(row.config_key)}」恢复到 ${dayjs(row.created_at).format('YYYY-MM-DD HH:mm')} 修改前的值吗？恢复后会立即生效，并记录一条新的变更历史。`,
+      '恢复设置确认',
+      { confirmButtonText: '确认恢复' }
     )
   } catch {
     return
@@ -244,7 +417,7 @@ async function handleRollback(row: ConfigHistoryItem) {
   rollingBack.value = row.id
   try {
     await rollbackConfig(row.id)
-    ElMessage.success(`「${row.config_key}」已回滚`)
+    ElMessage.success(`「${labelOfKey(row.config_key)}」已恢复`)
     await Promise.all([loadConfigs(), loadHistory()])
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '回滚失败')
@@ -260,65 +433,78 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="app-page">
+  <div class="app-page config-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          系统配置
-          <small>CONFIGS · 全局参数</small>
-        </h1>
-        <p class="app-page__desc">修改后点击「保存全部」生效，带 <span class="dirty-dot"></span> 标记的为未保存项</p>
+        <h1 class="app-page__title">系统配置</h1>
+        <p class="app-page__desc">调整站点信息、SEO、短链规则与安全策略；修改后点击「保存更改」立即生效。</p>
       </div>
       <div class="head-actions">
-        <el-button :icon="Refresh" aria-label="刷新（重新加载系统配置）" @click="loadConfigs">刷新</el-button>
-        <el-button :disabled="!dirtyCount" aria-label="还原修改（放弃未保存的系统配置修改）" @click="resetAll">
-          还原修改
-        </el-button>
+        <el-button :icon="Refresh" @click="loadConfigs">刷新</el-button>
+        <el-button :disabled="!dirtyCount" @click="resetAll">放弃修改</el-button>
         <el-button
           type="primary"
           :icon="Check"
           :loading="saving"
           :disabled="!dirtyCount"
-          aria-label="保存全部系统配置修改"
           @click="handleSave"
         >
-          保存全部<span v-if="dirtyCount" class="mono">&nbsp;({{ dirtyCount }})</span>
+          保存更改<span v-if="dirtyCount" class="save-count">{{ dirtyCount }}</span>
         </el-button>
       </div>
     </div>
 
     <el-tabs class="config-tabs">
       <el-tab-pane label="参数配置">
+        <div class="config-toolbar">
+          <el-input
+            v-model="configQuery"
+            class="config-search"
+            placeholder="搜索设置项…"
+            clearable
+            :prefix-icon="Search"
+            aria-label="搜索设置项"
+          />
+          <span class="config-count">
+            共 {{ configs.length }} 项
+            <template v-if="configQuery.trim()">，找到 {{ matchedCount }} 项</template>
+          </span>
+        </div>
+
         <!-- 首屏骨架：卡片占位与真实 .config-group 同尺寸，避免 CLS -->
         <div v-if="showSkeleton" class="config-groups">
           <CardSkeleton v-for="i in 3" :key="`sk-${i}`" class="config-group app-card" :lines="4" />
         </div>
         <div v-else class="config-groups">
-          <el-empty v-if="!configs.length" description="暂无配置项" />
+          <el-empty v-if="!groups.length" :description="configQuery.trim() ? '没有找到匹配的设置项' : '暂无可配置项'" />
 
-          <section v-for="group in groups" :key="group.key" class="config-group app-card">
+          <section v-for="(group, gi) in groups" :key="group.key" class="config-group app-card">
             <header class="config-group__head">
-              <h3 class="config-group__title">{{ group.label }}</h3>
-              <span class="config-group__prefix mono">{{ group.key }}.*</span>
+              <h2 class="config-group__title">{{ group.label }}</h2>
+              <span class="config-group__count">{{ group.items.length }} 项</span>
             </header>
 
             <div class="config-rows">
               <div
-                v-for="item in group.items"
+                v-for="(item, idx) in group.items"
                 :key="item.config_key"
                 class="config-row"
                 :class="{ 'config-row--dirty': isDirty(item.config_key) }"
               >
                 <div class="config-row__meta">
-                  <code class="config-row__key mono">{{ item.config_key }}</code>
-                  <span class="config-row__type mono">{{ item.value_type }}</span>
-                  <p class="config-row__desc">{{ item.description || '—' }}</p>
+                  <label class="config-row__label" :for="`cfg-field-${gi}-${idx}`">
+                    <span>{{ labelOf(item) }}</span>
+                    <span v-if="isDirty(item.config_key)" class="config-row__dirty">未保存</span>
+                    <span v-if="item.is_public === 1" class="config-row__badge">前台展示</span>
+                  </label>
+                  <p v-if="descriptionOf(item)" class="config-row__desc">{{ descriptionOf(item) }}</p>
                 </div>
                 <div class="config-row__input">
                   <template v-if="ENUM_OPTIONS[item.config_key]">
                     <el-select
+                      :id="`cfg-field-${gi}-${idx}`"
                       :model-value="edits[item.config_key]"
-                      :aria-label="`${item.config_key} 的配置值`"
+                      :aria-label="`${labelOf(item)} 设置值`"
                       @change="(v: unknown) => { edits[item.config_key] = String(v); onEdit(item.config_key, String(v)) }"
                     >
                       <el-option
@@ -330,43 +516,49 @@ onMounted(() => {
                     </el-select>
                   </template>
                   <template v-else-if="item.value_type === 'bool'">
-                    <el-switch
-                      :model-value="['true', '1'].includes(edits[item.config_key] ?? '')"
-                      @change="(v: string | number | boolean) => { edits[item.config_key] = String(v); onEdit(item.config_key, String(v)) }"
-                    />
+                    <div class="config-switch">
+                      <el-switch
+                        :id="`cfg-field-${gi}-${idx}`"
+                        :model-value="isEnabled(edits[item.config_key])"
+                        :aria-label="`${labelOf(item)} 开关`"
+                        @change="(v: string | number | boolean) => { const s = String(v); edits[item.config_key] = s; onEdit(item.config_key, s) }"
+                      />
+                      <span class="config-switch__text">{{ isEnabled(edits[item.config_key]) ? '已开启' : '已关闭' }}</span>
+                    </div>
                   </template>
                   <template v-else-if="item.value_type === 'json'">
                     <el-input
+                      :id="`cfg-field-${gi}-${idx}`"
                       v-model="edits[item.config_key]"
                       type="textarea"
                       :rows="3"
-                      class="mono"
-                      placeholder="JSON"
-                      :aria-label="`${item.config_key} 的 JSON 值`"
+                      class="config-json"
+                      placeholder="请填写合法的 JSON 数据"
+                      :aria-label="`${labelOf(item)} 设置值`"
                       @input="(v: string) => onEdit(item.config_key, v)"
                     />
                   </template>
                   <template v-else-if="LONG_TEXT_KEYS.has(item.config_key)">
                     <el-input
+                      :id="`cfg-field-${gi}-${idx}`"
                       v-model="edits[item.config_key]"
                       type="textarea"
                       :rows="2"
                       resize="vertical"
-                      :aria-label="`${item.config_key} 的配置值`"
+                      :placeholder="descriptionOf(item) || '未设置'"
+                      :aria-label="`${labelOf(item)} 设置值`"
                       @input="(v: string) => onEdit(item.config_key, v)"
                     />
                   </template>
                   <template v-else>
                     <el-input
+                      :id="`cfg-field-${gi}-${idx}`"
                       v-model="edits[item.config_key]"
-                      :class="{ mono: item.value_type === 'int' }"
-                      :aria-label="`${item.config_key} 的配置值`"
+                      :inputmode="item.value_type === 'int' ? 'numeric' : 'text'"
+                      placeholder="未设置"
+                      :aria-label="`${labelOf(item)} 设置值`"
                       @input="(v: string) => onEdit(item.config_key, v)"
-                    >
-                      <template v-if="item.is_public === 1" #suffix>
-                        <el-tag size="small" effect="plain" round>公开</el-tag>
-                      </template>
-                    </el-input>
+                    />
                   </template>
                 </div>
               </div>
@@ -379,35 +571,35 @@ onMounted(() => {
         <div class="app-card history-card">
           <div class="history-head">
             <div>
-              <strong>最近 50 条配置变更</strong>
-              <p class="history-sub">记录每次保存中被修改的键、旧值与新值；敏感配置的值已掩码，回滚仍会恢复真实旧值。</p>
+              <h2 class="history-title">最近 50 条变更记录</h2>
+              <p class="history-sub">记录每次保存修改的设置项与修改前后内容；敏感设置已脱敏，恢复操作会立即生效。</p>
             </div>
-            <el-button :icon="Clock" :loading="historyLoading" @click="loadHistory">刷新历史</el-button>
+            <el-button :icon="Clock" :loading="historyLoading" @click="loadHistory">刷新记录</el-button>
           </div>
           <el-table v-if="!isMobile" v-loading="historyLoading" :data="history" row-key="id" stripe>
-            <el-table-column label="时间" width="170">
+            <el-table-column label="设置项" min-width="200">
               <template #default="{ row }">
-                <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm:ss') }}</span>
+                <span class="history-name">{{ labelOfKey(row.config_key) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="配置项" min-width="200">
+            <el-table-column label="修改时间" width="170">
               <template #default="{ row }">
-                <code class="mono history-key">{{ row.config_key }}</code>
+                <span class="history-time">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm:ss') }}</span>
               </template>
             </el-table-column>
             <el-table-column label="修改前" min-width="160">
               <template #default="{ row }">
-                <span class="mono history-val">{{ row.old_value || '（空）' }}</span>
+                <span class="history-val">{{ displayValue(row.config_key, row.old_value) }}</span>
               </template>
             </el-table-column>
             <el-table-column label="修改后" min-width="160">
               <template #default="{ row }">
-                <span class="mono history-val">{{ row.new_value || '（空）' }}</span>
+                <span class="history-val history-val--new">{{ displayValue(row.config_key, row.new_value) }}</span>
               </template>
             </el-table-column>
             <el-table-column label="操作" width="110" align="center">
               <template #default="{ row }">
-                <el-button size="small" plain :loading="rollingBack === row.id" @click="handleRollback(row as ConfigHistoryItem)">回滚到此</el-button>
+                <el-button size="small" plain :loading="rollingBack === row.id" @click="handleRollback(row as ConfigHistoryItem)">恢复此值</el-button>
               </template>
             </el-table-column>
             <template #empty>
@@ -415,22 +607,22 @@ onMounted(() => {
             </template>
           </el-table>
 
-          <!-- 移动端卡片（≤640px）：逐条配置变更 + 回滚操作 -->
+          <!-- 移动端卡片（≤640px）：逐条配置变更 + 恢复操作 -->
           <div v-if="isMobile" v-loading="historyLoading" class="mobile-cards history-mobile" aria-label="配置变更记录卡片列表">
             <TableSkeleton v-if="historyLoading && !history.length" :rows="3" :widths="['100%']" />
             <template v-else>
               <div v-for="row in history" :key="row.id" class="mobile-card history-item">
                 <div class="mobile-card__head">
-                  <code class="mono history-key">{{ row.config_key }}</code>
+                  <span class="history-name">{{ labelOfKey(row.config_key) }}</span>
                   <span class="spacer"></span>
-                  <span class="mono history-time">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm:ss') }}</span>
+                  <span class="history-time">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm:ss') }}</span>
                 </div>
                 <div class="mobile-card__meta history-diff">
-                  <div><span class="history-label">修改前</span><span class="mono history-val">{{ row.old_value || '（空）' }}</span></div>
-                  <div><span class="history-label">修改后</span><span class="mono history-val">{{ row.new_value || '（空）' }}</span></div>
+                  <div><span class="history-label">修改前</span><span class="history-val">{{ displayValue(row.config_key, row.old_value) }}</span></div>
+                  <div><span class="history-label">修改后</span><span class="history-val">{{ displayValue(row.config_key, row.new_value) }}</span></div>
                 </div>
                 <div class="mobile-card__ops">
-                  <el-button size="small" plain :loading="rollingBack === row.id" @click="handleRollback(row as ConfigHistoryItem)">回滚到此</el-button>
+                  <el-button size="small" plain :loading="rollingBack === row.id" @click="handleRollback(row as ConfigHistoryItem)">恢复此值</el-button>
                 </div>
               </div>
               <el-empty v-if="!historyLoading && !history.length" description="暂无配置变更记录" :image-size="70" />
@@ -441,15 +633,14 @@ onMounted(() => {
 
       <el-tab-pane label="运维操作">
         <p class="ops-hint">
-          以下操作与「系统监控」页的定时任务同源，点击后<strong>立即同步执行</strong>一次；
-          带 <span class="ops-danger-tag">!</span> 的操作会删除历史数据，请确认后执行。
+          以下操作与「系统监控」页的定时任务同源，点击后<strong>立即执行一次</strong>；带「谨慎操作」标记的任务会删除历史数据，请确认后执行。
         </p>
         <div class="ops-grid">
           <div v-for="task in OPS_TASKS" :key="task.name" class="ops-card app-card" :class="{ 'ops-card--danger': task.danger }">
             <div class="ops-card__head">
               <el-icon class="ops-card__icon"><Operation /></el-icon>
               <strong>{{ task.label }}</strong>
-              <code class="mono ops-card__name">{{ task.name }}</code>
+              <span v-if="task.danger" class="ops-danger-tag">谨慎操作</span>
             </div>
             <p class="ops-card__hint">{{ task.hint }}</p>
             <el-button
@@ -472,21 +663,46 @@ onMounted(() => {
 .head-actions {
   display: flex;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
-.dirty-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--dwz-amber);
-  vertical-align: 1px;
+.save-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.config-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.config-search {
+  max-width: 320px;
+  flex: 1 1 240px;
+}
+
+.config-count {
+  font-size: 12px;
+  color: var(--dwz-text-dim);
 }
 
 .config-groups {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .config-group {
@@ -495,33 +711,39 @@ onMounted(() => {
 
 .config-group__head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  padding: 15px 20px;
-  background: linear-gradient(90deg, #f4f8f8, #ffffff);
+  gap: 12px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--dwz-line);
+  background: var(--dwz-surface-2);
 }
 
 .config-group__title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--dwz-ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--dwz-text);
 }
 
-.config-group__prefix {
-  font-size: 11px;
+.config-group__count {
+  font-size: 12px;
   color: var(--dwz-text-dim);
-  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.config-rows {
+  display: flex;
+  flex-direction: column;
 }
 
 .config-row {
   display: grid;
-  grid-template-columns: minmax(240px, 380px) 1fr;
-  gap: 24px;
-  align-items: center;
-  padding: 14px 20px;
-  border-bottom: 1px solid #eef3f4;
+  grid-template-columns: minmax(220px, 330px) minmax(0, 1fr);
+  gap: 14px 32px;
+  align-items: start;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--dwz-line);
   transition: background-color 0.15s ease;
   position: relative;
 }
@@ -531,7 +753,11 @@ onMounted(() => {
 }
 
 .config-row:hover {
-  background: #f8fbfb;
+  background: color-mix(in srgb, var(--dwz-ink) 2%, transparent);
+}
+
+.config-row--dirty {
+  background: color-mix(in srgb, var(--dwz-warn) 5%, transparent);
 }
 
 .config-row--dirty::before {
@@ -541,43 +767,52 @@ onMounted(() => {
   top: 0;
   bottom: 0;
   width: 3px;
-  background: var(--dwz-amber);
+  background: var(--dwz-warn);
 }
 
 .config-row__meta {
   min-width: 0;
 }
 
-.config-row__key {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--dwz-petrol-strong);
-  word-break: break-all;
+.config-row__label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--dwz-text);
+  line-height: 1.4;
 }
 
-.config-row__type {
-  margin-left: 8px;
-  padding: 1px 7px;
-  border-radius: 5px;
-  /* 底色不能写死 #eef3f4：暗色模式下这条浅底会留在页面上，
-     而文字跟着令牌变成浅色，对比度掉到 1.64:1（axe serious）。 */
-  background: color-mix(in srgb, var(--dwz-text-dim) 12%, transparent);
-  /* --dwz-text-dim（#667085）压在这个浅底上只有 4.44:1，10px 也不够；
-     用深一档的 --dwz-text-dim-strong（5.7:1）。 */
+.config-row__dirty {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dwz-warn);
+}
+
+.config-row__badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--dwz-line);
+  background: var(--dwz-surface);
   color: var(--dwz-text-dim-strong);
-  font-size: 10px;
-  letter-spacing: 0.05em;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.6;
 }
 
 .config-row__desc {
   margin: 5px 0 0;
   font-size: 12px;
   color: var(--dwz-text-dim);
-  line-height: 1.5;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .config-row__input {
   min-width: 0;
+  max-width: 640px;
 }
 
 .config-row__input :deep(.el-textarea__inner),
@@ -585,34 +820,95 @@ onMounted(() => {
   font-size: 13px;
 }
 
-@media (max-width: 900px) {
-  .config-row {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
+.config-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.config-switch__text {
+  font-size: 13px;
+  color: var(--dwz-text-dim);
 }
 
 .config-tabs {
   margin-top: 4px;
 }
 
+/* ---------------- 变更历史 ---------------- */
+.history-card {
+  padding: 20px 22px;
+}
+
+.history-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.history-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--dwz-text);
+}
+
+.history-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+  line-height: 1.5;
+}
+
+.history-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dwz-text);
+}
+
+.history-time {
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-val {
+  font-size: 12.5px;
+  color: var(--dwz-text-dim-strong);
+  overflow-wrap: anywhere;
+}
+
+.history-val--new {
+  color: var(--dwz-text);
+  font-weight: 500;
+}
+
+.history-label {
+  display: inline-block;
+  min-width: 48px;
+  margin-right: 6px;
+  color: var(--dwz-text-dim);
+}
+
+/* ---------------- 运维操作 ---------------- */
 .ops-hint {
   margin: 0 0 14px;
   font-size: 13px;
   color: var(--dwz-text-dim);
+  line-height: 1.6;
 }
 
 .ops-danger-tag {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  line-height: 14px;
-  text-align: center;
-  border-radius: 50%;
-  background: var(--dwz-red, #d54941);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--dwz-bad-soft);
+  color: var(--dwz-bad);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .ops-grid {
@@ -622,96 +918,64 @@ onMounted(() => {
 }
 
 .ops-card {
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
-  padding: 16px 18px;
 }
 
 .ops-card--danger {
-  border-color: rgba(213, 73, 65, 0.35);
+  border-color: color-mix(in srgb, var(--dwz-bad) 28%, var(--dwz-line));
 }
 
 .ops-card__head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  font-size: 14px;
-  color: var(--dwz-ink);
+  font-size: 13.5px;
+  color: var(--dwz-text);
 }
 
 .ops-card__icon {
-  color: var(--dwz-petrol-strong);
-}
-
-.ops-card__name {
-  margin-left: auto;
-  font-size: 10px;
   color: var(--dwz-text-dim);
 }
 
 .ops-card__hint {
   margin: 0;
-  flex: 1;
   font-size: 12px;
-  line-height: 1.5;
   color: var(--dwz-text-dim);
+  line-height: 1.55;
+  flex: 1;
 }
 
-.history-card { padding: 18px 20px; }
-.history-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.history-head strong { font-size: 14px; color: var(--dwz-ink); }
-.history-sub { margin: 4px 0 0; font-size: 12px; color: var(--dwz-text-dim); }
-.history-key { font-size: 12px; color: var(--dwz-petrol); }
-.history-val { font-size: 12px; color: var(--dwz-text-dim); word-break: break-all; }
-
-/* 移动端变更历史卡片（≤640px） */
-.history-time { font-size: 11px; color: var(--dwz-text-dim); }
-.history-diff {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  align-items: flex-start;
-}
-.history-diff > div {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  width: 100%;
-}
-.history-label {
-  flex: none;
-  font-size: 11px;
-  color: var(--dwz-text-dim);
+@media (max-width: 900px) {
+  .config-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
 }
 
 @media (max-width: 640px) {
-  .head-actions {
-    flex-wrap: wrap;
-    width: 100%;
-  }
-  .head-actions > .el-button {
-    flex: 1 1 auto;
-    margin-left: 0;
-  }
-  .config-group__head {
-    padding: 12px 14px;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
+  .config-group__head,
   .config-row {
-    padding: 12px 14px;
+    padding-left: 14px;
+    padding-right: 14px;
   }
+
   .history-card {
-    padding: 14px 12px;
+    padding: 16px 14px;
   }
+
   .history-head {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
   }
-  .ops-grid {
-    grid-template-columns: 1fr;
+
+  .config-search {
+    max-width: none;
+    flex-basis: 100%;
   }
 }
 </style>

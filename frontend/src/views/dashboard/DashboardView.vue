@@ -171,17 +171,16 @@ function reload() {
 interface StatCard {
   key: keyof typeof display
   label: string
-  sub: string
   icon: typeof Link
   tone: string
   suffix?: string
 }
 
 const statCards: StatCard[] = [
-  { key: 'total', label: '短链总数', sub: 'SHORT URLS', icon: Link, tone: 'petrol' },
-  { key: 'newToday', label: '今日新增', sub: 'NEW TODAY', icon: Sunny, tone: 'amber' },
-  { key: 'clicksToday', label: '今日点击', sub: 'CLICKS TODAY', icon: Pointer, tone: 'green' },
-  { key: 'rate', label: '活跃率', sub: 'ACTIVE RATE', icon: PieChart, tone: 'steel', suffix: '%' }
+  { key: 'total', label: '短链总数', icon: Link, tone: 'petrol' },
+  { key: 'newToday', label: '今日新增', icon: Sunny, tone: 'amber' },
+  { key: 'clicksToday', label: '今日点击', icon: Pointer, tone: 'green' },
+  { key: 'rate', label: '活跃率', icon: PieChart, tone: 'steel', suffix: '%' }
 ]
 
 onMounted(reload)
@@ -193,7 +192,6 @@ onMounted(reload)
       <div>
         <h1 class="app-page__title">
           仪表盘
-          <small>OVERVIEW · 运营全景</small>
         </h1>
       </div>
       <el-button :icon="Refresh" circle aria-label="刷新数据" @click="reload" title="刷新数据" />
@@ -206,14 +204,13 @@ onMounted(reload)
           <el-icon :size="22"><component :is="card.icon" /></el-icon>
         </div>
         <div class="stat__body">
-          <span class="stat__label mono">{{ card.sub }}</span>
+          <span class="stat__label">{{ card.label }}</span>
           <span class="stat__value mono">
             <template v-if="loading">··</template>
             <template v-else>
               {{ display[card.key].toLocaleString() }}<i v-if="card.suffix">{{ card.suffix }}</i>
             </template>
           </span>
-          <span class="stat__name">{{ card.label }}</span>
         </div>
       </div>
     </div>
@@ -224,7 +221,7 @@ onMounted(reload)
         <header class="chart-card__head">
           <div>
             <h3 class="chart-card__title">待办工作台</h3>
-            <p class="chart-card__sub mono">ACTION REQUIRED · 需要处理的事项</p>
+            <p class="chart-card__sub">需要关注和处理的异常与待办</p>
           </div>
           <span class="todo-total" :class="{ 'todo-total--clear': (todo?.total ?? 0) === 0 }">
             {{ (todo?.total ?? 0) === 0 ? '全部正常' : `${todo?.total ?? 0} 项待处理` }}
@@ -258,9 +255,9 @@ onMounted(reload)
       <header class="chart-card__head">
         <div>
           <h3 class="chart-card__title">近 7 日点击趋势</h3>
-          <p class="chart-card__sub mono">CLICK TREND · DAILY</p>
+          <p class="chart-card__sub">最近 7 天每日点击量</p>
         </div>
-        <span class="chart-card__legend mono">
+        <span class="chart-card__legend">
           <i></i>点击量
         </span>
       </header>
@@ -333,13 +330,13 @@ onMounted(reload)
 }
 
 .stat__label {
-  font-size: 9.5px;
-  letter-spacing: 0.18em;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--dwz-text-dim);
 }
 
 .stat__value {
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--dwz-ink);
@@ -348,14 +345,9 @@ onMounted(reload)
 
 .stat__value i {
   font-style: normal;
-  font-size: 16px;
+  font-size: 15px;
   color: var(--dwz-text-dim);
   margin-left: 1px;
-}
-
-.stat__name {
-  font-size: 12.5px;
-  color: var(--dwz-text-dim);
 }
 
 /* ---------------- 图表卡 ---------------- */
@@ -394,10 +386,10 @@ onMounted(reload)
 }
 
 .chart-card__legend i {
-  width: 16px;
+  width: 14px;
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--dwz-petrol), var(--dwz-amber));
+  background: var(--dwz-petrol);
 }
 
 .chart-card__body {

@@ -255,7 +255,6 @@ onMounted(() => loadData(false))
       <div>
         <h1 class="app-page__title">
           违规审核
-          <small>VIOLATIONS · 被拦截链接的待审清单</small>
         </h1>
         <p class="app-page__desc">共 {{ total }} 条记录</p>
       </div>

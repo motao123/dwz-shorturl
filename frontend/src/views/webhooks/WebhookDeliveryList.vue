@@ -142,9 +142,9 @@ onMounted(() => loadData(false))
         <el-table-column type="expand">
           <template #default="{ row }">
             <div class="detail">
-              <div class="detail__head mono">PAYLOAD</div>
+              <div class="detail__head">请求内容</div>
               <pre class="detail__json mono">{{ prettyPayload(row.payload) }}</pre>
-              <div v-if="row.response_body" class="detail__head mono u-mt-10">RESPONSE</div>
+              <div v-if="row.response_body" class="detail__head u-mt-10">响应内容</div>
               <pre v-if="row.response_body" class="detail__resp mono">{{ row.response_body }}</pre>
             </div>
           </template>

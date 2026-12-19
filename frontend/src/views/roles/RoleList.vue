@@ -230,7 +230,6 @@ onMounted(() => {
       <div>
         <h1 class="app-page__title">
           角色管理
-          <small>ROLES · RBAC 权限模型</small>
         </h1>
         <p class="app-page__desc">通过角色聚合权限点，再为用户分配角色</p>
       </div>

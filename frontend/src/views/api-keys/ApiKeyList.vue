@@ -257,7 +257,6 @@ onMounted(loadData)
       <div>
         <h1 class="app-page__title">
           API 密钥
-          <small>API KEYS · 开放接口凭证</small>
         </h1>
         <p class="app-page__desc">共 {{ total }} 个密钥 · 明文仅在创建时展示一次</p>
       </div>
