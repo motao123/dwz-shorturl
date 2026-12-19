@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           # 与 .cnb.yml / Dockerfile 固定的 golang:1.26.12 保持一致；
           # 低于 1.26.12 的标准库存在 govulncheck 可命中的已知漏洞。
