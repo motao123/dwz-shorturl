@@ -37,7 +37,7 @@ const total = ref(0)
 /** 骨架行数取 page-size，尺寸与真实表格一致，避免 CLS */
 const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 /** 骨架列宽与真实列（用户 / 邮箱 / 验证 / 状态 / 两步验证 / 最近登录 / 注册 / 操作）对齐 */
-const skeletonWidths = ['minmax(170px, 1fr)', 'minmax(180px, 1fr)', '80px', '70px', '84px', '140px', '140px', '220px']
+const skeletonWidths = ['minmax(146px, 1fr)', 'minmax(160px, 1fr)', '84px', '74px', '84px', '142px', '142px', '204px']
 
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
@@ -298,7 +298,7 @@ onMounted(() => loadData(false))
         <!-- 静默刷新指示：翻页/筛选不再整表遮罩 -->
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
-          <el-table-column label="用户" min-width="190">
+          <el-table-column label="用户" min-width="146">
             <template #default="{ row }">
               <div class="user-cell">
                 <span class="user-cell__avatar">{{ row.username.slice(0, 1).toUpperCase() }}</span>
@@ -309,33 +309,33 @@ onMounted(() => loadData(false))
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="email" label="邮箱" min-width="210">
+          <el-table-column prop="email" label="邮箱" min-width="160">
             <template #default="{ row }">
               <span class="mono row-mail">{{ row.email }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="邮箱验证" width="96" align="center">
+          <el-table-column label="邮箱验证" width="84" align="center">
             <template #default="{ row }">
               <el-tag :type="row.email_verified === 1 ? 'success' : 'info'" size="small" effect="light" round>
                 {{ row.email_verified === 1 ? '已验证' : '未验证' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="88" align="center">
+          <el-table-column label="状态" width="74" align="center">
             <template #default="{ row }">
               <el-tag :type="USER_STATUS[row.status as 0 | 1]?.type ?? 'info'" size="small" round>
                 {{ USER_STATUS[row.status as 0 | 1]?.label ?? '未知' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="两步验证" width="96" align="center">
+          <el-table-column label="两步验证" width="84" align="center">
             <template #default="{ row }">
               <el-tag :type="row.totp_enabled === 1 ? 'success' : 'info'" size="small" effect="light" round>
                 {{ row.totp_enabled === 1 ? '已开启' : '未开启' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="最近登录" width="170">
+          <el-table-column label="最近登录" width="142">
             <template #default="{ row }">
               <span v-if="row.last_login_at" class="mono user-cell__sub">
                 {{ dayjs(row.last_login_at).format('YYYY-MM-DD HH:mm') }}
@@ -343,12 +343,12 @@ onMounted(() => loadData(false))
               <span v-else class="user-cell__sub">从未登录</span>
             </template>
           </el-table-column>
-          <el-table-column label="注册时间" width="170">
+          <el-table-column label="注册时间" width="142">
             <template #default="{ row }">
               <span class="mono user-cell__sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="228" fixed="right" align="center">
+          <el-table-column label="操作" width="204" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip :content="row.status === 1 ? '禁用' : '启用'" placement="top">
@@ -555,7 +555,7 @@ onMounted(() => loadData(false))
 
 .ops {
   display: inline-flex;
-  gap: 6px;
+  gap: 4px;
   justify-content: center;
 }
 

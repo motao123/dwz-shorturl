@@ -25,7 +25,7 @@ const loading = ref(false)
 /** 首次加载是否完成：首屏骨架 → 内容，此后翻页不再整表遮罩（见 DESIGN.md 加载态规范） */
 const initialized = ref(false)
 const showSkeleton = computed(() => loading.value && !initialized.value)
-const skeletonWidths = ['minmax(160px, 1fr)', '150px', '110px', '150px', '100px', '140px', '120px']
+const skeletonWidths = ['minmax(150px, 1fr)', '148px', 'minmax(130px, 1fr)', '120px', '150px', '108px', '84px', '150px']
 const rows = ref<ApiKey[]>([])
 const total = ref(0)
 const query = reactive({ page: 1, per_page: 20 })
@@ -265,28 +265,28 @@ onMounted(loadData)
         <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="query.per_page" :widths="skeletonWidths" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
-          <el-table-column label="名称" min-width="180">
+          <el-table-column label="名称" min-width="150">
             <template #default="{ row }">
               <span class="key-name">{{ row.name }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="密钥前缀" width="170">
+          <el-table-column label="密钥前缀" width="148">
             <template #default="{ row }">
               <span class="mono key-prefix">{{ row.key_prefix }}••••••••</span>
             </template>
           </el-table-column>
-          <el-table-column label="IP 白名单" min-width="160">
+          <el-table-column label="IP 白名单" min-width="130">
             <template #default="{ row }">
               <span v-if="row.allowed_ips" class="mono cell-dim ip-list">{{ row.allowed_ips }}</span>
               <span v-else class="cell-dim">不限制</span>
             </template>
           </el-table-column>
-          <el-table-column label="限流（次/分）" width="130" align="right">
+          <el-table-column label="限流（次/分）" width="120" align="right">
             <template #default="{ row }">
               <span class="mono key-rate">{{ row.rate_limit }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="最近使用" width="165">
+          <el-table-column label="最近使用" width="150">
             <template #default="{ row }">
               <span v-if="row.last_used_at" class="mono cell-dim">
                 {{ dayjs(row.last_used_at).format('YYYY-MM-DD HH:mm') }}
@@ -294,21 +294,21 @@ onMounted(loadData)
               <span v-else class="cell-dim">从未使用</span>
             </template>
           </el-table-column>
-          <el-table-column label="过期时间" width="125">
+          <el-table-column label="过期时间" width="108">
             <template #default="{ row }">
               <span class="mono" :class="row.expires_at ? '' : 'forever'">
                 {{ row.expires_at ? dayjs(row.expires_at).format('YYYY-MM-DD') : '永久' }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="92" align="center">
+          <el-table-column label="状态" width="84" align="center">
             <template #default="{ row }">
               <el-tag :type="API_KEY_STATUS[row.status as 0 | 1]?.type ?? 'info'" size="small" round>
                 {{ API_KEY_STATUS[row.status as 0 | 1]?.label ?? '未知' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="160" fixed="right" align="center">
+          <el-table-column label="操作" width="150" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip content="编辑 IP 白名单" placement="top">

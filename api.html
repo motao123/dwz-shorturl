@@ -15,7 +15,7 @@
   <link rel="icon" href="./assets/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="stylesheet" href="./assets/tokens.min.css?v=65e66ea8">
-  <link rel="stylesheet" href="./assets/api.min.css?v=80d5eec5">
+  <link rel="stylesheet" href="./assets/api.min.css?v=41eb3da7">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"/"},{"@type":"ListItem","position":2,"name":"API 文档","item":"/api.html"}]}
   </script>
@@ -33,7 +33,8 @@
 
   <h2>选哪种接入方式</h2>
 
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>方式</th><th>接口</th><th>鉴权</th><th>限流口径</th><th>适用</th></tr></thead>
     <tbody>
       <tr>
@@ -52,6 +53,7 @@
       </tr>
     </tbody>
   </table>
+  </div>
 
   <div class="note"><strong>建议：</strong>正式集成请使用 <strong>API 密钥 + <code>/public/api/*</code></strong>。密钥在管理台「API 密钥」页创建（明文仅创建时展示一次），支持权限范围、到期时间与用量统计。</div>
 
@@ -65,7 +67,8 @@
 
   <h2>机读规范：<code>openapi.json</code></h2>
   <p>本页是给人读的字段级说明；机器可读的 OpenAPI 3.0 规范是 <a href="./openapi.json"><code>openapi.json</code></a>（随站点提供，由 <code>backend/cmd/openapi</code> 从路由表、handler 结构体与模型结构体生成；CI 校验仓库文件与生成结果一致，漂移即阻断）。</p>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>规范内容</th><th>来源（唯一真相）</th></tr></thead>
     <tbody>
       <tr><td>路径与 HTTP 方法</td><td><code>backend/internal/router/router.go</code>（AST 解析，含 <code>group.GET("", …)</code> 这类集合路由）</td></tr>
@@ -76,9 +79,11 @@
       <tr><td>响应结构</td><td><code>backend/internal/model</code> 与 <code>internal/service</code> 的结构体（<code>time.Time</code> 映射为 <code>date-time</code>）</td></tr>
     </tbody>
   </table>
+  </div>
 
   <h3>鉴权方案（<code>components.securitySchemes</code>）</h3>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>方案</th><th>载体</th><th>用于</th></tr></thead>
     <tbody>
       <tr><td><code>adminCookie</code></td><td>Cookie <code>dwz_admin_token</code>（或 <code>Authorization: Bearer &lt;access_token&gt;</code>）</td><td><code>/admin/api/*</code>。除 <code>/admin/api/auth/login</code>、<code>/admin/api/auth/refresh</code>、<code>/admin/api/domains/active</code> 外都需要；每个端点还标注所需权限点，例如 <code>short_urls.read</code>、<code>monitor.read</code></td></tr>
@@ -86,12 +91,14 @@
       <tr><td><code>apiKey</code></td><td>请求头 <code>X-API-Key: dwz_…</code>（兼容 <code>Authorization: Bearer</code>）</td><td><code>/public/api/*</code>。每个端点标明所需 scope：<code>short_urls.create</code> / <code>short_urls.batch</code> / <code>short_urls.read</code> / <code>short_urls.update</code> / <code>short_urls.delete</code>；<code>/public/api/report-status</code> 公开、无鉴权</td></tr>
     </tbody>
   </table>
+  </div>
 
   <h3>公共响应信封（<code>components.schemas</code>）</h3>
   <p>Go 侧所有接口返回同一信封 <code>{"code":0,"msg":"success","data":…}</code>；分页接口的 <code>data</code> 为 <code>{"list":[…],"total":N,"page":1,"per_page":20}</code>。错误信封 <code>Error</code> 为 <code>{"code":非0,"msg":"…"}</code>（个别场景带 <code>data</code>，例如需要两步验证时 <code>{"totp_required":true}</code>）。PHP 入口（<code>api.php</code> / <code>batch.php</code>）沿用 <code>{"code","msg","result"}</code> 形状，见下文字段表与规范里的 <code>PHPShortUrlResult</code> / <code>PHPBatchRow</code>。</p>
 
   <h3>通用 Query 参数</h3>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>page</code></td><td>int</td><td>页码，从 1 开始（默认 1）</td></tr>
@@ -107,11 +114,13 @@
       <tr><td><code>sort</code> / <code>order</code></td><td>string</td><td>排序字段与方向（<code>asc</code> / <code>desc</code>）</td></tr>
     </tbody>
   </table>
+  </div>
 
   <h2>单条生成：<span class="method method-post">POST</span> api.php</h2>
 
   <h3>请求参数</h3>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>url</code></td><td>是</td><td>目标网址。仅接受 http/https，最长 2048 字节，不可含控制字符或 URL 凭据</td></tr>
@@ -124,6 +133,7 @@
       <tr><td><code>format</code></td><td>否</td><td>设为 <code>txt</code> 时返回纯文本短链（成功，仅短链本身）或错误文本（失败，HTTP 状态码仍为非 200）</td></tr>
     </tbody>
   </table>
+  </div>
 
   <h3>curl 示例</h3>
   <pre><code>curl -X POST https://your-domain.com/api.php \
@@ -141,7 +151,8 @@
 }</code></pre>
 
   <p><code>state</code> 取值：</p>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>值</th><th>含义</th></tr></thead>
     <tbody>
       <tr><td><code>created</code></td><td>新建短链</td></tr>
@@ -149,16 +160,19 @@
       <tr><td><code>renewed</code></td><td>已有短链已过期，续期后返回</td></tr>
     </tbody>
   </table>
+  </div>
 
   <h2>批量生成：<span class="method method-post">POST</span> batch.php</h2>
 
   <h3>请求参数</h3>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>urls</code></td><td>是</td><td>换行分隔的 URL 列表。最多 100 行，原始 body 最长 210000 字节</td></tr>
     </tbody>
   </table>
+  </div>
 
   <div class="note"><strong>注意：</strong>批量接口需要<strong>会员登录</strong>（浏览器 Cookie 会话），匿名调用返回 <code>401</code>（result 10015）。不支持 <code>custom</code>、<code>expire</code>、<code>start_at</code>、<code>max_visits</code> 参数，所有短链均使用随机短码且永久有效；需要生效时间/访问次数时请逐条调用 <code>api.php</code> 或在管理台/会员中心设置。</div>
 
@@ -195,16 +209,19 @@ https://example.com/c"</code></pre>
   <p>使用管理台创建的 API 密钥调用，走 Go 后端，配额与用量可在后台按密钥查看。</p>
 
   <h3>鉴权</h3>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>Header</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>X-API-Key: dwz_xxxxxxxx</code></td><td>推荐。管理台「API 密钥」页创建，明文仅创建时展示一次</td></tr>
       <tr><td><code>Authorization: Bearer dwz_xxxxxxxx</code></td><td>备选，与 <code>X-API-Key</code> 等价</td></tr>
     </tbody>
   </table>
+  </div>
 
   <h3>请求参数（JSON body）</h3>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>url</code></td><td>是</td><td>目标网址，仅接受 http/https</td></tr>
@@ -216,6 +233,7 @@ https://example.com/c"</code></pre>
       <tr><td><code>max_visits</code></td><td>否</td><td>最大访问次数（1–1000000，1 = 一次性）；达到上限后返回 410「这个短链已达到访问次数上限」</td></tr>
     </tbody>
   </table>
+  </div>
 
   <h3>curl 示例</h3>
   <pre><code>curl -X POST https://your-domain.com/public/api/short-urls \
@@ -249,7 +267,8 @@ https://example.com/c"</code></pre>
 
   <h3>管理本密钥创建的短链</h3>
   <p>以下接口仅能操作<strong>同一 API 密钥创建</strong>的短链，需在密钥权限中勾选对应范围：</p>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>接口</th><th>所需范围</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>GET /public/api/short-urls?page=1&amp;per_page=20</code></td><td><code>short_urls.read</code></td><td>分页列出本密钥创建的短链</td></tr>
@@ -258,13 +277,15 @@ https://example.com/c"</code></pre>
       <tr><td><code>DELETE /public/api/short-urls/{uid}</code></td><td><code>short_urls.delete</code></td><td>软删除本密钥创建的短链</td></tr>
     </tbody>
   </table>
+  </div>
   <pre><code>curl -X POST https://your-domain.com/public/api/short-urls/mylink/renew \
   -H "X-API-Key: dwz_xxxxxxxxxxxxxxxx" \
   -H "Content-Type: application/json" \
   -d '{"expire_days":30}'</code></pre>
 
   <h3>错误码对照</h3>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>HTTP</th><th>含义</th><th>处理建议</th></tr></thead>
     <tbody>
       <tr><td>401</td><td>缺少或无法识别的 API 密钥</td><td>检查 <code>X-API-Key</code> 是否完整、是否已吊销</td></tr>
@@ -274,10 +295,12 @@ https://example.com/c"</code></pre>
       <tr><td>500</td><td>服务内部错误</td><td>稍后重试；持续失败请查看后端日志</td></tr>
     </tbody>
   </table>
+  </div>
 
   <h3>管理台短链接口的字段</h3>
   <p>下列字段与 <code>openapi.json</code> 里的 <code>CreateShortUrlRequest</code> / <code>UpdateShortUrlRequest</code> / <code>ShortUrl</code> 一一对应；<code>PUT /admin/api/short-urls/:id</code> 对 <code>start_at</code> / <code>max_visits</code> 采用三态语义（不传 = 不改，<code>""</code> / <code>0</code> = 清除，值 = 设置）。</p>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>url</code> / <code>long_url</code></td><td>string</td><td>创建必填</td><td>目标长网址（http/https，≤2048 字节）</td></tr>
@@ -292,13 +315,15 @@ https://example.com/c"</code></pre>
       <tr><td><code>status</code></td><td>int</td><td>否</td><td><code>1</code> 启用 / <code>0</code> 禁用（<code>PUT</code> 时可选）</td></tr>
     </tbody>
   </table>
+  </div>
   <p>批量接口：<code>POST /admin/api/short-urls/batch-create</code> 请求体 <code>{"urls":[…],"domain_id":…}</code>（条数上限取后台 <code>batch.max_urls</code>，默认 100、上限 1000）；<code>batch-delete</code> 为 <code>{"ids":[…]}</code>；<code>batch-update</code> 为 <code>{"ids":[…],"status":…,"expire_days":…}</code>；<code>import</code> 为 <code>{"format":"csv|json","content":"…","domain_id":…}</code>。</p>
 
   <h2>短链跳转：<span class="method method-get">GET</span> /{code}</h2>
 
   <p>通过 Web 服务器重写规则，<code>/{6-8位短码}</code> 映射到 <code>do.php?uid={code}</code>。</p>
 
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>HTTP 状态</th><th>条件</th></tr></thead>
     <tbody>
       <tr><td><strong>302</strong></td><td>短码有效且未过期，重定向到目标 URL，同时点击计数 +1</td></tr>
@@ -307,6 +332,7 @@ https://example.com/c"</code></pre>
       <tr><td><strong>500</strong></td><td>数据库查询异常</td></tr>
     </tbody>
   </table>
+  </div>
 
   <p>密码保护短链会先返回解锁页（HTTP 200），输入正确密码后才 302 跳转；密码错误返回 200 并展示错误提示。</p>
 
@@ -322,13 +348,15 @@ X-Robots-Tag: noindex, nofollow</code></pre>
   <h2>统计页：<span class="method method-get">GET</span> stats.php</h2>
 
   <p>私有统计页面，需通过请求头传递 Token 认证：</p>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>Header</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>X-Stats-Token: &lt;token&gt;</code></td><td>主要认证方式</td></tr>
       <tr><td><code>Authorization: Bearer &lt;token&gt;</code></td><td>备选认证方式</td></tr>
     </tbody>
   </table>
+  </div>
 
   <div class="note"><strong>安全机制：</strong>当 <code>$stats_enabled = false</code> 或 <code>$stats_token</code> 为空时，stats.php 对所有请求返回 404，绝不泄露统计功能的存在。Token 比较使用 <code>hash_equals()</code> 防止时序攻击。</div>
 
@@ -348,7 +376,8 @@ Referrer-Policy: no-referrer</code></pre>
 
   <h2>违法信息举报：<span class="method method-post">POST</span> report.php</h2>
   <p>公开举报入口，无需登录；表单提交写入后台「违规审核」队列（<code>source=report</code>）。按 IP 限流 10 次/小时；同一 IP 对同一短码 24 小时内重复提交会去重（返回成功但不重复入队）；页面带蜜罐字段，机器人填写会假装成功且不入库。跨站 Origin 会被拒绝。</p>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>target</code></td><td>是</td><td>被举报短链地址（如 <code>https://s.example.com/abc123</code>、<code>/r/abc123</code>）或 6-8 位短码</td></tr>
@@ -357,6 +386,7 @@ Referrer-Policy: no-referrer</code></pre>
       <tr><td><code>contact</code></td><td>否</td><td>联系方式，最多 128 字（用于反馈处理结果）</td></tr>
     </tbody>
   </table>
+  </div>
   <p>请求头 <code>Accept: application/json</code> 或表单字段 <code>format=json</code> 时返回 JSON：<code>{"code":1,"msg":"举报已提交，我们将在 48 小时内复核","result":1,"data":{"duplicate":false,"id":12,"uid":"abc123","ticket":"K7Q2M4XZ6B3N5V7A"}}</code>；否则返回品牌化 HTML 结果页（页面同样展示查询编号）。业务错误码：<code>10001/10002</code> 目标缺失或格式错误、<code>10003</code> 违规类型无效、<code>10004</code> 文本超长、<code>10005</code> 频繁（HTTP 429）、<code>10020</code> 来源校验失败、<code>10026</code> 短链不存在（HTTP 404）。</p>
   <p><code>ticket</code> 是 <b>16 位查询编号</b>（字符集 A-Z 2-7），举报人凭它查询处理结果，请提示用户妥善保存。同一 IP 对同一短码 24 小时内重复提交时返回同一条记录的编号。</p>
 
@@ -377,7 +407,8 @@ Referrer-Policy: no-referrer</code></pre>
 
   <h2>批量二维码导出：<span class="method method-post">POST</span> /admin/api/short-urls/qrcodes</h2>
   <p>管理台勾选多条短链后批量生成二维码，打包为 ZIP 下载（每条短链一个 PNG，文件名即短码）。需要管理员登录与 <code>short_urls.read</code> 权限点；会员中心对应接口为 <code>POST /member/api/links/qrcodes</code>（仅导出本人名下的短链，其余 id 静默忽略）。机读规范见 <a href="./openapi.json"><code>openapi.json</code></a>。</p>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>ids</code></td><td>是</td><td>短链 ID 数组，去重后单次最多 <b>50</b> 条</td></tr>
@@ -389,6 +420,7 @@ Referrer-Policy: no-referrer</code></pre>
       <tr><td><code>logo</code></td><td>否</td><td>中心 Logo，<code>data:image/(png|jpeg|gif);base64,...</code> 或裸 base64，≤256KB、≤2048×2048。<b>不接受远程 URL</b>（传入 <code>http(s)://</code> 直接 422），服务端从不抓取外部图片</td></tr>
     </tbody>
   </table>
+  </div>
   <p>成功响应 <code>Content-Type: application/zip</code>、<code>Content-Disposition: attachment; filename="qrcodes-YYYYMMDD-HHMMSS.zip"</code>。错误：<code>400/422</code> 参数或样式非法（含远程 Logo、同色前后景、越界尺寸）、<code>404</code> 选中的短链均不可用、<code>429</code> 触发速率限制（每链 1 个 token，计入 <code>rate_limit.batch_*</code> 预算）。导出动作计入审计日志（<code>short_url_qr_export</code>）。</p>
 
   <h2>监控：备份与恢复演练状态（P2-3）</h2>
@@ -403,7 +435,8 @@ Referrer-Policy: no-referrer</code></pre>
            "checked":["dwz_admin","dwz_public"],"message":"恢复演练通过（未触碰线上库）",
            "age_days":1.2,"stale":false,"passed":true},
   "alert_level":"ok","alerts":[]}}</code></pre>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>字段</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>backup_count</code> / <code>total_size_bytes</code></td><td>备份目录内 <code>&lt;db&gt;-&lt;YYYYMMDD&gt;-&lt;HHMMSS&gt;.sql.gz</code> 的数量与合计大小（<code>.part</code> 中间档不计）</td></tr>
@@ -413,11 +446,13 @@ Referrer-Policy: no-referrer</code></pre>
       <tr><td><code>alert_level</code> / <code>alerts</code></td><td><code>ok</code> / <code>warning</code> / <code>critical</code> 与逐条原因。critical：目录不可读、没有备份、最新备份超过 <code>max_age_hours</code>、演练失败；warning：尚无演练记录、演练结果超过 <code>drill_max_age_days</code></td></tr>
     </tbody>
   </table>
+  </div>
   <p>相关配置（<code>backend/configs/config.yaml</code>）：<code>backup.dir</code>（默认 <code>/www/server/dwz-admin/backups</code>）、<code>backup.drill_status_file</code>（默认 <code>&lt;dir&gt;/restore_drill.json</code>）、<code>backup.max_age_hours</code>（默认 48）、<code>backup.drill_max_age_days</code>（默认 30）。</p>
 
   <h2>HTTP 状态码与业务错误码</h2>
 
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>HTTP</th><th>result</th><th>含义</th></tr></thead>
     <tbody>
       <tr><td>200</td><td>1</td><td>成功</td></tr>
@@ -437,19 +472,22 @@ Referrer-Policy: no-referrer</code></pre>
       <tr><td>503</td><td>10000</td><td>数据库不可用</td></tr>
     </tbody>
   </table>
+  </div>
 
   <p>错误响应 JSON 格式：</p>
   <pre><code>{"code": 0, "msg": "rate limit exceeded", "result": 10005}</code></pre>
 
   <h2>速率限制</h2>
 
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>接口</th><th>限制</th><th>窗口</th><th>计费</th></tr></thead>
     <tbody>
       <tr><td>api.php</td><td>20 次</td><td>60 秒</td><td>每次请求 cost = 1</td></tr>
       <tr><td>batch.php</td><td>100 次</td><td>60 秒</td><td>cost = URL 条数</td></tr>
     </tbody>
   </table>
+  </div>
 
   <ul>
     <li>基于客户端 IP 的文件锁滑动窗口计数器。</li>
@@ -473,7 +511,8 @@ Referrer-Policy: no-referrer</code></pre>
 
   <h2>配置项</h2>
 
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>变量</th><th>默认值</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>$public_base_url</code></td><td><code>'https://s.example.com'</code></td><td>API 响应中 short_url 的基础地址</td></tr>
@@ -483,10 +522,12 @@ Referrer-Policy: no-referrer</code></pre>
       <tr><td><code>$stats_token</code></td><td><code>''</code></td><td>统计页认证 Token（启用时必须非空）</td></tr>
     </tbody>
   </table>
+  </div>
 
   <h2>会员安全接口（两步验证与登录设备）</h2>
   <p>以下接口位于 Go 后端 <code>/member/api/security/*</code>，需携带会员令牌（<code>X-Member-Token</code> / <code>Authorization: Bearer</code> 或 <code>dwz_member_token</code> Cookie）；开启两步验证后，<code>member.php</code> 登录与修改密码/邮箱/注销账号需额外提供 <code>totp_code</code>（6 位动态码）或 <code>recovery_code</code>（一次性恢复码）。机读规范见 <a href="./openapi.json"><code>openapi.json</code></a>。</p>
-  <table>
+  <div class="table-wrap">
+<table>
     <thead><tr><th>接口</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>GET /member/api/security/totp</code></td><td>两步验证状态与剩余恢复码数量</td></tr>
@@ -499,6 +540,7 @@ Referrer-Policy: no-referrer</code></pre>
       <tr><td><code>POST /member/api/security/sessions/revoke-others</code></td><td>退出除当前设备外的全部设备</td></tr>
     </tbody>
   </table>
+  </div>
   <p>管理端对应能力：<code>GET /admin/api/members/:id/sessions</code>（查看设备）、<code>DELETE /admin/api/members/:id/sessions</code>（全部强制下线）、<code>DELETE /admin/api/members/:id/sessions/:sid</code>（单台强制下线）、<code>POST /admin/api/members/:id/totp/reset</code>（重置两步验证），写操作计入审计日志。</p>
 
   <div class="footer">

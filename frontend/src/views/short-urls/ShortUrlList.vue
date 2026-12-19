@@ -86,7 +86,7 @@ const showSkeleton = computed(() => loading.value && !hasLoaded.value)
 /** 骨架行数取当前分页 page-size，保证数据到达后无高度跳动 */
 const skeletonRows = computed(() => Math.min(perPage.value || 20, 20))
 /** 骨架列宽与真实列（选择 / 短码 / 目标 URL / 点击数 / 状态 / 分组 / 操作）对齐 */
-const skeletonWidths = ['44px', 'minmax(140px, 1fr)', 'minmax(240px, 2fr)', '90px', '76px', '88px', '150px']
+const skeletonWidths = ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '88px', '104px', '138px', '212px']
 
 // 批量删除复用 useBatchAction 的确认/结果契约（含公共库同步失败提示）
 const batch = useBatchAction<ShortUrl>()
@@ -538,7 +538,7 @@ function formatExpire(row: ShortUrl): string {
           @sort-change="handleSortChange"
         >
           <el-table-column type="selection" width="44" />
-          <el-table-column label="短码" min-width="150">
+          <el-table-column label="短码" min-width="130">
             <template #default="{ row }">
               <div class="uid-cell">
                 <a :href="shortUrlOf(row)" target="_blank" rel="noopener" class="uid mono">
@@ -556,14 +556,14 @@ function formatExpire(row: ShortUrl): string {
               <div v-if="row.title" class="row-sub">{{ row.title }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="目标 URL" min-width="280">
+          <el-table-column label="目标 URL" min-width="146">
             <template #default="{ row }">
               <el-tooltip :content="row.long_url" placement="top" :show-after="400">
                 <span class="long-url mono">{{ truncateUrl(row.long_url) }}</span>
               </el-tooltip>
             </template>
           </el-table-column>
-          <el-table-column prop="clicks" label="点击数" width="120" sortable="custom" align="right">
+          <el-table-column prop="clicks" label="点击数" width="108" sortable="custom" align="right">
             <template #default="{ row }">
               <div class="clicks-cell">
                 <span class="clicks mono">{{ row.clicks.toLocaleString() }}</span>
@@ -571,7 +571,7 @@ function formatExpire(row: ShortUrl): string {
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="92" align="center">
+          <el-table-column label="状态" width="80" align="center">
             <template #default="{ row }">
               <el-tag
                 :type="SHORT_URL_STATUS[row.status as 0 | 1 | 2]?.type ?? 'info'"
@@ -583,12 +583,12 @@ function formatExpire(row: ShortUrl): string {
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="分组" width="104" class-name="col-secondary">
+          <el-table-column label="分组" width="88" class-name="col-secondary">
             <template #default="{ row }">
               <span class="row-sub">{{ row.category_name || categoryName(row.category_id) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="有效期" width="112">
+          <el-table-column label="有效期" width="104">
             <template #default="{ row }">
               <span class="mono expire" :class="{ 'expire--forever': !row.expire_at }">
                 {{ formatExpire(row as ShortUrl) }}
@@ -598,7 +598,7 @@ function formatExpire(row: ShortUrl): string {
           <el-table-column
             prop="created_at"
             label="创建时间"
-            width="170"
+            width="138"
             sortable="custom"
             class-name="col-secondary"
           >
@@ -606,7 +606,7 @@ function formatExpire(row: ShortUrl): string {
               <span class="mono row-sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="220" fixed="right" align="center">
+          <el-table-column label="操作" width="212" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip content="访问短链" placement="top">

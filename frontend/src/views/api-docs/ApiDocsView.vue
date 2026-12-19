@@ -118,7 +118,7 @@ async function copy(text: string) {
 
     <div class="docs-grid">
       <!-- 快速开始 -->
-      <section class="app-card">
+      <section class="app-card app-card--pad">
         <h3 class="card-title">快速开始</h3>
         <ol class="steps">
           <li>在「API 密钥」页创建密钥，复制一次性明文（仅显示一次）</li>
@@ -128,7 +128,7 @@ async function copy(text: string) {
       </section>
 
       <!-- 认证 -->
-      <section class="app-card">
+      <section class="app-card app-card--pad">
         <h3 class="card-title">认证方式</h3>
         <p class="desc">公开接口使用 API 密钥鉴权，通过请求头传递：</p>
         <pre class="code-block"><code>X-API-Key: dwz_xxxxxxxx...      # 推荐
@@ -137,7 +137,7 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
       </section>
 
       <!-- 接口 -->
-      <section class="app-card wide">
+      <section class="app-card app-card--pad wide">
         <h3 class="card-title">接口：创建短链</h3>
         <pre class="code-block"><code>POST {{ baseUrl }}/public/api/short-urls</code></pre>
 
@@ -185,7 +185,7 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
       </section>
 
       <!-- 批量创建 -->
-      <section class="app-card wide">
+      <section class="app-card app-card--pad wide">
         <h3 class="card-title">接口：批量创建短链</h3>
         <pre class="code-block"><code>POST {{ baseUrl }}/public/api/short-urls/batch</code></pre>
         <div class="code-wrap">
@@ -268,6 +268,11 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
 
 .code-wrap {
   position: relative;
+}
+
+/* 右侧为悬浮复制按钮留白，避免长行首行命令被按钮遮挡 */
+.code-wrap .code-block {
+  padding-right: 48px;
 }
 
 .copy-btn {

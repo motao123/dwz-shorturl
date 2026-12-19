@@ -243,6 +243,13 @@ body {
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 
+/* 内容型卡片（监控、API 文档等非列表页）：统一内边距。
+   列表页的 .app-card 由子元素 .app-toolbar / .app-table-wrap / .app-pager
+   自带内边距，保持表格贴边布局，因此不能直接给 .app-card 全局加 padding。 */
+.app-card--pad {
+  padding: 20px 22px;
+}
+
 /* 筛选工具条 */
 .app-toolbar {
   display: flex;
@@ -921,6 +928,7 @@ html.dark .mini-btn--danger:hover:not(:disabled) {
   }
   .app-table-wrap { padding: 6px 12px 4px; }
   .app-card { border-radius: 10px; }
+  .app-card--pad { padding: 14px 12px; }
   .app-page__head { margin-bottom: 12px; }
   .app-toolbar .el-date-editor .el-range-input { font-size: 12px; }
 }

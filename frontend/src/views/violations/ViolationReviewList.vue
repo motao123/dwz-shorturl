@@ -46,7 +46,7 @@ const selectedIds = computed(() => selectedRows.value.map((r) => r.id))
 /** 骨架行数取 page-size，尺寸与真实表格一致，避免 CLS */
 const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 /** 骨架列宽与真实列（目标地址 / 命中原因 / 来源 / IP / 状态 / 备注 / 时间 / 操作）对齐 */
-const skeletonWidths = ['44px', 'minmax(240px, 1fr)', 'minmax(130px, 1fr)', 'minmax(150px, 1fr)', '70px', '110px', '70px', '100px', '140px', '110px']
+const skeletonWidths = ['44px', 'minmax(140px, 1fr)', '90px', '76px', 'minmax(90px, 1fr)', '120px', '80px', 'minmax(96px, 1fr)', '70px', '136px', '114px']
 
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
@@ -297,18 +297,18 @@ onMounted(() => loadData(false))
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
         <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="44" />
-          <el-table-column label="目标地址 / 被举报短码" min-width="300">
+          <el-table-column label="目标地址 / 被举报短码" min-width="140">
             <template #default="{ row }">
               <span class="v-url">{{ row.url }}</span>
               <div v-if="row.uid" class="row-sub mono">短码 {{ row.uid }}</div>
             </template>
           </el-table-column>
-          <el-table-column prop="reason" label="原因 / 类型" min-width="140">
+          <el-table-column prop="reason" label="原因 / 类型" min-width="90">
             <template #default="{ row }">
               <el-tag size="small" effect="plain" round>{{ row.reason || '—' }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="来源" width="90" align="center">
+          <el-table-column label="来源" width="76" align="center">
             <template #default="{ row }">
               <el-tag
                 size="small"
@@ -320,7 +320,7 @@ onMounted(() => loadData(false))
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="举报详情" min-width="180">
+          <el-table-column label="举报详情" min-width="90">
             <template #default="{ row }">
               <div v-if="row.detail || row.contact" class="v-detail">
                 <div v-if="row.detail" class="v-detail__text">{{ row.detail }}</div>
@@ -329,19 +329,19 @@ onMounted(() => loadData(false))
               <span v-else class="row-sub">—</span>
             </template>
           </el-table-column>
-          <el-table-column prop="ip" label="IP" width="130">
+          <el-table-column prop="ip" label="IP" width="120">
             <template #default="{ row }">
               <span class="mono">{{ row.ip || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="90" align="center">
+          <el-table-column label="状态" width="80" align="center">
             <template #default="{ row }">
               <el-tag :type="row.reviewed === 1 ? 'success' : 'danger'" size="small" round>
                 {{ row.reviewed === 1 ? '已归档' : '待审核' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="反馈 / 通知" min-width="170">
+          <el-table-column label="反馈 / 通知" min-width="96">
             <template #default="{ row }">
               <div class="v-detail">
                 <el-tag
@@ -362,17 +362,17 @@ onMounted(() => loadData(false))
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="备注" min-width="120">
+          <el-table-column label="备注" min-width="70">
             <template #default="{ row }">
               <span class="row-sub">{{ row.note || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="时间" width="170">
+          <el-table-column label="时间" width="136">
             <template #default="{ row }">
               <span class="mono row-sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="120" fixed="right" align="center">
+          <el-table-column label="操作" width="114" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip content="标记已审" placement="top">

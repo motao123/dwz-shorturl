@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.3.1',
+    'update_tag': 'v1.3.2',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -571,6 +571,7 @@ with sync_playwright() as p:
     check('管理台-违规审核: 表格渲染', page.locator('.el-table__row').count() >= 2, str(page.locator('.el-table__row').count()))
     vtext = page.locator('.el-table').inner_text()
     check('管理台-违规审核: 展示举报来源/短码/详情/联系方式', '举报' in vtext and 'abc123' in vtext and '伪装银行登录页' in vtext and 'reporter@example.com' in vtext, vtext[:160])
+    check('管理台-违规审核: 桌面宽下表格列宽适配无横向溢出', page.evaluate("() => { const w = document.querySelector('.el-table__body-wrapper .el-scrollbar__wrap'); return !!w && w.scrollWidth <= w.clientWidth + 1 }"))
 
     # command palette
     page.keyboard.press('Control+k')
@@ -616,6 +617,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/api-keys', wait_until='networkidle')
     page.wait_for_timeout(700)
     check('管理台-API Key: 列表展示 IP 白名单列', 'IP 白名单' in page.locator('.el-table').inner_text() and '203.0.113.10' in page.locator('.el-table').inner_text())
+    check('管理台-API Key: 桌面宽下表格列宽适配无横向溢出', page.evaluate("() => { const w = document.querySelector('.el-table__body-wrapper .el-scrollbar__wrap'); return !!w && w.scrollWidth <= w.clientWidth + 1 }"))
     page.locator('.app-page__head button', has_text='创建密钥').click()
     page.wait_for_timeout(400)
     overlay = page.locator('.el-overlay:has(.el-dialog)').last.bounding_box()
@@ -666,7 +668,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.3.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.3.2' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v1.9.0'
@@ -684,7 +686,9 @@ with sync_playwright() as p:
     update_box = page.locator('.monitor-card--update').bounding_box()
     notice_box = notice.bounding_box()
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
-    state['update_tag'] = 'v1.3.1'
+    card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
+    check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
+    state['update_tag'] = 'v1.3.2'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -698,6 +702,22 @@ with sync_playwright() as p:
         check('管理台-监控: 备份卡展示最近恢复演练结果', '通过' in drill and 'dwz_admin' in drill, drill)
         check('管理台-监控: 备份卡不展示备份目录绝对路径', '/www/' not in backup_text and '/var/' not in backup_text, backup_text[:160])
         check('管理台-监控: 备份正常时不出现告警横幅', backup_card.locator('.el-alert').count() == 0)
+    # 列表/文档布局守卫：桌面 1440 宽下全部列可见，文档卡片留有内边距
+    page.goto(BASE + '/admin/members', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    mem_fit = page.evaluate("() => { const w = document.querySelector('.el-table__body-wrapper .el-scrollbar__wrap'); return !!w && w.scrollWidth <= w.clientWidth + 1 }")
+    mem_head = page.locator('.el-table__header').inner_text()
+    check('管理台-注册用户: 桌面宽下全部列可见（无横向裁切）', mem_fit and '注册时间' in mem_head and '操作' in mem_head, f'fit={mem_fit} head={mem_head[:80]}')
+    page.goto(BASE + '/admin/short-urls', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    url_fit = page.evaluate("() => { const w = document.querySelector('.el-table__body-wrapper .el-scrollbar__wrap'); return !!w && w.scrollWidth <= w.clientWidth + 1 }")
+    url_head = page.locator('.el-table__header').inner_text()
+    check('管理台-短链管理: 桌面宽下全部列可见（无横向裁切）', url_fit and '创建时间' in url_head and '操作' in url_head, f'fit={url_fit} head={url_head[:80]}')
+    page.goto(BASE + '/admin/api-docs', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    doc_pad = page.locator('.docs-grid .app-card').first.evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
+    doc_fit = page.evaluate("() => [...document.querySelectorAll('.docs-grid .app-card')].every(c => { const r = c.getBoundingClientRect(); const pre = c.querySelector('pre'); if (!pre) return true; const pr = pre.getBoundingClientRect(); return pr.left >= r.left + 8 && pr.right <= r.right - 8 })")
+    check('管理台-API 文档: 文档卡片具备内边距且代码块不贴边', doc_pad >= 12 and doc_fit, f'pad={doc_pad} fit={doc_fit}')
     # P3-3: 收紧后的 CSP（无 style-src 'unsafe-inline'）下整轮桌面端交互无违规
     desk_viol = sorted(set(page.evaluate('window.__cspViolations || []')))
     check('管理台-CSP: 桌面端全流程无 style/script 违规', not desk_viol, str(desk_viol[:5]))
