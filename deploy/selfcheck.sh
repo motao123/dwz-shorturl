@@ -239,7 +239,7 @@ if cid=$(dc ps -q mysql 2>/dev/null | head -1) && [ -n "$cid" ]; then
   else
     fail "缺少工作区/Webhook 队列数据表（$ws_tbls/3）：请运行迁移 add_workspaces.sql、add_webhook_jobs.sql"
   fi
-  ws_cols=$(db_q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='workspace_id' AND TABLE_NAME IN ('short_urls','domains','api_keys','webhooks','audit_logs'))")
+  ws_cols=$(db_q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='workspace_id' AND TABLE_NAME IN ('short_urls','domains','api_keys','webhooks','audit_logs')")
   if [ "$ws_cols" = "5" ]; then
     pass "业务表工作区归属字段齐全（5/5）"
   else
