@@ -25,17 +25,17 @@ DWZ ShortURL is a self-hosted short link platform with a modern admin console, a
 
 | Dashboard | Short links |
 |---|---|
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Short links](docs/screenshots/short-urls.png) |
+| ![Dashboard](media/screenshots/dashboard.png) | ![Short links](media/screenshots/short-urls.png) |
 | **Workspace members** | **Analytics privacy settings** |
-| ![Workspace members](docs/screenshots/workspace-members.png) | ![Analytics settings](docs/screenshots/config-analytics.png) |
+| ![Workspace members](media/screenshots/workspace-members.png) | ![Analytics settings](media/screenshots/config-analytics.png) |
 | **Statistics** | **Webhook delivery queue** |
-| ![Statistics](docs/screenshots/stats.png) | ![Webhook queue](docs/screenshots/webhook-jobs.png) |
+| ![Statistics](media/screenshots/stats.png) | ![Webhook queue](media/screenshots/webhook-jobs.png) |
 
 ## 🏗️ Architecture
 
-![Architecture](docs/architecture.svg)
+![Architecture](media/architecture.svg)
 
-See [docs/architecture.svg](docs/architecture.svg) for the full diagram. In short:
+See [media/architecture.svg](media/architecture.svg) for the full diagram. In short:
 
 - **Go backend (Gin)** — admin API, member API, public API v1, redirect gateway `/r/<code>`, click queue, webhook workers, cron tasks, metrics/health.
 - **Web container (Nginx + PHP-FPM)** — serves the prebuilt Vue admin/member assets, legacy public PHP pages (`index.php`, `do.php`, `api.php`, `batch.php`, `member.php`), API docs, and proxies `/admin/api`, `/member/api`, `/public/api`, `/health`, `/metrics` to the Go backend.
