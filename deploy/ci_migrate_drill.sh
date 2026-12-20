@@ -184,6 +184,13 @@ growth_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE T
 assert_col short_urls is_demo
 v120_tables=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('report_schedules','utm_presets','og_images')")
 [ "$v120_tables" = "3" ] || { echo "v1.20 新表缺失（$v120_tables/3）：add_v120_features.sql 未生效"; fail=1; }
+# v1.21：SAML/SCIM 身份字段 + SP 密钥/转化/个人主页表 + 配置项
+v121_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='users' AND COLUMN_NAME IN ('saml_subject','saml_issuer','scim_external_id','scim_user_name')) OR (TABLE_NAME='roles' AND COLUMN_NAME='scim_external_id') OR (TABLE_NAME='short_urls' AND COLUMN_NAME='conv_track') OR (TABLE_NAME='click_logs' AND COLUMN_NAME='click_id'))")
+[ "$v121_cols" = "7" ] || { echo "v1.21 身份/转化字段缺失（$v121_cols/7）：add_v121_enterprise_growth.sql 未生效"; fail=1; }
+v121_tables=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('saml_sp_keys','conversions','bio_pages','bio_links')")
+[ "$v121_tables" = "4" ] || { echo "v1.21 新表缺失（$v121_tables/4）：add_v121_enterprise_growth.sql 未生效"; fail=1; }
+v121_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key LIKE 'security.saml\\_%' OR config_key LIKE 'security.scim\\_%'")
+[ "$v121_cfg" = "13" ] || { echo "v1.21 SAML/SCIM 配置项缺失（$v121_cfg/13）：add_v121_enterprise_growth.sql 未生效"; fail=1; }
 for tbl in short_urls domains api_keys webhooks audit_logs; do
   assert_col "$tbl" workspace_id
 done
@@ -220,7 +227,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 37 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 38 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -256,6 +263,14 @@ $MYSQL -e "
   DROP TABLE IF EXISTS report_schedules;
   DROP TABLE IF EXISTS utm_presets;
   DROP TABLE IF EXISTS og_images;
+  ALTER TABLE users DROP COLUMN saml_subject, DROP COLUMN saml_issuer, DROP COLUMN scim_external_id, DROP COLUMN scim_user_name;
+  ALTER TABLE roles DROP COLUMN scim_external_id;
+  ALTER TABLE short_urls DROP COLUMN conv_track;
+  ALTER TABLE click_logs DROP COLUMN click_id;
+  DROP TABLE IF EXISTS saml_sp_keys;
+  DROP TABLE IF EXISTS conversions;
+  DROP TABLE IF EXISTS bio_pages;
+  DROP TABLE IF EXISTS bio_links;
   DROP TABLE IF EXISTS webhook_jobs;
   DROP TABLE IF EXISTS workspace_members;
   DROP TABLE IF EXISTS workspaces;
@@ -265,7 +280,7 @@ $MYSQL -e "
   ALTER TABLE api_keys DROP COLUMN workspace_id;
   ALTER TABLE webhooks DROP COLUMN workspace_id;
   ALTER TABLE audit_logs DROP COLUMN workspace_id;
-  DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title','security.admin_require_2fa','security.admin_step_up','analytics.filter_bots','analytics.ip_storage_mode') OR config_key LIKE 'smtp.%' OR config_key LIKE 'security.oidc\\_%';
+  DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title','security.admin_require_2fa','security.admin_step_up','analytics.filter_bots','analytics.ip_storage_mode') OR config_key LIKE 'smtp.%' OR config_key LIKE 'security.oidc\\_%' OR config_key LIKE 'security.saml\\_%' OR config_key LIKE 'security.scim\\_%';
   DELETE FROM schema_migrations WHERE version IN (
     'fix_webhook_secret_column.sql',
     'add_guest_claim_token.sql',
@@ -284,7 +299,9 @@ $MYSQL -e "
     'add_analytics_trust.sql',
     'add_link_rules.sql',
     'add_oidc.sql',
-    'add_growth_features.sql'
+    'add_growth_features.sql',
+    'add_v120_features.sql',
+    'add_v121_enterprise_growth.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {
@@ -316,6 +333,15 @@ oidc_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key LIKE 
 [ "$oidc_cfg" = "9" ] || { echo "修复迁移后 OIDC 配置项未恢复（$oidc_cfg/9）"; fail=1; }
 growth_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='short_urls' AND COLUMN_NAME IN ('forward_query','og_title','og_description','og_image')")
 [ "$growth_cols" = "4" ] || { echo "修复迁移后短链透传/OG 字段未恢复（$growth_cols/4）"; fail=1; }
+# v1.21 的 conv_track 位于 v1.20 is_demo 之后：修复演练必须同时恢复 v1.20 对象，
+# 否则 add_v121 的 AFTER is_demo 会失败（CNB 迁移演练实际捕获）。
+v120_tables=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('report_schedules','utm_presets','og_images')")
+[ "$v120_tables" = "3" ] || { echo "修复迁移后 v1.20 新表未恢复（$v120_tables/3）"; fail=1; }
+assert_col short_urls is_demo
+v121_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='users' AND COLUMN_NAME IN ('saml_subject','saml_issuer','scim_external_id','scim_user_name')) OR (TABLE_NAME='roles' AND COLUMN_NAME='scim_external_id') OR (TABLE_NAME='short_urls' AND COLUMN_NAME='conv_track') OR (TABLE_NAME='click_logs' AND COLUMN_NAME='click_id'))")
+[ "$v121_cols" = "7" ] || { echo "修复迁移后 v1.21 字段未恢复（$v121_cols/7）"; fail=1; }
+v121_tables=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('saml_sp_keys','conversions','bio_pages','bio_links')")
+[ "$v121_tables" = "4" ] || { echo "修复迁移后 v1.21 新表未恢复（$v121_tables/4）"; fail=1; }
 ws_default=$($MYSQL -e "SELECT COUNT(*) FROM workspaces WHERE id=1 AND status=1")
 [ "$ws_default" = "1" ] || { echo "修复迁移后默认工作区未恢复"; fail=1; }
 ws_missing=$($MYSQL -e "SELECT COUNT(*) FROM users u LEFT JOIN workspace_members wm ON wm.user_id=u.id AND wm.workspace_id=1 WHERE u.deleted_at IS NULL AND wm.id IS NULL")

@@ -75,6 +75,8 @@ interface FormState {
   og_title: string
   og_description: string
   og_image: string
+  /** 转化追踪（v1.21） */
+  conv_track: boolean
 }
 
 const form = reactive<FormState>({
@@ -91,7 +93,8 @@ const form = reactive<FormState>({
   forward_query: false,
   og_title: '',
   og_description: '',
-  og_image: ''
+  og_image: '',
+  conv_track: false
 })
 
 /* ---------------- UTM 构建器（v1.19） ---------------- */
@@ -311,6 +314,7 @@ function resetForm() {
   form.og_title = ''
   form.og_description = ''
   form.og_image = ''
+  form.conv_track = false
   showUtm.value = false
   origStartAt.value = ''
   origMaxVisits.value = ''
@@ -354,6 +358,7 @@ watch(visible, (v) => {
     form.og_title = props.editing.og_title ?? ''
     form.og_description = props.editing.og_description ?? ''
     form.og_image = props.editing.og_image ?? ''
+    form.conv_track = Boolean(props.editing.conv_track)
     origStartAt.value = form.start_at
     origMaxVisits.value = form.max_visits
   } else {
@@ -378,7 +383,8 @@ async function handleSubmit() {
       forward_query: form.forward_query,
       og_title: form.og_title.trim(),
       og_description: form.og_description.trim(),
-      og_image: form.og_image.trim()
+      og_image: form.og_image.trim(),
+      conv_track: form.conv_track
     }
     // 编辑模式未改动有效期时省略 expire_days，后端保持原有效期不变
     if (!(isEdit.value && !expireChanged.value)) {
@@ -607,6 +613,16 @@ async function handleSubmit() {
           <el-switch v-model="form.forward_query" data-testid="forward-query-switch" />
           <span class="growth-hint"
             >开启后，访客访问短链时携带的 ? 参数会合并到跳转目标（目标已有同名参数时保留目标值）</span
+          >
+        </div>
+      </el-form-item>
+
+      <el-form-item label="转化追踪">
+        <div class="growth-switch">
+          <el-switch v-model="form.conv_track" data-testid="conv-track-switch" />
+          <span class="growth-hint"
+            >开启后跳转目标会附带 dwz_cid 点击标识；落地页引入 &lt;script src="/conv.js"&gt; 并调用 dwzTrack('事件名', {
+            value }) 即可把转化归因到本短链</span
           >
         </div>
       </el-form-item>

@@ -116,3 +116,15 @@ export interface OidcStatus {
 export function getOidcStatus(): Promise<OidcStatus> {
   return request.get<OidcStatus>('/auth/oidc/status')
 }
+
+/** 企业单点登录（SAML 2.0）状态：登录页据此决定是否展示 SAML 按钮 */
+export interface SamlStatus {
+  enabled: boolean
+  display_name: string
+  login_url: string
+}
+
+/** 读取 SAML 登录开关与按钮显示名（公开接口） */
+export function getSamlStatus(): Promise<SamlStatus> {
+  return request.get<SamlStatus>('/auth/saml/status')
+}

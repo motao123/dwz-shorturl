@@ -43,6 +43,11 @@ type Handlers struct {
 	Demo           *handler.DemoHandler
 	GeoIP          *handler.GeoIPHandler
 	ReportSchedule *handler.ReportScheduleHandler
+	// v1.21
+	SAML       *handler.SAMLHandler
+	SCIM       *handler.SCIMHandler
+	Bio        *handler.BioHandler
+	Conversion *handler.ConversionHandler
 }
 
 func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig, workspaceResolver middleware.WorkspaceResolver) {
@@ -62,6 +67,45 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 	// unlock interstitial posts the password back to the same short URL.
 	engine.GET("/r/:code", h.Redirect.Redirect)
 	engine.POST("/r/:code", h.Redirect.Redirect)
+
+	// SAML 2.0 SSO (v1.21): registered directly on the engine (before the
+	// /admin/api group's same-origin middleware) because the ACS endpoint is a
+	// cross-site POST form submitted by the IdP.
+	engine.GET("/admin/api/auth/saml/status", h.SAML.Status)
+	engine.GET("/admin/api/auth/saml/metadata", h.SAML.Metadata)
+	engine.GET("/admin/api/auth/saml/login", middleware.RateLimitByIP(rateLimiter, "admin-saml", 30, time.Minute), h.SAML.Login)
+	engine.POST("/admin/api/auth/saml/acs", middleware.RateLimitByIP(rateLimiter, "admin-saml", 30, time.Minute), h.SAML.ACS)
+
+	// SCIM 2.0 provisioning (v1.21): static bearer token; disabled unless
+	// security.scim_enabled=true with a token of at least 16 characters.
+	scim := engine.Group("/scim/v2")
+	scim.Use(h.SCIM.RequireToken())
+	{
+		scim.GET("/ServiceProviderConfig", h.SCIM.ServiceProviderConfig)
+		scim.GET("/Schemas", h.SCIM.Schemas)
+		scim.GET("/ResourceTypes", h.SCIM.ResourceTypes)
+		scim.GET("/Users", h.SCIM.ListUsers)
+		scim.POST("/Users", h.SCIM.CreateUser)
+		scim.GET("/Users/:id", h.SCIM.GetUser)
+		scim.PUT("/Users/:id", h.SCIM.ReplaceUser)
+		scim.PATCH("/Users/:id", h.SCIM.PatchUser)
+		scim.DELETE("/Users/:id", h.SCIM.DeleteUser)
+		scim.GET("/Groups", h.SCIM.ListGroups)
+		scim.POST("/Groups", h.SCIM.CreateGroup)
+		scim.GET("/Groups/:id", h.SCIM.GetGroup)
+		scim.PUT("/Groups/:id", h.SCIM.ReplaceGroup)
+		scim.PATCH("/Groups/:id", h.SCIM.PatchGroup)
+		scim.DELETE("/Groups/:id", h.SCIM.DeleteGroup)
+	}
+
+	// Link-in-bio public pages + conversion tracking snippet/collector (v1.21).
+	engine.GET("/bio/:slug", h.Bio.View)
+	engine.GET("/bio/:slug/go/:id", h.Bio.Go)
+	engine.GET("/conv.js", h.Conversion.Script)
+	engine.OPTIONS("/public/api/v1/conversions", h.Conversion.TrackPreflight)
+	engine.POST("/public/api/v1/conversions",
+		middleware.RateLimitByIP(rateLimiter, "conversion-track", 120, time.Minute),
+		h.Conversion.Track)
 
 	// Public API (API-key authenticated)
 	//
@@ -394,6 +438,23 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			// Open Graph 预览图片本地上传（v1.20）：存储于 og_images 表，
 			// 通过 /public/og-images/:token 公网只读提供。
 			scoped.POST("/og-images", middleware.RequirePermission("short_urls", "update"), h.OGImage.Upload)
+
+			// Link-in-bio 聚合主页（v1.21）：工作区级个人主页 CRUD，公网 /bio/:slug SSR。
+			bioPages := scoped.Group("/bio-pages")
+			{
+				bioPages.GET("", middleware.RequirePermission("short_urls", "read"), h.Bio.List)
+				bioPages.GET("/:id", middleware.RequirePermission("short_urls", "read"), h.Bio.Get)
+				bioPages.POST("", middleware.RequirePermission("short_urls", "create"), h.Bio.Create)
+				bioPages.PUT("/:id", middleware.RequirePermission("short_urls", "update"), h.Bio.Update)
+				bioPages.DELETE("/:id", middleware.RequirePermission("short_urls", "delete"), h.Bio.Delete)
+			}
+
+			// 转化归因与目标事件（v1.21）：事件明细与按事件/短链汇总，工作区隔离。
+			conversions := scoped.Group("/conversions")
+			{
+				conversions.GET("", middleware.RequirePermission("stats", "read"), h.Conversion.List)
+				conversions.GET("/summary", middleware.RequirePermission("stats", "read"), h.Conversion.Summary)
+			}
 
 			// 新装示例数据（v1.20）：一键生成/清理当前工作区的演示短链，仅影响 is_demo=1 的行。
 			scoped.POST("/demo/seed", middleware.RequirePermission("short_urls", "create"), h.Demo.Seed)

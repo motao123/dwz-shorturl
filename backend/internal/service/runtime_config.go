@@ -122,11 +122,38 @@ const (
 	KeyOIDCDefaultRole    = "security.oidc_default_role"
 	KeyOIDCAllowedDomains = "security.oidc_allowed_domains"
 
+	// SAML 2.0 SSO admin login (v1.21). Off by default; enabling requires an
+	// IdP metadata URL or metadata XML.
+	KeySAMLEnabled        = "security.saml_enabled"
+	KeySAMLMetadataURL    = "security.saml_idp_metadata_url"
+	KeySAMLMetadataXML    = "security.saml_idp_metadata_xml"
+	KeySAMLSPEntityID     = "security.saml_sp_entity_id"
+	KeySAMLDisplayName    = "security.saml_display_name"
+	KeySAMLAutoCreate     = "security.saml_auto_create"
+	KeySAMLDefaultRole    = "security.saml_default_role"
+	KeySAMLAllowedDomains = "security.saml_allowed_domains"
+	KeySAMLAttrEmail      = "security.saml_attr_email"
+	KeySAMLAttrName       = "security.saml_attr_name"
+
+	// SCIM 2.0 user/group provisioning (v1.21). Off by default; enabling
+	// requires a bearer token of at least 16 characters.
+	KeySCIMEnabled     = "security.scim_enabled"
+	KeySCIMToken       = "security.scim_token"
+	KeySCIMDefaultRole = "security.scim_default_role"
+
 	defaultFilterBots = true
 
 	defaultOIDCScopes      = "openid profile email"
 	defaultOIDCDisplayName = "企业单点登录"
 	defaultOIDCDefaultRole = "viewer"
+
+	defaultSAMLDisplayName = "企业单点登录 (SAML)"
+	defaultSAMLAttrEmail   = "email"
+	defaultSAMLAttrName    = "displayName"
+	defaultSCIMDefaultRole = "viewer"
+	// minSCIMTokenLength keeps a trivially guessable bearer token from exposing
+	// the provisioning API. Shorter values disable SCIM instead of half-opening it.
+	minSCIMTokenLength = 16
 
 	defaultSMTPPort     = 465
 	defaultSMTPFromName = "短网址"
@@ -546,4 +573,89 @@ func parseBool(v string, fallback bool) bool {
 		return false
 	}
 	return fallback
+}
+
+// SCIMSettings is the resolved SCIM 2.0 provisioning configuration (v1.21).
+type SCIMSettings struct {
+	Enabled     bool
+	Token       string
+	DefaultRole string
+}
+
+// SAMLSettings resolves the live SAML 2.0 configuration from system_configs.
+// Disabled unless security.saml_enabled is true and either an IdP metadata URL
+// or metadata XML is configured.
+func (r *RuntimeConfig) SAMLSettings() SAMLSettings {
+	st := SAMLSettings{
+		DisplayName: defaultSAMLDisplayName,
+		AutoCreate:  true,
+		DefaultRole: defaultOIDCDefaultRole,
+		AttrEmail:   defaultSAMLAttrEmail,
+		AttrName:    defaultSAMLAttrName,
+	}
+	if r == nil {
+		return st
+	}
+	if v, ok := r.lookup(KeySAMLEnabled); ok && v != "" {
+		st.Enabled = parseBool(v, false)
+	}
+	if v, ok := r.lookup(KeySAMLMetadataURL); ok {
+		st.IDPMetadataURL = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeySAMLMetadataXML); ok {
+		st.IDPMetadataXML = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeySAMLSPEntityID); ok {
+		st.SPEntityID = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeySAMLDisplayName); ok && strings.TrimSpace(v) != "" {
+		st.DisplayName = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeySAMLAutoCreate); ok && v != "" {
+		st.AutoCreate = parseBool(v, true)
+	}
+	if v, ok := r.lookup(KeySAMLDefaultRole); ok && strings.TrimSpace(v) != "" {
+		st.DefaultRole = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeySAMLAllowedDomains); ok && v != "" {
+		for _, part := range strings.Split(v, ",") {
+			if d := strings.ToLower(strings.TrimSpace(part)); d != "" {
+				st.AllowedDomains = append(st.AllowedDomains, d)
+			}
+		}
+	}
+	if v, ok := r.lookup(KeySAMLAttrEmail); ok && strings.TrimSpace(v) != "" {
+		st.AttrEmail = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeySAMLAttrName); ok && strings.TrimSpace(v) != "" {
+		st.AttrName = strings.TrimSpace(v)
+	}
+	if st.IDPMetadataURL == "" && st.IDPMetadataXML == "" {
+		st.Enabled = false
+	}
+	return st
+}
+
+// SCIMSettings resolves the SCIM 2.0 provisioning configuration. SCIM stays
+// disabled unless explicitly enabled AND a token of at least 16 characters is
+// configured, so an operator cannot accidentally expose provisioning with an
+// empty or trivially short bearer credential.
+func (r *RuntimeConfig) SCIMSettings() SCIMSettings {
+	st := SCIMSettings{DefaultRole: defaultSCIMDefaultRole}
+	if r == nil {
+		return st
+	}
+	if v, ok := r.lookup(KeySCIMEnabled); ok && v != "" {
+		st.Enabled = parseBool(v, false)
+	}
+	if v, ok := r.lookup(KeySCIMToken); ok {
+		st.Token = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeySCIMDefaultRole); ok && strings.TrimSpace(v) != "" {
+		st.DefaultRole = strings.TrimSpace(v)
+	}
+	if len(st.Token) < minSCIMTokenLength {
+		st.Enabled = false
+	}
+	return st
 }

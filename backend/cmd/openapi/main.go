@@ -72,6 +72,10 @@ var groupPrefix = map[string]string{
 	// v1.20
 	"reportSchedules": "/admin/api/report-schedules",
 	"utmPresets":      "/admin/api/utm-presets",
+	// v1.21
+	"bioPages":    "/admin/api/bio-pages",
+	"conversions": "/admin/api/conversions",
+	"scim":        "/scim/v2",
 }
 
 func repoRoot() (string, error) {
@@ -412,6 +416,10 @@ func specFromRouterSource(root, src, version string) (map[string]any, error) {
 					"type": "apiKey", "in": "header", "name": "X-API-Key",
 					"description": "对外 API 密钥（dwz_ 前缀）；也兼容 Authorization: Bearer <key>",
 				},
+				"scimBearer": map[string]any{
+					"type": "http", "scheme": "bearer",
+					"description": "SCIM 2.0 供应接口静态 Bearer Token（系统配置 security.scim_token）",
+				},
 			},
 		},
 	}, nil
@@ -452,7 +460,8 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 		prefix == "/admin/api/roles" || prefix == "/admin/api/configs" ||
 		prefix == "/admin/api/audit-logs" || prefix == "/admin/api/api-keys" ||
 		prefix == "/admin/api/webhooks" || prefix == "/admin/api/report-schedules" ||
-		prefix == "/admin/api/utm-presets":
+		prefix == "/admin/api/utm-presets" || prefix == "/admin/api/bio-pages" ||
+		prefix == "/admin/api/conversions":
 		// /admin/api/auth/* and /admin/api/domains/active are public by design
 		// (the router registers them before the auth middleware).
 		publicAdmin := strings.HasPrefix(full, "/admin/api/auth/") || full == "/admin/api/domains/active"
@@ -461,6 +470,8 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 		} else if publicAdmin {
 			security = append(security, map[string][]string{})
 		}
+	case prefix == "/scim/v2":
+		security = append(security, map[string][]string{"scimBearer": {}})
 	case prefix == "/public/api" || prefix == "/public/api/v1":
 		if strings.HasPrefix(full, "/public/api/report-status") {
 			security = append(security, map[string][]string{})
@@ -500,6 +511,8 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 				authNote = "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。"
 			case "apiKey":
 				authNote = "需要 API 密钥（X-API-Key 或 Bearer）。"
+			case "scimBearer":
+				authNote = "需要 SCIM Bearer Token（Authorization: Bearer <security.scim_token>），且需启用 SCIM 2.0 自动供应。"
 			}
 		}
 	}

@@ -37,6 +37,9 @@ type ClickEvent struct {
 	IP          string
 	UserAgent   string
 	Referer     string
+	// ClickID is the conversion attribution id appended as dwz_cid when the
+	// link has conv_track enabled (v1.21); empty for ordinary clicks.
+	ClickID string
 }
 
 // AnalyticsPolicy is the runtime configuration the click pipeline consults:
@@ -302,6 +305,7 @@ func (q *ClickQueue) persist(events []ClickEvent) {
 			UserAgent:  e.UserAgent,
 			Referer:    e.Referer,
 			Country:    q.countryFor(e.IP),
+			ClickID:    e.ClickID,
 			IsBot:      isBot,
 		})
 		if isBot {
@@ -572,7 +576,8 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	// Automated clients must not burn a capped link's visit allowance: skip the
 	// atomic consume for bots (the enqueued event is recorded with is_bot=1 and
 	// excluded from counters/webhooks by the click queue).
-	if record.MaxVisits != nil && !h.isBotRequest(c.Request.UserAgent()) {
+	isBot := h.isBotRequest(c.Request.UserAgent())
+	if record.MaxVisits != nil && !isBot {
 		allowed, capErr := h.consumeVisit(c, code)
 		if capErr != nil {
 			if h.logger != nil {
@@ -597,6 +602,20 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	// the final target; parameters already present on the target win.
 	if record.ForwardQuery {
 		target = pkg.AppendForwardQuery(target, c.Request.URL.RawQuery)
+	}
+
+	// Conversion attribution (v1.21): tracked links carry a per-click id in the
+	// destination query string (dwz_cid) that the drop-in /conv.js snippet posts
+	// back with conversion events. Bots never receive an id and are never
+	// credited.
+	clickID := ""
+	if record.ConvTrack && !isBot {
+		if id, idErr := pkg.NewClickID(); idErr == nil {
+			clickID = id
+			target = pkg.AppendTrackingParam(target, "dwz_cid", id)
+		} else if h.logger != nil {
+			h.logger.Warn("click id generation failed", zap.Error(idErr))
+		}
 	}
 
 	// Open Graph link previews (v1.19): when the link defines custom preview
@@ -625,6 +644,7 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 		IP:          c.ClientIP(),
 		UserAgent:   c.Request.UserAgent(),
 		Referer:     c.GetHeader("Referer"),
+		ClickID:     clickID,
 	})
 
 	c.Redirect(http.StatusFound, target)

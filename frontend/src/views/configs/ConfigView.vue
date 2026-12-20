@@ -76,6 +76,19 @@ const CONFIG_LABELS: Record<string, string> = {
   'security.oidc_auto_create': 'SSO 首次登录自动创建管理员',
   'security.oidc_default_role': 'SSO 自动建号默认角色',
   'security.oidc_allowed_domains': 'SSO 允许的邮箱域名',
+  'security.saml_enabled': '启用 SAML 2.0 单点登录',
+  'security.saml_idp_metadata_url': 'SAML IdP 元数据地址',
+  'security.saml_idp_metadata_xml': 'SAML IdP Metadata XML',
+  'security.saml_sp_entity_id': 'SAML SP Entity ID',
+  'security.saml_display_name': 'SAML 按钮显示名',
+  'security.saml_auto_create': 'SAML 首次登录自动创建管理员',
+  'security.saml_default_role': 'SAML 自动建号默认角色',
+  'security.saml_allowed_domains': 'SAML 允许的邮箱域名',
+  'security.saml_attr_email': 'SAML 邮箱属性名',
+  'security.saml_attr_name': 'SAML 姓名属性名',
+  'security.scim_enabled': '启用 SCIM 2.0 自动供应',
+  'security.scim_token': 'SCIM Bearer Token',
+  'security.scim_default_role': 'SCIM 新建用户默认角色',
   'shorturl.allow_custom_code': '允许自定义短码',
   'shorturl.default_expire_days': '默认有效期',
   'shorturl.anon_rate_max': '匿名建链次数上限',
@@ -149,6 +162,26 @@ const CONFIG_DESCRIPTIONS: Record<string, string> = {
   'security.oidc_default_role': '自动创建管理员时授予的角色名：viewer（只读）/ operator（运营）/ admin（管理员）',
   'security.oidc_allowed_domains':
     '允许通过 SSO 登录的邮箱域名（逗号分隔，如 example.com,corp.example.com）；留空不限制域名',
+  'security.saml_enabled':
+    '开启后管理端登录页显示 SAML 登录按钮（SAML 2.0 HTTP-Redirect 请求 + HTTP-POST 断言）；需填写 IdP 元数据地址或 XML 后生效',
+  'security.saml_idp_metadata_url':
+    '身份提供方 SAML 元数据地址（如 https://idp.example.com/realms/main/protocol/saml/descriptor）；与下方 XML 二选一',
+  'security.saml_idp_metadata_xml':
+    '直接粘贴 IdP Metadata XML 原文（离线或内网环境推荐）；与元数据地址二选一，配置后自动刷新缓存',
+  'security.saml_sp_entity_id':
+    'SP Entity ID；留空默认使用站点访问地址 + /admin/api/auth/saml/metadata。SP 元数据可从 /admin/api/auth/saml/metadata 获取',
+  'security.saml_display_name': '登录页 SAML 按钮上显示的名称',
+  'security.saml_auto_create':
+    '开启后，首次 SAML 登录且邮箱未匹配本地管理员时自动创建账号并授予下方默认角色；关闭则仅允许已存在的管理员邮箱登录',
+  'security.saml_default_role': 'SAML 自动创建管理员时授予的角色名：viewer（只读）/ operator（运营）/ admin（管理员）',
+  'security.saml_allowed_domains': '允许通过 SAML 登录的邮箱域名（逗号分隔）；留空不限制域名',
+  'security.saml_attr_email': 'SAML 断言中承载邮箱的属性名（默认 email，自动兼容 mail / emailAddress 与常见 URN）',
+  'security.saml_attr_name': 'SAML 断言中承载显示姓名的属性名（默认 displayName，自动兼容 name / cn 等）',
+  'security.scim_enabled':
+    '开启后允许 IdP 通过 /scim/v2/* 自动供应管理员用户与分组（映射为角色）；必须同时配置至少 16 位的 Bearer Token 才会生效',
+  'security.scim_token':
+    'SCIM 2.0 静态 Bearer Token（至少 16 位随机字符串）；IdP 以 Authorization: Bearer <token> 调用。保存后不再明文显示',
+  'security.scim_default_role': 'SCIM 新建用户时授予的默认角色名：viewer（只读）/ operator（运营）/ admin（管理员）',
   'shorturl.allow_custom_code': '关闭后，所有自定义短码的请求都会被拒绝',
   'shorturl.default_expire_days': '新建短链未指定有效期时采用的默认值',
   'shorturl.anon_rate_max': '同一 IP 在统计窗口内可匿名创建的最大次数',
@@ -222,7 +255,7 @@ function groupOf(key: string): string {
 }
 
 /** 敏感配置项：后端只回显掩码，编辑框留空表示保持原值，只有填入新内容才视为修改 */
-const SECRET_KEYS = new Set(['smtp.password'])
+const SECRET_KEYS = new Set(['smtp.password', 'security.scim_token'])
 const SECRET_MASK = '******'
 
 function originValue(c: ConfigItem): string {
@@ -230,7 +263,13 @@ function originValue(c: ConfigItem): string {
 }
 
 /** 长文本配置项：用多行输入避免 SEO 描述/关键词在单行里截断 */
-const LONG_TEXT_KEYS = new Set(['seo.description', 'seo.keywords', 'seo.og_description', 'site.copyright'])
+const LONG_TEXT_KEYS = new Set([
+  'seo.description',
+  'seo.keywords',
+  'seo.og_description',
+  'site.copyright',
+  'security.saml_idp_metadata_xml'
+])
 
 /** 取值有限的配置项渲染为下拉框（值 -> 展示文案） */
 const ENUM_OPTIONS: Record<string, { value: string; label: string }[]> = {

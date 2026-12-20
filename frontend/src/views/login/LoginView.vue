@@ -5,7 +5,7 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import type { FormRules, FormInstance } from 'element-plus'
 import { User, Lock, Key } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
-import { getOidcStatus, type OidcStatus } from '@/api/auth'
+import { getOidcStatus, getSamlStatus, type OidcStatus, type SamlStatus } from '@/api/auth'
 import { locale, t, toggleLocale } from '@/i18n'
 
 function switchLanguage() {
@@ -24,22 +24,40 @@ const totpRequired = ref(false)
 // /admin/api/auth/oidc/login 发起授权码 + PKCE 流程，回调成功后由后端种下会话
 // Cookie 并跳回管理台。
 const oidc = ref<OidcStatus>({ enabled: false, display_name: '', login_url: '' })
+// v1.21：SAML 2.0 单点登录 —— 与 OIDC 并列，由后端公开状态接口决定是否展示。
+const saml = ref<SamlStatus>({ enabled: false, display_name: '', login_url: '' })
+
+function ssoRedirectTarget(): string {
+  const raw = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  return raw.startsWith('/admin') && !raw.startsWith('//') ? raw : '/admin/dashboard'
+}
 
 function handleOidcLogin() {
-  const raw = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-  const redirect = raw.startsWith('/admin') && !raw.startsWith('//') ? raw : '/admin/dashboard'
   const base = oidc.value.login_url || '/admin/api/auth/oidc/login'
-  window.location.href = `${base}?redirect=${encodeURIComponent(redirect)}`
+  window.location.href = `${base}?redirect=${encodeURIComponent(ssoRedirectTarget())}`
+}
+
+function handleSamlLogin() {
+  const base = saml.value.login_url || '/admin/api/auth/saml/login'
+  window.location.href = `${base}?redirect=${encodeURIComponent(ssoRedirectTarget())}`
 }
 
 onMounted(async () => {
-  const err = typeof route.query.oidc_error === 'string' ? route.query.oidc_error : ''
-  if (err) ElMessage.error(err)
+  // OIDC 失败沿用 oidc_error；SAML / 统一 SSO 失败使用 sso_error。
+  const oidcErr = typeof route.query.oidc_error === 'string' ? route.query.oidc_error : ''
+  const ssoErr = typeof route.query.sso_error === 'string' ? route.query.sso_error : ''
+  if (ssoErr || oidcErr) ElMessage.error(ssoErr || oidcErr)
   try {
     const st = await getOidcStatus()
     if (st && st.enabled) oidc.value = st
   } catch {
     /* 状态接口不可用时保持仅账号密码登录 */
+  }
+  try {
+    const st = await getSamlStatus()
+    if (st && st.enabled) saml.value = st
+  } catch {
+    /* SAML 状态接口不可用时保持仅账号密码 / OIDC 登录 */
   }
 })
 
@@ -199,13 +217,30 @@ async function handleLogin() {
           </el-button>
         </el-form>
 
-        <template v-if="oidc.enabled">
+        <template v-if="oidc.enabled || saml.enabled">
           <div class="sso-divider">
             <span>{{ t('或') }}</span>
           </div>
-          <el-button class="sso-btn" size="large" data-testid="oidc-login" @click="handleOidcLogin">
-            {{ t('使用 {name} 登录', { name: oidc.display_name || 'SSO' }) }}
-          </el-button>
+          <div class="sso-list">
+            <el-button
+              v-if="oidc.enabled"
+              class="sso-btn"
+              size="large"
+              data-testid="oidc-login"
+              @click="handleOidcLogin"
+            >
+              {{ t('使用 {name} 登录', { name: oidc.display_name || 'SSO' }) }}
+            </el-button>
+            <el-button
+              v-if="saml.enabled"
+              class="sso-btn"
+              size="large"
+              data-testid="saml-login"
+              @click="handleSamlLogin"
+            >
+              {{ t('使用 {name} 登录', { name: saml.display_name || 'SAML SSO' }) }}
+            </el-button>
+          </div>
         </template>
 
         <p class="panel-foot">{{ t('仅限授权管理员访问 · 所有操作都会被审计记录') }}</p>
@@ -431,6 +466,12 @@ async function handleLogin() {
   flex: 1;
   height: 1px;
   background: var(--dwz-line);
+}
+
+.sso-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .sso-btn {

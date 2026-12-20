@@ -55,6 +55,8 @@ type CreateShortUrlRequest struct {
 	OGTitle       string `json:"og_title"`
 	OGDescription string `json:"og_description"`
 	OGImage       string `json:"og_image"`
+	// v1.21 转化追踪：开启后跳转目标附带 dwz_cid 点击标识
+	ConvTrack bool `json:"conv_track"`
 }
 
 type BatchCreateRequest struct {
@@ -93,6 +95,7 @@ type UpdateShortUrlRequest struct {
 	OGTitle       *string `json:"og_title"`
 	OGDescription *string `json:"og_description"`
 	OGImage       *string `json:"og_image"`
+	ConvTrack     *bool   `json:"conv_track"`
 }
 
 type BatchDeleteRequest struct {
@@ -189,11 +192,12 @@ func applyCreateGrowthOptions(opt *service.LinkOptions, req CreateShortUrlReques
 	}
 	opt.ForwardQuery = req.ForwardQuery
 	opt.OGTitle, opt.OGDescription, opt.OGImage = title, desc, img
+	opt.ConvTrack = req.ConvTrack
 	return nil
 }
 
 func applyUpdateGrowthOptions(opts []service.LinkUpdateOptions, req UpdateShortUrlRequest) ([]service.LinkUpdateOptions, error) {
-	hasGrowth := req.ForwardQuery != nil || req.OGTitle != nil || req.OGDescription != nil || req.OGImage != nil
+	hasGrowth := req.ForwardQuery != nil || req.OGTitle != nil || req.OGDescription != nil || req.OGImage != nil || req.ConvTrack != nil
 	if !hasGrowth {
 		return opts, nil
 	}
@@ -204,6 +208,10 @@ func applyUpdateGrowthOptions(opts []service.LinkUpdateOptions, req UpdateShortU
 	if req.ForwardQuery != nil {
 		o.ForwardQuerySet = true
 		o.ForwardQuery = *req.ForwardQuery
+	}
+	if req.ConvTrack != nil {
+		o.ConvTrackSet = true
+		o.ConvTrack = *req.ConvTrack
 	}
 	title, desc, img := "", "", ""
 	if req.OGTitle != nil {

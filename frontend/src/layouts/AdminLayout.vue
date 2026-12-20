@@ -101,7 +101,9 @@ const menuGroups = computed<MenuGroup[]>(() => [
     entries: [
       { path: '/short-urls', title: t('短链管理'), icon: Link, perm: 'short_urls.read' },
       { path: '/domains', title: t('域名管理'), icon: Connection, perm: 'domains.read' },
-      { path: '/stats', title: t('统计分析'), icon: TrendCharts, perm: 'stats.read' }
+      { path: '/bio-pages', title: t('个人主页'), icon: Link, perm: 'short_urls.read' },
+      { path: '/stats', title: t('统计分析'), icon: TrendCharts, perm: 'stats.read' },
+      { path: '/conversions', title: t('转化追踪'), icon: TrendCharts, perm: 'stats.read' }
     ]
   },
   {
