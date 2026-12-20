@@ -13,7 +13,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.20.0 更新摘要
+## 🆕 v1.20.1 更新摘要
 
 - **公开前台 + 会员中心语言切换**：首页、举报/隐私/协议/404、API 文档与会员中心接入英文运行时（右下角 `English / 中文` 悬浮切换，偏好持久化）；管理台 EN 词典补齐全部视图模板文案与错误消息翻译，`prefers` 静态界面可整体切英文。
 - **开放平台补齐**：Webhook 新增 `member.registered` / `violation.reported` 事件，前端可选 `system.partition_alert` / `system.partition_ok`；公开 API 新增 `GET /public/api/v1/analytics/clicks` 人类点击明细分页查询。
@@ -112,7 +112,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.20.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.20.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -129,10 +129,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.20.0
+  --url=https://s.example.com --tag=v1.20.1
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.20.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.20.1`。
 
 **等价手动步骤：**
 
