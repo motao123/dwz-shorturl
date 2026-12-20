@@ -267,6 +267,8 @@
             go test -race ./... -coverprofile=coverage.out
             go run honnef.co/go/tools/cmd/staticcheck@latest ./...
             bash ../ops/check_go_coverage.sh coverage.out
+            # Go SDK（sdk/go 独立模块，仅标准库）单测
+            (cd ../sdk/go && go test ./...)
             # openapi.json 与生成器输出必须一致：路由、PHP 入口或版本号改了却忘记
             # 重新生成时直接红，避免机读规范与实际接口漂移。
             go run ./cmd/openapi > /tmp/openapi.generated.json
@@ -693,6 +695,8 @@ master:
             go test -race ./... -coverprofile=coverage.out
             go run honnef.co/go/tools/cmd/staticcheck@latest ./...
             bash ../ops/check_go_coverage.sh coverage.out
+            # Go SDK（sdk/go 独立模块，仅标准库）单测
+            (cd ../sdk/go && go test ./...)
             # openapi.json 与生成器输出必须一致：路由、PHP 入口或版本号改了却忘记
             # 重新生成时直接红，避免机读规范与实际接口漂移。
             go run ./cmd/openapi > /tmp/openapi.generated.json

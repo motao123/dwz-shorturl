@@ -403,8 +403,13 @@ func (h *ShortUrlHandler) BatchCreate(c *gin.Context) {
 }
 
 type ImportRequest struct {
-	Format   string  `json:"format" binding:"required,oneof=csv json"`
-	Content  string  `json:"content" binding:"required"`
+	// Format: 通用导入（source 为空/generic）时必填 csv 或 json；三方导出器可省略，
+	// 由后端按内容自动识别（[ 或 { 开头视为 JSON，否则 CSV）。
+	Format  string `json:"format" binding:"omitempty,oneof=csv json"`
+	Content string `json:"content" binding:"required"`
+	// Source: 导入来源。generic（默认）走通用 CSV/JSON；bitly / yourls / kutt /
+	// shlink 按对应平台导出文件的表头或字段别名解析（v1.18）。
+	Source   string  `json:"source" binding:"omitempty,oneof=generic bitly yourls kutt shlink"`
 	DomainID *uint64 `json:"domain_id"`
 }
 
@@ -417,7 +422,22 @@ func (h *ShortUrlHandler) Import(c *gin.Context) {
 	}
 	userID := c.GetUint64("user_id")
 
-	items, err := parseImportRows(req.Format, req.Content)
+	source, srcErr := service.NormalizeForeignSource(req.Source)
+	if srcErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, srcErr.Error())
+		return
+	}
+	var items []service.ImportItem
+	var err error
+	if source == "" {
+		if strings.TrimSpace(req.Format) == "" {
+			pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "format (csv|json) and content are required")
+			return
+		}
+		items, err = parseImportRows(req.Format, req.Content)
+	} else {
+		items, err = service.ParseForeignImport(source, req.Format, req.Content)
+	}
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, err.Error())
 		return

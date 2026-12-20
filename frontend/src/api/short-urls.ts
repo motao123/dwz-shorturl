@@ -202,8 +202,10 @@ export interface ImportResult {
 }
 
 export interface ImportShortUrlPayload {
-  format: 'csv' | 'json'
+  format?: 'csv' | 'json'
   content: string
+  /** 导入来源（v1.18）：generic 通用 CSV/JSON；bitly / yourls / kutt / shlink 三方导出 */
+  source?: 'generic' | 'bitly' | 'yourls' | 'kutt' | 'shlink'
   domain_id?: number | null
 }
 
@@ -212,6 +214,7 @@ export function importShortUrls(data: ImportShortUrlPayload): Promise<ImportResu
   return request.post<ImportResult>('/short-urls/import', {
     format: data.format,
     content: data.content,
+    source: data.source && data.source !== 'generic' ? data.source : undefined,
     domain_id: data.domain_id || undefined
   })
 }

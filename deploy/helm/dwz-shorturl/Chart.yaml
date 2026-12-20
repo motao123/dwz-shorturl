@@ -2,8 +2,8 @@ apiVersion: v2
 name: dwz-shorturl
 description: DWZ ShortURL — self-hosted short link platform (admin console, member center, workspaces, webhook queue, click analytics)
 type: application
-version: 1.17.2
-appVersion: "1.17.2"
+version: 1.18.0
+appVersion: "1.18.0"
 home: https://github.com/motao123/dwz-shorturl
 sources:
   - https://github.com/motao123/dwz-shorturl

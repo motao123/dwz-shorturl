@@ -116,6 +116,19 @@ def json_resp(route, data, code=0, msg='success'):
     route.fulfill(status=200, content_type='application/json', body=json.dumps({'code': code, 'msg': msg, 'data': data}))
 
 
+def public_tryit_route(route):
+    parsed = urlparse(route.request.url)
+    state['tryit_last'] = {
+        'path': parsed.path,
+        'key': route.request.headers.get('x-api-key') or route.request.headers.get('X-API-Key') or '',
+        'method': route.request.method,
+    }
+    if parsed.path.endswith('/public/api/v1/short-urls') and route.request.method == 'POST':
+        return json_resp(route, {'uid': 'try123', 'short_url': f'{BASE}/try123',
+                                 'long_url': 'https://example.com/from-tryit', 'created_at': '2026-12-20T12:00:00Z'})
+    return json_resp(route, {'ok': True})
+
+
 def paginated(route, items, total=None):
     json_resp(route, {'list': items, 'total': len(items) if total is None else total, 'page': 1, 'per_page': 20})
 
@@ -130,7 +143,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.17.2',
+    'update_tag': 'v1.18.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -147,7 +160,7 @@ state = {
     'mail_test_called': False,
     'run_task': '',
     'short_urls_queries': [],
-    # v1.17.2 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
+    # v1.18.0 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
     'totp_enabled': False,
     'require_step_up': False,
     'step_up_428': 0,
@@ -197,7 +210,7 @@ ANOMALIES = [
     {'key': 'off_hours', 'label': '非工作时间敏感操作', 'description': '凌晨敏感操作', 'count': 1, 'window': '近 7 天 00:00–06:00', 'severity': 'bad'},
     {'key': 'bulk_import', 'label': '批量导入', 'description': '批量导入', 'count': 0, 'window': '近 24 小时', 'severity': 'ok'},
 ]
-# v1.17.2：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
+# v1.18.0：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
 ADMIN_SESSIONS = [
     {'id': 1, 'ip': '127.0.0.1', 'user_agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', 'device': 'Chrome',
      'created_at': '2026-12-19T09:00:00Z', 'last_active_at': '2026-12-19T10:00:00Z', 'expires_at': '2026-12-26T09:00:00Z', 'current': True},
@@ -210,7 +223,7 @@ USER_SESSIONS = [
     {'id': 11, 'ip': '198.51.100.7', 'user_agent': 'Mozilla/5.0 (Macintosh) Chrome/120', 'device': 'Chrome',
      'created_at': '2026-12-19T08:00:00Z', 'last_active_at': '2026-12-19T09:30:00Z', 'expires_at': '2026-12-26T08:00:00Z', 'current': False},
 ]
-# v1.17.2：团队工作区、Webhook 持久化投递队列
+# v1.18.0：团队工作区、Webhook 持久化投递队列
 WORKSPACES = [
     {'id': 1, 'name': '默认工作区', 'description': '系统默认工作区', 'owner_id': 1, 'status': 1,
      'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-01T10:00:00Z', 'my_role': 'owner', 'member_count': 2},
@@ -421,7 +434,7 @@ def admin_route(route):
         if state['stream_calls'] <= 6:
             body += 'event: click\ndata: {"uid":"live888","short_url":"http://127.0.0.1:8788/live888","at":1766200000}\n\n'
         return route.fulfill(status=200, content_type='text/event-stream; charset=utf-8', body=body)
-    # v1.17.2：工作区管理
+    # v1.18.0：工作区管理
     if path.endswith('/admin/api/workspaces') and method == 'GET':
         return json_resp(route, state['workspaces'])
     if path.endswith('/admin/api/workspaces') and method == 'POST':
@@ -503,7 +516,7 @@ def admin_route(route):
                 state['retried_job'] = jid
                 return json_resp(route, j)
         return json_resp(route, None)
-    # v1.17.2：登录设备 / 自助两步验证 / 高风险操作二次验证
+    # v1.18.0：登录设备 / 自助两步验证 / 高风险操作二次验证
     if path.endswith('/admin/api/auth/sessions') and method == 'GET':
         return json_resp(route, {'sessions': state['admin_sessions']})
     if path.endswith('/admin/api/auth/sessions/revoke-others') and method == 'POST':
@@ -857,6 +870,7 @@ with sync_playwright() as p:
     page.on('console', admin_console)
     page.on('pageerror', lambda e: errors.append('admin pageerror: ' + str(e)))
     page.route('**/admin/api/**', admin_route)
+    page.route('**/public/api/v1/**', public_tryit_route)
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(700)
     page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-dashboard.png'))
@@ -1059,7 +1073,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.17.2' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.18.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1079,7 +1093,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.17.2'
+    state['update_tag'] = 'v1.18.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1140,7 +1154,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(700)
     check('管理台-短链管理: 地址栏还原健康状态与关键词筛选', any('health=broken' in q and 'keyword=abc' in q for q in state['short_urls_queries'] if 'health=' in q) or any('health=broken' in q for q in state['short_urls_queries']), str(state['short_urls_queries'][-2:]))
     # ============================================================
-    # v1.17.2：条件重定向规则（设备 + 查询参数 + A/B 权重分流）
+    # v1.18.0：条件重定向规则（设备 + 查询参数 + A/B 权重分流）
     # ============================================================
     page.goto(BASE + '/admin/short-urls', wait_until='networkidle')
     page.wait_for_timeout(700)
@@ -1227,6 +1241,22 @@ with sync_playwright() as p:
     check('管理台-条件规则: 清空规则并保存',
           state.get('link_rules_saved') == [] and rdialog.count() == 0,
           str(state.get('link_rules_saved'))[:120])
+    # v1.18.0：批量导入弹窗支持三方导出来源选择
+    page.locator('.head-actions button', has_text='导入').click()
+    imp_dialog = page.locator('.el-dialog:visible', has_text='批量导入短链')
+    imp_dialog.wait_for(state='visible')
+    page.wait_for_timeout(300)
+    imp_dialog.locator('[data-testid="import-source"]').click()
+    page.wait_for_timeout(350)
+    src_opts = page.locator('.el-select-dropdown:visible .el-select-dropdown__item').all_inner_texts()
+    check('管理台-导入: 弹窗提供 5 种导入来源（通用/Bitly/YOURLS/Kutt/Shlink）',
+          len(src_opts) >= 5 and any('Bitly' in t for t in src_opts) and any('YOURLS' in t for t in src_opts)
+          and any('Kutt' in t for t in src_opts) and any('Shlink' in t for t in src_opts),
+          str(src_opts))
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(150)
+    imp_dialog.locator('.el-dialog__headerbtn').click()
+    page.locator('.el-dialog:visible', has_text='批量导入短链').wait_for(state='detached')
     page.goto(BASE + '/admin/api-docs', wait_until='networkidle')
     page.wait_for_timeout(700)
     doc_pad = page.locator('.docs-grid .app-card').first.evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
@@ -1244,8 +1274,21 @@ with sync_playwright() as p:
       };
     }""")
     check('管理台-API 文档(1440): 两列说明卡等宽占满第一行（不再留空列）', doc1440['cols'] == 2 and doc1440['equal'] and doc1440['fill'] and doc1440['wide'], str(doc1440))
+    # v1.18.0：在线调试 Try it
+    page.locator('[data-testid="tryit-apikey"]').fill('dwz_tryit_demo_key')
+    page.locator('[data-testid="tryit-send"]').click()
+    page.wait_for_timeout(700)
+    tryit_result = page.locator('[data-testid="tryit-result"]')
+    tryit_text = tryit_result.inner_text() if tryit_result.count() else ''
+    check('管理台-API 文档: 在线调试 Try it 发送请求并展示响应',
+          'try123' in tryit_text and 'HTTP 200' in page.locator('.tryit-actions').inner_text(),
+          tryit_text[:160])
+    check('管理台-API 文档: Try it 携带 X-API-Key 调用规范公开接口',
+          state.get('tryit_last', {}).get('path') == '/public/api/v1/short-urls'
+          and state.get('tryit_last', {}).get('key') == 'dwz_tryit_demo_key',
+          str(state.get('tryit_last')))
     # ============================================================
-    # v1.17.2：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
+    # v1.18.0：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(500)
@@ -1367,7 +1410,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(350)
 
     # ============================================================
-    # v1.17.2：团队工作区（切换/创建/成员）、Webhook 投递队列、中英文切换
+    # v1.18.0：团队工作区（切换/创建/成员）、Webhook 投递队列、中英文切换
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(650)
@@ -1845,7 +1888,7 @@ with sync_playwright() as p:
     # 复用上面的静态服务与 API mock：页面、状态与前面的交互回归完全一致，
     # 断言口径是「critical / serious 违规节点数为 0」（moderate 只登记豁免）。
     # ============================================================
-    # v1.17.2：未登录态登录页（独立上下文，auth/me 返回 401）验证 OIDC 单点登录按钮
+    # v1.18.0：未登录态登录页（独立上下文，auth/me 返回 401）验证 OIDC 单点登录按钮
     sso_ctx = browser.new_context(viewport={'width': 1440, 'height': 1000})
     sso_page = sso_ctx.new_page()
     sso_calls = []

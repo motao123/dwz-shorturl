@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { DocumentCopy, CopyDocument } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { copyText } from '@/utils/clipboard'
@@ -101,6 +101,106 @@ async function copy(text: string) {
     ElMessage.error('复制失败')
   }
 }
+
+/* ---------------- 在线调试 Try it（v1.18） ---------------- */
+interface TryItEndpoint {
+  value: string
+  method: 'GET' | 'POST' | 'DELETE'
+  path: string
+  label: string
+  needPath?: boolean
+  pathLabel?: string
+  hasBody?: boolean
+  defaultQuery?: string
+  defaultBody?: string
+}
+
+const TRYIT_ENDPOINTS: TryItEndpoint[] = [
+  { value: 'POST /public/api/v1/short-urls', method: 'POST', path: '/public/api/v1/short-urls', label: '创建短链', hasBody: true, defaultBody: '{\n  "url": "https://example.com/from-tryit"\n}' },
+  { value: 'GET /public/api/v1/short-urls', method: 'GET', path: '/public/api/v1/short-urls', label: '短链列表', defaultQuery: 'page=1&per_page=20' },
+  { value: 'GET /public/api/v1/short-urls/{uid}', method: 'GET', path: '/public/api/v1/short-urls/{uid}', label: '短链详情', needPath: true, pathLabel: '短码 uid' },
+  { value: 'DELETE /public/api/v1/short-urls/{uid}', method: 'DELETE', path: '/public/api/v1/short-urls/{uid}', label: '删除短链', needPath: true, pathLabel: '短码 uid' },
+  { value: 'GET /public/api/v1/analytics/overview', method: 'GET', path: '/public/api/v1/analytics/overview', label: '统计概览' },
+  { value: 'GET /public/api/v1/analytics/top', method: 'GET', path: '/public/api/v1/analytics/top', label: '点击 Top N', defaultQuery: 'limit=10' },
+  { value: 'GET /public/api/v1/analytics/links/{id}', method: 'GET', path: '/public/api/v1/analytics/links/{id}', label: '单链统计', needPath: true, pathLabel: '短链数字 ID' }
+]
+
+const tryitEndpoint = ref(TRYIT_ENDPOINTS[0].value)
+const tryitKey = ref('')
+const tryitPath = ref('')
+const tryitQuery = ref('')
+const tryitBody = ref(TRYIT_ENDPOINTS[0].defaultBody ?? '')
+const tryitLoading = ref(false)
+const tryitStatus = ref<number | null>(null)
+const tryitResult = ref('')
+const tryitError = ref('')
+const tryitKeyValue = computed(() => localStorage.getItem('dwz_tryit_last_key') || '')
+
+const currentTryit = computed(() => TRYIT_ENDPOINTS.find((e) => e.value === tryitEndpoint.value) ?? TRYIT_ENDPOINTS[0])
+
+function handleTryitEndpointChange() {
+  const ep = currentTryit.value
+  tryitPath.value = ''
+  tryitQuery.value = ep.defaultQuery ?? ''
+  tryitBody.value = ep.defaultBody ?? ''
+  tryitStatus.value = null
+  tryitResult.value = ''
+  tryitError.value = ''
+}
+
+async function sendTryit() {
+  const ep = currentTryit.value
+  tryitError.value = ''
+  tryitResult.value = ''
+  tryitStatus.value = null
+  let path = ep.path
+  if (ep.needPath) {
+    const param = tryitPath.value.trim()
+    if (!param) {
+      tryitError.value = `请填写${ep.pathLabel ?? '路径参数'}`
+      return
+    }
+    path = path.replace(/\{[^}]+\}/, encodeURIComponent(param))
+  }
+  const qs = tryitQuery.value.trim().replace(/^\?/, '')
+  const url = `${baseUrl}${path}${qs ? '?' + qs : ''}`
+  const key = tryitKey.value.trim() || tryitKeyValue.value
+  if (!key) {
+    tryitError.value = '请先填写 API 密钥（X-API-Key）'
+    return
+  }
+  try {
+    localStorage.setItem('dwz_tryit_last_key', key)
+  } catch {
+    /* 隐私模式下 localStorage 可能不可用，忽略 */
+  }
+  tryitLoading.value = true
+  try {
+    const headers: Record<string, string> = { Accept: 'application/json', 'X-API-Key': key }
+    const init: RequestInit = { method: ep.method, headers, credentials: 'omit' }
+    if (ep.hasBody && tryitBody.value.trim()) {
+      headers['Content-Type'] = 'application/json'
+      init.body = tryitBody.value
+    }
+    const res = await fetch(url, init)
+    tryitStatus.value = res.status
+    const text = await res.text()
+    try {
+      tryitResult.value = JSON.stringify(JSON.parse(text), null, 2)
+    } catch {
+      tryitResult.value = text
+    }
+  } catch (err) {
+    tryitError.value = err instanceof Error ? err.message : '请求失败（请检查网络或 CORS）'
+  } finally {
+    tryitLoading.value = false
+  }
+}
+
+onMounted(() => {
+  const saved = localStorage.getItem('dwz_tryit_last_key')
+  if (saved) tryitKey.value = saved
+})
 </script>
 
 <template>
@@ -204,6 +304,42 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
         </el-table>
         <p class="desc hint">响应中 <code>results</code> 为成功项，<code>errors</code> 为失败原因，逐条对应。</p>
       </section>
+
+      <!-- 在线调试 Try it（v1.18） -->
+      <section class="app-card app-card--content wide" data-testid="tryit-card">
+        <h3 class="card-title">在线调试（Try it）</h3>
+        <p class="desc">选择公开 API v1 端点，填写 API 密钥后可直接在当前站点发起真实请求并查看响应（密钥仅保存在本机浏览器，不会上传到服务器）。</p>
+        <div class="tryit-grid">
+          <label class="tryit-field">
+            <span class="tryit-label">端点</span>
+            <el-select v-model="tryitEndpoint" data-testid="tryit-endpoint" @change="handleTryitEndpointChange">
+              <el-option v-for="ep in TRYIT_ENDPOINTS" :key="ep.value" :label="`${ep.method} ${ep.path} · ${ep.label}`" :value="ep.value" />
+            </el-select>
+          </label>
+          <label class="tryit-field">
+            <span class="tryit-label">API 密钥（X-API-Key）</span>
+            <el-input v-model="tryitKey" type="password" show-password placeholder="dwz_xxxxxxxxxxxxxxxx" data-testid="tryit-apikey" />
+          </label>
+          <label v-if="currentTryit.needPath" class="tryit-field">
+            <span class="tryit-label">{{ currentTryit.pathLabel }}</span>
+            <el-input v-model="tryitPath" placeholder="例如 abc123 / 42" data-testid="tryit-path" />
+          </label>
+          <label class="tryit-field">
+            <span class="tryit-label">查询参数（可选，k=v&k2=v2）</span>
+            <el-input v-model="tryitQuery" placeholder="page=1&per_page=20" data-testid="tryit-query" />
+          </label>
+        </div>
+        <div v-if="currentTryit.hasBody" class="tryit-body-wrap">
+          <span class="tryit-label">请求体（JSON）</span>
+          <el-input v-model="tryitBody" type="textarea" :rows="5" class="mono" data-testid="tryit-body" />
+        </div>
+        <div class="tryit-actions">
+          <el-button type="primary" :loading="tryitLoading" data-testid="tryit-send" @click="sendTryit">发送请求</el-button>
+          <span v-if="tryitStatus !== null" class="tryit-status" :class="tryitStatus >= 200 && tryitStatus < 300 ? 'tryit-status--ok' : 'tryit-status--bad'" data-testid="tryit-status">HTTP {{ tryitStatus }}</span>
+        </div>
+        <p v-if="tryitError" class="tryit-error" data-testid="tryit-error">{{ tryitError }}</p>
+        <pre v-if="tryitResult" class="code-block tryit-result" data-testid="tryit-result"><code>{{ tryitResult }}</code></pre>
+      </section>
     </div>
   </div>
 </template>
@@ -293,4 +429,69 @@ h4 {
   font-size: 13px;
   color: var(--dwz-text-dim);
 }
+
+.tryit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin-top: 12px;
+}
+
+.tryit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tryit-label {
+  font-size: 12.5px;
+  color: var(--el-text-color-secondary);
+}
+
+.tryit-body-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.tryit-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.tryit-status {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tryit-status--ok {
+  color: var(--el-color-success);
+}
+
+.tryit-status--bad {
+  color: var(--el-color-danger);
+}
+
+.tryit-error {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--el-color-danger);
+}
+
+.tryit-result {
+  margin-top: 12px;
+  max-height: 360px;
+  overflow: auto;
+}
+
+@media (max-width: 900px) {
+  .tryit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 </style>
