@@ -3,6 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.18.0 — 2026-12-20
+
+**开放生态：Python / Go SDK、命令行工具、在线调试 Try-it 与三方短链导入器**
+
+- **三方短链导入器**：`POST /admin/api/short-urls/import` 新增可选 `source`（`generic` 默认 / `bitly` / `yourls` / `kutt` / `shlink`），非通用来源由 `service/foreign_import.go` 解析：CSV 表头与 JSON 字段大小写/空格/下划线/连字符归一（Bitly `long_url/Long URL/Link` + `Title` + `Back half`；YOURLS `keyword/url/title`；Kutt `target` + `customurl/slug` + `description`；Shlink `longUrl/shortCode/title`，支持 `shortUrls.data` 嵌套 JSON 及 CSV 从 `Short URL` 末段推导短码）；`format` 省略时按内容自动识别 JSON/CSV；不合法或冲突的自定义短码回退自动生成；逐行复用既有 SSRF 校验、短码规则、批内去重、限流与逐行错误报告。管理台「短链管理 → 导入」弹窗新增「导入来源」下拉（自动切换默认格式与字段说明），`api/short-urls.ts` 透传 `source`。
+- **SDK 与命令行工具**：新增零第三方依赖 Python SDK `sdk/python/dwz_shorturl.py`（`DwzShortUrlClient` + `DwzApiError`，覆盖创建/批量/列表/详情/续期/删除与 6 个只读统计接口，携带 `X-API-Key` 与 `X-DWZ-API-Version: v1`）；命令行工具 `cli/dwz.py`（`create / batch / list / get / renew / delete / analytics overview|trend|top|countries|referrers|link`，支持 `--json`、`DWZ_BASE_URL` / `DWZ_API_KEY` 环境变量、退出码与错误输出）；新增 Go SDK 独立模块 `sdk/go`（包 `github.com/motao123/dwz-shorturl/sdk/go/dwz`，仅标准库，`NewClient` / `WithHTTPClient`，`*APIError` 携带 HTTP 状态、业务码与 data，覆盖全部短链与只读统计方法）。CI 接入：GitHub `test-gate` 的 Go job 增加 Go SDK 测试、PHP job 增加 Python SDK/CLI 测试；CNB Go 阶段同步运行 Go SDK 测试。
+- **在线调试 Try-it**：「API 文档」页新增交互式调试卡片：选择公开 API v1 端点（创建/列表/详情/删除/统计概览/Top/单链统计）、填写 API 密钥（仅存本机 localStorage）、路径参数、查询串与 JSON 请求体，直接经 `fetch` 发起真实请求并展示 HTTP 状态与格式化响应体；新增 `data-testid`（`tryit-endpoint/apikey/path/query/body/send/status/result`）。
+- **测试与文档**：Go 新增 `service/foreign_import_test.go`（四种来源 CSV/JSON、BOM、带逗号引号标题、Shlink 嵌套结构、自定义短码推导与非法丢弃、缺列/结构错误/非法格式）；`sdk/go/dwz/client_test.go` 覆盖全部端点、请求头、查询串与 `*APIError`；`tests/sdk/python_test.py` 覆盖 Python SDK 与 CLI 子进程（创建/列表/统计/删除、403/404 错误、缺失密钥退出码、`--api-key` 覆盖环境变量）；浏览器回归新增 3 项（导入来源 5 项下拉、Try-it 发送并展示响应、携带 X-API-Key 调用规范公开接口）213 → 216；覆盖率基线 41.5% → 42.0%；`api.html`、中英文 README 与 CHANGELOG 同步；版本号同步 1.18.0。
+
 ## v1.17.2 — 2026-12-20
 
 - **修复条件重定向集成测试 A/B 用例对 `X-Forwarded-For` 的错误假设（测试稳定性，产品逻辑无变更）**：Docker 的 nginx 按 `deploy/docker/snippets/dwz-proxy.conf` 把 `X-Forwarded-For` 覆写为 `$remote_addr`，Go 跳转路径始终看到代理观测到的客户端 IP，因此 v1.16.0 起 `link_rules_test.py` 中「按测试伪造的 XFF 计算 crc32(uid|ip)」的断言存在约 50% 随机失败（v1.17.1 标签流水线 E2E 被该偶发失败拦截，v1.17.1 与 v1.17.2 产品代码一致）。现改为：Go 路径断言命中 A/B 规则、目标属于配置集合且重复请求稳定粘滞（精确的 crc32 公式由共享契约矩阵与 Go/PHP 单测逐条锁定）；PHP 路径按其真实访客 IP（`real_ip()` 可还原 XFF）继续精确断言 crc32 分流公式与粘滞。版本号同步 1.17.2。

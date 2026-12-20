@@ -667,6 +667,28 @@ Referrer-Policy: no-referrer</code></pre>
   <pre><code>curl -N https://your-domain.com/admin/api/stats/stream \\
   -H "Cookie: dwz_admin_token=&lt;admin_session&gt;"</code></pre>
 
+  <h2>SDK、命令行工具与在线调试（v1.18）</h2>
+  <p>除零依赖 JS SDK（<code>sdk/dwz-shorturl.mjs</code>）外，现已提供零第三方依赖的 <strong>Python SDK</strong>（<code>sdk/python/dwz_shorturl.py</code>）、<strong>Go SDK</strong>（独立模块 <code>sdk/go</code>，包路径 <code>github.com/motao123/dwz-shorturl/sdk/go/dwz</code>）与命令行工具 <code>cli/dwz.py</code>；管理台「API 文档」页底部新增<strong>在线调试（Try it）</strong>卡片，可选择公开 API v1 端点、填写 API 密钥后直接发起真实请求并查看 HTTP 状态与格式化响应（密钥仅保存在本机浏览器）。三者均携带 <code>X-API-Key</code> 请求头并访问 <code>/public/api/v1/*</code> 规范前缀，批量创建、续期、删除与 <code>analytics.read</code> 只读统计接口全部覆盖。</p>
+  <pre><code># Python SDK
+python3 -c 'from sdk.python.dwz_shorturl import DwzShortUrlClient; c=DwzShortUrlClient("https://your-domain.com", "dwz_xxx"); print(c.create_short_url("https://example.com/a")["short_url"])'
+
+# 命令行工具（DWZ_BASE_URL / DWZ_API_KEY 可用环境变量提供）
+python3 cli/dwz.py create https://example.com/a --custom promo01
+python3 cli/dwz.py list --page 1 --per-page 20
+python3 cli/dwz.py analytics overview
+python3 cli/dwz.py --json analytics top --limit 10</code></pre>
+  <pre><code>// Go SDK
+client := dwz.NewClient("https://your-domain.com", "dwz_xxx")
+link, err := client.CreateShortURL(ctx, dwz.CreateShortURLRequest{URL: "https://example.com/a"})
+stats, err := client.AnalyticsOverview(ctx)</code></pre>
+
+  <h2>三方短链导入器（v1.18）</h2>
+  <p><code>POST /admin/api/short-urls/import</code> 新增可选字段 <code>source</code>（<code>generic</code> 默认 / <code>bitly</code> / <code>yourls</code> / <code>kutt</code> / <code>shlink</code>）。非通用来源时后端按对应平台导出文件的表头或 JSON 字段别名解析为统一导入行（URL、标题、自定义短码），逐行复用既有的 SSRF 校验、短码规则、同批去重、限流与错误报告；`format` 可省略，按内容自动识别 JSON（<code>[</code> / <code>{</code> 开头）或 CSV。字段别名：Bitly（<code>long_url / Long URL / Link</code>、<code>Title</code>、<code>Back half</code>）；YOURLS（<code>keyword</code>、<code>url</code>、<code>title</code>）；Kutt（<code>target</code>、<code>customurl / slug</code>、<code>description</code>）；Shlink（<code>longUrl</code>、<code>shortCode</code>、<code>title</code>，JSON 支持 <code>shortUrls.data</code> 嵌套结构，CSV 支持从 <code>Short URL</code> 末段推导短码）。不合法或冲突的自定义短码会回退为自动生成，不会中断整批导入。管理台「短链管理 → 导入」弹窗新增「导入来源」下拉并自动切换默认格式。</p>
+  <pre><code>curl -X POST https://your-domain.com/admin/api/short-urls/import \
+  -H "Authorization: Bearer &lt;admin_token&gt;" \
+  -H "Content-Type: application/json" \
+  -d '{"source":"bitly","format":"csv","content":"Long URL,Title,Back half\nhttps://example.com/a,着陆页,abc123"}'</code></pre>
+
   <div class="footer">
     <p>© 2020–2026 <a href="https://github.com/motao123/dwz-shorturl">DWZ ShortURL</a></p>
   </div>

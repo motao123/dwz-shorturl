@@ -103,7 +103,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.17.2`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.18.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -120,10 +120,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.17.2
+  --url=https://s.example.com --tag=v1.18.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.17.2`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.18.0`。
 
 **等价手动步骤：**
 
@@ -251,7 +251,8 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 - **条件重定向与 A/B 分流**：在「短链管理」每行点击「条件跳转规则」图标，可按设备（手机/平板/桌面）、语言（Accept-Language 前缀，如 `zh` 命中 `zh-CN`）、国家/地区（ISO 两字母码，Docker 部署 GeoIP 开箱可用）、访客 IP/网段（IPv4/IPv6 CIDR）与查询参数（等于/不等于/包含/存在/不存在）配置规则，多条规则按优先级依次匹配、条件间为 AND；命中后可跳转到指定地址或做 **A/B 权重分流**（按 `crc32(uid|访客IP)` 确定性粘滞，同一访客稳定命中同一目标）。Go `/r/:code` 与 PHP `do.php` 两条跳转路径共用同一套求值语义，并由共享契约用例 `tests/contracts/redirect_rules_cases.json` 双向锁定；管理端接口为 `GET/PUT /admin/api/short-urls/:id/rules`，目标地址保存时经过与建链相同的 SSRF 校验，保存后立即失效跳转缓存。
 - **企业单点登录（OIDC / SSO）**：管理端支持标准 OIDC 授权码 + PKCE 登录（发现文档 / JWKS 验签、RS/PS/ES 系列算法、密钥轮换自动刷新、issuer/audience/expiry/nonce 校验、`email_verified` 要求、state Cookie HMAC 签名与站内跳转白名单）。在「系统配置 → 安全与访问」填写 Issuer、Client ID / Secret 并开启后，登录页出现 SSO 按钮；回调地址为 `${PUBLIC_BASE_URL}/admin/api/auth/oidc/callback`。账号映射幂等：已绑定 (issuer, subject) 直接登录；同邮箱本地管理员自动绑定（已绑定其他身份则拒绝）；未匹配可选自动建号并授予默认角色（默认 `viewer`）；支持允许的邮箱域名白名单。接口：`GET /admin/api/auth/oidc/status`、`GET /admin/api/auth/oidc/login`、`GET /admin/api/auth/oidc/callback`。
 - **实时分析（SSE）**：「统计分析」页顶部「实时访问」卡片通过 `GET /admin/api/stats/stream`（`stats.read`，按当前工作区隔离）实时展示新的非机器人点击与本次会话计数，支持暂停/继续；Go `/r/:code` 与 PHP `do.php` 两条跳转路径的点击都会经 Redis Pub/Sub 频道 `dwz:clicks` 推送，断线自动重连。
-- **开放 API 与 SDK**：公开 API 规范路径为 `/public/api/v1/*`
+- **SDK、CLI 与在线调试**：除 JS SDK 外，新增零依赖的 Python SDK（`sdk/python/dwz_shorturl.py`）、Go SDK（独立模块 `sdk/go`）与命令行工具 `cli/dwz.py`（`create / batch / list / get / renew / delete / analytics overview|trend|top|countries|referrers|link`，支持 `--json` 与 `DWZ_BASE_URL` / `DWZ_API_KEY` 环境变量）；「API 文档」页底部提供**在线调试（Try it）**卡片，可选择公开 API v1 端点、填写 API 密钥后直接发起请求并查看 HTTP 状态与格式化响应。
+- **三方短链导入器**：「短链管理 → 导入」支持按来源解析 Bitly / YOURLS / Kutt / Shlink 导出文件（CSV 或 JSON，字段别名与 Shlink `shortUrls.data` 嵌套结构兼容），与通用 CSV/JSON 共用同一套校验、去重、限流与逐行错误报告；后端接口为 `POST /admin/api/short-urls/import`（可选 `source` 字段，`format` 可省略自动识别）。
 - **开放 API 与 SDK**：公开 API 规范路径为 `/public/api/v1/*`（`X-DWZ-API-Version: v1`），旧 `/public/api/*` 兼容但带弃用响应头；在线文档见 `api.html`，机读契约 `openapi.json`，零依赖 JS SDK 位于 `sdk/dwz-shorturl.mjs`（类型声明 `sdk/dwz-shorturl.d.ts`，可用 `node --test tests/sdk/sdk_test.mjs` 验证）。新增只读统计接口 `/public/api/v1/analytics/{overview,trend,top,countries,referrer-types,links/:id}`（需 API Key 权限 `analytics.read`，数据按密钥所属工作区隔离，Top 结果脱敏）；公开创建接口响应新增 `id` 字段。升级后请为新集成使用 `/v1` 前缀。
 
 ## 🧩 相关页面

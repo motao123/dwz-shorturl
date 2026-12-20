@@ -410,9 +410,26 @@ function truncateUrl(url: string, len = 46): string {
 const importVisible = ref(false)
 const importing = ref(false)
 const importFormat = ref<'csv' | 'json'>('csv')
+const importSource = ref<'generic' | 'bitly' | 'yourls' | 'kutt' | 'shlink'>('generic')
 const importContent = ref('')
 const importResult = ref<{ ok: number; fail: number; errors: string[] } | null>(null)
 const importErrorEl = ref<HTMLElement | null>(null)
+
+/** 导入来源（v1.18）：三方短链平台导出文件按表头/字段别名解析为统一导入行 */
+const IMPORT_SOURCES = [
+  { value: 'generic', label: '通用 CSV / JSON', hint: 'CSV 每行一条：url,title,custom,expire_days；或 JSON 数组 [{url,title,custom,expire_days}]', format: 'csv' },
+  { value: 'bitly', label: 'Bitly 导出', hint: '支持 Bitly 导出 CSV / JSON：long_url / Long URL / Link 作为目标，Title 作为标题，Back half 作为自定义短码（需为 6-8 位 a-z0-5，否则自动生成）', format: 'csv' },
+  { value: 'yourls', label: 'YOURLS 导出', hint: '支持 YOURLS CSV / JSON：keyword 作为自定义短码，url 作为目标，title 作为标题', format: 'csv' },
+  { value: 'kutt', label: 'Kutt 导出', hint: '支持 Kutt JSON / CSV：target 作为目标，customurl / slug 作为自定义短码，description 作为标题', format: 'json' },
+  { value: 'shlink', label: 'Shlink 导出', hint: '支持 Shlink API JSON（shortUrls.data 数组）或 CSV：longUrl 作为目标，shortCode 作为自定义短码，title 作为标题', format: 'json' }
+] as const
+
+const importSourceHint = computed(() => IMPORT_SOURCES.find((s) => s.value === importSource.value)?.hint ?? '')
+
+function handleImportSourceChange() {
+  const preset = IMPORT_SOURCES.find((s) => s.value === importSource.value)
+  if (preset) importFormat.value = preset.format
+}
 
 /** 复制全部导入错误，便于批量排查/回填 */
 async function copyImportErrors() {
@@ -429,6 +446,8 @@ async function copyImportErrors() {
 function openImport() {
   importResult.value = null
   importContent.value = ''
+  importSource.value = 'generic'
+  importFormat.value = 'csv'
   importVisible.value = true
 }
 
@@ -440,7 +459,11 @@ async function handleImport() {
   importing.value = true
   importResult.value = null
   try {
-    const res = await importShortUrls({ format: importFormat.value, content: importContent.value })
+    const res = await importShortUrls({
+      format: importFormat.value,
+      content: importContent.value,
+      source: importSource.value
+    })
     importResult.value = { ok: res.total, fail: res.errors.length, errors: res.errors }
     ElMessage.success(`导入完成：成功 ${res.total} 条，失败 ${res.errors.length} 条`)
     void loadData()
@@ -782,6 +805,17 @@ function formatExpire(row: ShortUrl): string {
     <!-- 导入弹窗 -->
     <el-dialog v-model="importVisible" title="批量导入短链" width="580px" :close-on-click-modal="false">
       <el-form label-position="top">
+        <el-form-item label="导入来源">
+          <el-select
+            v-model="importSource"
+            data-testid="import-source"
+            class="import-source-select"
+            @change="handleImportSourceChange"
+          >
+            <el-option v-for="s in IMPORT_SOURCES" :key="s.value" :label="s.label" :value="s.value" />
+          </el-select>
+          <p class="import-source-hint">{{ importSourceHint }}</p>
+        </el-form-item>
         <el-form-item label="格式">
           <el-radio-group v-model="importFormat">
             <el-radio value="csv">CSV</el-radio>
@@ -1061,4 +1095,15 @@ function formatExpire(row: ShortUrl): string {
   color: var(--dwz-text-dim);
   white-space: nowrap;
 }
+.import-source-select {
+  width: 100%;
+}
+
+.import-source-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
 </style>
