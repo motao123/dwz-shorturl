@@ -312,7 +312,7 @@ try:
             r = request("GET", f"/public/api/analytics/clicks?uid={uid}&date_from=2020-01-01&date_to=2035-12-31", headers=hdr)
             d = r.data() or {}
             check("旧别名 /public/api/analytics/clicks 可用且日期过滤生效",
-                  r.status == 200 and d.get("total", 0) >= 1 and "Deprecation" in r.header("Deprecation"),
+                  r.status == 200 and d.get("total", 0) >= 1 and r.header("Deprecation") == "true",
                   f"{r.status} dep={r.header('Deprecation')} {r.text()[:120]}")
             r = request("GET", "/public/api/v1/analytics/clicks?date_from=2020-01-01&date_to=2020-01-02", headers=hdr)
             d = r.data() or {}
