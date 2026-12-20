@@ -3,6 +3,10 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.13.2 — 2026-12-20
+
+- **修复 E2E 集成测试未带浏览器 UA 导致 v1.13.1 标签流水线失败**：v1.13 默认开启机器人过滤后，`tests/integration/f1_f4_test.py`（F10 访问次数上限）与 `tests/integration/php_entry_test.py`（do.php 点击计数）仍使用 Python urllib 默认 UA（`Python-urllib/...`）访问短链，被识别为机器人而不消耗访问上限/不计数，导致断言失败；产品行为符合预期。现两个集成测试的请求助手在未显式指定 UA 时默认携带真实浏览器 UA（显式 UA 的用例不受影响），其余集成/浏览器 E2E 断言不变。版本号同步 1.13.2。
+
 ## v1.13.1 — 2026-12-20
 
 - **修复 Docker 一键部署 init 生成的 config.yaml 缺少换行**：v1.13.0 在 `deploy/docker/init.php` 写入 GeoIP 配置段时误将 `"geoip:\n"` 写成 `"geoip://n"`，导致生成的 config.yaml 中 `geoip:` 与 `db_path:` 被拼成同一行，Docker Compose 部署的 backend 读取配置会失败。现修正 `"geoip:\n"` 为正常换行，全新安装与升级部署均可正常生成配置并启用 GeoIP 国家解析；建议直接使用 v1.13.1（v1.13.0 的 Docker 部署产物不要使用）。真实栈 E2E 的 init→backend 健康检查已覆盖该路径。
