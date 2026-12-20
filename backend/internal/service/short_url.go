@@ -73,6 +73,11 @@ func (e *PublicSyncError) Unwrap() error { return e.Err }
 type LinkOptions struct {
 	StartAt   *time.Time
 	MaxVisits *uint32
+	// v1.19 growth options
+	ForwardQuery  bool
+	OGTitle       string
+	OGDescription string
+	OGImage       string
 }
 
 // LinkUpdateOptions uses explicit Set flags so an edit can distinguish
@@ -82,6 +87,15 @@ type LinkUpdateOptions struct {
 	StartAt      *time.Time
 	MaxVisitsSet bool
 	MaxVisits    *uint32
+	// v1.19 growth options (Set flags implement three-state updates)
+	ForwardQuerySet  bool
+	ForwardQuery     bool
+	OGTitleSet       bool
+	OGTitle          string
+	OGDescriptionSet bool
+	OGDescription    string
+	OGImageSet       bool
+	OGImage          string
 }
 
 type ShortUrlService interface {
@@ -408,20 +422,24 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 		}
 
 		record := model.ShortUrl{
-			WorkspaceID:  s.effectiveWorkspace(),
-			UID:          uid,
-			LongURL:      longURL,
-			URLHash:      hash,
-			DomainID:     domainID,
-			Clicks:       0,
-			Status:       1,
-			ExpireAt:     expireAt,
-			StartAt:      opt.StartAt,
-			MaxVisits:    opt.MaxVisits,
-			PasswordHash: passwordHash,
-			CreatedBy:    createdBy,
-			Source:       source,
-			IP:           ip,
+			WorkspaceID:   s.effectiveWorkspace(),
+			UID:           uid,
+			LongURL:       longURL,
+			URLHash:       hash,
+			DomainID:      domainID,
+			Clicks:        0,
+			Status:        1,
+			ExpireAt:      expireAt,
+			StartAt:       opt.StartAt,
+			MaxVisits:     opt.MaxVisits,
+			ForwardQuery:  opt.ForwardQuery,
+			OGTitle:       opt.OGTitle,
+			OGDescription: opt.OGDescription,
+			OGImage:       opt.OGImage,
+			PasswordHash:  passwordHash,
+			CreatedBy:     createdBy,
+			Source:        source,
+			IP:            ip,
 		}
 
 		err := s.repo.CreateWithDomainCount(&record)
@@ -944,6 +962,18 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 		}
 		record.MaxVisits = uopt.MaxVisits
 	}
+	if uopt.ForwardQuerySet {
+		record.ForwardQuery = uopt.ForwardQuery
+	}
+	if uopt.OGTitleSet {
+		record.OGTitle = uopt.OGTitle
+	}
+	if uopt.OGDescriptionSet {
+		record.OGDescription = uopt.OGDescription
+	}
+	if uopt.OGImageSet {
+		record.OGImage = uopt.OGImage
+	}
 	if err := pkg.ValidateLinkWindow(record.StartAt, record.ExpireAt); err != nil {
 		return nil, err
 	}
@@ -1209,7 +1239,11 @@ func (s *shortUrlService) resolveAndCache(uid string) (*model.ShortUrl, error) {
 			ttl = until
 		}
 	}
-	rec := cachedShortURL{UID: record.UID, WorkspaceID: record.WorkspaceID, LongURL: record.LongURL, Status: record.Status, ExpireAt: record.ExpireAt, StartAt: record.StartAt, MaxVisits: record.MaxVisits, PasswordHash: record.PasswordHash}
+	rec := cachedShortURL{
+		UID: record.UID, WorkspaceID: record.WorkspaceID, LongURL: record.LongURL, Status: record.Status,
+		ExpireAt: record.ExpireAt, StartAt: record.StartAt, MaxVisits: record.MaxVisits, PasswordHash: record.PasswordHash,
+		ForwardQuery: record.ForwardQuery, OGTitle: record.OGTitle, OGDescription: record.OGDescription, OGImage: record.OGImage,
+	}
 	if data, err := json.Marshal(&rec); err == nil {
 		s.rdb.Set(s.rdb.Context(), "shorturl:"+uid, data, ttl)
 	}
@@ -1233,14 +1267,18 @@ func (s *shortUrlService) validateRecord(record *model.ShortUrl) error {
 
 // cachedShortURL is the status-aware, JSON-serialisable cache payload.
 type cachedShortURL struct {
-	UID          string     `json:"uid"`
-	WorkspaceID  uint64     `json:"workspace_id,omitempty"`
-	LongURL      string     `json:"long_url"`
-	Status       int8       `json:"status"`
-	ExpireAt     *time.Time `json:"expire_at"`
-	StartAt      *time.Time `json:"start_at,omitempty"`
-	MaxVisits    *uint32    `json:"max_visits,omitempty"`
-	PasswordHash string     `json:"password_hash,omitempty"`
+	UID           string     `json:"uid"`
+	WorkspaceID   uint64     `json:"workspace_id,omitempty"`
+	LongURL       string     `json:"long_url"`
+	Status        int8       `json:"status"`
+	ExpireAt      *time.Time `json:"expire_at"`
+	StartAt       *time.Time `json:"start_at,omitempty"`
+	MaxVisits     *uint32    `json:"max_visits,omitempty"`
+	PasswordHash  string     `json:"password_hash,omitempty"`
+	ForwardQuery  bool       `json:"forward_query,omitempty"`
+	OGTitle       string     `json:"og_title,omitempty"`
+	OGDescription string     `json:"og_description,omitempty"`
+	OGImage       string     `json:"og_image,omitempty"`
 }
 
 func (c cachedShortURL) isExpired() bool {
@@ -1254,15 +1292,19 @@ func (c cachedShortURL) isNotStarted() bool {
 
 func (c cachedShortURL) toShortUrl() *model.ShortUrl {
 	return &model.ShortUrl{
-		UID:          c.UID,
-		WorkspaceID:  c.WorkspaceID,
-		LongURL:      c.LongURL,
-		Status:       c.Status,
-		ExpireAt:     c.ExpireAt,
-		StartAt:      c.StartAt,
-		MaxVisits:    c.MaxVisits,
-		PasswordHash: c.PasswordHash,
-		HasPassword:  c.PasswordHash != "",
+		UID:           c.UID,
+		WorkspaceID:   c.WorkspaceID,
+		LongURL:       c.LongURL,
+		Status:        c.Status,
+		ExpireAt:      c.ExpireAt,
+		StartAt:       c.StartAt,
+		MaxVisits:     c.MaxVisits,
+		PasswordHash:  c.PasswordHash,
+		HasPassword:   c.PasswordHash != "",
+		ForwardQuery:  c.ForwardQuery,
+		OGTitle:       c.OGTitle,
+		OGDescription: c.OGDescription,
+		OGImage:       c.OGImage,
 	}
 }
 

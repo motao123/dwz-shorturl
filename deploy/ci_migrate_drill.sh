@@ -178,6 +178,8 @@ oidc_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TAB
 [ "$oidc_cols" = "2" ] || { echo "users OIDC 绑定字段缺失（$oidc_cols/2）：add_oidc.sql 未生效"; fail=1; }
 oidc_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key LIKE 'security.oidc\\_%'")
 [ "$oidc_cfg" = "9" ] || { echo "OIDC 配置项缺失（$oidc_cfg/9）：add_oidc.sql 未生效"; fail=1; }
+growth_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='short_urls' AND COLUMN_NAME IN ('forward_query','og_title','og_description','og_image')")
+[ "$growth_cols" = "4" ] || { echo "短链透传/OG 字段缺失（$growth_cols/4）：add_growth_features.sql 未生效"; fail=1; }
 for tbl in short_urls domains api_keys webhooks audit_logs; do
   assert_col "$tbl" workspace_id
 done
@@ -214,7 +216,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 35 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 36 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -245,6 +247,7 @@ $MYSQL -e "
   DROP TABLE admin_sessions;
   DROP TABLE IF EXISTS link_rules;
   ALTER TABLE users DROP COLUMN oidc_subject, DROP COLUMN oidc_issuer;
+  ALTER TABLE short_urls DROP COLUMN forward_query, DROP COLUMN og_title, DROP COLUMN og_description, DROP COLUMN og_image;
   DROP TABLE IF EXISTS webhook_jobs;
   DROP TABLE IF EXISTS workspace_members;
   DROP TABLE IF EXISTS workspaces;
@@ -272,7 +275,8 @@ $MYSQL -e "
     'add_webhook_jobs.sql',
     'add_analytics_trust.sql',
     'add_link_rules.sql',
-    'add_oidc.sql'
+    'add_oidc.sql',
+    'add_growth_features.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {
@@ -302,6 +306,8 @@ oidc_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TAB
 [ "$oidc_cols" = "2" ] || { echo "修复迁移后 users OIDC 绑定字段未恢复（$oidc_cols/2）"; fail=1; }
 oidc_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key LIKE 'security.oidc\\_%'")
 [ "$oidc_cfg" = "9" ] || { echo "修复迁移后 OIDC 配置项未恢复（$oidc_cfg/9）"; fail=1; }
+growth_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='short_urls' AND COLUMN_NAME IN ('forward_query','og_title','og_description','og_image')")
+[ "$growth_cols" = "4" ] || { echo "修复迁移后短链透传/OG 字段未恢复（$growth_cols/4）"; fail=1; }
 ws_default=$($MYSQL -e "SELECT COUNT(*) FROM workspaces WHERE id=1 AND status=1")
 [ "$ws_default" = "1" ] || { echo "修复迁移后默认工作区未恢复"; fail=1; }
 ws_missing=$($MYSQL -e "SELECT COUNT(*) FROM users u LEFT JOIN workspace_members wm ON wm.user_id=u.id AND wm.workspace_id=1 WHERE u.deleted_at IS NULL AND wm.id IS NULL")

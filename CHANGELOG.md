@@ -3,6 +3,17 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.19.0 — 2026-12-20
+
+**增长体验（查询透传 / OG 预览 / UTM / 新装引导 / 自定义报表）+ 管理台全视图英文覆盖 + ShareX/浏览器扩展**
+
+- **查询参数透传**：迁移 `add_growth_features.sql` 为 `short_urls` 增加 `forward_query`、`og_title`、`og_description`、`og_image`；`POST/PUT /admin/api/short-urls`（及公开创建接口）支持新字段与三态更新。Go 侧 `pkg.AppendForwardQuery` 与 PHP `append_forward_query` 实现同一合并语义（目标已有同名参数时保留目标值、非法输入原样忽略），Go `/r/:code` 与 PHP `do.php`（排除路由参数 `uid`）双栈一致。
+- **Open Graph 自定义预览**：Go `renderLinkPreviewPage` 与 PHP `link_preview_page_html` 在链接配置 `og_*` 且 UA 命中机器人/链接预览规则时返回 200 HTML 预览页（`og:title/og:description/og:image/og:url` + Twitter Card，全部转义、不内嵌外链图片、不消耗访问次数/不计点击），普通浏览器继续 302；`og_image` 经 `service.ValidateURL` SSRF 校验，长度上限 120/255/2048。
+- **管理台体验**：短链表单内置 UTM 构建器（`utils/utm.ts` 纯函数，写入/覆盖五个 utm 参数并保留其它查询串与 fragment）；表单新增透传开关与三个 OG 字段；仪表盘新增可「不再提示」的新装引导清单（本地偏好持久化）；统计页新增保存筛选 / 自定义报表预设（`utils/reportPresets.ts` localStorage 命名保存粒度与日期范围、回填并配合 CSV 导出）；`api/short-urls.ts` 类型同步。
+- **国际化扩展**：`i18n/index.ts` 新增运行时 DOM 翻译器（`translateDomNode` / `installDomTranslator`，跳过 `script/style/code/pre/textarea/[data-no-i18n]`，MutationObserver 覆盖动态渲染）并由 `App.vue` 挂载，同一份 EN 词典新增 315 条管理台业务页面高频文案（导航、按钮、表头、状态、表单、国家/地区、新装引导、UTM/OG 字段等），英文模式下全部视图的常见界面元素即时切换。
+- **客户端集成产物**：新增 `integrations/sharex/dwz-shorturl.sxcu`（ShareX 自定义上传器）与 `integrations/browser-extension/`（Manifest V3 扩展：设置页存储服务地址/API 密钥，弹窗带入当前标签页 URL、创建短链并复制结果）及 `integrations/README.md` 使用说明。
+- **测试与文档**：Go 新增 `pkg/forward_query_test.go` 与 `handler/growth_test.go`（OG 预览转义/回退/无图 summary）；PHP 单测 202 → 213（透传合并、目标优先、fragment、uid 排除、OG 转义与回退）；新增 `tests/integration/experience_test.py`（真实栈：透传 Go/PHP 双路径、关闭透传、OG 双路径预览页、普通浏览器 302、SSRF 拒绝内网图片、清空 OG 恢复 302）接入 `deploy/e2e.sh`；前端 vitest 112 → 117（UTM/报表预设）；浏览器回归 216 → 221（新装引导展示与「不再提示」、UTM 构建器写入与透传/OG 表单项、报表预设保存写入 localStorage）；自检 23/23 迁移 + 4 列断言，迁移演练基线 36 条并覆盖删列恢复；`api.html`/中英文 README/SECURITY/CHANGELOG 同步；版本号同步 1.19.0。
+
 ## v1.18.0 — 2026-12-20
 
 **开放生态：Python / Go SDK、命令行工具、在线调试 Try-it 与三方短链导入器**

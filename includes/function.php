@@ -1066,6 +1066,79 @@ function invalidate_short_url_cache($uid) {
 }
 
 /**
+ * 查询参数透传（v1.19）：把访客查询串合并进跳转目标，目标已有同名参数时保留
+ * 目标值。与 Go 侧 pkg.AppendForwardQuery 语义一致；PHP 路径额外排除路由参数
+ * uid（do.php 通过 ?uid=<短码> 路由，它不属于访客查询串）。
+ */
+function append_forward_query($target, $query, $excludeKey = '') {
+    $target = (string)$target;
+    if (!is_array($query) || count($query) === 0) return $target;
+    $parts = parse_url($target);
+    if ($parts === false || empty($parts['scheme']) || empty($parts['host'])) return $target;
+    $existing = array();
+    if (!empty($parts['query'])) parse_str($parts['query'], $existing);
+    $incoming = array();
+    foreach ($query as $k => $v) {
+        $key = (string)$k;
+        if ($key === '' || ($excludeKey !== '' && $key === $excludeKey)) continue;
+        if (array_key_exists($key, $existing)) continue;
+        $incoming[$key] = $v;
+    }
+    if (count($incoming) === 0) return $target;
+    $merged = array_merge($existing, $incoming);
+    $queryStr = http_build_query($merged, '', '&', PHP_QUERY_RFC3986);
+    $out = $parts['scheme'] . '://';
+    if (isset($parts['user'])) {
+        $out .= $parts['user'];
+        if (isset($parts['pass'])) $out .= ':' . $parts['pass'];
+        $out .= '@';
+    }
+    $out .= $parts['host'];
+    if (isset($parts['port'])) $out .= ':' . (int)$parts['port'];
+    if (isset($parts['path']) && $parts['path'] !== '') $out .= $parts['path'];
+    if ($queryStr !== '') $out .= '?' . $queryStr;
+    if (isset($parts['fragment']) && $parts['fragment'] !== '') $out .= '#' . $parts['fragment'];
+    return $out;
+}
+
+/**
+ * Open Graph 链接预览页（v1.19）：命中自定义 og_* 字段且访客是链接预览爬虫时，
+ * 返回带 og:title / og:description / og:image / og:url 的静态 HTML（不输出外链
+ * <img>，爬虫只读 meta）；普通浏览器仍 302。所有插值都经 htmlspecialchars 转义。
+ */
+function link_preview_page_html($uid, $ogTitle, $ogDesc, $ogImage, $target, $fallbackTitle = '') {
+    $title = trim((string)$ogTitle);
+    if ($title === '') $title = trim((string)$fallbackTitle);
+    if ($title === '') $title = '短网址';
+    $desc = trim((string)$ogDesc);
+    if ($desc === '') $desc = (string)$target;
+    $image = trim((string)$ogImage);
+    $shortUrl = function_exists('public_short_url') ? public_short_url($uid) : ('/' . $uid);
+    $e = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); };
+    $card = $image !== '' ? 'summary_large_image' : 'summary';
+    $meta = '<meta property="og:title" content="' . $e($title) . '">' . "\n"
+        . '<meta property="og:description" content="' . $e($desc) . '">' . "\n"
+        . '<meta property="og:url" content="' . $e($shortUrl) . '">' . "\n"
+        . '<meta property="og:type" content="website">' . "\n"
+        . '<meta name="twitter:card" content="' . $card . '">' . "\n"
+        . '<meta name="twitter:title" content="' . $e($title) . '">' . "\n"
+        . '<meta name="twitter:description" content="' . $e($desc) . '">';
+    if ($image !== '') {
+        $meta .= "\n" . '<meta property="og:image" content="' . $e($image) . '">'
+            . "\n" . '<meta name="twitter:image" content="' . $e($image) . '">';
+    }
+    return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+        . '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        . '<title>' . $e($title) . '</title>'
+        . '<meta name="robots" content="noindex">' . "\n" . $meta . "\n"
+        . '<style>' . brand_page_css() . '</style></head><body class="brand-page"><div class="card">'
+        . '<h1>' . $e($title) . '</h1><p>' . $e($desc) . '</p>'
+        . '<div class="actions"><a class="btn" href="' . $e($target) . '">继续访问</a></div>'
+        . '<p class="slogan">短网址 · 一次生成，随处链接</p>'
+        . '</div></body></html>';
+}
+
+/**
  * 实时分析流（v1.17）：PHP 跳转路径把已记录的非机器人点击发布到 Redis 频道
  * dwz:clicks（与 Go ClickQueue 同一载荷结构），供管理台 SSE 实时卡片消费。
  * Redis 未配置/不可达时静默跳过：跳转已完成，实时流不能影响访客体验。

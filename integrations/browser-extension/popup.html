@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>DWZ ShortURL</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <strong>DWZ ShortURL</strong>
+    <button id="open-options" type="button" class="link">设置</button>
+  </header>
+  <main>
+    <label class="field">
+      <span>当前页面</span>
+      <input id="url" type="url" placeholder="https://example.com/long/path">
+    </label>
+    <label class="field">
+      <span>自定义短码（可选，6-8 位 a-z0-5）</span>
+      <input id="custom" type="text" maxlength="8" placeholder="如 promo01">
+    </label>
+    <button id="submit" type="button" class="primary">生成短链</button>
+    <p id="status" class="status" role="status"></p>
+    <div id="result" class="result" hidden>
+      <input id="short-url" type="text" readonly>
+      <button id="copy" type="button">复制</button>
+    </div>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

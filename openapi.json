@@ -151,7 +151,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html; machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.18.0"
+    "version": "1.19.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -6751,6 +6751,10 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "forward_query": {
+                                "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                                "type": "boolean"
+                              },
                               "group_name": {
                                 "description": "会员端分组名",
                                 "type": "string"
@@ -6797,6 +6801,16 @@
                               "member_id": {
                                 "nullable": true,
                                 "type": "integer"
+                              },
+                              "og_description": {
+                                "type": "string"
+                              },
+                              "og_image": {
+                                "type": "string"
+                              },
+                              "og_title": {
+                                "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                                "type": "string"
                               },
                               "reminder_sent_at": {
                                 "format": "date-time",
@@ -6929,10 +6943,23 @@
                     "description": "有效期天数（0 = 永久有效）",
                     "type": "integer"
                   },
+                  "forward_query": {
+                    "description": "v1.19 增长能力：查询参数透传与 Open Graph 链接预览",
+                    "type": "boolean"
+                  },
                   "max_visits": {
                     "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
                     "nullable": true,
                     "type": "integer"
+                  },
+                  "og_description": {
+                    "type": "string"
+                  },
+                  "og_image": {
+                    "type": "string"
+                  },
+                  "og_title": {
+                    "type": "string"
                   },
                   "password": {
                     "description": "访问密码（可选）",
@@ -6998,6 +7025,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -7044,6 +7075,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -7236,6 +7277,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -7282,6 +7327,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -7469,6 +7524,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -7515,6 +7574,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -7692,6 +7761,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -7738,6 +7811,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -7977,6 +8060,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -8023,6 +8110,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -8209,6 +8306,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -8255,6 +8356,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -8463,6 +8574,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -8509,6 +8624,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -8750,6 +8875,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -8796,6 +8925,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -8935,6 +9074,11 @@
                     "nullable": true,
                     "type": "integer"
                   },
+                  "forward_query": {
+                    "description": "v1.19 增长能力（三态：nil=不修改；空串=清除）：",
+                    "nullable": true,
+                    "type": "boolean"
+                  },
                   "long_url": {
                     "description": "目标长网址",
                     "type": "string"
@@ -8943,6 +9087,18 @@
                     "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
                     "nullable": true,
                     "type": "integer"
+                  },
+                  "og_description": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "og_image": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "og_title": {
+                    "nullable": true,
+                    "type": "string"
                   },
                   "password": {
                     "description": "访问密码（可选）",
@@ -9012,6 +9168,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -9058,6 +9218,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -9212,6 +9382,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -9258,6 +9432,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -9422,6 +9606,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -9468,6 +9656,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -9622,6 +9820,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -9668,6 +9870,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -9858,6 +10070,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -9904,6 +10120,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -10451,6 +10677,10 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "forward_query": {
+                            "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                            "type": "boolean"
+                          },
                           "group_name": {
                             "description": "会员端分组名",
                             "type": "string"
@@ -10497,6 +10727,16 @@
                           "member_id": {
                             "nullable": true,
                             "type": "integer"
+                          },
+                          "og_description": {
+                            "type": "string"
+                          },
+                          "og_image": {
+                            "type": "string"
+                          },
+                          "og_title": {
+                            "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                            "type": "string"
                           },
                           "reminder_sent_at": {
                             "format": "date-time",
@@ -10796,6 +11036,10 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "forward_query": {
+                            "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                            "type": "boolean"
+                          },
                           "group_name": {
                             "description": "会员端分组名",
                             "type": "string"
@@ -10842,6 +11086,16 @@
                           "member_id": {
                             "nullable": true,
                             "type": "integer"
+                          },
+                          "og_description": {
+                            "type": "string"
+                          },
+                          "og_image": {
+                            "type": "string"
+                          },
+                          "og_title": {
+                            "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                            "type": "string"
                           },
                           "reminder_sent_at": {
                             "format": "date-time",
@@ -19540,6 +19794,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -19586,6 +19844,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -19715,10 +19983,23 @@
                     "description": "有效期天数（0 = 永久有效）",
                     "type": "integer"
                   },
+                  "forward_query": {
+                    "description": "v1.19 增长能力：查询参数透传与 Open Graph 链接预览",
+                    "type": "boolean"
+                  },
                   "max_visits": {
                     "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
                     "nullable": true,
                     "type": "integer"
+                  },
+                  "og_description": {
+                    "type": "string"
+                  },
+                  "og_image": {
+                    "type": "string"
+                  },
+                  "og_title": {
+                    "type": "string"
                   },
                   "password": {
                     "description": "访问密码（可选）",
@@ -19784,6 +20065,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -19830,6 +20115,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -20013,6 +20308,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -20059,6 +20358,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -20302,6 +20611,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -20348,6 +20661,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -20533,6 +20856,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -20579,6 +20906,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -21016,6 +21353,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -21062,6 +21403,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -21190,10 +21541,23 @@
                     "description": "有效期天数（0 = 永久有效）",
                     "type": "integer"
                   },
+                  "forward_query": {
+                    "description": "v1.19 增长能力：查询参数透传与 Open Graph 链接预览",
+                    "type": "boolean"
+                  },
                   "max_visits": {
                     "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
                     "nullable": true,
                     "type": "integer"
+                  },
+                  "og_description": {
+                    "type": "string"
+                  },
+                  "og_image": {
+                    "type": "string"
+                  },
+                  "og_title": {
+                    "type": "string"
                   },
                   "password": {
                     "description": "访问密码（可选）",
@@ -21259,6 +21623,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -21305,6 +21673,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -21487,6 +21865,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -21533,6 +21915,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -21774,6 +22166,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -21820,6 +22216,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",
@@ -22004,6 +22410,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
                         "group_name": {
                           "description": "会员端分组名",
                           "type": "string"
@@ -22050,6 +22460,16 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
                         },
                         "reminder_sent_at": {
                           "format": "date-time",

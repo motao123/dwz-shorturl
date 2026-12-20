@@ -18,6 +18,7 @@ import (
 	"dwz-admin/internal/middleware"
 	"dwz-admin/internal/model"
 	"dwz-admin/internal/pkg"
+	"dwz-admin/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redis/v8"
@@ -592,6 +593,20 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	// consume so one-time links keep their single-use semantics.
 	target := h.resolveRedirectTarget(c, record, code)
 
+	// Query parameter passthrough (v1.19): merge the visitor's query string into
+	// the final target; parameters already present on the target win.
+	if record.ForwardQuery {
+		target = pkg.AppendForwardQuery(target, c.Request.URL.RawQuery)
+	}
+
+	// Open Graph link previews (v1.19): when the link defines custom preview
+	// metadata and the visitor is a crawler / chat link-previewer, answer with
+	// an HTML page carrying og:* tags instead of a 302. Real browsers still 302.
+	if (record.OGTitle != "" || record.OGDescription != "" || record.OGImage != "") && pkg.IsBotUserAgent(c.Request.UserAgent()) {
+		h.renderLinkPreviewPage(c, record, target)
+		return
+	}
+
 	// Enqueue click event (non-blocking)
 	h.clickQueue.Enqueue(ClickEvent{
 		ShortUrlID:  record.ID,
@@ -697,6 +712,55 @@ func passwordUnlocked(c *gin.Context, uid string) bool {
 	fmt.Fprintf(mac, "%s.%d", uid, expiry)
 	expected := fmt.Sprintf("%d.%x", expiry, mac.Sum(nil))
 	return hmac.Equal([]byte(raw), []byte(expected))
+}
+
+// renderLinkPreviewPage serves the Open Graph preview document for crawlers and
+// chat link-previewers when a link defines custom preview metadata (v1.19).
+// Only escaped text + metadata are emitted: the external og:image URL is never
+// embedded as an <img> (CSP img-src stays 'self' data:), crawlers read it from
+// the meta tag.
+func (h *RedirectHandler) renderLinkPreviewPage(c *gin.Context, record *model.ShortUrl, target string) {
+	shortURL := service.PublicShortURL(record.UID)
+	title := record.OGTitle
+	if title == "" {
+		title = record.Title
+	}
+	if title == "" {
+		title = "短网址"
+	}
+	desc := record.OGDescription
+	if desc == "" {
+		desc = target
+	}
+	card := "summary"
+	if record.OGImage != "" {
+		card = "summary_large_image"
+	}
+	meta := `<meta property="og:title" content="` + html.EscapeString(title) + `">
+<meta property="og:description" content="` + html.EscapeString(desc) + `">
+<meta property="og:url" content="` + html.EscapeString(shortURL) + `">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="` + card + `">
+<meta name="twitter:title" content="` + html.EscapeString(title) + `">
+<meta name="twitter:description" content="` + html.EscapeString(desc) + `">`
+	if record.OGImage != "" {
+		meta += `
+<meta property="og:image" content="` + html.EscapeString(record.OGImage) + `">
+<meta name="twitter:image" content="` + html.EscapeString(record.OGImage) + `">`
+	}
+	body := `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>` + html.EscapeString(title) + `</title>
+<meta name="robots" content="noindex">
+` + meta + `
+<style>` + brandPageCSS + `</style></head><body class="brand-page"><div class="card">
+<h1>` + html.EscapeString(title) + `</h1>
+<p>` + html.EscapeString(desc) + `</p>
+<div class="actions"><a class="btn" href="` + html.EscapeString(target) + `">继续访问</a></div>
+<p class="slogan">短网址 · 一次生成，随处链接</p>
+</div></body></html>`
+	c.Header("Cache-Control", "no-store, private, max-age=0")
+	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(body))
 }
 
 // renderPasswordPage returns a lightweight, mobile-friendly unlock page. The

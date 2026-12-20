@@ -34,14 +34,22 @@ $limitId = null;
 $limitWorkspaceId = null;
 $limitStartAt = null;
 $limitMaxVisits = null;
+$limitForwardQuery = null;
+$limitOGTitle = null;
+$limitOGDescription = null;
+$limitOGImage = null;
+$limitTitle = null;
 $adminDb = isset($GLOBALS['ADMIN_DB']) ? $GLOBALS['ADMIN_DB'] : null;
 if ($adminDb && !empty($adminDb->link)) {
-    $limitStmt = $adminDb->prepare('SELECT id, workspace_id, start_at, max_visits FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
+    $limitStmt = $adminDb->prepare('SELECT id, workspace_id, start_at, max_visits, forward_query, og_title, og_description, og_image, title FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
     if ($limitStmt) {
         mysqli_stmt_bind_param($limitStmt, 's', $uid);
         if (mysqli_stmt_execute($limitStmt)) {
-            mysqli_stmt_bind_result($limitStmt, $limitId, $limitWorkspaceId, $limitStartAt, $limitMaxVisits);
-            if (!mysqli_stmt_fetch($limitStmt)) { $limitId = null; $limitWorkspaceId = null; $limitStartAt = null; $limitMaxVisits = null; }
+            mysqli_stmt_bind_result($limitStmt, $limitId, $limitWorkspaceId, $limitStartAt, $limitMaxVisits, $limitForwardQuery, $limitOGTitle, $limitOGDescription, $limitOGImage, $limitTitle);
+            if (!mysqli_stmt_fetch($limitStmt)) {
+                $limitId = null; $limitWorkspaceId = null; $limitStartAt = null; $limitMaxVisits = null;
+                $limitForwardQuery = null; $limitOGTitle = null; $limitOGDescription = null; $limitOGImage = null; $limitTitle = null;
+            }
         }
         mysqli_stmt_close($limitStmt);
     }
@@ -119,6 +127,32 @@ if (!empty($limitId)) {
         $ruleValidation = validate_long_url($ruleTarget, true);
         if (!$ruleValidation[0]) redirect_error(410, '短链目标无效');
         $redirectTarget = $ruleTarget;
+    }
+}
+
+// 查询参数透传（v1.19）：与 Go 侧一致，目标已有同名参数时保留目标值；PHP 路径
+// 排除路由参数 uid（?uid=<短码> 仅供 do.php 自身路由，不属于访客查询串）。
+if (!empty($limitForwardQuery) && isset($_GET) && is_array($_GET)) {
+    $redirectTarget = append_forward_query($redirectTarget, $_GET, 'uid');
+}
+
+// Open Graph 链接预览（v1.19）：配置了自定义 og_* 字段且访客为爬虫/预览抓取时
+// 返回带 og:title / og:description / og:image / og:url 的 HTML 预览页（与 Go 侧
+// 一致），普通浏览器继续 302；预览页不计点击、不消耗访问次数。
+$ogTitleStr = $limitOGTitle === null ? '' : (string)$limitOGTitle;
+$ogDescStr = $limitOGDescription === null ? '' : (string)$limitOGDescription;
+$ogImageStr = $limitOGImage === null ? '' : (string)$limitOGImage;
+if ($ogTitleStr !== '' || $ogDescStr !== '' || $ogImageStr !== '') {
+    $uaRaw = isset($_SERVER['HTTP_USER_AGENT']) ? (string)$_SERVER['HTTP_USER_AGENT'] : '';
+    if (analytics_is_bot_user_agent($uaRaw)) {
+        if (!headers_sent()) {
+            header('Content-Type: text/html; charset=utf-8');
+            header('Cache-Control: no-store, private, max-age=0');
+            header('X-Robots-Tag: noindex, nofollow');
+        }
+        echo link_preview_page_html($uid, $ogTitleStr, $ogDescStr, $ogImageStr, $redirectTarget, $limitTitle === null ? '' : (string)$limitTitle);
+        if (isset($DB)) $DB->close();
+        exit();
     }
 }
 

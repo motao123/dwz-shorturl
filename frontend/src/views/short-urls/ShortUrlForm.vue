@@ -7,6 +7,7 @@ import dayjs from 'dayjs'
 import { createShortUrl, updateShortUrl, type ShortUrl, type ShortUrlPayload } from '@/api/short-urls'
 import { getActiveDomains, type ActiveDomain } from '@/api/domains'
 import { URL_CATEGORIES } from '@/utils/constants'
+import { buildUTMUrl } from '@/utils/utm'
 
 interface Props {
   modelValue: boolean
@@ -55,6 +56,12 @@ interface FormState {
   start_at: string
   /** 最大访问次数原始输入（空 = 不限；1 = 一次性） */
   max_visits: string
+  /** 查询参数透传（v1.19） */
+  forward_query: boolean
+  /** Open Graph 链接预览（v1.19） */
+  og_title: string
+  og_description: string
+  og_image: string
 }
 
 const form = reactive<FormState>({
@@ -67,8 +74,35 @@ const form = reactive<FormState>({
   domain_id: null,
   password: '',
   start_at: '',
-  max_visits: ''
+  max_visits: '',
+  forward_query: false,
+  og_title: '',
+  og_description: '',
+  og_image: ''
 })
+
+/* ---------------- UTM 构建器（v1.19） ---------------- */
+const showUtm = ref(false)
+const utmSource = ref('')
+const utmMedium = ref('')
+const utmCampaign = ref('')
+const utmTerm = ref('')
+const utmContent = ref('')
+
+function applyUtm() {
+  try {
+    form.long_url = buildUTMUrl(form.long_url, {
+      source: utmSource.value,
+      medium: utmMedium.value,
+      campaign: utmCampaign.value,
+      term: utmTerm.value,
+      content: utmContent.value
+    })
+    ElMessage.success('已把 UTM 参数写入目标 URL')
+  } catch (err) {
+    ElMessage.warning(err instanceof Error ? err.message : '无法生成 UTM 链接')
+  }
+}
 
 /** 编辑打开时的原始值，用于判断用户是否改动（实现三态更新） */
 const origStartAt = ref('')
@@ -151,6 +185,11 @@ function resetForm() {
   form.password = ''
   form.start_at = ''
   form.max_visits = ''
+  form.forward_query = false
+  form.og_title = ''
+  form.og_description = ''
+  form.og_image = ''
+  showUtm.value = false
   origStartAt.value = ''
   origMaxVisits.value = ''
   passwordMode.value = 'keep'
@@ -189,6 +228,10 @@ watch(visible, (v) => {
     passwordMode.value = props.editing.has_password ? 'keep' : 'keep'
     form.start_at = props.editing.start_at ? dayjs(props.editing.start_at).format('YYYY-MM-DD HH:mm:ss') : ''
     form.max_visits = props.editing.max_visits ? String(props.editing.max_visits) : ''
+    form.forward_query = Boolean(props.editing.forward_query)
+    form.og_title = props.editing.og_title ?? ''
+    form.og_description = props.editing.og_description ?? ''
+    form.og_image = props.editing.og_image ?? ''
     origStartAt.value = form.start_at
     origMaxVisits.value = form.max_visits
   } else {
@@ -209,7 +252,11 @@ async function handleSubmit() {
     const payload: ShortUrlPayload = {
       long_url: form.long_url.trim(),
       title: form.title.trim() || undefined,
-      category_id: form.category_id
+      category_id: form.category_id,
+      forward_query: form.forward_query,
+      og_title: form.og_title.trim(),
+      og_description: form.og_description.trim(),
+      og_image: form.og_image.trim()
     }
     // 编辑模式未改动有效期时省略 expire_days，后端保持原有效期不变
     if (!(isEdit.value && !expireChanged.value)) {
@@ -274,6 +321,19 @@ async function handleSubmit() {
         >
           <template #prefix><el-icon><Link /></el-icon></template>
         </el-input>
+        <div class="utm-bar">
+          <el-button link type="primary" size="small" data-testid="utm-toggle" @click="showUtm = !showUtm">
+            {{ showUtm ? '收起 UTM 参数' : '+ 添加 UTM 参数（来源 / 渠道 / 活动）' }}
+          </el-button>
+        </div>
+        <div v-if="showUtm" class="utm-builder" data-testid="utm-builder">
+          <el-input v-model="utmSource" size="small" placeholder="utm_source 来源（如 newsletter）" data-testid="utm-source" />
+          <el-input v-model="utmMedium" size="small" placeholder="utm_medium 渠道（如 email）" data-testid="utm-medium" />
+          <el-input v-model="utmCampaign" size="small" placeholder="utm_campaign 活动（如 spring-sale）" data-testid="utm-campaign" />
+          <el-input v-model="utmTerm" size="small" placeholder="utm_term 关键词（可选）" data-testid="utm-term" />
+          <el-input v-model="utmContent" size="small" placeholder="utm_content 内容（可选）" data-testid="utm-content" />
+          <el-button type="primary" size="small" data-testid="utm-apply" @click="applyUtm">写入目标 URL</el-button>
+        </div>
       </el-form-item>
 
       <el-row :gutter="16">
@@ -398,6 +458,22 @@ async function handleSubmit() {
         />
       </el-form-item>
 
+      <el-form-item label="查询参数透传">
+        <div class="growth-switch">
+          <el-switch v-model="form.forward_query" data-testid="forward-query-switch" />
+          <span class="growth-hint">开启后，访客访问短链时携带的 ? 参数会合并到跳转目标（目标已有同名参数时保留目标值）</span>
+        </div>
+      </el-form-item>
+
+      <el-form-item label="链接预览（Open Graph，可选）">
+        <div class="og-grid">
+          <el-input v-model="form.og_title" placeholder="预览标题，如：春季新品发布会（≤120 字）" maxlength="120" clearable data-testid="og-title" />
+          <el-input v-model="form.og_description" placeholder="预览描述（≤255 字）" maxlength="255" clearable data-testid="og-description" />
+          <el-input v-model="form.og_image" placeholder="预览图片地址 https://…（≤2048 字符）" maxlength="2048" clearable data-testid="og-image" />
+          <span class="growth-hint">配置后，聊天软件 / 搜索引擎的链接预览爬虫会抓取这些 Open Graph 信息；普通访客仍直接 302 跳转</span>
+        </div>
+      </el-form-item>
+
       <el-form-item v-if="isEdit" label="状态">
         <el-radio-group v-model="form.status">
           <el-radio :value="1">启用</el-radio>
@@ -444,4 +520,52 @@ async function handleSubmit() {
 .pw-mode__input {
   width: 100%;
 }
+
+.utm-bar {
+  margin-top: 4px;
+}
+
+.utm-builder {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px dashed var(--dwz-line);
+  border-radius: 8px;
+  background: var(--el-fill-color-lighter);
+  width: 100%;
+}
+
+.utm-builder > :last-child {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.growth-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.growth-hint {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.og-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .utm-builder {
+    grid-template-columns: 1fr;
+  }
+}
+
 </style>

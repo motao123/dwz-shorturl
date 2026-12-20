@@ -1,0 +1,15 @@
+{
+  "Version": "13.7.0",
+  "Name": "DWZ ShortURL",
+  "DestinationType": "URLShortener",
+  "RequestMethod": "POST",
+  "RequestURL": "https://your-domain.com/public/api/v1/short-urls",
+  "Headers": {
+    "X-API-Key": "dwz_replace_with_your_api_key"
+  },
+  "Body": "JSON",
+  "Arguments": {
+    "url": "{input}"
+  },
+  "URL": "$json:data.short_url$"
+}

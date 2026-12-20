@@ -356,5 +356,28 @@ check('redirect-rules: 空 UA 判桌面', link_rule_detect_device('') === 'deskt
 check('redirect-rules: 语言 q=0 不可接受', link_rule_match_language('zh-CN;q=0, en;q=0.8', array('zh')) === false);
 check('redirect-rules: 语言前缀命中 zh-CN', link_rule_match_language('zh-CN,zh;q=0.9', array('zh')) === true);
 
+// ---- 增长体验（v1.19）：查询参数透传 + Open Graph 预览页 ----
+$q = append_forward_query('https://example.com/a', array('utm_source' => 'wechat', 'x' => '1'), 'uid');
+check('forward-query: 向普通目标追加参数', $q === 'https://example.com/a?utm_source=wechat&x=1', $q);
+$q = append_forward_query('https://example.com/a?x=1&utm_source=target', array('x' => '2', 'utm_source' => 'visitor', 'y' => '3'), '');
+$parsed = array();
+parse_str((string)parse_url($q, PHP_URL_QUERY), $parsed);
+check('forward-query: 合并查询串且目标已有同名参数优先', $parsed === array('x' => '1', 'utm_source' => 'target', 'y' => '3'), $q);
+$q = append_forward_query('https://example.com/a#frag', array('y' => '2', 'uid' => 'abc123'), 'uid');
+check('forward-query: 保留 fragment 且排除路由参数 uid', $q === 'https://example.com/a?y=2#frag', $q);
+check('forward-query: 空查询串保持原目标', append_forward_query('https://example.com/a', array(), '') === 'https://example.com/a');
+check('forward-query: 非法目标原样返回', append_forward_query('not a url', array('a' => '1'), '') === 'not a url');
+$q = append_forward_query('https://example.com/a', array('tag' => array('a', 'b')), '');
+check('forward-query: 数组参数值保留', $q === 'https://example.com/a?tag%5B0%5D=a&tag%5B1%5D=b', $q);
+
+$html = link_preview_page_html('abc123', '春季"活动" <script>x</script>', '限时 5 折 & 包邮', 'https://cdn.example.com/og.png?a=1&b=2', 'https://example.com/landing?x=1', '备用标题');
+check('og-preview: 输出 og:title 且转义HTML', strpos($html, 'property="og:title" content="春季&quot;活动&quot; &lt;script&gt;x&lt;/script&gt;"') !== false && strpos($html, '<script>x</script>') === false, substr($html, 0, 240));
+check('og-preview: 输出 og:description 转义与号', strpos($html, 'property="og:description" content="限时 5 折 &amp; 包邮"') !== false);
+check('og-preview: 输出 og:image 与 twitter:image 及大图卡片', strpos($html, 'property="og:image" content="https://cdn.example.com/og.png?a=1&amp;b=2"') !== false && strpos($html, 'name="twitter:card" content="summary_large_image"') !== false);
+check('og-preview: 输出 og:url 指向短链与继续访问按钮', strpos($html, 'property="og:url" content="') !== false && strpos($html, 'href="https://example.com/landing?x=1"') !== false);
+$html2 = link_preview_page_html('abc123', '', '仅描述', '', 'https://example.com/x', '默认标题');
+check('og-preview: 无自定义标题回退链接标题、无图时 summary 且无 og:image',
+    strpos($html2, 'content="默认标题"') !== false && strpos($html2, 'name="twitter:card" content="summary"') !== false && strpos($html2, 'property="og:image"') === false);
+
 echo "\nSUMMARY passed=$passed failed=$failed\n";
 exit($failed > 0 ? 1 : 0);

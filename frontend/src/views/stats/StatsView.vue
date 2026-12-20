@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Refresh, DocumentCopy, Download } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import VChart from 'vue-echarts'
@@ -19,6 +20,7 @@ import { useExportCsv } from '@/composables/useExportCsv'
 import { useAuthStore } from '@/stores/auth'
 import { hasPermission } from '@/utils/permission'
 import { startClickStream, type ClickStreamEvent, type ClickStreamStatus } from '@/utils/clickStream'
+import { loadReportPresets, saveReportPreset, removeReportPreset, type ReportPreset } from '@/utils/reportPresets'
 
 const auth = useAuthStore()
 const canExport = computed(() => auth.isSuperAdmin || hasPermission('stats.export'))
@@ -341,7 +343,56 @@ function toggleLive() {
   }
 }
 
+/* ---------------- 自定义报表 / 保存筛选（v1.19） ---------------- */
+const presets = ref<ReportPreset[]>([])
+const presetSel = ref('')
+
+async function saveCurrentPreset() {
+  let name = ''
+  try {
+    const res = await ElMessageBox.prompt('给当前筛选起个名字（保存统计粒度与日期范围，便于之后一键回填并导出 CSV 报表）', '保存筛选 / 报表', {
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+      inputPlaceholder: '例如：周报 / 双十二活动',
+      inputValidator: (v: string) => (v && v.trim() ? true : '名称不能为空')
+    })
+    name = String(res.value || '').trim()
+  } catch {
+    return
+  }
+  if (!name) return
+  const dp = dateParams()
+  presets.value = saveReportPreset({
+    name,
+    granularity: granularity.value,
+    date_from: dp.date_from ?? '',
+    date_to: dp.date_to ?? ''
+  })
+  presetSel.value = name
+  ElMessage.success(`已保存筛选：${name}`)
+}
+
+function applyPreset(name: string | undefined) {
+  if (!name) return
+  const preset = presets.value.find((p) => p.name === name)
+  if (!preset) return
+  granularity.value = preset.granularity
+  if (preset.date_from && preset.date_to) {
+    dateRange.value = [preset.date_from, preset.date_to]
+  }
+  reload()
+  ElMessage.success(`已应用筛选：${preset.name}`)
+}
+
+function deletePreset() {
+  if (!presetSel.value) return
+  presets.value = removeReportPreset(presetSel.value)
+  presetSel.value = ''
+  ElMessage.success('已删除保存的筛选')
+}
+
 onMounted(() => {
+  presets.value = loadReportPresets()
   reload()
   loadGeoDistribution()
   startLive()
@@ -381,6 +432,18 @@ onUnmounted(() => {
           class="filter-range"
           @change="handleFilterChange"
         />
+        <el-select
+          v-model="presetSel"
+          placeholder="已保存筛选"
+          clearable
+          class="preset-select"
+          data-testid="stats-preset-select"
+          @change="applyPreset"
+        >
+          <el-option v-for="p in presets" :key="p.name" :label="p.name" :value="p.name" />
+        </el-select>
+        <el-button data-testid="stats-preset-save" @click="saveCurrentPreset">保存筛选</el-button>
+        <el-button v-if="presetSel" data-testid="stats-preset-delete" @click="deletePreset">删除</el-button>
         <el-button :icon="Refresh" circle aria-label="刷新" title="刷新" @click="reload" />
         <el-button v-if="canExport" :icon="Download" :loading="exporting" title="按当前筛选导出 CSV" @click="exportCsv()">导出</el-button>
       </div>
@@ -814,6 +877,17 @@ onUnmounted(() => {
   margin: 10px 0 0;
   font-size: 12.5px;
   color: var(--dwz-text-dim, #64748b);
+}
+
+
+.preset-select {
+  width: 140px;
+}
+
+@media (max-width: 640px) {
+  .preset-select {
+    width: 100%;
+  }
 }
 
 </style>

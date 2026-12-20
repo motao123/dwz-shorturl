@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"dwz-admin/internal/config"
 	"dwz-admin/internal/model"
@@ -49,6 +50,11 @@ type CreateShortUrlRequest struct {
 	// or RFC3339). MaxVisits caps redirects (1 = one-time link; omitted = unlimited).
 	StartAt   string `json:"start_at"`
 	MaxVisits *int64 `json:"max_visits"`
+	// v1.19 增长能力：查询参数透传与 Open Graph 链接预览
+	ForwardQuery  bool   `json:"forward_query"`
+	OGTitle       string `json:"og_title"`
+	OGDescription string `json:"og_description"`
+	OGImage       string `json:"og_image"`
 }
 
 type BatchCreateRequest struct {
@@ -82,6 +88,11 @@ type UpdateShortUrlRequest struct {
 	// StartAt/MaxVisits: 省略=不修改；start_at="" 清除生效时间；max_visits=0 清除次数上限。
 	StartAt   *string `json:"start_at"`
 	MaxVisits *int64  `json:"max_visits"`
+	// v1.19 增长能力（三态：nil=不修改；空串=清除）：
+	ForwardQuery  *bool   `json:"forward_query"`
+	OGTitle       *string `json:"og_title"`
+	OGDescription *string `json:"og_description"`
+	OGImage       *string `json:"og_image"`
 }
 
 type BatchDeleteRequest struct {
@@ -147,6 +158,82 @@ func parseCreateLinkOptions(startAt string, maxVisits *int64) (service.LinkOptio
 	return opt, nil
 }
 
+// validateOGFields normalises and validates the optional link-preview (Open
+// Graph) fields. The image URL goes through the same SSRF-safe validator as
+// destination URLs so og:image cannot point at internal services.
+func validateOGFields(title, description, image string) (string, string, string, error) {
+	title = strings.TrimSpace(title)
+	description = strings.TrimSpace(description)
+	image = strings.TrimSpace(image)
+	if utf8.RuneCountInString(title) > 120 {
+		return "", "", "", errors.New("预览标题不能超过 120 个字符")
+	}
+	if utf8.RuneCountInString(description) > 255 {
+		return "", "", "", errors.New("预览描述不能超过 255 个字符")
+	}
+	if len(image) > 2048 {
+		return "", "", "", errors.New("预览图片地址不能超过 2048 个字符")
+	}
+	if image != "" {
+		if err := service.ValidateURL(image); err != nil {
+			return "", "", "", errors.New("预览图片地址不可用：" + err.Error())
+		}
+	}
+	return title, description, image, nil
+}
+
+func applyCreateGrowthOptions(opt *service.LinkOptions, req CreateShortUrlRequest) error {
+	title, desc, img, err := validateOGFields(req.OGTitle, req.OGDescription, req.OGImage)
+	if err != nil {
+		return err
+	}
+	opt.ForwardQuery = req.ForwardQuery
+	opt.OGTitle, opt.OGDescription, opt.OGImage = title, desc, img
+	return nil
+}
+
+func applyUpdateGrowthOptions(opts []service.LinkUpdateOptions, req UpdateShortUrlRequest) ([]service.LinkUpdateOptions, error) {
+	hasGrowth := req.ForwardQuery != nil || req.OGTitle != nil || req.OGDescription != nil || req.OGImage != nil
+	if !hasGrowth {
+		return opts, nil
+	}
+	var o service.LinkUpdateOptions
+	if len(opts) > 0 {
+		o = opts[0]
+	}
+	if req.ForwardQuery != nil {
+		o.ForwardQuerySet = true
+		o.ForwardQuery = *req.ForwardQuery
+	}
+	title, desc, img := "", "", ""
+	if req.OGTitle != nil {
+		title = *req.OGTitle
+	}
+	if req.OGDescription != nil {
+		desc = *req.OGDescription
+	}
+	if req.OGImage != nil {
+		img = *req.OGImage
+	}
+	title, desc, img, err := validateOGFields(title, desc, img)
+	if err != nil {
+		return nil, err
+	}
+	if req.OGTitle != nil {
+		o.OGTitleSet = true
+		o.OGTitle = title
+	}
+	if req.OGDescription != nil {
+		o.OGDescriptionSet = true
+		o.OGDescription = desc
+	}
+	if req.OGImage != nil {
+		o.OGImageSet = true
+		o.OGImage = img
+	}
+	return []service.LinkUpdateOptions{o}, nil
+}
+
 // parseUpdateLinkOptions maps the three-state update fields (nil = unchanged,
 // zero/empty = clear, value = set) onto the service option type.
 func parseUpdateLinkOptions(startAt *string, maxVisits *int64) ([]service.LinkUpdateOptions, error) {
@@ -203,6 +290,10 @@ func (h *ShortUrlHandler) Create(c *gin.Context) {
 	linkOpts, optErr := parseCreateLinkOptions(req.StartAt, req.MaxVisits)
 	if optErr != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
+		return
+	}
+	if gErr := applyCreateGrowthOptions(&linkOpts, req); gErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, gErr.Error())
 		return
 	}
 	record, err := h.scoped(c).Create(req.URL, req.Custom, req.ExpireDays, req.DomainID, &userID, "admin", c.ClientIP(), req.Password, linkOpts)
@@ -271,6 +362,10 @@ func (h *ShortUrlHandler) CreatePublic(c *gin.Context) {
 	linkOpts, optErr := parseCreateLinkOptions(req.StartAt, req.MaxVisits)
 	if optErr != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
+		return
+	}
+	if gErr := applyCreateGrowthOptions(&linkOpts, req); gErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, gErr.Error())
 		return
 	}
 	record, err := h.scopedPublic(c).CreatePublicAPIForKey(c.GetUint64("api_key_id"), req.URL, req.Custom, req.ExpireDays, req.DomainID, c.ClientIP(), req.Password, linkOpts)
@@ -577,6 +672,11 @@ func (h *ShortUrlHandler) Update(c *gin.Context) {
 	updateOpts, optErr := parseUpdateLinkOptions(req.StartAt, req.MaxVisits)
 	if optErr != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
+		return
+	}
+	updateOpts, gErr := applyUpdateGrowthOptions(updateOpts, req)
+	if gErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, gErr.Error())
 		return
 	}
 	record, err := h.scoped(c).Update(id, req.LongURL, req.Title, req.ExpireDays, req.Status, req.CategoryID, req.DomainID, req.Password, updateOpts...)
