@@ -3,6 +3,16 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.14.0 — 2026-12-20
+
+**国际化文档与部署形态升级：英文 README / 界面截图 / 架构图 + 多架构镜像 / Helm Chart / Grafana 面板**
+
+- **英文文档与产品展示**：新增完整英文版 [README.en.md](README.en.md)（中英文 README 顶部互链，`ops/bump_version.mjs` 同步更新两处发布标签示例）；新增 `docs/architecture.svg` 架构总览图；基于真实运行栈抓取 10 张管理台界面截图（`docs/screenshots/`：登录、仪表盘、短链管理、统计分析、工作区与成员弹窗、Webhook 投递队列、系统监控、统计可信配置），README 增加「界面预览」与「架构总览」章节。
+- **多架构镜像（amd64 + arm64）**：`backend/Dockerfile`、`deploy/docker/Dockerfile.entrypoint` 使用 `--platform=$BUILDPLATFORM` + `TARGETOS/TARGETARCH` 交叉编译 Go 二进制（避免 arm64 QEMU 编译），`Dockerfile.web` 的 Node 构建阶段使用原生架构；`.github/workflows/docker-publish.yml` 增加 QEMU 步骤并将平台改为 `linux/amd64,linux/arm64`，init/backend/web 三镜像同时发布两种架构，支持 Apple Silicon、ARM 服务器与 NAS。
+- **Helm Chart**：新增 `deploy/helm/dwz-shorturl`（Chart 1.14.0 / appVersion 1.14.0）：Secret、`config`/`geoip` 两个 PVC、init Job（`post-install,post-upgrade` hook：迁移 + 创建管理员 + 下载 GeoIP）、backend/frontend Deployment 与 Service、可选 Ingress，并带 `values.yaml`、`NOTES.txt` 与中文使用说明；backend/frontend 通过 initContainer 等待共享 PVC 中的配置文件，`config.yaml`/`config.php` 仍由 `init.php` 统一生成以保证与 Compose 行为一致。为支持集群内代理链，`init.php` 新增 `TRUSTED_PROXIES`（JSON 数组，默认沿用原值），同时写入 `config.yaml` 的 `public.trusted_proxies` 与 `config.php` 的 `$trusted_proxies`。
+- **Grafana 面板**：新增 `deploy/grafana/dwz-shorturl-dashboard.json`（服务健康、点击队列/丢弃/Bot 忽略、Webhook 队列积压与 24h 结果、邮件 outbox、备份与演练新鲜度等面板，内置 `DS_PROMETHEUS` 数据源变量）及导入说明与指标对照表。
+- **文档更新**：中文 README 增加界面预览、架构总览、Kubernetes（Helm）部署小节与监控面板说明；英文 README 覆盖功能亮点、架构、Compose/Helm/源码部署、升级迁移、备份恢复与安全说明；版本同步为 1.14.0。
+
 ## v1.13.2 — 2026-12-20
 
 - **修复 E2E 集成测试未带浏览器 UA 导致 v1.13.1 标签流水线失败**：v1.13 默认开启机器人过滤后，`tests/integration/f1_f4_test.py`（F10 访问次数上限）与 `tests/integration/php_entry_test.py`（do.php 点击计数）仍使用 Python urllib 默认 UA（`Python-urllib/...`）访问短链，被识别为机器人而不消耗访问上限/不计数，导致断言失败；产品行为符合预期。现两个集成测试的请求助手在未显式指定 UA 时默认携带真实浏览器 UA（显式 UA 的用例不受影响），其余集成/浏览器 E2E 断言不变。版本号同步 1.13.2。

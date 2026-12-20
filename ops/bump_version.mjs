@@ -57,6 +57,9 @@ function replaceVersionRefs(relPath, required = true) {
 const readmeCount = replaceVersionRefs('README.md')
 const testCount = replaceVersionRefs('tests/ui/browser_regression.py')
 
+// README.en.md carries the same release tag example as README.md; keep it in sync when present.
+replaceVersionRefs('README.en.md', false)
+
 const changelogPath = resolve(root, 'CHANGELOG.md')
 if (existsSync(changelogPath)) {
   const cl = readFileSync(changelogPath, 'utf8')
@@ -80,6 +83,15 @@ const generated = execFileSync('go', ['run', './cmd/openapi'], {
   maxBuffer: 32 * 1024 * 1024
 })
 writeFileSync(resolve(root, 'openapi.json'), generated)
+
+// Keep the Helm chart version/appVersion aligned with the release when the chart exists.
+const chartPath = resolve(root, 'deploy/helm/dwz-shorturl/Chart.yaml')
+if (existsSync(chartPath)) {
+  let chart = readFileSync(chartPath, 'utf8')
+  chart = chart.replace(/^version://s*.*$/m, `version: ${next}`)
+  chart = chart.replace(/^appVersion://s*.*$/m, `appVersion: "${next}"`)
+  writeFileSync(chartPath, chart)
+}
 
 console.log(`版本已升级：${old} -> ${next}`)
 console.log(`已同步 README(${readmeCount}) / browser_regression(${testCount}) / package-lock 根版本 / openapi.json / CHANGELOG`)

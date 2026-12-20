@@ -28,6 +28,22 @@ permissions:
   contents: read
 
 jobs:
+  # ---------- Helm Chart：静态校验与渲染 ----------
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: helm lint / template
+        run: |
+          helm lint deploy/helm/dwz-shorturl \
+            --set database.password=testpass --set admin.password=AdminPass123 --set appSecretKey=deadbeef
+          helm template dwz deploy/helm/dwz-shorturl \
+            --set database.password=testpass --set admin.password=AdminPass123 --set appSecretKey=deadbeef \
+            --set ingress.enabled=true > /dev/null
+
   # ---------- Go：编译 + 单测 ----------
   go:
     runs-on: ubuntu-latest

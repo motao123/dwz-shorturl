@@ -8,7 +8,7 @@
 #
 # 用 nginx + php-fpm（Debian 基础镜像，PHP 8.2 与宝塔环境版本对应）。
 # ============================================================
-FROM node:24-alpine AS assets
+FROM --platform=$BUILDPLATFORM node:24-alpine AS assets
 WORKDIR /app
 # 连 lockfile 一起拷贝并用 npm ci：保证 axios 等依赖版本与本地/CI 完全一致，
 # 否则 npm install 漂移到更新的 1.x 小版本会出现类型/行为不一致。

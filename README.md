@@ -1,5 +1,7 @@
 # 🔗 DWZ ShortURL
 
+[English](README.en.md) | 简体中文
+
 ![短链服务](https://img.shields.io/badge/%E7%9F%AD%E9%93%BE%E6%9C%8D%E5%8A%A1-SHORT_URL-0B1220?style=for-the-badge&labelColor=0EA5E9)
 ![秒级生成](https://img.shields.io/badge/%E7%A7%92%E7%BA%A7%E7%94%9F%E6%88%90-FAST-0B1220?style=for-the-badge&labelColor=14B8A6)
 ![安全保护](https://img.shields.io/badge/%E5%AE%89%E5%85%A8%E4%BF%9D%E6%8A%A4-SECURE-0B1220?style=for-the-badge&labelColor=0F766E)
@@ -8,6 +10,26 @@
 **⚡ 极简短链 · 🔐 安全分享 · 📊 可控触达**
 
 DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中即可生成短链、下载二维码、管理链接；注册会员后还可批量生成、查看点击数据并开启两步验证保护账号。不同站点开放的功能可能略有差异，请以页面实际提示为准。
+
+> 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
+
+## 📸 界面预览
+
+| 仪表盘 | 短链管理 |
+|---|---|
+| ![仪表盘](docs/screenshots/dashboard.png) | ![短链管理](docs/screenshots/short-urls.png) |
+| **工作区成员** | **统计可信设置（Bot 过滤 / IP 脱敏）** |
+| ![工作区成员](docs/screenshots/workspace-members.png) | ![统计可信设置](docs/screenshots/config-analytics.png) |
+| **统计分析** | **Webhook 投递队列** |
+| ![统计分析](docs/screenshots/stats.png) | ![Webhook 投递队列](docs/screenshots/webhook-jobs.png) |
+
+## 🏗️ 架构总览
+
+![架构总览](docs/architecture.svg)
+
+- **Go 后端（Gin 单二进制）**：管理 API、会员 API、公开 API v1、跳转网关 `/r/<code>`、点击队列、Webhook worker、定时任务、`/metrics` 与 `/health`。
+- **Web 容器（Nginx + PHP-FPM）**：托管预构建的 Vue 管理台/会员中心资源、公开 PHP 页面（`index.php`、`do.php`、`api.php`、`batch.php`、`member.php`）、API 文档，并把 `/admin/api`、`/member/api`、`/public/api`、`/health`、`/metrics` 反代到 Go 后端。
+- **MySQL 8（单库）+ Redis**：短链、点击明细分区分表、工作区、Webhook 队列、API 密钥、审计日志、配置与会员等；Redis 承担短链缓存、限流与令牌吊销；共享卷存放 `config.yaml`/`config.php`、GeoIP 数据与加密备份。
 
 ## 🚀 快速上手
 
@@ -81,11 +103,12 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.13.2`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.14.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
-- 🐳 **Docker Compose（推荐）**：提前安装 Docker Engine 与 Docker Compose v2；其余运行时都在容器内，无需本机安装 Go / Node.js / PHP / MySQL / Redis；服务器建议 Linux amd64。
+- 🐳 **Docker Compose（推荐）**：提前安装 Docker Engine 与 Docker Compose v2；其余运行时都在容器内，无需本机安装 Go / Node.js / PHP / MySQL / Redis；预构建镜像支持 `linux/amd64` 与 `linux/arm64`。
+- ☸️ **Kubernetes**：使用仓库内 Helm Chart（`deploy/helm/dwz-shorturl`，对接外部 MySQL 8/Redis），见下文「Kubernetes（Helm Chart）」。
 - 🧩 **源码 / 裸机部署**：提前安装 Go 1.26+（Docker 与 CI 使用 `1.26.12`）、Node.js `>=20 <25` 与 npm `>=10`、PHP 8.2+（启用 `mysqli`；两步验证需 `openssl`；Apache 兜底代理需 `curl`）、MySQL 8.0、Redis 7、Nginx + PHP-FPM（或 Apache + `mod_rewrite`）、`bash` / `mysql` / `mysqldump`。仅运行自动化测试时才需要 Python 3 + Playwright。
 
 ### 🐳 Docker Compose 一键部署（推荐，预构建镜像）
@@ -97,10 +120,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.13.2
+  --url=https://s.example.com --tag=v1.14.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.13.2`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.14.0`。
 
 **等价手动步骤：**
 
@@ -115,6 +138,22 @@ docker compose -f docker-compose.deploy.yml logs init
 - 配置邮件（推荐）：登录管理后台进入 **系统配置 → 邮件推送**，填写 SMTP 服务器、端口、SSL、发信邮箱与密码/授权码并保存，随后点击顶部「发送测试邮件」验证；保存即生效，无需重启容器。也可继续用 `.env` 的 `SMTP_*` 环境变量（后台配置优先于环境变量）。邮件服务用于会员邮箱验证、找回密码、短链到期提醒与举报处理结果通知；异步邮件走持久化 outbox（重启不丢、失败自动退避重试），可在「系统监控 → 邮件投递」查看 24 小时发送/失败统计与最近记录。未配置时可临时在管理后台手动验证会员邮箱应急。
 - 忘记管理员密码：`.env` 设 `RESET_ADMIN_PASSWORD=1`，执行上面的 `--force-recreate` 命令，完成后改回 `0`。
 - 已有独立管理库和公共库：使用 `deploy/docker-compose.yml`（`cp deploy/.env.example deploy/.env` 后 `docker compose -f deploy/docker-compose.yml up -d`）；该模板不含自动初始化容器，需准备两库并执行下方迁移。
+
+### ☸️ Kubernetes（Helm Chart）
+
+`deploy/helm/dwz-shorturl` 提供应用层一键部署（backend / frontend / 一次性 init Job，可选 Ingress），对接集群内或托管 MySQL 8 与 Redis：
+
+```bash
+helm upgrade --install dwz deploy/helm/dwz-shorturl \
+  --namespace dwz --create-namespace \
+  --set database.host=mysql.dwz.svc.cluster.local --set database.password='<db-password>' \
+  --set redis.host=redis.dwz.svc.cluster.local \
+  --set admin.password='<AdminPassword123>' --set appSecretKey="$(openssl rand -hex 32)" \
+  --set publicBaseUrl='https://s.example.com' \
+  --set ingress.enabled=true --set ingress.host='s.example.com'
+```
+
+Chart 会创建 Secret、`config`/`geoip` 两个 PVC、init Job（Helm hook：迁移 + 创建管理员 + 下载 GeoIP）、backend/frontend Deployment 与 Service、可选 Ingress；全部 values 与注意事项（多节点集群需 `ReadWriteMany` 存储等）见 [deploy/helm/dwz-shorturl/README.md](deploy/helm/dwz-shorturl/README.md)。首次初始化后管理员初始密码在 Secret 中，按 `NOTES` 提示读取。
 
 ### 🧩 源码安装
 
@@ -196,7 +235,7 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
   gunzip -c dwz-YYYYMMDD-HHMMSS.sql.gz | docker compose -f docker-compose.deploy.yml exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$DB_NAME"'
   ```
 - **恢复演练**：`bash deploy/restore.sh --check` 会把备份导入临时库并核对表数量与关键行数，写入 `restore_drill.json`（需具备 CREATE/DROP 权限的账号，如 root；加密备份需提供同一 `BACKUP_ENCRYPTION_KEY`，错密钥/缺密钥/校验和不匹配都会被拒绝）；详细步骤与开发/测试说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
-- **监控告警**：`/metrics` 暴露备份与恢复演练新鲜度及邮件 outbox 积压/失败指标；`deploy/prometheus/alert-rules.yml` 提供备份陈旧、演练异常、邮件失败/积压等告警规则（仅在配置 `backup.dir` 时导出备份类指标，未启用备份的部署不会误报）。
+- **监控告警**：`/metrics` 暴露点击队列（含 Bot 忽略计数）、Webhook 队列、邮件 outbox、备份与恢复演练新鲜度等指标；`deploy/prometheus/alert-rules.yml` 提供告警规则，`deploy/grafana/dwz-shorturl-dashboard.json` 提供可直接导入的 Grafana 面板（导入说明见 [deploy/grafana/README.md](deploy/grafana/README.md)）。
 
 
 ### 🧰 管理后台与开放接口（运维参考）
@@ -213,4 +252,4 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 
 ## 🧩 相关页面
 
-📜 [用户协议](terms.html) · 🛡️ [隐私政策](privacy.html) · 🚨 [违法信息举报](report.html) · 🧾 [变更记录](CHANGELOG.md) · 🛠️ [开发与运维指南](CONTRIBUTING.md)
+📜 [用户协议](terms.html) · 🛡️ [隐私政策](privacy.html) · 🚨 [违法信息举报](report.html) · 🧾 [变更记录](CHANGELOG.md) · 🛠️ [开发与运维指南](CONTRIBUTING.md) · 🌏 [English](README.en.md) · 🏗️ [架构图](docs/architecture.svg) · ☸️ [Helm Chart](deploy/helm/dwz-shorturl/README.md) · 📈 [Grafana 面板](deploy/grafana/README.md)

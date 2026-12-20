@@ -15,7 +15,10 @@
 # "一键部署"直接构建不出来。现在改为在本文件内用 golang 构建阶段现编，
 # 不再依赖任何预置产物（照抄 backend/Dockerfile 的既有做法）。
 # ============================================================
-FROM golang:1.26.12-alpine AS migrate-builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS migrate-builder
+
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 
 RUN apk add --no-cache git ca-certificates tzdata
 
@@ -28,7 +31,7 @@ RUN go mod download
 COPY backend/ ./
 
 # 只编迁移工具：installer 不需要 server 二进制。
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /out/migrate ./cmd/migrate
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /out/migrate ./cmd/migrate
 
 FROM php:8.2-cli-alpine
 

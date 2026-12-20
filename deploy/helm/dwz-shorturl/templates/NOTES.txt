@@ -1,0 +1,25 @@
+DWZ ShortURL {{ .Chart.AppVersion }} has been installed.
+
+{{- if .Values.ingress.enabled }}
+Public URL (Ingress host): http://{{ .Values.ingress.host }}{{ .Values.ingress.path }}
+Make sure publicBaseUrl matches your external URL:
+  --set publicBaseUrl=https://{{ .Values.ingress.host }}
+{{- else }}
+The frontend Service is ClusterIP only. Port-forward to reach the console:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "dwz.frontendServiceName" . }} 8080:{{ .Values.service.frontendPort }}
+  open http://127.0.0.1:8080/admin/
+{{- end }}
+
+Admin console: /admin/    Member center: /member/    Public API docs: /api.html
+
+Administrator username: {{ .Values.admin.username }}
+The initial password is stored in the release Secret:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "dwz.envSecretName" . }} -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d
+
+Notes:
+  * The init Job runs migrations and creates the administrator on install and on
+    every upgrade (helm hook). Check its logs if pods stay in Init:wait-config:
+      kubectl -n {{ .Release.Namespace }} logs job/{{ include "dwz.fullname" . }}-init
+  * The config + GeoIP PVCs use accessModes {{ .Values.persistence.accessModes }}.
+    For multi-node clusters use a ReadWriteMany storage class.
+  * Back up MySQL with your platform tooling; the chart does not schedule DB backups.

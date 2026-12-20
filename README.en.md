@@ -1,0 +1,163 @@
+# 🔗 DWZ ShortURL
+
+[English](README.en.md) | [简体中文](README.md)
+
+![Short URL](https://img.shields.io/badge/SHORT_URL-SELF_HOSTED-0B1220?style=for-the-badge&labelColor=0EA5E9)
+![Fast](https://img.shields.io/badge/FAST-MILLISECONDS-0B1220?style=for-the-badge&labelColor=14B8A6)
+![Secure](https://img.shields.io/badge/SECURE-2FA_%2B_STEP_UP-0B1220?style=for-the-badge&labelColor=0F766E)
+![QR](https://img.shields.io/badge/QR_CODE-BRANDED-0B1220?style=for-the-badge&labelColor=1D4ED8)
+
+**⚡ Simple short links · 🔐 Secure sharing · 📊 Measurable reach**
+
+DWZ ShortURL is a self-hosted short link platform with a modern admin console, a member center, team workspaces, a persistent webhook delivery queue, click analytics you can trust, and a fully documented REST API. It ships as a single Go binary plus a PHP frontend (all bundled into ready-to-run container images), backed by MySQL 8 and Redis.
+
+## ✨ Highlights
+
+- **Link management** — custom short codes, custom domains, passwords, expiry, start time, max visits (one-time links), groups/categories, bulk create/update/delete, CSV/JSON import & export, QR codes (color/background/ECC/center logo), link health checks, guest-link claiming in the member center.
+- **Trustworthy analytics** — clicks trend/top links/countries/referrers/devices/browsers/recent visits and per-link analytics. **Bot filtering is on by default** (crawlers, link previewers, uptime probes, headless browsers and scripted HTTP clients are recorded with `is_bot=1` but never counted or allowed to burn visit caps). **Visitor IP storage is privacy-first**: default `truncate` (IPv4 /24, IPv6 /48), with `full` / `hash` / `none` options. GeoIP country data is downloaded automatically on first boot.
+- **Admin & accounts security** — TOTP two-factor auth, high-risk operation step-up verification, login-device sessions, RBAC roles, audit log, encrypted backups with restore drills.
+- **Team workspaces** — isolate short links, domains, API keys, webhooks, audit logs and analytics per team/workspace; role-based membership (`owner` / `admin` / `member`); default workspace preserves pre-upgrade data.
+- **Open platform** — versioned public API `/public/api/v1/*` with scoped API keys (permissions, IP allow-lists, rate limits), OpenAPI 3 document (`openapi.json`) + JS SDK (`sdk/dwz-shorturl.mjs`) + Python/Go client artifacts, and a persistent webhook queue (lease + retry + backoff + metrics + alerts).
+- **Bilingual console** — 简体中文 / English switch (login, shell, account dialogs, dashboard and workspace pages are translated; remaining views fall back to Chinese and can be extended incrementally in `frontend/src/i18n/index.ts`).
+- **Operations ready** — Docker Compose one-liner, Helm chart (`deploy/helm/dwz-shorturl`), multi-arch images (`linux/amd64` + `linux/arm64`), Prometheus metrics + alert rules + Grafana dashboard, k6 baseline, encrypted backup/restore drill, anchored migration runner with self-check and drill.
+
+## 📸 Screenshots
+
+| Dashboard | Short links |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Short links](docs/screenshots/short-urls.png) |
+| **Workspace members** | **Analytics privacy settings** |
+| ![Workspace members](docs/screenshots/workspace-members.png) | ![Analytics settings](docs/screenshots/config-analytics.png) |
+| **Statistics** | **Webhook delivery queue** |
+| ![Statistics](docs/screenshots/stats.png) | ![Webhook queue](docs/screenshots/webhook-jobs.png) |
+
+## 🏗️ Architecture
+
+![Architecture](docs/architecture.svg)
+
+See [docs/architecture.svg](docs/architecture.svg) for the full diagram. In short:
+
+- **Go backend (Gin)** — admin API, member API, public API v1, redirect gateway `/r/<code>`, click queue, webhook workers, cron tasks, metrics/health.
+- **Web container (Nginx + PHP-FPM)** — serves the prebuilt Vue admin/member assets, legacy public PHP pages (`index.php`, `do.php`, `api.php`, `batch.php`, `member.php`), API docs, and proxies `/admin/api`, `/member/api`, `/public/api`, `/health`, `/metrics` to the Go backend.
+- **MySQL 8** — single database (short links, partitions for `click_logs`, workspaces, webhooks queue, API keys, audit logs, configs, members…). Migrations are applied by the bundled Go migrate tool with anchor ordering; a self-check and an upgrade drill verify every deployment.
+- **Redis** — short-link cache (1h TTL + invalidation), fixed-window rate limits, token revocation.
+- **Shared volumes** — `config` (`config.yaml` + `config.php`), `geoip` (`ip2region.db`, auto-downloaded), `backup` (encrypted dumps + drill status).
+
+## 🚀 Quick start (deployment)
+
+### Docker Compose (recommended, prebuilt images)
+
+```bash
+# In any empty directory (Docker Engine + Compose v2 only)
+bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
+  --url=https://s.example.com --tag=v1.14.0
+```
+
+The script downloads `docker-compose.deploy.yml` and a `.env` template, generates random DB/Redis/admin passwords and a stable `APP_SECRET_KEY`, pulls the `ghcr.io` images and starts the stack, then prints the admin credentials and URL.
+
+Manual equivalent:
+
+```bash
+cp .env.example .env    # set MYSQL_ROOT_PASSWORD / DB_PASSWORD / ADMIN_PASSWORD / REDIS_PASSWORD, PUBLIC_BASE_URL, APP_SECRET_KEY
+docker compose -f docker-compose.deploy.yml up -d
+docker compose -f docker-compose.deploy.yml logs init
+```
+
+- Entry points: `/admin/` (admin console), `/member/` (member center), `/health` (liveness), `/api.html` (API docs).
+- Pin versions with `--tag=vX.Y.Z` or `DWZ_IMAGE_TAG=vX.Y.Z`; override the registry prefix with `DWZ_IMAGE_PREFIX`.
+- **Images are multi-arch**: `linux/amd64` and `linux/arm64` (works on Apple Silicon, ARM servers, NAS and Raspberry Pi class hosts).
+- Mail (optional): configure SMTP in **Admin → System settings → Mail** (or `SMTP_*` env vars). Mail powers verification, password resets, expiry reminders, violation notifications and a durable outbox visible in **Monitor → Mail**.
+- Forgot admin password: set `RESET_ADMIN_PASSWORD=1` in `.env`, run `docker compose -f docker-compose.deploy.yml up -d --force-recreate init`, then set it back to `0`.
+- GeoIP: the init container downloads `ip2region.db` into the `geoip_data` volume on first boot. Override the URL with `GEOIP_DB_URL` (for air-gapped networks / internal mirror) or pre-populate the volume. Download failure does not block startup; country analytics simply stay empty.
+
+### Kubernetes (Helm chart)
+
+A Helm chart is provided in [`deploy/helm/dwz-shorturl`](deploy/helm/dwz-shorturl/README.md) for the stateless application tier (backend, frontend, one-shot init Job, optional Ingress) against external MySQL 8 and Redis:
+
+```bash
+helm upgrade --install dwz deploy/helm/dwz-shorturl \
+  --namespace dwz --create-namespace \
+  --set database.host=mysql.dwz.svc.cluster.local \
+  --set database.password='<db-password>' \
+  --set redis.host=redis.dwz.svc.cluster.local \
+  --set admin.password='<AdminPassword123>' \
+  --set appSecretKey="$(openssl rand -hex 32)" \
+  --set publicBaseUrl='https://s.example.com' \
+  --set ingress.enabled=true --set ingress.host='s.example.com'
+```
+
+The chart creates a Secret, two PVCs (`config`, `geoip`), an init Job (Helm hook: migrations + admin creation + GeoIP download), backend and frontend Deployments/Services and an optional Ingress. See the [chart README](deploy/helm/dwz-shorturl/README.md) for all values and caveats (e.g. `ReadWriteMany` storage for multi-node clusters).
+
+### Source / bare-metal install
+
+1. Prepare MySQL 8 and Redis 7 and create a `utf8mb4` database.
+2. Configure the backend and secrets:
+
+   ```bash
+   cd backend
+   cp configs/config.example.yaml configs/config.yaml
+   go run ./cmd/genkeys
+   # fill database / public_db (same database name = single-DB mode) / redis / public.base_url
+   # and put the generated keys into jwt.secret and jwt.member_secret
+   ```
+
+3. Configure the PHP frontend: `cp config.sample.php config.php`, fill database, `$public_base_url` and `$member_secret` (must equal `jwt.member_secret`); keep `$admin_db_same_as_main = true` for single-DB mode; make sure `$rate_limit_dir` is writable. Never commit or expose `config.php`.
+   - On a brand-new empty database you can also run `php setup.php --host=127.0.0.1 --port=3306 --user=<user> --pwd='<password>' --db=<db> --public-url=https://your.domain --single-db` to generate `config.php` and the baseline schema, then copy the printed `member_secret` into `jwt.member_secret`.
+4. Migrate and create the admin account (from `backend/`):
+
+   ```bash
+   go run ./cmd/migrate -all -same-db    # drop -same-db for split databases
+   go run ./cmd/createadmin -username=admin -password='Use-A-Strong-Password'
+   ```
+
+5. Build the frontend: `cd ../frontend && npm ci && npm run build`; deploy `frontend/dist/` to `/admin/` and `/member/`, serve PHP pages and static assets with Nginx + PHP-FPM (see `nginx.example.conf` and `deploy/docker/Dockerfile.web`).
+6. Start the backend: `cd ../backend && go run ./cmd/server` (listens on `:8080`, reads `configs/config.yaml`).
+
+Requirements: Go 1.26+ (Docker/CI use `1.26.12`), Node.js `>=20 <25` + npm `>=10`, PHP 8.2+ (extensions: `mysqli`, `openssl` for 2FA; `curl` where Apache proxying is used), MySQL 8.0, Redis 7, Nginx + PHP-FPM. Python 3 + Playwright are only needed for the automated test suites.
+
+### Upgrade & migrations
+
+> ⚠️ Fixed order: **back up → migrate → start the new version**. Only upgrade from release tags; migrations are forward-only.
+
+```bash
+# Docker Compose (prebuilt images)
+DWZ_IMAGE_TAG=vX.Y.Z docker compose -f docker-compose.deploy.yml up -d --force-recreate init backend frontend
+docker compose -f docker-compose.deploy.yml logs init
+
+# Source
+git fetch --tags && git checkout vX.Y.Z
+cd backend
+go run ./cmd/migrate -status
+go run ./cmd/migrate -all -same-db
+```
+
+Migration commands (run from `backend/`):
+
+| Purpose | Command |
+| --- | --- |
+| List migrations & status | `go run ./cmd/migrate -status` |
+| Preview pending migrations | `go run ./cmd/migrate -dry-run` |
+| Apply all (split / single DB) | `go run ./cmd/migrate -all` / `go run ./cmd/migrate -all -same-db` |
+| Only one database | `go run ./cmd/migrate -only public` / `-only admin` |
+| Baseline an old database (no DDL) | `go run ./cmd/migrate -baseline` |
+
+### Backup, restore & monitoring
+
+- **Docker Compose** embeds a `backup` service (`dwz-backup`): one immediate dump, then a daily `mysqldump` to `dwz-<time>.sql.gz` (or `.sql.gz.enc` + `.sha256` when `BACKUP_ENCRYPTION_KEY` is set) in the `backup_data` volume, pruned by `BACKUP_KEEP_DAYS` (default 7). The monitor page shows latest backup age/size/count and restore-drill status.
+- **Encrypted & off-site**: set `BACKUP_ENCRYPTION_KEY` (e.g. `openssl rand -hex 32`) to enable AES-256 encryption with checksum verification on write. Keep the key separate from the backups.
+- **Restore drill**: `bash deploy/restore.sh --check` restores the latest backup into a temporary database and verifies table counts and key rows, writing `restore_drill.json`.
+- **Metrics & dashboards**: `/metrics` exposes queue, webhook, mail and backup metrics. Import [`deploy/grafana/dwz-shorturl-dashboard.json`](deploy/grafana/README.md) into Grafana and load `deploy/prometheus/alert-rules.yml` for alerting.
+
+## 🧰 Admin console & API notes
+
+- **Global search & notifications**: `Ctrl+K` searches pages and business data (links, members, domains, violation tickets) filtered by the current admin's permissions; the bell aggregates pending violations, expiring domains, failed webhooks, unverified members, expired/broken links and failed mail.
+- **Account security**: login-device sessions (revoke one device or all others; revoked tokens stop working immediately), self-service TOTP, and an optional high-risk **step-up** policy (fresh TOTP required for config changes, deletions, key rotation, etc., valid for 10 minutes).
+- **Link health checks**: every 2 hours a SSRF-hardened probe checks a batch of active destinations; 2 consecutive failures or 404/410 mark a link as broken — **observation only**, links are never auto-disabled.
+- **Team workspaces**: links, domains, API keys, webhooks, audit logs and analytics are isolated by `X-Workspace-Id`; the top-bar switcher reloads the console with the selected workspace. Default workspace `id=1` holds all pre-upgrade data and cannot be deleted; new admins are added to the creator's workspace.
+- **Webhook delivery queue**: events (`link.created`, `link.clicked`) are persisted to `webhook_jobs` and delivered by background workers (4 workers, 45s lease, 30s/2m/10m backoff, max 4 attempts). Failed jobs can be retried from the console; the monitor page exposes queue depth and `/metrics` counters.
+- **Trust & privacy settings**: **System settings → Data & logs** controls *Filter bot visits* (default on: crawlers, link previews, probes, headless browsers and scripted clients still follow redirects but are recorded with `is_bot=1` and excluded from stats, click counters, visit caps and `link.clicked`) and *Visitor IP storage* (`truncate` default, `full`, `hash`, `none`).
+- **Public API & SDK**: canonical prefix `/public/api/v1/*` (`X-DWZ-API-Version: v1`); the legacy `/public/api/*` prefix still works with deprecation headers. Online reference: `api.html`; machine-readable contract: `openapi.json`; zero-dependency JS SDK: `sdk/dwz-shorturl.mjs` (+ `sdk/dwz-shorturl.d.ts`).
+
+## 🧩 Links
+
+📜 [Terms](terms.html) · 🛡️ [Privacy](privacy.html) · 🚨 [Report abuse](report.html) · 🧾 [Changelog](CHANGELOG.md) · 🛠️ [Contributing & operations guide](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Design baseline](DESIGN.md)
