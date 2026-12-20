@@ -607,6 +607,16 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 		return
 	}
 
+	// Cache/privacy headers on the redirect response (v1.20 parity): PHP do.php
+	// has always sent these on its 302, and now that do.php may delegate to
+	// /r/:code both stacks must answer with the same anti-caching / no-referrer /
+	// noindex headers (also asserted by php_entry_test).
+	c.Header("Cache-Control", "no-store, private, max-age=0")
+	c.Header("Pragma", "no-cache")
+	c.Header("Expires", "0")
+	c.Header("Referrer-Policy", "no-referrer")
+	c.Header("X-Robots-Tag", "noindex, nofollow")
+
 	// Enqueue click event (non-blocking)
 	h.clickQueue.Enqueue(ClickEvent{
 		ShortUrlID:  record.ID,
