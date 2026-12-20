@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import type { FormRules, FormInstance } from 'element-plus'
 import { User, Lock, Key } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import { getOidcStatus, type OidcStatus } from '@/api/auth'
 import { locale, t, toggleLocale } from '@/i18n'
 
 function switchLanguage() {
@@ -19,6 +20,28 @@ const authStore = useAuthStore()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
 const totpRequired = ref(false)
+// v1.17：企业单点登录（OIDC）——开关由后端公开状态接口决定，点击后整页跳转到
+// /admin/api/auth/oidc/login 发起授权码 + PKCE 流程，回调成功后由后端种下会话
+// Cookie 并跳回管理台。
+const oidc = ref<OidcStatus>({ enabled: false, display_name: '', login_url: '' })
+
+function handleOidcLogin() {
+  const raw = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  const redirect = raw.startsWith('/admin') && !raw.startsWith('//') ? raw : '/admin/dashboard'
+  const base = oidc.value.login_url || '/admin/api/auth/oidc/login'
+  window.location.href = `${base}?redirect=${encodeURIComponent(redirect)}`
+}
+
+onMounted(async () => {
+  const err = typeof route.query.oidc_error === 'string' ? route.query.oidc_error : ''
+  if (err) ElMessage.error(err)
+  try {
+    const st = await getOidcStatus()
+    if (st && st.enabled) oidc.value = st
+  } catch {
+    /* 状态接口不可用时保持仅账号密码登录 */
+  }
+})
 
 const form = reactive({
   username: '',
@@ -180,6 +203,18 @@ async function handleLogin() {
             {{ t('登录') }}
           </el-button>
         </el-form>
+
+        <template v-if="oidc.enabled">
+          <div class="sso-divider"><span>{{ t('或') }}</span></div>
+          <el-button
+            class="sso-btn"
+            size="large"
+            data-testid="oidc-login"
+            @click="handleOidcLogin"
+          >
+            {{ t('使用 {name} 登录', { name: oidc.display_name || 'SSO' }) }}
+          </el-button>
+        </template>
 
         <p class="panel-foot">{{ t('仅限授权管理员访问 · 所有操作都会被审计记录') }}</p>
       </div>
@@ -386,4 +421,25 @@ async function handleLogin() {
     display: flex;
   }
 }
+.sso-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 14px;
+  color: var(--dwz-text-dim);
+  font-size: 12.5px;
+}
+
+.sso-divider::before,
+.sso-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--dwz-line);
+}
+
+.sso-btn {
+  width: 100%;
+}
+
 </style>

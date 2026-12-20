@@ -37,6 +37,7 @@ type Handlers struct {
 	Notification   *handler.NotificationHandler
 	Workspace      *handler.WorkspaceHandler
 	LinkRule       *handler.LinkRuleHandler
+	OIDC           *handler.OIDCHandler
 }
 
 func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig, workspaceResolver middleware.WorkspaceResolver) {
@@ -252,6 +253,12 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 	{
 		// Public auth routes (rate-limited to slow brute-force)
 		admin.POST("/auth/login", middleware.RateLimitByIP(rateLimiter, "admin-login", 10, time.Minute), h.Auth.Login)
+		// OIDC / SSO admin login (v1.17): status for the login page button, then
+		// the Authorization Code + PKCE redirect flow. GET requests bypass the
+		// same-origin guard, which is what lets an IdP-initiated callback work.
+		admin.GET("/auth/oidc/status", h.OIDC.Status)
+		admin.GET("/auth/oidc/login", middleware.RateLimitByIP(rateLimiter, "admin-oidc", 30, time.Minute), h.OIDC.Login)
+		admin.GET("/auth/oidc/callback", middleware.RateLimitByIP(rateLimiter, "admin-oidc", 30, time.Minute), h.OIDC.Callback)
 		// Refresh is public: the refresh token in the body is the credential, and
 		// the frontend calls it without a (possibly expired) Bearer header. The
 		// handler itself verifies the token type and signature.
@@ -342,6 +349,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				stats.GET("/link/:id", middleware.RequirePermission("stats", "read"), h.Stats.LinkStats)
 				stats.GET("/countries", middleware.RequirePermission("stats", "read"), h.Stats.Countries)
 				stats.GET("/referrer-types", middleware.RequirePermission("stats", "read"), h.Stats.ReferrerTypes)
+				// 实时分析 SSE（v1.17）：按当前工作区推送已记录的非机器人点击。
+				stats.GET("/stream", middleware.RequirePermission("stats", "read"), h.Stats.Stream)
 			}
 
 			// System monitoring

@@ -104,3 +104,15 @@ export function enableAdminTotp(code: string, secret: string): Promise<{ enabled
 export function disableAdminTotp(code: string): Promise<{ enabled: boolean }> {
   return request.delete<{ enabled: boolean }>('/auth/totp', { data: { code } })
 }
+
+/** 企业单点登录（OIDC）状态：登录页据此决定是否展示 SSO 按钮 */
+export interface OidcStatus {
+  enabled: boolean
+  display_name: string
+  login_url: string
+}
+
+/** 读取 OIDC 登录开关与按钮显示名（公开接口） */
+export function getOidcStatus(): Promise<OidcStatus> {
+  return request.get<OidcStatus>('/auth/oidc/status')
+}

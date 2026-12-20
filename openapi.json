@@ -151,7 +151,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html; machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.16.0"
+    "version": "1.17.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -1564,6 +1564,116 @@
           {}
         ],
         "summary": "GET /admin/api/auth/me",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/auth/oidc/callback": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error_description",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /admin/api/auth/oidc/callback",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/auth/oidc/login": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "parameters": [
+          {
+            "name": "redirect",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /admin/api/auth/oidc/login",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/auth/oidc/status": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /admin/api/auth/oidc/status",
         "tags": [
           "public"
         ]
@@ -10555,6 +10665,55 @@
           }
         ],
         "summary": "GET /admin/api/stats/referrer-types",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
+    "/admin/api/stats/stream": {
+      "get": {
+        "description": "需要权限点 `stats.read`。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "依赖不可用（DB / Redis）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/stats/stream",
         "tags": [
           "stats"
         ]

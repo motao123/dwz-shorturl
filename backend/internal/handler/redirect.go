@@ -56,17 +56,18 @@ func (defaultAnalyticsPolicy) IPStorageMode() string { return pkg.IPStorageTrunc
 
 // ClickQueue is a buffered, non-blocking channel-backed click event queue.
 type ClickQueue struct {
-	ch         chan ClickEvent
-	db         *gorm.DB
-	logger     *zap.Logger
-	geoCountry func(ip string) string // optional GeoIP country (ISO alpha-2)
-	geoCache   sync.Map               // ip → country, bounded by geoCacheCap
-	wg         sync.WaitGroup
-	stopCtx    context.Context
-	cancel     context.CancelFunc
-	mu         sync.Mutex
-	onClick    func(uid string, workspaceID uint64) // optional webhook callback per click
-	policy     AnalyticsPolicy                      // bot filter + IP storage mode
+	ch           chan ClickEvent
+	db           *gorm.DB
+	logger       *zap.Logger
+	geoCountry   func(ip string) string // optional GeoIP country (ISO alpha-2)
+	geoCache     sync.Map               // ip → country, bounded by geoCacheCap
+	wg           sync.WaitGroup
+	stopCtx      context.Context
+	cancel       context.CancelFunc
+	mu           sync.Mutex
+	onClick      func(uid string, workspaceID uint64) // optional webhook callback per click
+	onHumanClick func(uid string, workspaceID uint64) // optional realtime stream publisher (human clicks only)
+	policy       AnalyticsPolicy                      // bot filter + IP storage mode
 
 	// Counters exposed through /metrics. They are the ones an operator actually
 	// needs to alert on: a rising drop count means the queue is saturated (and
@@ -168,6 +169,15 @@ func (q *ClickQueue) cacheLen() int {
 func (q *ClickQueue) SetOnClick(fn func(uid string, workspaceID uint64)) {
 	q.mu.Lock()
 	q.onClick = fn
+	q.mu.Unlock()
+}
+
+// SetOnHumanClick registers a callback invoked for each recorded non-bot click
+// (used to publish realtime analytics events to Redis Pub/Sub, v1.17). Safe to
+// call before the server starts; nil disables publishing.
+func (q *ClickQueue) SetOnHumanClick(fn func(uid string, workspaceID uint64)) {
+	q.mu.Lock()
+	q.onHumanClick = fn
 	q.mu.Unlock()
 }
 
@@ -307,10 +317,22 @@ func (q *ClickQueue) persist(events []ClickEvent) {
 	// Fire the per-click webhook callback (link.clicked) for each recorded click.
 	q.mu.Lock()
 	onClick := q.onClick
+	onHumanClick := q.onHumanClick
 	q.mu.Unlock()
 	if onClick != nil {
 		for uid := range uidToID {
 			onClick(uid, uidToWorkspace[uid])
+		}
+	}
+	// Realtime analytics stream: only human (non-bot) clicks are published so
+	// the live card and the dashboard agree with the statistics.
+	if onHumanClick != nil {
+		for _, e := range humanEvents {
+			ws := e.WorkspaceID
+			if ws == 0 {
+				ws = uidToWorkspace[e.UID]
+			}
+			onHumanClick(e.UID, ws)
 		}
 	}
 

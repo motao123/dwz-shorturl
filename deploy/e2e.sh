@@ -159,6 +159,12 @@ reset_rate_limits
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
   python3 tests/integration/link_rules_test.py
 
+# 实时分析 SSE（v1.17）：未登录 401、管理员收到 ready、Go/PHP 双路径点击推送、机器人不推送。
+echo "== E2E: 重置隔离栈限流额度（实时分析流套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/realtime_stream_test.py
+
 # P3-4：真实后端栈的浏览器端到端测试（Playwright）。
 # 跑在真实 nginx + PHP + Go + MySQL + Redis 上：管理台登录建链并跟一次 302、
 # 会员注册登录建链看概览、举报提交与查询、以及收紧后的 CSP 下零控制台错误。

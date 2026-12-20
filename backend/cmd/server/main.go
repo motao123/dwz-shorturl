@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -239,6 +240,25 @@ func main() {
 			"short_url": service.PublicShortURL(uid),
 		})
 	})
+	// Realtime analytics stream (v1.17): publish each recorded human click to
+	// Redis Pub/Sub so every connected console receives it over SSE. The PHP
+	// do.php path publishes to the same channel (record_click_analytics).
+	clickQueue.SetOnHumanClick(func(uid string, workspaceID uint64) {
+		if workspaceID == 0 {
+			workspaceID = service.DefaultWorkspaceID
+		}
+		payload, _ := json.Marshal(map[string]interface{}{
+			"workspace_id": workspaceID,
+			"uid":          uid,
+			"short_url":    service.PublicShortURL(uid),
+			"at":           time.Now().Unix(),
+		})
+		if rdb != nil {
+			if err := rdb.Publish(context.Background(), handler.ClickStreamChannel, payload).Err(); err != nil {
+				zapLogger.Debug("publish realtime click failed", zap.String("uid", uid), zap.Error(err))
+			}
+		}
+	})
 
 	// click_logs partition maintenance alerts. The cron task used to only write
 	// a log line, so a failing ALTER (DDL lock, full disk, revoked privilege)
@@ -303,7 +323,7 @@ func main() {
 			WithSessions(adminSessions).
 			WithWorkspaceMembership(workspaceSvc),
 		Role:      handler.NewRoleHandler(roleSvc, auditSvc),
-		Stats:     handler.NewStatsHandler(statsSvc),
+		Stats:     handler.NewStatsHandler(statsSvc).WithRedis(rdb),
 		Config:    handler.NewConfigHandler(configSvc, auditSvc).WithMail(emailSvc).WithLimiter(rateLimiter).WithTotpChecker(userSvc.TotpStatus),
 		Audit:     handler.NewAuditHandler(auditSvc),
 		ApiKey:    handler.NewApiKeyHandler(apiKeySvc, auditSvc),
@@ -323,6 +343,16 @@ func main() {
 		Notification: handler.NewNotificationHandler(todoSvc),
 		Workspace:    handler.NewWorkspaceHandler(workspaceSvc, auditSvc).WithWebhooks(webhookSvc),
 		LinkRule:     handler.NewLinkRuleHandler(linkRuleStore, shortUrlSvc, auditSvc),
+		OIDC: handler.NewOIDCHandler(
+			service.NewOIDCService(runtimeCfg.OIDCSettings, userRepo, repository.NewOIDCUserStore(db)),
+			adminSessions, auditSvc).
+			WithBaseURL(func() string {
+				if c := config.Get(); c != nil {
+					return c.Public.BaseURL
+				}
+				return ""
+			}).
+			WithLogger(zapLogger),
 	}
 
 	// Permission loader function for RBAC middleware

@@ -298,3 +298,45 @@ func TestRuntimeConfig_AnalyticsTrustDefaultsAndOverrides(t *testing.T) {
 		t.Errorf("invalid ip mode = %q, want truncate fallback", got)
 	}
 }
+
+func TestRuntimeConfig_OIDCSettings(t *testing.T) {
+	rc := NewRuntimeConfig(&cfgRepoStub{}, nil)
+	st := rc.OIDCSettings()
+	if st.Enabled || st.AutoCreate != true || st.Scopes != "openid profile email" || st.DefaultRole != "viewer" || st.DisplayName == "" {
+		t.Fatalf("unexpected OIDC defaults: %+v", st)
+	}
+	var nilRC *RuntimeConfig
+	if nilRC.OIDCSettings().Enabled {
+		t.Error("nil RuntimeConfig must keep OIDC disabled")
+	}
+
+	// Enabled flag without issuer/client id stays disabled (fail closed).
+	rc = NewRuntimeConfig(&cfgRepoStub{rows: []model.SystemConfig{
+		row(KeyOIDCEnabled, "true"),
+	}}, nil)
+	if rc.OIDCSettings().Enabled {
+		t.Error("OIDC must stay disabled without issuer/client id")
+	}
+
+	rc = NewRuntimeConfig(&cfgRepoStub{rows: []model.SystemConfig{
+		row(KeyOIDCEnabled, "true"),
+		row(KeyOIDCIssuer, " https://accounts.example.com "),
+		row(KeyOIDCClientID, " dwz-console "),
+		row(KeyOIDCClientSecret, "top-secret"),
+		row(KeyOIDCScopes, "openid email"),
+		row(KeyOIDCDisplayName, "公司 SSO"),
+		row(KeyOIDCAutoCreate, "false"),
+		row(KeyOIDCDefaultRole, "operator"),
+		row(KeyOIDCAllowedDomains, "Example.com, corp.example.com ,"),
+	}}, nil)
+	st = rc.OIDCSettings()
+	if !st.Enabled || st.Issuer != "https://accounts.example.com" || st.ClientID != "dwz-console" || st.ClientSecret != "top-secret" {
+		t.Errorf("OIDC core settings not resolved: %+v", st)
+	}
+	if st.Scopes != "openid email" || st.DisplayName != "公司 SSO" || st.AutoCreate || st.DefaultRole != "operator" {
+		t.Errorf("OIDC behaviour settings not resolved: %+v", st)
+	}
+	if len(st.AllowedDomains) != 2 || st.AllowedDomains[0] != "example.com" || st.AllowedDomains[1] != "corp.example.com" {
+		t.Errorf("allowed domains = %v", st.AllowedDomains)
+	}
+}

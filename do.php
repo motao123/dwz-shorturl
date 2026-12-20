@@ -31,16 +31,17 @@ if (!empty($expire_at)) {
 // 在密码校验前检查生效时间，避免未生效链接先暴露密码页；次数扣减放在
 // 密码解锁与目标校验之后，密码页浏览不消耗额度。
 $limitId = null;
+$limitWorkspaceId = null;
 $limitStartAt = null;
 $limitMaxVisits = null;
 $adminDb = isset($GLOBALS['ADMIN_DB']) ? $GLOBALS['ADMIN_DB'] : null;
 if ($adminDb && !empty($adminDb->link)) {
-    $limitStmt = $adminDb->prepare('SELECT id, start_at, max_visits FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
+    $limitStmt = $adminDb->prepare('SELECT id, workspace_id, start_at, max_visits FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
     if ($limitStmt) {
         mysqli_stmt_bind_param($limitStmt, 's', $uid);
         if (mysqli_stmt_execute($limitStmt)) {
-            mysqli_stmt_bind_result($limitStmt, $limitId, $limitStartAt, $limitMaxVisits);
-            if (!mysqli_stmt_fetch($limitStmt)) { $limitId = null; $limitStartAt = null; $limitMaxVisits = null; }
+            mysqli_stmt_bind_result($limitStmt, $limitId, $limitWorkspaceId, $limitStartAt, $limitMaxVisits);
+            if (!mysqli_stmt_fetch($limitStmt)) { $limitId = null; $limitWorkspaceId = null; $limitStartAt = null; $limitMaxVisits = null; }
         }
         mysqli_stmt_close($limitStmt);
     }
@@ -144,7 +145,7 @@ if (function_exists('fastcgi_finish_request')) {
 // 现在只调用 record_click_analytics()：它写入权威的 click_logs 明细并递增
 // short_urls.clicks；wjoy_log.clicks 由 cron reconcileClicks 从
 // short_urls.clicks 单向回填，不再由跳转路径直接自增。
-record_click_analytics($uid);
+record_click_analytics($uid, $limitWorkspaceId === null ? 0 : (int)$limitWorkspaceId);
 
 // Fire link.clicked webhook (best-effort) — bots excluded like Go ClickQueue.
 if (!$isBotClick) {

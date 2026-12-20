@@ -14,8 +14,12 @@ type User struct {
 	Email        string `gorm:"size:128;uniqueIndex:uk_email;not null" json:"email"`
 	PasswordHash string `gorm:"size:255;not null" json:"-"`
 	DisplayName  string `gorm:"size:64" json:"display_name"`
-	AvatarURL    string `gorm:"size:512" json:"avatar_url"`
-	Status       int8   `gorm:"default:1;not null" json:"status"`
+	// OIDCSubject / OIDCIssuer bind an external OIDC identity (issuer + subject)
+	// to this admin account for SSO login (v1.17). Empty = password-only account.
+	OIDCSubject string `gorm:"size:255;not null;default:''" json:"-"`
+	OIDCIssuer  string `gorm:"size:255;not null;default:''" json:"-"`
+	AvatarURL   string `gorm:"size:512" json:"avatar_url"`
+	Status      int8   `gorm:"default:1;not null" json:"status"`
 	// TotpSecret is the base32 TOTP shared secret; non-empty = 2FA enabled.
 	// Never serialised. TotpEnabled is computed for the UI.
 	TotpSecret  string `gorm:"size:64" json:"-"`

@@ -110,7 +110,23 @@ const (
 	// (pkg.IPStorage* values). Defaults to truncate (network prefix only).
 	KeyIPStorageMode = "analytics.ip_storage_mode"
 
+	// OIDC / SSO admin login (v1.17). Off by default; enabling requires an
+	// issuer and client id (plus a secret for confidential clients).
+	KeyOIDCEnabled        = "security.oidc_enabled"
+	KeyOIDCIssuer         = "security.oidc_issuer"
+	KeyOIDCClientID       = "security.oidc_client_id"
+	KeyOIDCClientSecret   = "security.oidc_client_secret"
+	KeyOIDCScopes         = "security.oidc_scopes"
+	KeyOIDCDisplayName    = "security.oidc_display_name"
+	KeyOIDCAutoCreate     = "security.oidc_auto_create"
+	KeyOIDCDefaultRole    = "security.oidc_default_role"
+	KeyOIDCAllowedDomains = "security.oidc_allowed_domains"
+
 	defaultFilterBots = true
+
+	defaultOIDCScopes      = "openid profile email"
+	defaultOIDCDisplayName = "企业单点登录"
+	defaultOIDCDefaultRole = "viewer"
 
 	defaultSMTPPort     = 465
 	defaultSMTPFromName = "短网址"
@@ -470,6 +486,56 @@ func (r *RuntimeConfig) IPStorageMode() string {
 		return pkg.IPStorageTruncate
 	}
 	return pkg.NormalizeIPStorageMode(v)
+}
+
+// OIDCSettings resolves the live OIDC / SSO login configuration from
+// system_configs. Disabled unless security.oidc_enabled is true and both the
+// issuer and client id are non-empty.
+func (r *RuntimeConfig) OIDCSettings() OIDCSettings {
+	st := OIDCSettings{
+		Scopes:      defaultOIDCScopes,
+		DisplayName: defaultOIDCDisplayName,
+		DefaultRole: defaultOIDCDefaultRole,
+		AutoCreate:  true,
+	}
+	if r == nil {
+		return st
+	}
+	if v, ok := r.lookup(KeyOIDCEnabled); ok && v != "" {
+		st.Enabled = parseBool(v, false)
+	}
+	if v, ok := r.lookup(KeyOIDCIssuer); ok {
+		st.Issuer = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeyOIDCClientID); ok {
+		st.ClientID = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeyOIDCClientSecret); ok {
+		st.ClientSecret = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeyOIDCScopes); ok && strings.TrimSpace(v) != "" {
+		st.Scopes = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeyOIDCDisplayName); ok && strings.TrimSpace(v) != "" {
+		st.DisplayName = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeyOIDCAutoCreate); ok && v != "" {
+		st.AutoCreate = parseBool(v, true)
+	}
+	if v, ok := r.lookup(KeyOIDCDefaultRole); ok && strings.TrimSpace(v) != "" {
+		st.DefaultRole = strings.TrimSpace(v)
+	}
+	if v, ok := r.lookup(KeyOIDCAllowedDomains); ok && v != "" {
+		for _, part := range strings.Split(v, ",") {
+			if d := strings.ToLower(strings.TrimSpace(part)); d != "" {
+				st.AllowedDomains = append(st.AllowedDomains, d)
+			}
+		}
+	}
+	if st.Issuer == "" || st.ClientID == "" {
+		st.Enabled = false
+	}
+	return st
 }
 
 func parseBool(v string, fallback bool) bool {
