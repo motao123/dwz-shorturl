@@ -183,7 +183,7 @@ $yaml = "server:\n"
     . "  ssl: " . ($smtpSSL ? 'true' : 'false') . "\n"
     // GeoIP 国家解析（可选）：init 会把 ip2region v1 数据库下载到共享卷 /app/data，
     // backend 读取同一路径；下载失败时后端仅禁用国家维度并记录告警，不影响跳转与其它统计。
-    . "geoip://n"
+    . "geoip:\n"
     . "  db_path: " . yamlQuote($geoConfigPath) . "\n";
 // 备份目录（Docker 一键部署由 backup 服务写入 /backups 共享卷，backend 只读挂载）；
 // 留空则不写该段，后端回落默认路径（/www/server/dwz-admin/backups）。

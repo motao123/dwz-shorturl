@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.13.0',
+    'update_tag': 'v1.13.1',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -147,7 +147,7 @@ state = {
     'mail_test_called': False,
     'run_task': '',
     'short_urls_queries': [],
-    # v1.13.0 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
+    # v1.13.1 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
     'totp_enabled': False,
     'require_step_up': False,
     'step_up_428': 0,
@@ -197,7 +197,7 @@ ANOMALIES = [
     {'key': 'off_hours', 'label': '非工作时间敏感操作', 'description': '凌晨敏感操作', 'count': 1, 'window': '近 7 天 00:00–06:00', 'severity': 'bad'},
     {'key': 'bulk_import', 'label': '批量导入', 'description': '批量导入', 'count': 0, 'window': '近 24 小时', 'severity': 'ok'},
 ]
-# v1.13.0：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
+# v1.13.1：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
 ADMIN_SESSIONS = [
     {'id': 1, 'ip': '127.0.0.1', 'user_agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', 'device': 'Chrome',
      'created_at': '2026-12-19T09:00:00Z', 'last_active_at': '2026-12-19T10:00:00Z', 'expires_at': '2026-12-26T09:00:00Z', 'current': True},
@@ -210,7 +210,7 @@ USER_SESSIONS = [
     {'id': 11, 'ip': '198.51.100.7', 'user_agent': 'Mozilla/5.0 (Macintosh) Chrome/120', 'device': 'Chrome',
      'created_at': '2026-12-19T08:00:00Z', 'last_active_at': '2026-12-19T09:30:00Z', 'expires_at': '2026-12-26T08:00:00Z', 'current': False},
 ]
-# v1.13.0：团队工作区、Webhook 持久化投递队列
+# v1.13.1：团队工作区、Webhook 持久化投递队列
 WORKSPACES = [
     {'id': 1, 'name': '默认工作区', 'description': '系统默认工作区', 'owner_id': 1, 'status': 1,
      'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-01T10:00:00Z', 'my_role': 'owner', 'member_count': 2},
@@ -413,7 +413,7 @@ def admin_route(route):
     method = route.request.method
     if path.endswith('/admin/api/auth/me'):
         return json_resp(route, ADMIN_ME)
-    # v1.13.0：工作区管理
+    # v1.13.1：工作区管理
     if path.endswith('/admin/api/workspaces') and method == 'GET':
         return json_resp(route, state['workspaces'])
     if path.endswith('/admin/api/workspaces') and method == 'POST':
@@ -495,7 +495,7 @@ def admin_route(route):
                 state['retried_job'] = jid
                 return json_resp(route, j)
         return json_resp(route, None)
-    # v1.13.0：登录设备 / 自助两步验证 / 高风险操作二次验证
+    # v1.13.1：登录设备 / 自助两步验证 / 高风险操作二次验证
     if path.endswith('/admin/api/auth/sessions') and method == 'GET':
         return json_resp(route, {'sessions': state['admin_sessions']})
     if path.endswith('/admin/api/auth/sessions/revoke-others') and method == 'POST':
@@ -1037,7 +1037,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.13.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.13.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1057,7 +1057,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.13.0'
+    state['update_tag'] = 'v1.13.1'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1135,7 +1135,7 @@ with sync_playwright() as p:
     }""")
     check('管理台-API 文档(1440): 两列说明卡等宽占满第一行（不再留空列）', doc1440['cols'] == 2 and doc1440['equal'] and doc1440['fill'] and doc1440['wide'], str(doc1440))
     # ============================================================
-    # v1.13.0：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
+    # v1.13.1：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(500)
@@ -1257,7 +1257,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(350)
 
     # ============================================================
-    # v1.13.0：团队工作区（切换/创建/成员）、Webhook 投递队列、中英文切换
+    # v1.13.1：团队工作区（切换/创建/成员）、Webhook 投递队列、中英文切换
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(650)
