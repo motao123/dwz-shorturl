@@ -73,7 +73,10 @@ smtp:
   ssl: true
 
 # GeoIP country resolution for click analytics. Set db_path to an ip2region v1
-# database file (e.g. /www/server/dwz-admin/data/ip2region.db). Empty disables
+# database file (e.g. /www/server/dwz-admin/data/ip2region.db). When left empty
+# the server probes the deploy defaults (/app/data/ip2region.db from the shared
+# geoip volume, then ./data/ip2region.db) — the Docker init container downloads
+# the database there automatically on first boot. Empty + no file disables
 # country resolution (click_logs.country stays blank).
 geoip:
   db_path: ""

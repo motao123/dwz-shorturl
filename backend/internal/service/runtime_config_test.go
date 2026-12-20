@@ -267,3 +267,34 @@ func TestRuntimeConfig_SMTPDisabledSwitchWins(t *testing.T) {
 		t.Fatalf("smtp.enabled=false must disable both catalog and static config, got %+v", got)
 	}
 }
+
+func TestRuntimeConfig_AnalyticsTrustDefaultsAndOverrides(t *testing.T) {
+	rc := NewRuntimeConfig(&cfgRepoStub{}, nil)
+	if !rc.FilterBots() {
+		t.Error("analytics.filter_bots should default to true")
+	}
+	if got := rc.IPStorageMode(); got != "truncate" {
+		t.Errorf("analytics.ip_storage_mode default = %q, want truncate", got)
+	}
+	var nilRC *RuntimeConfig
+	if !nilRC.FilterBots() || nilRC.IPStorageMode() != "truncate" {
+		t.Error("nil RuntimeConfig must fall back to safe analytics defaults")
+	}
+
+	rc = NewRuntimeConfig(&cfgRepoStub{rows: []model.SystemConfig{
+		row(KeyFilterBots, "false"),
+		row(KeyIPStorageMode, " HASH "),
+	}}, nil)
+	if rc.FilterBots() {
+		t.Error("explicit analytics.filter_bots=false was ignored")
+	}
+	if got := rc.IPStorageMode(); got != "hash" {
+		t.Errorf("normalized ip mode = %q, want hash", got)
+	}
+
+	// Unknown mode must never silently disable masking: fall back to truncate.
+	rc = NewRuntimeConfig(&cfgRepoStub{rows: []model.SystemConfig{row(KeyIPStorageMode, "bogus")}}, nil)
+	if got := rc.IPStorageMode(); got != "truncate" {
+		t.Errorf("invalid ip mode = %q, want truncate fallback", got)
+	}
+}

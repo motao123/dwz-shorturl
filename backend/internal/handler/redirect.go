@@ -38,6 +38,22 @@ type ClickEvent struct {
 	Referer     string
 }
 
+// AnalyticsPolicy is the runtime configuration the click pipeline consults:
+// whether automated traffic is filtered out of stats/counters and how visitor
+// IPs are persisted. service.RuntimeConfig implements it; tests inject a stub.
+type AnalyticsPolicy interface {
+	FilterBots() bool
+	IPStorageMode() string
+}
+
+// defaultAnalyticsPolicy matches the seeded system_configs defaults
+// (analytics.filter_bots=true, analytics.ip_storage_mode=truncate) so a queue or
+// handler constructed without wiring behaves exactly like a fresh deployment.
+type defaultAnalyticsPolicy struct{}
+
+func (defaultAnalyticsPolicy) FilterBots() bool      { return true }
+func (defaultAnalyticsPolicy) IPStorageMode() string { return pkg.IPStorageTruncate }
+
 // ClickQueue is a buffered, non-blocking channel-backed click event queue.
 type ClickQueue struct {
 	ch         chan ClickEvent
@@ -48,16 +64,17 @@ type ClickQueue struct {
 	wg         sync.WaitGroup
 	stopCtx    context.Context
 	cancel     context.CancelFunc
-	pending    int64 // atomically tracked count of queued events
 	mu         sync.Mutex
 	onClick    func(uid string, workspaceID uint64) // optional webhook callback per click
+	policy     AnalyticsPolicy                      // bot filter + IP storage mode
 
 	// Counters exposed through /metrics. They are the ones an operator actually
 	// needs to alert on: a rising drop count means the queue is saturated (and
 	// clicks are being lost), a rising persisted count shows the drain rate.
-	dropped   int64 // events discarded because the queue was full
-	persisted int64 // events successfully written to click_logs
-	failed    int64 // events whose insert failed (dropped after retries)
+	dropped     int64 // events discarded because the queue was full
+	persisted   int64 // events successfully written to click_logs
+	failed      int64 // events whose insert failed (dropped after retries)
+	botsIgnored int64 // bot events recorded with is_bot=1 and left out of counters/webhooks
 }
 
 const (
@@ -73,6 +90,7 @@ func NewClickQueue(db *gorm.DB, logger *zap.Logger) *ClickQueue {
 		logger:  logger,
 		stopCtx: ctx,
 		cancel:  cancel,
+		policy:  defaultAnalyticsPolicy{},
 	}
 	q.wg.Add(1)
 	go q.worker()
@@ -83,6 +101,38 @@ func NewClickQueue(db *gorm.DB, logger *zap.Logger) *ClickQueue {
 // "" when unknown). Results are cached per IP to keep the redirect hot path cheap.
 func (q *ClickQueue) SetGeoCountry(fn func(ip string) string) {
 	q.geoCountry = fn
+}
+
+// SetAnalyticsPolicy wires the runtime-config resolver for bot filtering and IP
+// storage mode. Safe to call before the server starts; nil keeps the defaults.
+func (q *ClickQueue) SetAnalyticsPolicy(p AnalyticsPolicy) {
+	if p != nil {
+		q.policy = p
+	}
+}
+
+func (q *ClickQueue) analyticsPolicy() (filterBots bool, ipMode string) {
+	if q.policy == nil {
+		return true, pkg.IPStorageTruncate
+	}
+	return q.policy.FilterBots(), q.policy.IPStorageMode()
+}
+
+// storedIP masks the visitor IP according to analytics.ip_storage_mode. Hash
+// mode keys the HMAC with the deployment secret so pseudonyms are stable for
+// the same visitor but cannot be rainbow-tabled across installations.
+func (q *ClickQueue) storedIP(ip, mode string) string {
+	if mode != pkg.IPStorageHash {
+		return pkg.MaskIP(ip, mode, "")
+	}
+	hashKey := ""
+	if cfg := config.Get(); cfg != nil {
+		hashKey = cfg.JWT.MemberSecret
+		if hashKey == "" {
+			hashKey = cfg.JWT.Secret
+		}
+	}
+	return pkg.MaskIP(ip, mode, hashKey)
 }
 
 // countryFor returns the cached (or resolved) country for an IP.
@@ -135,21 +185,23 @@ func (q *ClickQueue) Enqueue(evt ClickEvent) {
 // ClickQueueStats is a point-in-time snapshot of the queue's counters, used by
 // /metrics and the health endpoint.
 type ClickQueueStats struct {
-	Pending   int
-	Capacity  int
-	Dropped   int64
-	Persisted int64
-	Failed    int64
+	Pending     int
+	Capacity    int
+	Dropped     int64
+	Persisted   int64
+	Failed      int64
+	BotsIgnored int64
 }
 
 // Stats returns the current queue counters.
 func (q *ClickQueue) Stats() ClickQueueStats {
 	return ClickQueueStats{
-		Pending:   len(q.ch),
-		Capacity:  cap(q.ch),
-		Dropped:   atomic.LoadInt64(&q.dropped),
-		Persisted: atomic.LoadInt64(&q.persisted),
-		Failed:    atomic.LoadInt64(&q.failed),
+		Pending:     len(q.ch),
+		Capacity:    cap(q.ch),
+		Dropped:     atomic.LoadInt64(&q.dropped),
+		Persisted:   atomic.LoadInt64(&q.persisted),
+		Failed:      atomic.LoadInt64(&q.failed),
+		BotsIgnored: atomic.LoadInt64(&q.botsIgnored),
 	}
 }
 
@@ -221,21 +273,31 @@ func (q *ClickQueue) persist(events []ClickEvent) {
 		}
 	}
 
-	// Batch insert click logs
+	// Batch insert click logs. Bot rows are kept with is_bot=1 for transparency
+	// but excluded from counters, webhooks and (downstream) every stats query.
+	filterBots, ipMode := q.analyticsPolicy()
 	clickLogs := make([]*model.ClickLog, 0, len(events))
 	uidToID := make(map[string]uint64, len(events))
 	uidToWorkspace := make(map[string]uint64, len(events))
+	humanEvents := make([]ClickEvent, 0, len(events))
 	for _, e := range events {
 		if e.ShortUrlID == 0 {
 			continue // could not resolve, skip
 		}
+		isBot := filterBots && pkg.IsBotUserAgent(e.UserAgent)
 		clickLogs = append(clickLogs, &model.ClickLog{
 			ShortUrlID: e.ShortUrlID,
-			IP:         e.IP,
+			IP:         q.storedIP(e.IP, ipMode), // country resolves from the raw IP first
 			UserAgent:  e.UserAgent,
 			Referer:    e.Referer,
 			Country:    q.countryFor(e.IP),
+			IsBot:      isBot,
 		})
+		if isBot {
+			atomic.AddInt64(&q.botsIgnored, 1)
+			continue
+		}
+		humanEvents = append(humanEvents, e)
 		uidToID[e.UID] = e.ShortUrlID
 		if e.WorkspaceID > 0 {
 			uidToWorkspace[e.UID] = e.WorkspaceID
@@ -265,7 +327,7 @@ func (q *ClickQueue) persist(events []ClickEvent) {
 	// the same batch, so count them per short_url_id and add the real number
 	// (clicks + n). Deduplicating ids and incrementing by 1 each would
 	// permanently undercount the counter relative to the click_logs rows.
-	for id, n := range countClicksPerURL(events) {
+	for id, n := range countClicksPerURL(humanEvents) {
 		if err := q.db.Model(&model.ShortUrl{}).
 			Where("id = ?", id).
 			UpdateColumn("clicks", gorm.Expr("clicks + ?", n)).Error; err != nil {
@@ -300,6 +362,7 @@ type RedirectHandler struct {
 	// 密码保护短链的尝试限流（P2-12）：此前可无限次尝试，没有任何节流。
 	// 复用限流器实现（Redis 计数），Redis 不可用时退化为不限流（保证跳转可用）。
 	pwLimiter *pkg.RateLimiter
+	policy    AnalyticsPolicy
 }
 
 // passwordAttemptMax / passwordAttemptWindow：每个 IP + 短码 60 秒内最多 5 次。
@@ -322,11 +385,28 @@ func NewRedirectHandler(svc ShortUrlResolver, rdb *redis.Client, db *gorm.DB, lo
 		db:         db,
 		logger:     logger,
 		clickQueue: clickQueue,
+		policy:     defaultAnalyticsPolicy{},
 	}
 	if rdb != nil {
 		h.pwLimiter = pkg.NewRateLimiter(rdb)
 	}
 	return h
+}
+
+// SetAnalyticsPolicy wires the runtime-config resolver used to decide whether a
+// request is automated traffic (bots must not consume visit caps).
+func (h *RedirectHandler) SetAnalyticsPolicy(p AnalyticsPolicy) {
+	if p != nil {
+		h.policy = p
+	}
+}
+
+func (h *RedirectHandler) isBotRequest(ua string) bool {
+	filterBots := true
+	if h.policy != nil {
+		filterBots = h.policy.FilterBots()
+	}
+	return filterBots && pkg.IsBotUserAgent(ua)
 }
 
 // passwordAttemptAllowed consumes one attempt for (client IP, short code).
@@ -422,7 +502,10 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	// short_urls), so concurrent requests cannot exceed max_visits. A 0-row
 	// result can also mean the cap was cleared concurrently on a stale cache
 	// entry; re-read max_visits before declaring the link exhausted.
-	if record.MaxVisits != nil {
+	// Automated clients must not burn a capped link's visit allowance: skip the
+	// atomic consume for bots (the enqueued event is recorded with is_bot=1 and
+	// excluded from counters/webhooks by the click queue).
+	if record.MaxVisits != nil && !h.isBotRequest(c.Request.UserAgent()) {
 		allowed, capErr := h.consumeVisit(c, code)
 		if capErr != nil {
 			if h.logger != nil {

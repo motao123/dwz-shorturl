@@ -175,6 +175,7 @@ func (h *MetricsHandler) Metrics(c *gin.Context) {
 		writeMetric("dwz_clicks_dropped_total", "Clicks dropped because the queue was full.", "counter", float64(st.Dropped), "")
 		writeMetric("dwz_clicks_persisted_total", "Clicks successfully written to click_logs.", "counter", float64(st.Persisted), "")
 		writeMetric("dwz_clicks_failed_total", "Clicks whose database insert failed.", "counter", float64(st.Failed), "")
+		writeMetric("dwz_clicks_bot_ignored_total", "Bot/preview/monitor clicks recorded as is_bot=1 and excluded from stats.", "counter", float64(st.BotsIgnored), "")
 	}
 
 	// Durable mail outbox: backlog + 24h failure counts are the actionable

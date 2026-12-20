@@ -1491,19 +1491,6 @@ type privateHostEntry struct {
 
 const privateHostCacheTTL = 5 * time.Minute
 
-// isPrivateHost reports whether the host is private/reserved. DNS resolution
-// failures are conservatively reported as "private" (fail-closed) — callers
-// that need to distinguish the two cases must use classifyHost.
-func isPrivateHost(host string) bool {
-	priv, _ := classifyHost(host)
-	return priv
-}
-
-type hostClass struct {
-	private bool
-	err     error
-}
-
 // classifyHost returns (isPrivate, dnsErr). dnsErr is non-nil only when the
 // hostname could not be resolved at all — a transient condition, distinct from
 // a host that resolves to a private/reserved address.

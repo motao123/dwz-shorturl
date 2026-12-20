@@ -89,6 +89,8 @@ services:
       APP_SECRET_KEY: ${APP_SECRET_KEY:-}
       RESET_ADMIN_PASSWORD: ${RESET_ADMIN_PASSWORD:-0}
       BACKUP_DIR: /backups
+      # GeoIP 国家数据库（可选覆盖；留空由 init 首次启动自动下载 ip2region v1 到共享卷）
+      GEOIP_DB_URL: ${GEOIP_DB_URL:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-465}
       SMTP_USER: ${SMTP_USER:-}
@@ -98,6 +100,7 @@ services:
       SMTP_SSL: ${SMTP_SSL:-true}
     volumes:
       - app_config:/app/configs
+      - geoip_data:/app/data
     restart: "no"
     networks: [dwz-net]
 
@@ -115,6 +118,7 @@ services:
     volumes:
       - app_config:/app/configs:ro
       - backup_data:/backups:ro
+      - geoip_data:/app/data:ro
     restart: unless-stopped
     networks: [dwz-net]
 
@@ -212,6 +216,7 @@ volumes:
   redis_data:
   app_config:
   backup_data:
+  geoip_data:
 
 networks:
   dwz-net:

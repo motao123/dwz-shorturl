@@ -141,6 +141,12 @@ reset_rate_limits
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
   python3 tests/integration/workspace_webhook_test.py
 
+# 统计可信与隐私基线（v1.13）：Bot 过滤、IP 存储策略与配置即时生效。
+echo "== E2E: 重置隔离栈限流额度（统计可信套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/analytics_trust_test.py
+
 # P3-4：真实后端栈的浏览器端到端测试（Playwright）。
 # 跑在真实 nginx + PHP + Go + MySQL + Redis 上：管理台登录建链并跟一次 302、
 # 会员注册登录建链看概览、举报提交与查询、以及收紧后的 CSP 下零控制台错误。

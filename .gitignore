@@ -88,3 +88,6 @@ verify-bin/
 # 只有 package.json / package-lock.json 入库（CI 里 npm ci 还原）。
 # ============================================================
 tests/lighthouse/node_modules/
+
+# 覆盖率产物（本地 / CI 生成的 Go coverprofile）
+coverage.out

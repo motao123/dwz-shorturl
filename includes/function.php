@@ -616,6 +616,102 @@ function base64url_encode($data) {
 // Record a click on the admin-side analytics (click_logs + short_urls counter)
 // for the primary PHP redirect path. Best-effort: never blocks the redirect.
 // Mirrors what the Go /r/:code path persists so admin stats stay consistent.
+// ---------------------------------------------------------------------------
+// 统计可信与隐私基线（v1.13）：机器人过滤 + 访客 IP 存储策略。
+// 与 Go 侧 pkg/botdetect.go / pkg/privacy.go 保持同一套规则与默认值
+// （analytics.filter_bots 默认开启，analytics.ip_storage_mode 默认 truncate），
+// 保证 do.php 与 Go /r/:code 两条跳转路径写出的 click_logs 语义一致。
+// ---------------------------------------------------------------------------
+function analytics_filter_bots_enabled() {
+    return system_config_bool('analytics.filter_bots', true);
+}
+
+function analytics_ip_storage_mode() {
+    $mode = strtolower(trim((string)system_config_string('analytics.ip_storage_mode', 'truncate')));
+    return in_array($mode, array('full', 'truncate', 'hash', 'none'), true) ? $mode : 'truncate';
+}
+
+// 与 backend/internal/pkg/botdetect.go 的 botUserAgentTokens 同步维护。
+function analytics_is_bot_user_agent($ua) {
+    $ua = trim((string)$ua);
+    if ($ua === '') return true;
+    $lower = strtolower($ua);
+    static $tokens = array(
+        'bot', 'spider', 'crawler', 'crawl', 'slurp', 'scrape',
+        'googlebot', 'bingbot', 'baiduspider', 'sogou', '360spider', 'yisouspider',
+        'bytespider', 'petalbot', 'yandex', 'duckduckbot', 'applebot', 'seznambot',
+        'google-inspectiontool', 'mediapartners-google', 'adsbot-google', 'apis-google',
+        'feedfetcher-google', 'googleother', 'mj12bot', 'ahrefsbot', 'semrushbot',
+        'dotbot', 'rogerbot', 'exabot', 'blexbot', 'megaindex',
+        'facebookexternalhit', 'twitterbot', 'telegrambot', 'slackbot', 'discordbot',
+        'linkedinbot', 'whatsapp', 'skypeuripreview', 'embedly', 'quora link preview',
+        'vkshare', 'redditbot', 'pinterest', 'tumblr', 'mastodon', 'bluesky', 'cardyb',
+        'bingpreview', 'outbrain', 'nuzzel',
+        'uptimerobot', 'uptime', 'pingdom', 'statuscake', 'site24x7', 'gtmetrix',
+        'pagespeed', 'lighthouse', 'newrelic', 'datadog', 'better uptime', 'freshping',
+        'monitoring', 'check_http', 'nagios', 'zabbix', 'prometheus',
+        'headlesschrome', 'headless', 'phantomjs', 'puppeteer', 'playwright',
+        'selenium', 'webdriver', 'cypress',
+        'curl/', 'wget/', 'python-requests', 'python-urllib', 'python-httpx', 'aiohttp',
+        'httpx', 'go-http-client', 'okhttp', 'java/', 'libwww', 'httpclient',
+        'node-fetch', 'axios/', 'postmanruntime', 'insomnia', 'httpie', 'scrapy',
+        'ruby', 'php/', 'guzzle', 'apache-httpclient', 'restsharp', 'dart/',
+    );
+    foreach ($tokens as $tok) {
+        if (strpos($lower, $tok) !== false) return true;
+    }
+    return false;
+}
+
+// 按存储策略处理访客 IP：full 原样 / truncate 网段前缀（IPv4 /24、IPv6 /48）/
+// hash 以 member_secret 为键的 HMAC 伪匿名（h:<32 hex>）/ none 不保存。
+function analytics_mask_ip($ip, $mode) {
+    global $member_secret;
+    $ip = trim((string)$ip);
+    if ($mode === 'full') return $ip;
+    if ($mode === 'none') return '';
+    if ($mode === 'hash') {
+        if ($ip === '') return '';
+        $key = isset($member_secret) ? (string)$member_secret : '';
+        $sum = $key !== '' ? hash_hmac('sha256', $ip, $key) : hash('sha256', $ip);
+        return 'h:' . substr($sum, 0, 32);
+    }
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        $parts = explode('.', $ip);
+        return $parts[0] . '.' . $parts[1] . '.' . $parts[2] . '.0';
+    }
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+        $packed = @inet_pton($ip);
+        if ($packed === false) return '';
+        for ($i = 6; $i < 16; $i++) $packed[$i] = "\x00";
+        $out = @inet_ntop($packed);
+        return $out === false ? '' : $out;
+    }
+    return '';
+}
+
+// click_logs.is_bot 列是否存在（进程内缓存）。升级窗口里迁移尚未执行时回落到
+// 旧列集合，保证跳转统计写入不中断；迁移完成后自动启用 is_bot。
+function click_logs_has_is_bot() {
+    static $has = null;
+    if ($has !== null) return $has;
+    global $ADMIN_DB;
+    if (!$ADMIN_DB || empty($ADMIN_DB->link)) return $has = false;
+    $res = @$ADMIN_DB->query("SHOW COLUMNS FROM click_logs LIKE 'is_bot'");
+    if (!$res) return $has = false;
+    $found = $res->num_rows > 0;
+    $res->free();
+    return $has = $found;
+}
+
+// 当前请求是否应按机器人处理（配置开启 + UA 命中规则）。do.php 在扣减访问
+// 次数上限与派发 link.clicked 前调用它，避免预览抓取耗尽一次性链接额度。
+function analytics_click_is_bot() {
+    if (!analytics_filter_bots_enabled()) return false;
+    $ua = isset($_SERVER['HTTP_USER_AGENT']) ? (string)$_SERVER['HTTP_USER_AGENT'] : '';
+    return analytics_is_bot_user_agent($ua);
+}
+
 function record_click_analytics($uid) {
     global $ADMIN_DB;
     if (!$ADMIN_DB || empty($ADMIN_DB->link)) {
@@ -631,20 +727,36 @@ function record_click_analytics($uid) {
     $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
     $ua = isset($_SERVER['HTTP_USER_AGENT']) ? substr($_SERVER['HTTP_USER_AGENT'], 0, 512) : '';
     $ref = isset($_SERVER['HTTP_REFERER']) ? substr($_SERVER['HTTP_REFERER'], 0, 512) : '';
+    $isBot = analytics_filter_bots_enabled() && analytics_is_bot_user_agent($ua);
+    $storedIp = analytics_mask_ip($ip, analytics_ip_storage_mode());
     // 2 queries instead of 3: INSERT...SELECT resolves the short_url_id and only
     // inserts when the row exists (same semantics as the old SELECT guard).
-    $stmt = $ADMIN_DB->prepare('INSERT INTO click_logs (short_url_id, ip, user_agent, referer, created_at) '
-        . 'SELECT id, ?, ?, ?, NOW(3) FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
-    if ($stmt) {
-        mysqli_stmt_bind_param($stmt, 'ssss', $ip, $ua, $ref, $uid);
-        mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
+    if (click_logs_has_is_bot()) {
+        $stmt = $ADMIN_DB->prepare('INSERT INTO click_logs (short_url_id, ip, user_agent, referer, is_bot, created_at) '
+            . 'SELECT id, ?, ?, ?, ?, NOW(3) FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
+        if ($stmt) {
+            $isBotInt = $isBot ? 1 : 0;
+            mysqli_stmt_bind_param($stmt, 'sssis', $storedIp, $ua, $ref, $isBotInt, $uid);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+        }
+    } else {
+        $stmt = $ADMIN_DB->prepare('INSERT INTO click_logs (short_url_id, ip, user_agent, referer, created_at) '
+            . 'SELECT id, ?, ?, ?, NOW(3) FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, 'ssss', $storedIp, $ua, $ref, $uid);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+        }
     }
-    $stmt = $ADMIN_DB->prepare('UPDATE short_urls SET clicks = clicks + 1, updated_at = NOW(3) WHERE uid=? AND deleted_at IS NULL');
-    if ($stmt) {
-        mysqli_stmt_bind_param($stmt, 's', $uid);
-        mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
+    // 机器人访问保留明细（is_bot=1）但不计入 clicks 计数，与 Go 侧一致。
+    if (!$isBot) {
+        $stmt = $ADMIN_DB->prepare('UPDATE short_urls SET clicks = clicks + 1, updated_at = NOW(3) WHERE uid=? AND deleted_at IS NULL');
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, 's', $uid);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+        }
     }
 }
 

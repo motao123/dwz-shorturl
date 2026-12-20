@@ -3,6 +3,16 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.13.0 — 2026-12-20
+
+**统计可信与隐私基线（Bot 过滤 / IP 脱敏 / GeoIP 开箱即用）+ 质量门禁升级**
+
+- **Bot 过滤**：新增迁移 `add_analytics_trust.sql`：`click_logs` 增加 `is_bot` 列，`system_configs` 新增 `analytics.filter_bots`（默认开启）与 `analytics.ip_storage_mode`（默认 `truncate`）。新增 `pkg/botdetect.go`（爬虫 / 链接预览 / 监控探针 / 无头浏览器 / 脚本 HTTP 客户端 UA 规则；空 UA 视为机器人）；Go `ClickQueue` 将机器人访问记为 `is_bot=1` 且不计入 `short_urls.clicks`、不触发 `link.clicked` Webhook、不消耗 `max_visits` 访问上限（`RedirectHandler` 在原子扣减前判断），并新增 `dwz_clicks_bot_ignored_total` 指标；PHP `do.php` 与 `record_click_analytics()` 同步实现相同过滤与上限跳过（迁移未执行时自动回落到旧列集合）。管理端（概览/趋势/Top/国家/来源/单链）与会员端统计、按时间窗口 TopN 查询统一加 `is_bot = 0`；「系统配置 → 数据与日志」提供中文开关与说明。
+- **访客 IP 存储策略**：新增 `pkg/privacy.go`，`analytics.ip_storage_mode` 支持 `truncate`（默认：IPv4 保留 /24、IPv6 保留 /48）、`full`（完整保存）、`hash`（以 `member_secret` 为密钥的 HMAC 伪匿名 `h:<32 hex>`）、`none`（不保存）；国家解析仍使用原始 IP，落库前按策略脱敏；Go 与 PHP 行为一致，配置页提供下拉选项与说明。
+- **GeoIP 开箱即用**：`deploy/docker/init.php` 首次启动自动下载 ip2region v1 数据库（约 8.3MB）到新的共享卷 `geoip_data:/app/data` 并写入 `geoip.db_path`（可用 `GEOIP_DB_URL` 覆盖为内网镜像；下载失败仅告警不阻断部署）；服务端在 `geoip.db_path` 为空时自动探测 `/app/data/ip2region.db` 与 `data/ip2region.db`；`docker-compose.yml`、`docker-compose.deploy.yml`、`config.example.yaml` 与 `.env.example` 同步说明。
+- **质量门禁升级**：GitHub 与 CNB 双 CI 的 Go 阶段改为 `go test -race ./... -coverprofile=coverage.out` + `staticcheck ./...` + 覆盖率棘轮（`ops/check_go_coverage.sh` / `ops/go-coverage-baseline.txt`，基线 38.9%，只升不降；GitHub 额外上传覆盖率产物）；前端新增 ESLint 9 flat 配置（`eslint.config.js`、`npm run lint --max-warnings=0`，覆盖 TypeScript 与 Vue SFC）。修复全部 18 处 staticcheck 告警（清理未使用函数/字段/类型、verify 工具冗余赋值、结构体转换）。
+- **测试与文档**：Go 新增机器人识别、IP 脱敏、运行时配置与点击策略单测；PHP 单测 111 → 129；新增 `tests/integration/analytics_trust_test.py`（真实栈验证机器人不计统计、浏览器计数一致、开关即时生效、IP 模式不破坏计数并清理测试短链）接入 `deploy/e2e.sh`；自检基线 20/20 迁移 + `click_logs.is_bot` 列 + 2 配置项；迁移演练基线 33 条并覆盖删列/删配置修复；版本同步为 1.13.0。
+
 ## v1.12.2 — 2026-12-19
 
 - **修复全新安装默认工作区没有成员**：迁移 `add_workspaces.sql` 会把存量用户回填进默认工作区（id=1），但全新安装时迁移执行早于首个管理员创建（`deploy/docker/init.php` 一键部署或 `cmd/createadmin` 建号），迁移回填看不到这个账号，导致默认工作区成员数为 0、管理台成员弹窗显示「暂无成员」。现三层修复：①`init.php` 创建管理员后以 `owner` 身份写入 `workspace_members`；②`cmd/createadmin` 创建管理员后将其加入默认工作区（owner），写入失败会明确报错；③后端启动时执行一次自愈 `EnsureDefaultWorkspaceMembers`——仅在默认工作区成员数为 0 时按迁移同一规则回填（超管/管理员为 owner，其余为 member），默认工作区不可能合法地变为空（最后一名所有者不可移除、默认工作区不可删除），因此该自愈不会恢复已被主动移除的成员，同时修复已升级但仍为空成员的环境。

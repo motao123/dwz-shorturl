@@ -124,6 +124,10 @@ $smtpFrom = env('SMTP_FROM', '') !== '' ? env('SMTP_FROM', '') : $smtpUser;
 $smtpFromName = env('SMTP_FROM_NAME', '短网址');
 $smtpSSL = !in_array(strtolower((string) env('SMTP_SSL', 'true')), array('0', 'false', 'no'), true);
 
+$geoDir = rtrim((string) env('GEOIP_DIR', '/app/data'), '/');
+$geoDst = $geoDir !== '' ? $geoDir . '/ip2region.db' : '';
+$geoConfigPath = (string) env('GEOIP_DB_PATH', $geoDst);
+
 $configDir = '/app/configs';
 if (!is_dir($configDir) && !@mkdir($configDir, 0700, true)) {
     fatal("无法创建配置目录 {$configDir}");
@@ -176,7 +180,11 @@ $yaml = "server:\n"
     . "  password: " . yamlQuote($smtpPassword) . "\n"
     . "  from: " . yamlQuote($smtpFrom) . "\n"
     . "  from_name: " . yamlQuote($smtpFromName) . "\n"
-    . "  ssl: " . ($smtpSSL ? 'true' : 'false') . "\n";
+    . "  ssl: " . ($smtpSSL ? 'true' : 'false') . "\n"
+    // GeoIP 国家解析（可选）：init 会把 ip2region v1 数据库下载到共享卷 /app/data，
+    // backend 读取同一路径；下载失败时后端仅禁用国家维度并记录告警，不影响跳转与其它统计。
+    . "geoip://n"
+    . "  db_path: " . yamlQuote($geoConfigPath) . "\n";
 // 备份目录（Docker 一键部署由 backup 服务写入 /backups 共享卷，backend 只读挂载）；
 // 留空则不写该段，后端回落默认路径（/www/server/dwz-admin/backups）。
 if ($backupDir !== '') {
@@ -193,6 +201,52 @@ if (file_put_contents($yamlPath, $yaml, LOCK_EX) === false) {
 // 0600 root 会导致 backend 读不到配置而崩溃循环。文件在 docker 卷内，不对外暴露。
 @chmod($yamlPath, 0644);
 logLine('已生成迁移用 config.yaml（0644，backend 容器 app 用户可读）');
+
+// GeoIP 数据库（ip2region v1，约 8.3MB）：优先复用共享卷里已有的文件，缺失时
+// 尝试下载（可用 GEOIP_DB_URL 指向内网镜像；离线环境可提前放置）。下载失败不阻断
+// 部署：Go 后端会记录「country resolution disabled」告警，其它功能照常工作。
+if ($geoDst !== '' && !is_file($geoDst)) {
+    if (!is_dir($geoDir)) @mkdir($geoDir, 0755, true);
+    $geoUrl = trim((string) env('GEOIP_DB_URL', ''));
+    if ($geoUrl === '') {
+        // 固定指向 ip2region v1 数据库最后一次存在的提交（后续版本只发 v2 xdb）。
+        $geoUrl = 'https://raw.githubusercontent.com/lionsoul2014/ip2region/5f9bf8d8d3297bed6c48ad4bd93cf04da660edb6/data/ip2region.db';
+    }
+    $tmpGeo = $geoDst . '.tmp';
+    $downloaded = false;
+    $httpCode = 0;
+    if ($geoUrl !== '' && function_exists('curl_init')) {
+        $fh = @fopen($tmpGeo, 'wb');
+        if ($fh) {
+            $ch = curl_init($geoUrl);
+            curl_setopt_array($ch, array(
+                CURLOPT_FILE => $fh,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_TIMEOUT => 90,
+                CURLOPT_SSL_VERIFYPEER => true,
+            ));
+            $downloaded = curl_exec($ch) !== false;
+            $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            fclose($fh);
+        }
+        if (!$downloaded || $httpCode < 200 || $httpCode >= 300) $downloaded = false;
+    } elseif ($geoUrl !== '' && ini_get('allow_url_fopen')) {
+        $downloaded = @copy($geoUrl, $tmpGeo);
+    }
+    $geoSize = ($downloaded && is_file($tmpGeo)) ? (int) filesize($tmpGeo) : 0;
+    if ($geoSize > 1000000) {
+        @chmod($tmpGeo, 0644);
+        @rename($tmpGeo, $geoDst);
+        logLine('GeoIP 数据库已就绪（ip2region.db，' . round($geoSize / 1048576, 1) . 'MB），点击国家/地区统计开箱可用');
+    } else {
+        @unlink($tmpGeo);
+        logLine('⚠️ GeoIP 数据库下载失败（不影响启动）：国家/地区统计暂不可用；可设置 GEOIP_DB_URL 或手动放置 ' . $geoDst, true);
+    }
+} elseif ($geoDst !== '') {
+    logLine('GeoIP 数据库已存在：' . $geoDst);
+}
 if ($smtpHost === '' || $smtpUser === '' || $smtpPassword === '') {
     logLine('⚠️ 未配置 SMTP：会员「忘记密码」与邮箱验证不可用（批量生成需邮箱已验证）。');
     logLine('   如需启用，请在 .env 填写 SMTP_HOST / SMTP_USER / SMTP_PASSWORD 后重启 init 容器。');

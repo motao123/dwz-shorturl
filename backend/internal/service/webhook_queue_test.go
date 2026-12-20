@@ -117,21 +117,6 @@ func (q *fakeWebhookQueue) Stats(time.Time) (*repository.WebhookJobStats, error)
 }
 func (q *fakeWebhookQueue) DeleteFinishedBefore(time.Time) (int64, error) { return 0, nil }
 
-// webhookRepoWithWorkspaces extends fakeWebhookRepo with workspace-aware subs.
-type queueListRepo struct {
-	*fakeWebhookRepo
-}
-
-func (q *queueListRepo) ListByStatus(status int8) ([]model.WebhookSub, error) {
-	out := []model.WebhookSub{}
-	for _, s := range q.subs {
-		if s.Status == status {
-			out = append(out, *s)
-		}
-	}
-	return out, nil
-}
-
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)

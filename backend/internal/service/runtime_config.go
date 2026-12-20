@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"dwz-admin/internal/config"
+	"dwz-admin/internal/pkg"
 	"dwz-admin/internal/repository"
 
 	"go.uber.org/zap"
@@ -99,6 +100,17 @@ const (
 	// admin mutations (config changes, deletes, secret rotation, ...). Off by
 	// default so existing automation keeps working after an upgrade.
 	KeyAdminStepUp = "security.admin_step_up"
+
+	// KeyFilterBots toggles bot/crawler filtering for click analytics. On by
+	// default: a link pasted into a chat app triggers link-preview fetches and
+	// uptime probes hit it periodically — counting those makes every dashboard
+	// wrong and lets a probe exhaust a visit-capped link.
+	KeyFilterBots = "analytics.filter_bots"
+	// KeyIPStorageMode controls how visitor IPs are stored in click_logs
+	// (pkg.IPStorage* values). Defaults to truncate (network prefix only).
+	KeyIPStorageMode = "analytics.ip_storage_mode"
+
+	defaultFilterBots = true
 
 	defaultSMTPPort     = 465
 	defaultSMTPFromName = "短网址"
@@ -430,6 +442,34 @@ func (r *RuntimeConfig) AdminStepUp() bool {
 		return false
 	}
 	return parseBool(v, false)
+}
+
+// FilterBots reports whether automated traffic (crawlers, link previews,
+// monitors, headless browsers, scripted HTTP clients) must be excluded from
+// click stats/counters, visit caps and link.clicked webhooks. Defaults to true;
+// an empty/unreadable config keeps the safe default rather than counting noise.
+func (r *RuntimeConfig) FilterBots() bool {
+	if r == nil {
+		return defaultFilterBots
+	}
+	v, ok := r.lookup(KeyFilterBots)
+	if !ok || v == "" {
+		return defaultFilterBots
+	}
+	return parseBool(v, defaultFilterBots)
+}
+
+// IPStorageMode returns the normalized visitor IP storage policy
+// (full / truncate / hash / none). Defaults to truncate when unset or invalid.
+func (r *RuntimeConfig) IPStorageMode() string {
+	if r == nil {
+		return pkg.IPStorageTruncate
+	}
+	v, ok := r.lookup(KeyIPStorageMode)
+	if !ok || v == "" {
+		return pkg.IPStorageTruncate
+	}
+	return pkg.NormalizeIPStorageMode(v)
 }
 
 func parseBool(v string, fallback bool) bool {

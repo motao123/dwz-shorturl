@@ -41,11 +41,9 @@ type schemaField struct {
 }
 
 type handlerFacts struct {
-	reqStruct  string
-	query      map[string]bool
-	failures   []string
-	permission string
-	scope      string
+	reqStruct string
+	query     map[string]bool
+	failures  []string
 }
 
 var (

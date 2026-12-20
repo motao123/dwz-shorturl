@@ -1003,9 +1003,6 @@ const (
 	partitionAlertThreshold = 2
 	// partitionMaxAheadMonths bounds the manual "catch up to N months" request.
 	partitionMaxAheadMonths = 12
-	// partitionSchemaMissing answers the "table does not exist" case from
-	// information_schema: a single row with a NULL PARTITION_NAME.
-	partitionSchemaMissing = "partition_schema_missing"
 )
 
 // partitionMismatch carries the "the table exists, but it is not the partitioned
@@ -1616,13 +1613,6 @@ func orDefault(v, fallback string) string {
 		return fallback
 	}
 	return v
-}
-
-// zapLogger adapts zap.Logger to a simple Printf interface.
-type zapLogger struct{ l *zap.Logger }
-
-func (z zapLogger) Printf(format string, args ...interface{}) {
-	z.l.Info(fmt.Sprintf(format, args...))
 }
 
 // reconcileDualWrite back-fills rows missing from either side of the

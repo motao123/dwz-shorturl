@@ -80,6 +80,8 @@ const CONFIG_LABELS: Record<string, string> = {
   'analytics.audit_log_retention_days': '审计日志保留天数',
   'analytics.click_logs_retention_days': '点击明细保留天数',
   'analytics.stats_hourly_retention_days': '统计小时数据保留天数',
+  'analytics.filter_bots': '过滤机器人访问',
+  'analytics.ip_storage_mode': '访客 IP 存储方式',
   'stats.click_log_retention_days': '点击日志保留天数',
   'ssrf.enabled': '开启外链安全校验'
 }
@@ -135,6 +137,8 @@ const CONFIG_DESCRIPTIONS: Record<string, string> = {
   'rate_limit.batch_window': '批量创建限流统计窗口的长度（秒）',
   'analytics.audit_log_retention_days': '操作审计记录的保留天数，过期后由清理任务删除',
   'analytics.click_logs_retention_days': '点击明细的保留天数，过期后由清理任务删除',
+  'analytics.filter_bots': '开启后，搜索引擎爬虫、链接预览、监控探针与无头浏览器访问只留明细不计数，避免污染统计或耗尽一次性短链额度',
+  'analytics.ip_storage_mode': '访问明细里保存的访客 IP 方式：截断网段只保留 IPv4 /24、IPv6 /48 前缀（推荐）；完整保存可还原精确地址；哈希伪匿名不可还原；不保存最彻底',
   'analytics.stats_hourly_retention_days': '按小时汇总的统计数据保留天数',
   'stats.click_log_retention_days': '点击日志的保留天数',
   'ssrf.enabled': '开启后会在创建短链时拦截内网地址与云元数据地址'
@@ -211,6 +215,12 @@ const ENUM_OPTIONS: Record<string, { value: string; label: string }[]> = {
   'seo.twitter_card': [
     { value: 'summary_large_image', label: '大图卡片' },
     { value: 'summary', label: '摘要卡片' }
+  ],
+  'analytics.ip_storage_mode': [
+    { value: 'truncate', label: '截断网段（推荐）' },
+    { value: 'full', label: '完整保存' },
+    { value: 'hash', label: '哈希伪匿名' },
+    { value: 'none', label: '不保存' }
   ]
 }
 
