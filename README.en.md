@@ -50,7 +50,7 @@ See [media/architecture.svg](media/architecture.svg) for the full diagram. In sh
 ```bash
 # In any empty directory (Docker Engine + Compose v2 only)
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.14.0
+  --url=https://s.example.com --tag=v1.15.0
 ```
 
 The script downloads `docker-compose.deploy.yml` and a `.env` template, generates random DB/Redis/admin passwords and a stable `APP_SECRET_KEY`, pulls the `ghcr.io` images and starts the stack, then prints the admin credentials and URL.
@@ -154,9 +154,9 @@ Migration commands (run from `backend/`):
 - **Account security**: login-device sessions (revoke one device or all others; revoked tokens stop working immediately), self-service TOTP, and an optional high-risk **step-up** policy (fresh TOTP required for config changes, deletions, key rotation, etc., valid for 10 minutes).
 - **Link health checks**: every 2 hours a SSRF-hardened probe checks a batch of active destinations; 2 consecutive failures or 404/410 mark a link as broken — **observation only**, links are never auto-disabled.
 - **Team workspaces**: links, domains, API keys, webhooks, audit logs and analytics are isolated by `X-Workspace-Id`; the top-bar switcher reloads the console with the selected workspace. Default workspace `id=1` holds all pre-upgrade data and cannot be deleted; new admins are added to the creator's workspace.
-- **Webhook delivery queue**: events (`link.created`, `link.clicked`) are persisted to `webhook_jobs` and delivered by background workers (4 workers, 45s lease, 30s/2m/10m backoff, max 4 attempts). Failed jobs can be retried from the console; the monitor page exposes queue depth and `/metrics` counters.
+- **Webhook delivery queue**: subscribe to `link.created`, `link.clicked`, `link.updated`, `link.deleted`, `link.expired`, `link.health_broken` and `workspace.member_changed`. Events are persisted to `webhook_jobs` and delivered by background workers (4 workers, 45s lease, 30s/2m/10m backoff, max 4 attempts). Failed jobs can be retried from the console; the monitor page exposes queue depth and `/metrics` counters.
 - **Trust & privacy settings**: **System settings → Data & logs** controls *Filter bot visits* (default on: crawlers, link previews, probes, headless browsers and scripted clients still follow redirects but are recorded with `is_bot=1` and excluded from stats, click counters, visit caps and `link.clicked`) and *Visitor IP storage* (`truncate` default, `full`, `hash`, `none`).
-- **Public API & SDK**: canonical prefix `/public/api/v1/*` (`X-DWZ-API-Version: v1`); the legacy `/public/api/*` prefix still works with deprecation headers. Online reference: `api.html`; machine-readable contract: `openapi.json`; zero-dependency JS SDK: `sdk/dwz-shorturl.mjs` (+ `sdk/dwz-shorturl.d.ts`).
+- **Public API & SDK**: canonical prefix `/public/api/v1/*` (`X-DWZ-API-Version: v1`); the legacy `/public/api/*` prefix still works with deprecation headers. Read-only analytics endpoints are available under `/public/api/v1/analytics/{overview,trend,top,countries,referrer-types,links/:id}` for API keys holding the `analytics.read` scope — always scoped to the key's workspace, with sanitised Top results; the public create response also includes the numeric `id`. Online reference: `api.html`; machine-readable contract: `openapi.json`; zero-dependency JS SDK: `sdk/dwz-shorturl.mjs` (+ `sdk/dwz-shorturl.d.ts`).
 
 ## 🧩 Links
 

@@ -17,12 +17,32 @@ import (
 // authenticated but intentionally registered before the workspace-scoping
 // middleware: a user with no workspace must still be able to list or create one.
 type WorkspaceHandler struct {
-	svc      service.WorkspaceService
-	auditSvc service.AuditService
+	svc        service.WorkspaceService
+	auditSvc   service.AuditService
+	webhookSvc service.WebhookService
 }
 
 func NewWorkspaceHandler(svc service.WorkspaceService, auditSvc service.AuditService) *WorkspaceHandler {
 	return &WorkspaceHandler{svc: svc, auditSvc: auditSvc}
+}
+
+// WithWebhooks enables workspace.member_changed webhook events (optional so
+// tests constructing the handler without a webhook service keep working).
+func (h *WorkspaceHandler) WithWebhooks(svc service.WebhookService) *WorkspaceHandler {
+	h.webhookSvc = svc
+	return h
+}
+
+func (h *WorkspaceHandler) emitMemberChanged(workspaceID uint64, action string, userID uint64, role string) {
+	if h.webhookSvc == nil {
+		return
+	}
+	h.webhookSvc.Dispatch(workspaceID, "workspace.member_changed", map[string]interface{}{
+		"workspace_id": workspaceID,
+		"action":       action,
+		"user_id":      userID,
+		"role":         role,
+	})
 }
 
 // workspaceID returns the active workspace resolved by WorkspaceContext,
@@ -181,6 +201,7 @@ func (h *WorkspaceHandler) AddMember(c *gin.Context) {
 	}
 	auditLog(c, h.auditSvc, "workspace", "workspace_member_add", id,
 		fmt.Sprintf(`{"user_id":%d,"role":%s}`, member.UserID, strconv.Quote(member.Role)))
+	h.emitMemberChanged(id, "added", member.UserID, member.Role)
 	pkg.Success(c, member)
 }
 
@@ -210,6 +231,7 @@ func (h *WorkspaceHandler) UpdateMember(c *gin.Context) {
 	}
 	auditLog(c, h.auditSvc, "workspace", "workspace_member_role", id,
 		fmt.Sprintf(`{"user_id":%d,"role":%s}`, uid, strconv.Quote(req.Role)))
+	h.emitMemberChanged(id, "role_changed", uid, req.Role)
 	pkg.Success(c, nil)
 }
 
@@ -229,5 +251,6 @@ func (h *WorkspaceHandler) RemoveMember(c *gin.Context) {
 		return
 	}
 	auditLog(c, h.auditSvc, "workspace", "workspace_member_remove", id, fmt.Sprintf(`{"user_id":%d}`, uid))
+	h.emitMemberChanged(id, "removed", uid, "")
 	pkg.Success(c, nil)
 }

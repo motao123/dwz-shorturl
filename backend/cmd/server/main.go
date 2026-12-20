@@ -212,6 +212,10 @@ func main() {
 	monitorSvc := service.NewMonitorService(db, rdb, clickQueue, cronSvc, zapLogger).WithBackupReader(backupReader)
 	webhookSvc := service.NewWebhookService(webhookRepo, zapLogger).WithQueue(webhookQueueRepo)
 	webhookSvc.Start()
+	// Background lifecycle events: expired links and newly broken destinations.
+	cronSvc.SetWebhookDispatchHook(func(workspaceID uint64, event string, payload map[string]interface{}) {
+		webhookSvc.Dispatch(workspaceID, event, payload)
+	})
 	workspaceSvc := service.NewWorkspaceService(workspaceRepo, userRepo)
 	// Fresh installs create the first administrator from init.php / createadmin
 	// after the migrations have run, so add_workspaces.sql's backfill cannot
@@ -313,7 +317,7 @@ func main() {
 		Todo:         handler.NewTodoHandler(todoSvc),
 		Search:       handler.NewSearchHandler(service.NewSearchService(db)),
 		Notification: handler.NewNotificationHandler(todoSvc),
-		Workspace:    handler.NewWorkspaceHandler(workspaceSvc, auditSvc),
+		Workspace:    handler.NewWorkspaceHandler(workspaceSvc, auditSvc).WithWebhooks(webhookSvc),
 	}
 
 	// Permission loader function for RBAC middleware

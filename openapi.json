@@ -151,7 +151,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html; machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.14.0"
+    "version": "1.15.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -18553,6 +18553,267 @@
         ]
       }
     },
+    "/public/api/analytics/countries": {
+      "get": {
+        "deprecated": true,
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/analytics/countries",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/analytics/links/{id}": {
+      "get": {
+        "deprecated": true,
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/analytics/links/{id}",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/analytics/overview": {
+      "get": {
+        "deprecated": true,
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/analytics/overview",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/analytics/referrer-types": {
+      "get": {
+        "deprecated": true,
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/analytics/referrer-types",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/analytics/top": {
+      "get": {
+        "deprecated": true,
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "description": "起始日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "description": "结束日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/analytics/top",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/analytics/trend": {
+      "get": {
+        "deprecated": true,
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。（旧版未版本化路径，已弃用：请改用 /public/api/v1 同名端点，响应带 Deprecation/Link 头提示迁移。）",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "description": "起始日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "description": "结束日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "统计窗口天数",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "description": "聚合粒度：hour / day / month",
+            "schema": {
+              "enum": [
+                "hour",
+                "day",
+                "month"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/analytics/trend",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
     "/public/api/report-status": {
       "get": {
         "description": "公开端点，无需鉴权。",
@@ -19806,6 +20067,261 @@
           }
         ],
         "summary": "POST /public/api/short-urls/{uid}/renew",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/v1/analytics/countries": {
+      "get": {
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/v1/analytics/countries",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/v1/analytics/links/{id}": {
+      "get": {
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/v1/analytics/links/{id}",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/v1/analytics/overview": {
+      "get": {
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/v1/analytics/overview",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/v1/analytics/referrer-types": {
+      "get": {
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/v1/analytics/referrer-types",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/v1/analytics/top": {
+      "get": {
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "description": "起始日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "description": "结束日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/v1/analytics/top",
+        "tags": [
+          "public/api"
+        ]
+      }
+    },
+    "/public/api/v1/analytics/trend": {
+      "get": {
+        "description": "需要 API 密钥（X-API-Key 或 Bearer）。",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "description": "起始日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "description": "结束日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "统计窗口天数",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "description": "聚合粒度：hour / day / month",
+            "schema": {
+              "enum": [
+                "hour",
+                "day",
+                "month"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "GET /public/api/v1/analytics/trend",
         "tags": [
           "public/api"
         ]

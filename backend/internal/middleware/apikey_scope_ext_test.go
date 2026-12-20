@@ -21,3 +21,20 @@ func TestApiKeyHasScope_ManagementScopes(t *testing.T) {
 		t.Fatal("wildcard must grant every scope")
 	}
 }
+
+// analytics.read is a standalone scope: it must not be implied by the short
+// URL scopes, and it must not grant any short URL access on its own.
+func TestApiKeyHasScope_AnalyticsReadIsStandalone(t *testing.T) {
+	if apiKeyHasScope([]string{string(ScopeShortURLsCreate), string(ScopeShortURLsRead)}, ScopeAnalyticsRead) {
+		t.Fatal("short URL scopes must not imply analytics.read")
+	}
+	if !apiKeyHasScope([]string{string(ScopeAnalyticsRead)}, ScopeAnalyticsRead) {
+		t.Fatal("analytics.read grant must pass")
+	}
+	if apiKeyHasScope([]string{string(ScopeAnalyticsRead)}, ScopeShortURLsRead) {
+		t.Fatal("analytics.read must not imply short_urls.read")
+	}
+	if !apiKeyHasScope([]string{wildcardScope}, ScopeAnalyticsRead) {
+		t.Fatal("wildcard must grant analytics.read")
+	}
+}

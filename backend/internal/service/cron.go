@@ -40,6 +40,9 @@ type CronService struct {
 	partitionLastErrorAt    time.Time
 	partitionFailures       int
 	partitionAlert          PartitionAlertFunc
+	// webhookHook emits lifecycle webhook events from background tasks
+	// (link.expired, link.health_broken). nil disables emission.
+	webhookHook func(workspaceID uint64, event string, payload map[string]interface{})
 
 	// deep violation scan state. A separate mutex keeps the (network-bound)
 	// scan from holding s.mu while other callers read LastRun.
@@ -346,19 +349,47 @@ func (s *CronService) Stop() context.Context {
 // --- Task implementations ---
 
 // markExpiredLinks sets status=2 for short_urls that have passed their
-// expire_at timestamp and are still active (status=1).
+// expire_at timestamp and are still active (status=1), then emits a
+// link.expired webhook event per newly expired link (workspace-scoped).
 func (s *CronService) markExpiredLinks() {
+	now := time.Now()
+	var expired []model.ShortUrl
+	if err := s.db.Select("id", "workspace_id", "uid", "title", "long_url", "expire_at", "status").
+		Where("status = 1 AND expire_at IS NOT NULL AND expire_at < ?", now).
+		Order("id ASC").Limit(2000).Find(&expired).Error; err != nil {
+		s.logger.Error("mark-expired task failed", zap.Error(err))
+		return
+	}
+	if len(expired) == 0 {
+		return
+	}
+	ids := make([]uint64, 0, len(expired))
+	for i := range expired {
+		ids = append(ids, expired[i].ID)
+	}
 	result := s.db.Model(&model.ShortUrl{}).
-		Where("status = 1 AND expire_at IS NOT NULL AND expire_at < NOW()").
+		Where("id IN ? AND status = 1", ids).
 		Update("status", 2)
 	if result.Error != nil {
 		s.logger.Error("mark-expired task failed", zap.Error(result.Error))
 		return
 	}
 	if result.RowsAffected > 0 {
-		s.logger.Info("marked expired links",
-			zap.Int64("count", result.RowsAffected),
-		)
+		s.logger.Info("marked expired links", zap.Int64("count", result.RowsAffected))
+	}
+	for i := range expired {
+		link := expired[i]
+		payload := map[string]interface{}{
+			"id":        link.ID,
+			"uid":       link.UID,
+			"title":     link.Title,
+			"long_url":  link.LongURL,
+			"short_url": PublicShortURL(link.UID),
+		}
+		if link.ExpireAt != nil {
+			payload["expire_at"] = link.ExpireAt
+		}
+		s.emitWebhook(link.WorkspaceID, "link.expired", payload)
 	}
 }
 
@@ -635,6 +666,16 @@ func (s *CronService) checkLinkHealth() {
 					zap.String("uid", link.UID),
 					zap.Int("http_status", res.HTTPStatus),
 					zap.String("error", pkg.HealthErrorText(res)))
+				s.emitWebhook(link.WorkspaceID, "link.health_broken", map[string]interface{}{
+					"id":          link.ID,
+					"uid":         link.UID,
+					"title":       link.Title,
+					"long_url":    link.LongURL,
+					"short_url":   PublicShortURL(link.UID),
+					"http_status": res.HTTPStatus,
+					"error":       pkg.HealthErrorText(res),
+					"final_url":   res.FinalURL,
+				})
 			}
 		}()
 	}
@@ -1879,6 +1920,27 @@ func failedMonthFromError(err error) string {
 // concerns, so the alert can reach an outbound channel instead of only the
 // server log.
 type PartitionAlertFunc func(res *PartitionReconcileResult, st *PartitionStatus)
+
+// SetWebhookDispatchHook registers the callback used to emit lifecycle webhook
+// events (link.expired, link.health_broken) from background tasks. nil disables.
+func (s *CronService) SetWebhookDispatchHook(fn func(workspaceID uint64, event string, payload map[string]interface{})) {
+	s.mu.Lock()
+	s.webhookHook = fn
+	s.mu.Unlock()
+}
+
+func (s *CronService) emitWebhook(workspaceID uint64, event string, payload map[string]interface{}) {
+	s.mu.RLock()
+	fn := s.webhookHook
+	s.mu.RUnlock()
+	if fn == nil {
+		return
+	}
+	if workspaceID == 0 {
+		workspaceID = DefaultWorkspaceID
+	}
+	fn(workspaceID, event, payload)
+}
 
 // SetPartitionAlertHook registers the alerting callback (nil disables it).
 // main.go wires this to the webhook dispatcher, which means a failing ALTER

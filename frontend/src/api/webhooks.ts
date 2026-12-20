@@ -66,7 +66,12 @@ export function retryWebhookDelivery(id: number): Promise<WebhookDelivery> {
 
 export const WEBHOOK_EVENTS = [
   { value: 'link.created', label: '短链创建 (link.created)' },
-  { value: 'link.clicked', label: '短链点击 (link.clicked)' }
+  { value: 'link.clicked', label: '短链点击 (link.clicked)' },
+  { value: 'link.updated', label: '短链更新 (link.updated)' },
+  { value: 'link.deleted', label: '短链删除 (link.deleted)' },
+  { value: 'link.expired', label: '短链过期 (link.expired)' },
+  { value: 'link.health_broken', label: '短链目标失效 (link.health_broken)' },
+  { value: 'workspace.member_changed', label: '工作区成员变更 (workspace.member_changed)' }
 ]
 
 /** 轮换签名密钥：返回新的 secret（仅此一次） */

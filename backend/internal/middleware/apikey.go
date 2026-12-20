@@ -35,6 +35,9 @@ const (
 	ScopeShortURLsUpdate ApiKeyScope = "short_urls.update"
 	// ScopeShortURLsDelete allows deleting links created by the key.
 	ScopeShortURLsDelete ApiKeyScope = "short_urls.delete"
+	// ScopeAnalyticsRead allows reading the tenant-scoped read-only analytics
+	// endpoints under /public/api/v1/analytics/*.
+	ScopeAnalyticsRead ApiKeyScope = "analytics.read"
 )
 
 // wildcardScope grants every scope, mirroring the RBAC middleware's "*".
