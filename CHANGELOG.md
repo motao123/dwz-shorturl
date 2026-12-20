@@ -3,6 +3,10 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.17.1 — 2026-12-20
+
+- **修复 v1.17.0 的 OIDC 用户字段列名映射错误（E2E 发现）**：`model.User` 新增的 `OIDCSubject` / `OIDCIssuer` 未写显式列名标签，GORM 默认命名策略把连续大写缩写拆成 `o_id_c_subject` / `o_id_c_issuer`，与迁移 `add_oidc.sql` 创建的 `oidc_subject` / `oidc_issuer` 不一致，导致管理端创建/查询用户时 MySQL 报 `Unknown column 'o_id_c_subject'`（v1.17.0 标签流水线 E2E 失败，v1.17.0 发布产物已废弃，请使用 v1.17.1）。现为两字段补充 `column:oidc_subject` / `column:oidc_issuer` 标签；版本号同步 1.17.1。
+
 ## v1.17.0 — 2026-12-20
 
 **企业单点登录（OIDC/SSO）与实时分析 SSE（事件流双栈推送）**
