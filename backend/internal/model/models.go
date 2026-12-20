@@ -268,13 +268,17 @@ func (UrlCategory) TableName() string { return "url_categories" }
 
 // ClickLog represents a single click event on a short URL.
 type ClickLog struct {
-	ID         uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
-	ShortUrlID uint64    `gorm:"not null" json:"short_url_id"`
-	IP         string    `gorm:"size:45;not null" json:"ip"`
-	UserAgent  string    `gorm:"size:512" json:"user_agent"`
-	Referer    string    `gorm:"size:512" json:"referer"`
-	Country    string    `gorm:"size:2" json:"country"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	ShortUrlID uint64 `gorm:"not null" json:"short_url_id"`
+	IP         string `gorm:"size:45;not null" json:"ip"`
+	UserAgent  string `gorm:"size:512" json:"user_agent"`
+	Referer    string `gorm:"size:512" json:"referer"`
+	Country    string `gorm:"size:2" json:"country"`
+	// IsBot marks automated traffic (crawlers, link previews, monitors, scripted
+	// clients). Rows stay for transparency/audit but every stats query filters
+	// is_bot = 0 and bot clicks never bump short_urls.clicks or visit caps.
+	IsBot     bool      `gorm:"column:is_bot;not null;default:false" json:"is_bot"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 func (ClickLog) TableName() string { return "click_logs" }

@@ -118,13 +118,25 @@ func main() {
 	clickQueue := handler.NewClickQueue(db, zapLogger)
 	zapLogger.Info("click queue initialized", zap.Int("capacity", 2048))
 
-	// GeoIP country resolution (optional): resolve click source country from IP
-	// when an ip2region v1 database is configured.
-	if cfg.GeoIP.DBPath != "" {
-		geo, err := pkg.NewIp2Region(cfg.GeoIP.DBPath)
+	// GeoIP country resolution: resolve click source country from IP using an
+	// ip2region v1 database. Explicit config (geoip.db_path) wins; otherwise the
+	// paths provisioned by the deploy scripts are probed so a stock install gets
+	// country analytics out of the box (the init container downloads the db into
+	// the shared geoip volume, bare-metal installs can drop it under data/).
+	geoPath := strings.TrimSpace(cfg.GeoIP.DBPath)
+	if geoPath == "" {
+		for _, candidate := range []string{"/app/data/ip2region.db", "data/ip2region.db"} {
+			if st, statErr := os.Stat(candidate); statErr == nil && !st.IsDir() {
+				geoPath = candidate
+				break
+			}
+		}
+	}
+	if geoPath != "" {
+		geo, err := pkg.NewIp2Region(geoPath)
 		if err != nil {
 			zapLogger.Warn("geoip database failed to load; country resolution disabled",
-				zap.String("path", cfg.GeoIP.DBPath), zap.Error(err))
+				zap.String("path", geoPath), zap.Error(err))
 		} else {
 			clickQueue.SetGeoCountry(func(ip string) string {
 				region, err := geo.Search(ip)
@@ -133,8 +145,10 @@ func main() {
 				}
 				return pkg.CountryCodeFromRegion(region)
 			})
-			zapLogger.Info("geoip country resolution enabled", zap.String("path", cfg.GeoIP.DBPath))
+			zapLogger.Info("geoip country resolution enabled", zap.String("path", geoPath))
 		}
+	} else {
+		zapLogger.Info("geoip database not found; country resolution disabled (set geoip.db_path or place /app/data/ip2region.db)")
 	}
 
 	// Initialize repositories
@@ -156,6 +170,9 @@ func main() {
 	// and invalidated whenever the admin UI saves a config so a toggle takes effect
 	// at once instead of after the cache TTL.
 	runtimeCfg := service.NewRuntimeConfig(configRepo, zapLogger)
+	// Click pipeline privacy/trust policy: bot filtering + IP storage mode are
+	// runtime-tunable, so the queue resolves them through the same cached config.
+	clickQueue.SetAnalyticsPolicy(runtimeCfg)
 
 	// Mail + cron resolve SMTP on every send through runtimeCfg: settings saved
 	// on the admin "系统配置" page take effect on the next send (or test send)
@@ -258,6 +275,9 @@ func main() {
 	authSvc.WithLoginLimiter(rateLimiter)
 
 	// Initialize handlers
+	redirectHandler := handler.NewRedirectHandler(shortUrlSvc, rdb, db, zapLogger, clickQueue)
+	redirectHandler.SetAnalyticsPolicy(runtimeCfg)
+
 	handlers := &router.Handlers{
 		Auth: handler.NewAuthHandler(authSvc, revocation).
 			WithSessions(adminSessions).
@@ -279,7 +299,7 @@ func main() {
 		Config:    handler.NewConfigHandler(configSvc, auditSvc).WithMail(emailSvc).WithLimiter(rateLimiter).WithTotpChecker(userSvc.TotpStatus),
 		Audit:     handler.NewAuditHandler(auditSvc),
 		ApiKey:    handler.NewApiKeyHandler(apiKeySvc, auditSvc),
-		Redirect:  handler.NewRedirectHandler(shortUrlSvc, rdb, db, zapLogger, clickQueue),
+		Redirect:  redirectHandler,
 		Domain:    handler.NewDomainHandler(domainSvc, auditSvc),
 		Member:    handler.NewMemberHandler(memberSvc, auditSvc),
 		Violation: handler.NewViolationHandler(violationSvc, auditSvc).WithLimiter(rateLimiter),

@@ -548,7 +548,7 @@ func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview,
 	var dayRows []dayRow
 	if err := s.db.Model(&model.ClickLog{}).
 		Select("DATE_FORMAT(created_at, '%Y-%m-%d') as date, COUNT(*) as clicks").
-		Where("short_url_id IN ? AND created_at >= ?", ids, since).
+		Where("short_url_id IN ? AND created_at >= ? AND is_bot = 0", ids, since).
 		Group("date").Order("date ASC").
 		Scan(&dayRows).Error; err != nil {
 		return nil, err
@@ -572,7 +572,7 @@ func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview,
 	var topRows []topRow
 	if err := s.db.Model(&model.ClickLog{}).
 		Select("short_url_id, COUNT(*) as clicks").
-		Where("short_url_id IN ? AND created_at >= ?", ids, since).
+		Where("short_url_id IN ? AND created_at >= ? AND is_bot = 0", ids, since).
 		Group("short_url_id").Order("clicks DESC").Limit(10).
 		Scan(&topRows).Error; err != nil {
 		return nil, err
@@ -603,7 +603,7 @@ func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview,
 	var rows []clickRow
 	if err := s.db.Model(&model.ClickLog{}).
 		Select("referer, country, user_agent").
-		Where("short_url_id IN ? AND created_at >= ?", ids, since).
+		Where("short_url_id IN ? AND created_at >= ? AND is_bot = 0", ids, since).
 		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -1164,14 +1164,14 @@ func (s *memberApiService) GetLinkStats(memberID uint64, uid string) (*MemberLin
 		return stat, nil
 	}
 
-	if err := s.db.Model(&model.ClickLog{}).Where("short_url_id = ?", record.ID).Count(&stat.Total).Error; err != nil {
+	if err := s.db.Model(&model.ClickLog{}).Where("short_url_id = ? AND is_bot = 0", record.ID).Count(&stat.Total).Error; err != nil {
 		return nil, err
 	}
 
 	// Referrer type breakdown (search / social / direct / other).
 	var refs []string
 	if err := s.db.Model(&model.ClickLog{}).
-		Where("short_url_id = ?", record.ID).
+		Where("short_url_id = ? AND is_bot = 0", record.ID).
 		Pluck("referer", &refs).Error; err != nil {
 		return nil, err
 	}
@@ -1193,14 +1193,14 @@ func (s *memberApiService) GetLinkStats(memberID uint64, uid string) (*MemberLin
 	var trendRows []trendRow
 	if err := s.db.Model(&model.ClickLog{}).
 		Select("DATE_FORMAT(created_at, '%Y-%m-%d') as date, COUNT(*) as clicks").
-		Where("short_url_id = ? AND created_at >= ?", record.ID, since).
+		Where("short_url_id = ? AND created_at >= ? AND is_bot = 0", record.ID, since).
 		Group("date").
 		Order("date ASC").
 		Scan(&trendRows).Error; err != nil {
 		return nil, err
 	}
 	for _, r := range trendRows {
-		stat.Trend = append(stat.Trend, MemberTrendPoint{Date: r.Date, Clicks: r.Clicks})
+		stat.Trend = append(stat.Trend, MemberTrendPoint(r))
 	}
 
 	// Top referrers.
@@ -1211,7 +1211,7 @@ func (s *memberApiService) GetLinkStats(memberID uint64, uid string) (*MemberLin
 	var refRows []refRow
 	if err := s.db.Model(&model.ClickLog{}).
 		Select("referer, COUNT(*) as count").
-		Where("short_url_id = ?", record.ID).
+		Where("short_url_id = ? AND is_bot = 0", record.ID).
 		Group("referer").
 		Order("count DESC").
 		Limit(10).
@@ -1219,13 +1219,13 @@ func (s *memberApiService) GetLinkStats(memberID uint64, uid string) (*MemberLin
 		return nil, err
 	}
 	for _, r := range refRows {
-		stat.Referrers = append(stat.Referrers, MemberReferrer{Referrer: r.Referrer, Count: r.Count})
+		stat.Referrers = append(stat.Referrers, MemberReferrer(r))
 	}
 
 	// Device breakdown from user_agent (TEXT column, Pluck into []string).
 	var uas []string
 	if err := s.db.Model(&model.ClickLog{}).
-		Where("short_url_id = ?", record.ID).
+		Where("short_url_id = ? AND is_bot = 0", record.ID).
 		Pluck("user_agent", &uas).Error; err != nil {
 		return nil, err
 	}
@@ -1252,7 +1252,7 @@ func (s *memberApiService) GetLinkStats(memberID uint64, uid string) (*MemberLin
 	var countryRows []countryRow
 	if err := s.db.Model(&model.ClickLog{}).
 		Select("country, COUNT(*) as count").
-		Where("short_url_id = ? AND country <> ''", record.ID).
+		Where("short_url_id = ? AND country <> '' AND is_bot = 0", record.ID).
 		Group("country").
 		Order("count DESC").
 		Limit(12).

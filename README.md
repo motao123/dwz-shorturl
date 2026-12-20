@@ -81,7 +81,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.12.2`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.13.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -97,10 +97,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.12.2
+  --url=https://s.example.com --tag=v1.13.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.12.2`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.13.0`。
 
 **等价手动步骤：**
 
@@ -208,6 +208,7 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 - **团队工作区（多租户隔离）**：短链、域名、API 密钥、Webhook（订阅/投递/队列）、审计日志与统计按工作区隔离。顶栏工作区切换器选择当前工作区，切换后请求自动携带 `X-Workspace-Id`；「用户与权限 → 工作区」可新建/编辑/停用工作区，并按用户名或邮箱添加成员、调整所有者/管理员/成员角色或移除成员。存量数据归属默认工作区（不可删除）；新建管理员自动加入创建者当前工作区；普通管理员只能访问自己所属工作区，越权请求返回 403。管理员/角色、系统配置、系统监控、公开注册用户与违规审核仍为系统级全局模块。
 - **Webhook 持久化投递队列**：「Webhook 推送 → 投递队列」展示每条事件任务的待投递/投递中/已送达/重试耗尽状态，失败任务可手动重试；事件先落库再由后台 worker 投递（默认 4 并发、4 次尝试、30 秒/2 分钟/10 分钟退避），重启或多实例部署不丢事件。监控页同步展示队列卡片与告警指标。
 - **多语言界面**：登录页与顶栏可切换 简体中文 / English（浏览器本地记忆）；当前覆盖登录页、导航壳层、账号安全弹窗、仪表盘、工作区管理与 Element Plus 组件语言包，其余业务页面回退简体中文，可在 `frontend/src/i18n/index.ts` 增量扩展。
+- **统计可信与访客隐私**：「系统配置 → 数据与日志」可调整「过滤机器人访问」与「访客 IP 存储方式」。过滤开启（默认）时，搜索引擎爬虫、链接预览、监控探针与无头浏览器访问照常 302 跳转并保留明细，但不计入点击统计、短链点击计数、访问次数上限，也不会触发 `link.clicked` Webhook；IP 存储默认「截断网段」（IPv4 保留 /24、IPv6 保留 /48），可选完整保存、哈希伪匿名或不保存。Docker 一键部署首次启动会自动下载 ip2region 国家数据库到共享卷（`GEOIP_DB_URL` 可改为内网镜像，离线环境可提前放置），全新安装开箱即有国家/地区统计；也可用 `geoip.db_path` 指定已有数据库。
 - **开放 API 与 SDK**：公开 API 规范路径为 `/public/api/v1/*`（`X-DWZ-API-Version: v1`），旧 `/public/api/*` 兼容但带弃用响应头；在线文档见 `api.html`，机读契约 `openapi.json`，零依赖 JS SDK 位于 `sdk/dwz-shorturl.mjs`（类型声明 `sdk/dwz-shorturl.d.ts`，可用 `node --test tests/sdk/sdk_test.mjs` 验证）。升级后请为新集成使用 `/v1` 前缀。
 
 ## 🧩 相关页面

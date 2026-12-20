@@ -50,12 +50,23 @@ jobs:
           fi
           go vet ./...
           go build ./...
-          go test ./...
+          # 并发竞态检测 + 覆盖率棘轮（v1.13）：click/webhook 队列、缓存与单飞等并发
+          # 逻辑必须过 -race；总覆盖率不得低于 ops/go-coverage-baseline.txt。
+          go test -race ./... -coverprofile=coverage.out
+          go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+          bash ../ops/check_go_coverage.sh coverage.out
           # openapi.json 与生成器输出必须一致（路由/PHP入口/版本任一改动都要重新生成）。
           go run ./cmd/openapi > /tmp/openapi.generated.json
           diff -u ../openapi.json /tmp/openapi.generated.json
           # 依赖漏洞门禁：Go 标准库或依赖命中已知 CVE 即阻断。
           go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: 上传 Go 覆盖率报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-coverage
+          path: backend/coverage.out
+          if-no-files-found: ignore
 
   # ---------- PHP：全量语法检查（8.2，对齐运行时）----------
   php-syntax:
@@ -105,6 +116,7 @@ jobs:
           node ../ops/check_api_docs.mjs
           node ../ops/check_api_artifacts.mjs
           npm ci --no-audit --no-fund
+          npm run lint
           npm test
           npm run build
           node ../ops/check_bundle_size.mjs

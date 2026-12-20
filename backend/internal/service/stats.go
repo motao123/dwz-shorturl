@@ -71,7 +71,7 @@ func (s *statsService) WithWorkspace(workspaceID uint64) StatsService {
 // workspaceClickLogs returns the click_logs base query restricted to the
 // workspace's links when the service is scoped.
 func (s *statsService) workspaceClickLogs() *gorm.DB {
-	q := s.db.Model(&model.ClickLog{})
+	q := s.db.Model(&model.ClickLog{}).Where("is_bot = 0")
 	if s.workspaceID > 0 {
 		q = q.Where("short_url_id IN (?)", s.db.Model(&model.ShortUrl{}).Select("id").Where("workspace_id = ?", s.workspaceID))
 	}
@@ -106,7 +106,7 @@ func (s *statsService) Overview() (*OverviewResult, error) {
 	// Count today's clicks from click_logs
 	var todayClicks int64
 	today := time.Now().Format("2006-01-02")
-	err = s.db.Model(&model.ClickLog{}).
+	err = s.db.Model(&model.ClickLog{}).Where("is_bot = 0").
 		Where("DATE(created_at) = ?", today).
 		Count(&todayClicks).Error
 	if err != nil {
@@ -286,7 +286,7 @@ func (s *statsService) scopedTopN(n int, dateFrom, dateTo *time.Time) ([]model.S
 	var urls []model.ShortUrl
 	ws := s.workspaceID
 	if dateFrom != nil || dateTo != nil {
-		logQuery := s.db.Model(&model.ClickLog{}).Select("short_url_id, COUNT(*) AS clicks")
+		logQuery := s.db.Model(&model.ClickLog{}).Where("is_bot = 0").Select("short_url_id, COUNT(*) AS clicks")
 		if dateFrom != nil {
 			logQuery = logQuery.Where("created_at >= ?", *dateFrom)
 		}
@@ -351,7 +351,7 @@ func (s *statsService) LinkStats(shortURLID uint64) (*LinkStatsResult, error) {
 	}
 	res := &LinkStatsResult{UID: record.UID}
 
-	if err := s.db.Model(&model.ClickLog{}).Where("short_url_id = ?", record.ID).Count(&res.Total).Error; err != nil {
+	if err := s.db.Model(&model.ClickLog{}).Where("short_url_id = ? AND is_bot = 0", record.ID).Count(&res.Total).Error; err != nil {
 		return nil, err
 	}
 
@@ -363,7 +363,7 @@ func (s *statsService) LinkStats(shortURLID uint64) (*LinkStatsResult, error) {
 	var trendRows []row
 	if err := s.db.Model(&model.ClickLog{}).
 		Select("DATE(created_at) as date, COUNT(*) as clicks").
-		Where("short_url_id = ? AND created_at >= ?", record.ID, since).
+		Where("short_url_id = ? AND created_at >= ? AND is_bot = 0", record.ID, since).
 		Group("date").
 		Order("date ASC").
 		Scan(&trendRows).Error; err != nil {
@@ -376,7 +376,7 @@ func (s *statsService) LinkStats(shortURLID uint64) (*LinkStatsResult, error) {
 	var refRows []row
 	if err := s.db.Model(&model.ClickLog{}).
 		Select("referer as date, COUNT(*) as clicks").
-		Where("short_url_id = ?", record.ID).
+		Where("short_url_id = ? AND is_bot = 0", record.ID).
 		Group("referer").
 		Order("clicks DESC").
 		Limit(10).
@@ -391,7 +391,7 @@ func (s *statsService) LinkStats(shortURLID uint64) (*LinkStatsResult, error) {
 	// referer column, classified in memory.
 	var refs []string
 	if err := s.db.Model(&model.ClickLog{}).
-		Where("short_url_id = ?", record.ID).
+		Where("short_url_id = ? AND is_bot = 0", record.ID).
 		Pluck("referer", &refs).Error; err != nil {
 		return nil, err
 	}
@@ -407,7 +407,7 @@ func (s *statsService) LinkStats(shortURLID uint64) (*LinkStatsResult, error) {
 	// Device breakdown from user_agent (TEXT column, Pluck into []string).
 	var uas []string
 	if err := s.db.Model(&model.ClickLog{}).
-		Where("short_url_id = ?", record.ID).
+		Where("short_url_id = ? AND is_bot = 0", record.ID).
 		Pluck("user_agent", &uas).Error; err != nil {
 		return nil, err
 	}
@@ -434,7 +434,7 @@ func (s *statsService) LinkStats(shortURLID uint64) (*LinkStatsResult, error) {
 	var countryRows []countryRow
 	if err := s.db.Model(&model.ClickLog{}).
 		Select("country, COUNT(*) as clicks").
-		Where("short_url_id = ? AND country <> ''", record.ID).
+		Where("short_url_id = ? AND country <> '' AND is_bot = 0", record.ID).
 		Group("country").
 		Order("clicks DESC").
 		Limit(12).

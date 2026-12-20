@@ -938,15 +938,6 @@ func nullableInt(v *int64) driver.Value {
 	return *v
 }
 
-func timeNowForTest() time.Time { return time.Now() }
-
-func deref(s *string) string {
-	if s == nil {
-		return "<nil>"
-	}
-	return *s
-}
-
 // ---------------------------------------------------------------------------
 // Partition name whitelist
 //

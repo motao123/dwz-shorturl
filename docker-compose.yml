@@ -95,6 +95,8 @@ services:
       APP_SECRET_KEY: ${APP_SECRET_KEY:-}
       RESET_ADMIN_PASSWORD: ${RESET_ADMIN_PASSWORD:-0}
       BACKUP_DIR: /backups
+      # GeoIP 国家数据库（可选覆盖；留空由 init 首次启动自动下载 ip2region v1 到共享卷）
+      GEOIP_DB_URL: ${GEOIP_DB_URL:-}
       # 邮件（可选）：不配置时忘记密码/邮箱验证不可用，init 会打印提醒
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-465}
@@ -108,6 +110,7 @@ services:
       # backend 复用前者，frontend 软链后者，保证「初始化生成的配置」与
       # 「运行时读到的配置」永远是同一份，不会出现两边不一致。
       - app_config:/app/configs
+      - geoip_data:/app/data
     restart: "no"
     networks: [dwz-net]
 
@@ -126,6 +129,7 @@ services:
     volumes:
       - app_config:/app/configs:ro
       - backup_data:/backups:ro
+      - geoip_data:/app/data:ro
     restart: unless-stopped
     networks: [dwz-net]
     # 后端不直接暴露端口：所有流量经 frontend 的 nginx 转发，
@@ -231,6 +235,7 @@ volumes:
   redis_data:
   app_config:
   backup_data:
+  geoip_data:
 
 networks:
   dwz-net:

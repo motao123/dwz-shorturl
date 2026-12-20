@@ -238,8 +238,7 @@ func main() {
 
 	// 9b. Member group / batch operations / guest claim
 	if created.Data.ID > 0 {
-		status, _, body = doJSON("PUT", fmt.Sprintf("/member/api/links/%d", created.Data.ID), memberToken, map[string]any{})
-		_ = body
+		_, _, _ = doJSON("PUT", fmt.Sprintf("/member/api/links/%d", created.Data.ID), memberToken, map[string]any{})
 		status, _, body = doJSON("POST", "/member/api/links/batch-action", memberToken, map[string]any{
 			"ids": []uint64{created.Data.ID}, "action": "group", "group_name": "活动",
 		})
@@ -374,8 +373,7 @@ func main() {
 		check("P2 API Key IP 白名单: 更新白名单", status == 200 && strings.Contains(string(body), "10.0.0.0/8"), fmt.Sprintf("status=%d body=%.200s", status, body))
 		status, _, _ = doJSONWithHeader("GET", "/public/api/short-urls", "X-API-Key", oldKey, nil)
 		check("P2 API Key IP 白名单: 不在白名单拒绝 403", status == 403, fmt.Sprintf("status=%d", status))
-		status, _, body = doJSON("PUT", fmt.Sprintf("/admin/api/api-keys/%d/ips", keyCreated.Data.ID), adminToken, map[string]any{"allowed_ips": "127.0.0.1,172.16.0.0/12"})
-		_ = body
+		_, _, _ = doJSON("PUT", fmt.Sprintf("/admin/api/api-keys/%d/ips", keyCreated.Data.ID), adminToken, map[string]any{"allowed_ips": "127.0.0.1,172.16.0.0/12"})
 		status, _, body = doJSON("POST", fmt.Sprintf("/admin/api/api-keys/%d/rotate", keyCreated.Data.ID), adminToken, nil)
 		var keyRotated struct {
 			Data struct {

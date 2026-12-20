@@ -279,5 +279,31 @@ foreach ((glob($rlDir . '/*.rl') ?: array()) as $rlF) { @unlink((string)$rlF); }
 @rmdir($rlDir);
 $rate_limit_dir = '';
 
+// ---- 统计可信与隐私基线（v1.13）：机器人识别 / IP 存储策略 ----
+check('analytics: 无配置时默认开启过滤机器人', analytics_filter_bots_enabled() === true);
+check('analytics: 无配置时默认 IP 存储策略为 truncate', analytics_ip_storage_mode() === 'truncate');
+check('analytics: Chrome 桌面 UA 不判定为机器人', analytics_is_bot_user_agent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36') === false);
+check('analytics: iPhone Safari UA 不判定为机器人', analytics_is_bot_user_agent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1') === false);
+check('analytics: 空 UA 判定为机器人', analytics_is_bot_user_agent('') === true);
+foreach (array(
+    'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    'facebookexternalhit/1.1',
+    'curl/8.5.0',
+    'python-requests/2.32.3',
+    'Mozilla/5.0 HeadlessChrome/131.0',
+    'Slackbot-LinkExpanding 1.0',
+    'Go-http-client/1.1',
+) as $botUa) {
+    check('analytics: 机器人 UA 命中 — ' . substr($botUa, 0, 24), analytics_is_bot_user_agent($botUa) === true);
+}
+check('analytics: full 模式保留完整 IP', analytics_mask_ip('203.0.113.45', 'full') === '203.0.113.45');
+check('analytics: truncate 模式 IPv4 保留 /24', analytics_mask_ip('203.0.113.45', 'truncate') === '203.0.113.0');
+check('analytics: truncate 模式 IPv6 保留 /48', analytics_mask_ip('2001:db8:abcd:1234::1', 'truncate') === '2001:db8:abcd::');
+check('analytics: none 模式不保存 IP', analytics_mask_ip('203.0.113.45', 'none') === '');
+check('analytics: 非法 IP 在 truncate 模式丢弃', analytics_mask_ip('not-an-ip', 'truncate') === '');
+$h1 = analytics_mask_ip('203.0.113.45', 'hash');
+$h2 = analytics_mask_ip('203.0.113.45', 'hash');
+check('analytics: hash 模式输出稳定伪匿名且不泄露 IP', strlen($h1) === 34 && strpos($h1, 'h:') === 0 && $h1 === $h2 && strpos($h1, '203') === false, $h1);
+
 echo "\nSUMMARY passed=$passed failed=$failed\n";
 exit($failed > 0 ? 1 : 0);

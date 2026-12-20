@@ -183,12 +183,6 @@ func tokenizePath(p string) []string {
 	return strings.Split(p, "/")
 }
 
-func parseRouterFile(path string) (*token.FileSet, *ast.File, error) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
-	return fset, f, err
-}
-
 // parseRouterSource parses a router source snippet. Test snippets are bare
 // route statements without a package or function body, so they are wrapped in
 // one; the same AST walk then sees the same call expressions.

@@ -76,15 +76,14 @@ func (s *memberRepoStub) Delete(uint64) error {
 // purgeRepoStub records the cascade calls, in order, so the test can assert both
 // that each step ran and that they ran in the intended sequence.
 type purgeRepoStub struct {
-	order        []string
-	links        []repository.MemberLinkRef
-	linksErr     error
-	purgePubErr  error
-	purgeAdmErr  error
-	anonErr      error
-	gotUIDs      []string
-	gotIDs       []uint64
-	gotPublicArg int
+	order       []string
+	links       []repository.MemberLinkRef
+	linksErr    error
+	purgePubErr error
+	purgeAdmErr error
+	anonErr     error
+	gotUIDs     []string
+	gotIDs      []uint64
 }
 
 func (s *purgeRepoStub) MemberLinks(uint64) ([]repository.MemberLinkRef, error) {

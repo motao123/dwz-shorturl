@@ -92,7 +92,10 @@ if (!$validation[0]) redirect_error(410, '短链目标无效');
 
 // 访问次数上限：与 Go 侧 consumeVisit 使用同一条件 UPDATE，原子扣减；
 // 未达上限的链接完全不写库（普通短链零额外开销）。
-if ($limitMaxVisits !== null) {
+// 机器人访问不消耗额度（Go 侧同样跳过 consumeVisit），避免链接预览/监控探针
+// 把一次性短链打满；明细仍以 is_bot=1 记录但不计数、不触发 link.clicked。
+$isBotClick = analytics_click_is_bot();
+if ($limitMaxVisits !== null && !$isBotClick) {
     $capStmt = $adminDb->prepare('UPDATE short_urls SET visit_count = visit_count + 1 WHERE uid=? AND deleted_at IS NULL AND max_visits IS NOT NULL AND visit_count < max_visits');
     $capOk = false;
     if ($capStmt) {
@@ -128,8 +131,10 @@ if (function_exists('fastcgi_finish_request')) {
 // short_urls.clicks 单向回填，不再由跳转路径直接自增。
 record_click_analytics($uid);
 
-// Fire link.clicked webhook (best-effort).
-dispatch_webhook_event('link.clicked', array('uid' => $uid, 'short_url' => public_short_url($uid)));
+// Fire link.clicked webhook (best-effort) — bots excluded like Go ClickQueue.
+if (!$isBotClick) {
+    dispatch_webhook_event('link.clicked', array('uid' => $uid, 'short_url' => public_short_url($uid)));
+}
 
 $DB->close();
 exit();

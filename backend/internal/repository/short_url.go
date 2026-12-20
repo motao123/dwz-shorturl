@@ -409,7 +409,7 @@ func (r *shortUrlRepo) FindTopN(n int, dateFrom, dateTo *time.Time) ([]model.Sho
 	// directly. When a window is supplied, rank by the click_logs rows inside
 	// that window instead so the Top N reflects the selected range.
 	if dateFrom != nil || dateTo != nil {
-		logQuery := r.db.Model(&model.ClickLog{}).Select("short_url_id, COUNT(*) AS clicks")
+		logQuery := r.db.Model(&model.ClickLog{}).Where("is_bot = 0").Select("short_url_id, COUNT(*) AS clicks")
 		if dateFrom != nil {
 			logQuery = logQuery.Where("created_at >= ?", *dateFrom)
 		}

@@ -208,7 +208,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 32 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 33 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -240,12 +240,13 @@ $MYSQL -e "
   DROP TABLE IF EXISTS webhook_jobs;
   DROP TABLE IF EXISTS workspace_members;
   DROP TABLE IF EXISTS workspaces;
+  ALTER TABLE click_logs DROP COLUMN is_bot;
   ALTER TABLE short_urls DROP COLUMN workspace_id;
   ALTER TABLE domains DROP COLUMN workspace_id;
   ALTER TABLE api_keys DROP COLUMN workspace_id;
   ALTER TABLE webhooks DROP COLUMN workspace_id;
   ALTER TABLE audit_logs DROP COLUMN workspace_id;
-  DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title','security.admin_require_2fa','security.admin_step_up') OR config_key LIKE 'smtp.%';
+  DELETE FROM system_configs WHERE config_key IN ('site.name','seo.title','security.admin_require_2fa','security.admin_step_up','analytics.filter_bots','analytics.ip_storage_mode') OR config_key LIKE 'smtp.%';
   DELETE FROM schema_migrations WHERE version IN (
     'fix_webhook_secret_column.sql',
     'add_guest_claim_token.sql',
@@ -260,7 +261,8 @@ $MYSQL -e "
     'add_link_health.sql',
     'add_admin_sessions.sql',
     'add_workspaces.sql',
-    'add_webhook_jobs.sql'
+    'add_webhook_jobs.sql',
+    'add_analytics_trust.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {
@@ -281,6 +283,9 @@ assert_col audit_logs workspace_id
 assert_col webhook_jobs locked_until
 ws_tbls=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('workspaces','workspace_members','webhook_jobs')")
 [ "$ws_tbls" = "3" ] || { echo "修复迁移后工作区/队列数据表未恢复（$ws_tbls/3）"; fail=1; }
+assert_col click_logs is_bot
+trust_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key IN ('analytics.filter_bots','analytics.ip_storage_mode')")
+[ "$trust_cfg" = "2" ] || { echo "修复迁移后统计可信/隐私配置未恢复（$trust_cfg/2）"; fail=1; }
 ws_default=$($MYSQL -e "SELECT COUNT(*) FROM workspaces WHERE id=1 AND status=1")
 [ "$ws_default" = "1" ] || { echo "修复迁移后默认工作区未恢复"; fail=1; }
 ws_missing=$($MYSQL -e "SELECT COUNT(*) FROM users u LEFT JOIN workspace_members wm ON wm.user_id=u.id AND wm.workspace_id=1 WHERE u.deleted_at IS NULL AND wm.id IS NULL")

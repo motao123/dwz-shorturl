@@ -412,16 +412,3 @@ func NewPermissionFunc(svc AuthService) func(uint64) ([]string, error) {
 	}
 	return func(uint64) ([]string, error) { return nil, nil }
 }
-
-// GetRolesForUser is a helper to get role names for a user.
-func (s *authService) getRoleNames(user *model.User) ([]string, error) {
-	roles, err := s.userRepo.GetRoles(user.ID)
-	if err != nil {
-		return nil, err
-	}
-	names := make([]string, 0, len(roles))
-	for _, r := range roles {
-		names = append(names, r.Name)
-	}
-	return names, nil
-}
