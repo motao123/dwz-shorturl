@@ -341,12 +341,23 @@ func parseSCIMPaging(c *gin.Context) (startIndex, count int) {
 	return startIndex, count
 }
 
+// userRoleRow models the user_roles join table so GORM knows its schema for
+// ON CONFLICT / ON DUPLICATE KEY generation. Passing a raw map with Table()
+// leaves Statement.Schema nil and makes the MySQL driver emit an empty
+// "ON DUPLICATE KEY UPDATE " clause (found by full-stack E2E).
+type userRoleRow struct {
+	UserID uint64 `gorm:"column:user_id;primaryKey"`
+	RoleID uint64 `gorm:"column:role_id;primaryKey"`
+}
+
+func (userRoleRow) TableName() string { return "user_roles" }
+
 // addUserRole inserts a user_roles row idempotently using a portable upsert
 // (MySQL ON DUPLICATE KEY / SQLite ON CONFLICT) so it also runs under the
 // pure-Go SQLite unit-test database.
 func addUserRole(tx *gorm.DB, userID, roleID uint64) error {
-	return tx.Table("user_roles").Clauses(clause.OnConflict{DoNothing: true}).
-		Create(map[string]interface{}{"user_id": userID, "role_id": roleID}).Error
+	return tx.Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&userRoleRow{UserID: userID, RoleID: roleID}).Error
 }
 
 func scimBoolValue(raw string) (bool, bool) {
