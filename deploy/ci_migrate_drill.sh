@@ -300,6 +300,7 @@ $MYSQL -e "
     'add_link_rules.sql',
     'add_oidc.sql',
     'add_growth_features.sql',
+    'add_v120_features.sql',
     'add_v121_enterprise_growth.sql'
   );"
 
@@ -332,6 +333,11 @@ oidc_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key LIKE 
 [ "$oidc_cfg" = "9" ] || { echo "修复迁移后 OIDC 配置项未恢复（$oidc_cfg/9）"; fail=1; }
 growth_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='short_urls' AND COLUMN_NAME IN ('forward_query','og_title','og_description','og_image')")
 [ "$growth_cols" = "4" ] || { echo "修复迁移后短链透传/OG 字段未恢复（$growth_cols/4）"; fail=1; }
+# v1.21 的 conv_track 位于 v1.20 is_demo 之后：修复演练必须同时恢复 v1.20 对象，
+# 否则 add_v121 的 AFTER is_demo 会失败（CNB 迁移演练实际捕获）。
+v120_tables=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('report_schedules','utm_presets','og_images')")
+[ "$v120_tables" = "3" ] || { echo "修复迁移后 v1.20 新表未恢复（$v120_tables/3）"; fail=1; }
+assert_col short_urls is_demo
 v121_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='users' AND COLUMN_NAME IN ('saml_subject','saml_issuer','scim_external_id','scim_user_name')) OR (TABLE_NAME='roles' AND COLUMN_NAME='scim_external_id') OR (TABLE_NAME='short_urls' AND COLUMN_NAME='conv_track') OR (TABLE_NAME='click_logs' AND COLUMN_NAME='click_id'))")
 [ "$v121_cols" = "7" ] || { echo "修复迁移后 v1.21 字段未恢复（$v121_cols/7）"; fail=1; }
 v121_tables=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('saml_sp_keys','conversions','bio_pages','bio_links')")
