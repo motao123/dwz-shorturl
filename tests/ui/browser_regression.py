@@ -143,7 +143,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.20.1',
+    'update_tag': 'v1.21.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -160,7 +160,7 @@ state = {
     'mail_test_called': False,
     'run_task': '',
     'short_urls_queries': [],
-    # v1.20.1 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
+    # v1.21.0 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
     'totp_enabled': False,
     'require_step_up': False,
     'step_up_428': 0,
@@ -210,7 +210,7 @@ ANOMALIES = [
     {'key': 'off_hours', 'label': '非工作时间敏感操作', 'description': '凌晨敏感操作', 'count': 1, 'window': '近 7 天 00:00–06:00', 'severity': 'bad'},
     {'key': 'bulk_import', 'label': '批量导入', 'description': '批量导入', 'count': 0, 'window': '近 24 小时', 'severity': 'ok'},
 ]
-# v1.20.1：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
+# v1.21.0：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
 ADMIN_SESSIONS = [
     {'id': 1, 'ip': '127.0.0.1', 'user_agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', 'device': 'Chrome',
      'created_at': '2026-12-19T09:00:00Z', 'last_active_at': '2026-12-19T10:00:00Z', 'expires_at': '2026-12-26T09:00:00Z', 'current': True},
@@ -223,7 +223,7 @@ USER_SESSIONS = [
     {'id': 11, 'ip': '198.51.100.7', 'user_agent': 'Mozilla/5.0 (Macintosh) Chrome/120', 'device': 'Chrome',
      'created_at': '2026-12-19T08:00:00Z', 'last_active_at': '2026-12-19T09:30:00Z', 'expires_at': '2026-12-26T08:00:00Z', 'current': False},
 ]
-# v1.20.1：团队工作区、Webhook 持久化投递队列
+# v1.21.0：团队工作区、Webhook 持久化投递队列
 WORKSPACES = [
     {'id': 1, 'name': '默认工作区', 'description': '系统默认工作区', 'owner_id': 1, 'status': 1,
      'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-01T10:00:00Z', 'my_role': 'owner', 'member_count': 2},
@@ -428,13 +428,15 @@ def admin_route(route):
         return json_resp(route, ADMIN_ME)
     if path.endswith('/admin/api/auth/oidc/status'):
         return json_resp(route, {'enabled': True, 'display_name': '企业单点登录', 'login_url': '/admin/api/auth/oidc/login'})
+    if path.endswith('/admin/api/auth/saml/status'):
+        return json_resp(route, {'enabled': False, 'display_name': '', 'login_url': '/admin/api/auth/saml/login'})
     if path.endswith('/admin/api/stats/stream'):
         state['stream_calls'] = state.get('stream_calls', 0) + 1
         body = 'event: ready\ndata: {"workspace_id":1,"channel":"dwz:clicks"}\n\n'
         if state['stream_calls'] <= 6:
             body += 'event: click\ndata: {"uid":"live888","short_url":"http://127.0.0.1:8788/live888","at":1766200000}\n\n'
         return route.fulfill(status=200, content_type='text/event-stream; charset=utf-8', body=body)
-    # v1.20.1：工作区管理
+    # v1.21.0：工作区管理
     if path.endswith('/admin/api/workspaces') and method == 'GET':
         return json_resp(route, state['workspaces'])
     if path.endswith('/admin/api/workspaces') and method == 'POST':
@@ -516,7 +518,7 @@ def admin_route(route):
                 state['retried_job'] = jid
                 return json_resp(route, j)
         return json_resp(route, None)
-    # v1.20.1：登录设备 / 自助两步验证 / 高风险操作二次验证
+    # v1.21.0：登录设备 / 自助两步验证 / 高风险操作二次验证
     if path.endswith('/admin/api/auth/sessions') and method == 'GET':
         return json_resp(route, {'sessions': state['admin_sessions']})
     if path.endswith('/admin/api/auth/sessions/revoke-others') and method == 'POST':
@@ -675,6 +677,51 @@ def admin_route(route):
         payload = dict(MONITOR_STATUS)
         payload['backup'] = BACKUP_CARD
         return json_resp(route, payload)
+    # v1.21：Link-in-bio 个人主页
+    if path.endswith('/admin/api/bio-pages') and method == 'GET':
+        return json_resp(route, state.setdefault('bio_pages', []))
+    if path.endswith('/admin/api/bio-pages') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        links = []
+        for i, l in enumerate(payload.get('links') or []):
+            links.append({'id': 300 + i, 'bio_page_id': 1, 'title': l.get('title', ''), 'url': l.get('url', ''),
+                          'description': l.get('description', ''), 'sort_order': i, 'clicks': 0})
+        bio = {'id': 1, 'workspace_id': 1, 'slug': payload.get('slug', ''), 'title': payload.get('title', ''),
+               'bio': payload.get('bio', ''), 'avatar_url': payload.get('avatar_url', ''), 'theme': payload.get('theme', 'light'),
+               'published': payload.get('published', True), 'views': 0, 'link_count': len(links), 'click_total': 0,
+               'links': links, 'created_at': '2026-12-20T10:00:00Z', 'updated_at': '2026-12-20T10:00:00Z'}
+        state.setdefault('bio_pages', []).insert(0, bio)
+        state['bio_payload'] = payload
+        return json_resp(route, bio)
+    m_bio = re.match(r'/admin/api/bio-pages/(\d+)$', path)
+    if m_bio and method == 'GET':
+        rows = state.setdefault('bio_pages', [])
+        return json_resp(route, rows[0] if rows else None)
+    if m_bio and method == 'PUT':
+        payload = json.loads(route.request.post_data or '{}')
+        rows = state.setdefault('bio_pages', [])
+        if rows:
+            rows[0].update({'slug': payload.get('slug', rows[0]['slug']), 'title': payload.get('title', rows[0]['title']),
+                            'bio': payload.get('bio', ''), 'theme': payload.get('theme', 'light')})
+            return json_resp(route, rows[0])
+        return json_resp(route, None)
+    if m_bio and method == 'DELETE':
+        state['bio_pages'] = []
+        return json_resp(route, {'deleted': True})
+    # v1.21：转化追踪
+    if path.endswith('/admin/api/conversions/summary'):
+        return json_resp(route, {
+            'total_events': 3, 'total_value': 109.5,
+            'by_event': [{'event_name': 'signup', 'count': 1, 'total_value': 99.5},
+                         {'event_name': 'purchase', 'count': 2, 'total_value': 10}],
+            'by_link': [{'uid': 'conv887', 'count': 3, 'total_value': 109.5}],
+        })
+    if path.endswith('/admin/api/conversions') and method == 'GET':
+        return json_resp(route, {'list': [{
+            'id': 1, 'workspace_id': 1, 'short_url_id': 1, 'uid': 'conv887', 'click_id': 'abcdef0123456789abcdef01',
+            'event_name': 'signup', 'value': 99.5, 'currency': 'CNY', 'url': 'https://example.com/thanks',
+            'referrer': 'https://example.com/offer', 'metadata': '{"plan": "pro"}', 'created_at': '2026-12-20T10:00:00Z',
+        }], 'total': 1, 'page': 1, 'per_page': 20})
     return json_resp(route, None)
 
 
@@ -1083,7 +1130,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.20.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.21.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1103,7 +1150,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.20.1'
+    state['update_tag'] = 'v1.21.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1164,7 +1211,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(700)
     check('管理台-短链管理: 地址栏还原健康状态与关键词筛选', any('health=broken' in q and 'keyword=abc' in q for q in state['short_urls_queries'] if 'health=' in q) or any('health=broken' in q for q in state['short_urls_queries']), str(state['short_urls_queries'][-2:]))
     # ============================================================
-    # v1.20.1：条件重定向规则（设备 + 查询参数 + A/B 权重分流）
+    # v1.21.0：条件重定向规则（设备 + 查询参数 + A/B 权重分流）
     # ============================================================
     page.goto(BASE + '/admin/short-urls', wait_until='networkidle')
     page.wait_for_timeout(700)
@@ -1251,7 +1298,7 @@ with sync_playwright() as p:
     check('管理台-条件规则: 清空规则并保存',
           state.get('link_rules_saved') == [] and rdialog.count() == 0,
           str(state.get('link_rules_saved'))[:120])
-    # v1.20.1：批量导入弹窗支持三方导出来源选择
+    # v1.21.0：批量导入弹窗支持三方导出来源选择
     page.locator('.head-actions button', has_text='导入').click()
     imp_dialog = page.locator('.el-dialog:visible', has_text='批量导入短链')
     imp_dialog.wait_for(state='visible')
@@ -1267,7 +1314,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(150)
     imp_dialog.locator('.el-dialog__headerbtn').click()
     page.locator('.el-dialog:visible', has_text='批量导入短链').wait_for(state='detached')
-    # v1.20.1：新建短链表单的 UTM 构建器 / 透传开关 / OG 预览字段
+    # v1.21.0：新建短链表单的 UTM 构建器 / 透传开关 / OG 预览字段
     page.locator('.head-actions button', has_text='新建').first.click()
     form_dialog = page.locator('.el-dialog:visible', has_text='新建短链')
     form_dialog.wait_for(state='visible')
@@ -1283,11 +1330,48 @@ with sync_playwright() as p:
           'utm_source=newsletter' in url_val and 'utm-demo' in url_val, url_val)
     check('管理台-短链表单: 提供查询参数透传开关与 Open Graph 预览字段',
           form_dialog.locator('[data-testid="forward-query-switch"]').count() == 1
+          and form_dialog.locator('[data-testid="conv-track-switch"]').count() == 1
           and form_dialog.locator('[data-testid="og-title"]').count() == 1
           and form_dialog.locator('[data-testid="og-description"]').count() == 1
           and form_dialog.locator('[data-testid="og-image"]').count() == 1)
     form_dialog.locator('.el-dialog__headerbtn').click()
     page.locator('.el-dialog:visible', has_text='新建短链').wait_for(state='detached')
+    # v1.21：Link-in-bio 个人主页（创建弹窗 + 列表）与转化追踪页
+    page.goto(BASE + '/admin/bio-pages', wait_until='networkidle')
+    page.wait_for_timeout(600)
+    page.locator('[data-testid="bio-create"]').click()
+    bio_dialog = page.locator('.el-dialog:visible', has_text='新建个人主页')
+    bio_dialog.wait_for(state='visible')
+    bio_dialog.locator('[data-testid="bio-slug"]').fill('browser-bio')
+    bio_dialog.locator('[data-testid="bio-title"]').fill('浏览器测试主页')
+    bio_dialog.locator('[data-testid="bio-bio"]').fill('自动化回归创建')
+    bio_dialog.locator('[data-testid="bio-link-title-0"]').fill('官网')
+    bio_dialog.locator('[data-testid="bio-link-url-0"]').fill('https://example.com/bio')
+    bio_dialog.locator('[data-testid="bio-add-link"]').click()
+    check('管理台-个人主页: 弹窗可新增链接行', bio_dialog.locator('[data-testid="bio-link-row"]').count() == 2)
+    bio_dialog.locator('[data-testid="bio-submit"]').click()
+    page.locator('.el-dialog:visible', has_text='新建个人主页').wait_for(state='detached')
+    page.wait_for_timeout(700)
+    bio_payload = state.get('bio_payload') or {}
+    bio_links_payload = bio_payload.get('links') or []
+    check('管理台-个人主页: 提交载荷包含 slug/标题与有效链接',
+          bio_payload.get('slug') == 'browser-bio' and bio_payload.get('title') == '浏览器测试主页'
+          and len(bio_links_payload) == 1 and bio_links_payload[0].get('url') == 'https://example.com/bio', str(bio_payload)[:200])
+    check('管理台-个人主页: 列表展示新建主页与公网地址',
+          '/bio/browser-bio' in page.locator('[data-testid="bio-table"]').inner_text()
+          and '浏览器测试主页' in page.locator('[data-testid="bio-table"]').inner_text())
+    page.goto(BASE + '/admin/conversions', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    conv_text = page.locator('.app-page').inner_text()
+    check('管理台-转化追踪: 汇总指标与事件明细渲染',
+          '3' in page.locator('[data-testid="conv-total-events"]').inner_text()
+          and '109.5' in page.locator('[data-testid="conv-total-value"]').inner_text()
+          and 'signup' in page.locator('[data-testid="conv-event-summary"]').inner_text()
+          and 'conv887' in page.locator('[data-testid="conv-link-summary"]').inner_text()
+          and 'signup' in page.locator('[data-testid="conv-event-table"]').inner_text(), conv_text[:260])
+    check('管理台-转化追踪: 落地页接入说明包含 /conv.js 与 dwzTrack',
+          '/conv.js' in page.locator('[data-testid="conv-guide"]').inner_text()
+          and 'dwzTrack' in page.locator('[data-testid="conv-guide"]').inner_text())
     page.goto(BASE + '/admin/api-docs', wait_until='networkidle')
     page.wait_for_timeout(700)
     doc_pad = page.locator('.docs-grid .app-card').first.evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
@@ -1305,7 +1389,7 @@ with sync_playwright() as p:
       };
     }""")
     check('管理台-API 文档(1440): 两列说明卡等宽占满第一行（不再留空列）', doc1440['cols'] == 2 and doc1440['equal'] and doc1440['fill'] and doc1440['wide'], str(doc1440))
-    # v1.20.1：在线调试 Try it
+    # v1.21.0：在线调试 Try it
     page.locator('[data-testid="tryit-apikey"]').fill('dwz_tryit_demo_key')
     page.locator('[data-testid="tryit-send"]').click()
     page.wait_for_timeout(700)
@@ -1319,7 +1403,7 @@ with sync_playwright() as p:
           and state.get('tryit_last', {}).get('key') == 'dwz_tryit_demo_key',
           str(state.get('tryit_last')))
     # ============================================================
-    # v1.20.1：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
+    # v1.21.0：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(500)
@@ -1441,7 +1525,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(350)
 
     # ============================================================
-    # v1.20.1：团队工作区（切换/创建/成员）、Webhook 投递队列、中英文切换
+    # v1.21.0：团队工作区（切换/创建/成员）、Webhook 投递队列、中英文切换
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(650)
@@ -1726,7 +1810,7 @@ with sync_playwright() as p:
         check('管理台-实时访问: 可暂停实时流并切换为继续按钮',
               '已暂停' in live_card.inner_text() and m.locator('[data-testid="live-resume"]').count() == 1,
               live_card.inner_text()[:120])
-    # v1.20.1：保存筛选 / 自定义报表预设
+    # v1.21.0：保存筛选 / 自定义报表预设
     m.locator('[data-testid="stats-preset-save"]').click()
     m.locator('.el-message-box__input input').fill('周报')
     m.locator('.el-message-box__btns button', has_text='保存').click()
@@ -1927,7 +2011,7 @@ with sync_playwright() as p:
     # 复用上面的静态服务与 API mock：页面、状态与前面的交互回归完全一致，
     # 断言口径是「critical / serious 违规节点数为 0」（moderate 只登记豁免）。
     # ============================================================
-    # v1.20.1：未登录态登录页（独立上下文，auth/me 返回 401）验证 OIDC 单点登录按钮
+    # v1.21.0：未登录态登录页（独立上下文，auth/me 返回 401）验证 OIDC 单点登录按钮
     sso_ctx = browser.new_context(viewport={'width': 1440, 'height': 1000})
     sso_page = sso_ctx.new_page()
     sso_calls = []
@@ -1937,6 +2021,9 @@ with sync_playwright() as p:
         sso_calls.append(u)
         if u.endswith('/admin/api/auth/oidc/status'):
             body = {'code': 0, 'msg': 'success', 'data': {'enabled': True, 'display_name': '企业单点登录', 'login_url': '/admin/api/auth/oidc/login'}}
+            return r.fulfill(status=200, content_type='application/json', body=json.dumps(body))
+        if u.endswith('/admin/api/auth/saml/status'):
+            body = {'code': 0, 'msg': 'success', 'data': {'enabled': True, 'display_name': '企业单点登录 (SAML)', 'login_url': '/admin/api/auth/saml/login'}}
             return r.fulfill(status=200, content_type='application/json', body=json.dumps(body))
         if u.endswith('/admin/api/auth/me'):
             return r.fulfill(status=401, content_type='application/json', body=json.dumps({'code': 40100, 'msg': '未登录'}))
@@ -1950,6 +2037,11 @@ with sync_playwright() as p:
           oidc_btn.count() == 1 and '企业单点登录' in oidc_btn.inner_text()
           and any(c.endswith('/admin/api/auth/oidc/status') for c in sso_calls),
           f"btn={oidc_btn.count()} calls={sso_calls[-4:]}")
+    saml_btn = sso_page.locator('[data-testid="saml-login"]')
+    check('管理台登录页: 未登录态展示 SAML 2.0 单点登录按钮',
+          saml_btn.count() == 1 and 'SAML' in saml_btn.inner_text()
+          and any(c.endswith('/admin/api/auth/saml/status') for c in sso_calls),
+          f"btn={saml_btn.count()} calls={sso_calls[-4:]}")
     sso_ctx.close()
 
     axe_ctx = browser.new_context(viewport={'width': 1440, 'height': 1000})

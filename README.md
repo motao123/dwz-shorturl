@@ -13,14 +13,14 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.20.1 更新摘要
+## 🆕 v1.21.0 更新摘要
 
-- **公开前台 + 会员中心语言切换**：首页、举报/隐私/协议/404、API 文档与会员中心接入英文运行时（右下角 `English / 中文` 悬浮切换，偏好持久化）；管理台 EN 词典补齐全部视图模板文案与错误消息翻译，`prefers` 静态界面可整体切英文。
-- **开放平台补齐**：Webhook 新增 `member.registered` / `violation.reported` 事件，前端可选 `system.partition_alert` / `system.partition_ok`；公开 API 新增 `GET /public/api/v1/analytics/clicks` 人类点击明细分页查询。
-- **导入 / 报表 / 上传 / 体验**：支持从 Shlink / Kutt / Bitly REST API 直接拉取导入（导入弹窗新增模式切换）；统计页支持「对比上期」、分享链接（筛选写入 URL）与「定时邮件报表」（日/周/月 09:00 自动发送 HTML 报表，复用邮件 outbox）；CSV 导出增加地域与来源类型维度；支持上传 ≤512 KB 的 PNG/JPEG/WebP/GIF 作为 OG 预览图（`/public/og-images/:token` 公网只读、ETag 缓存、每日清理孤儿图片）；新增工作区级 UTM 预设模板；仪表盘新增「生成/清理示例数据」，监控页新增「GeoIP 数据库」一键检测。
-- **双栈架构收敛**：新增双栈共享契约 `tests/contracts/dual_stack_cases.json`（10 组用例同时校验 Go `/r/:code` 与 PHP `do.php`）；`do.php` 在配置 `$redirect_delegate_url`（Docker 初始化默认 `http://backend:8080`）后收敛为 Go 跳转代理，后端不可用时自动回落本地逻辑。
-- **CLI / SDK / 门禁 / 集成**：`cli/dwz.py` 新增 `export`、`import`、`health`、`analytics clicks` 与 `config get/set/unset/list`；Python / Go SDK 增加点击明细与健康检查；新增 Python 前台词典构建检查、Prettier 与 PHPStan（级别 5 + 基线）双 CI 门禁；新增 iOS 快捷指令、Alfred、n8n、Zapier 集成模板。
-- **部署备注**：新增迁移 `add_v120_features.sql`（升级后重启 init/backend 即可自动应用）；`do.php` 代理模式依赖 `redirect_delegate_url` 指向可达的 Go 后端，若用纯 PHP 部署请留空该配置。管理台动态后端文案与 API 参考正文的深层说明仍有少量中文回退，详见 `CHANGELOG.md` 与英文文档。
+- **SAML 2.0 单点登录**：支持 HTTP-Redirect AuthnRequest + HTTP-POST 断言回调，IdP 元数据可填地址或内联 XML，SP 密钥对自动生成并持久化；登录页并列展示 OIDC / SAML 按钮；与 OIDC 一致的邮箱匹配绑定、自动建号（默认 `viewer`）、域名白名单与登录设备会话审计。
+- **SCIM 2.0 用户/组自动供应**：`/scim/v2/Users` 与 `/scim/v2/Groups`（Bearer Token、过滤/分页/PATCH/PUT），用户映射管理员并加入默认工作区，分组映射为默认无权限的自定义角色，可直接对接 Keycloak / Okta / Entra ID 等 IdP。
+- **Link-in-bio 聚合主页**：管理台新增「个人主页」，可维护 `/bio/:slug` 公网 SSR 主页（标题、简介、头像上传、主题、最多 50 个链接与独立点击计数）；支持桌面/移动端与浅色/深色/跟随系统主题，头像仅可使用本站上传图片。
+- **转化归因与目标事件**：短链可开启 `conv_track`，跳转目标附带 `dwz_cid`（机器人不附带）；落地页引入 `/conv.js` 后调用 `dwzTrack('signup', { value, currency, metadata })` 即可把注册/付费等事件归因回短链；管理台新增「转化追踪」页（总事件/总价值、按事件/按短链汇总、明细筛选与接入代码）。
+- **改进与修复**：系统配置页补齐 SAML/SCIM 13 项设置（敏感 Token 掩码）；修复新建短链表单创建时遗漏 `forward_query` / OG 预览字段的问题（现同时支持转化追踪开关）；新增 Go 单元测试、`v121_test.py` 集成套件、浏览器回归 227 项，覆盖率棘轮基线提升至 47.0%。
+- **部署备注**：新增迁移 `add_v121_enterprise_growth.sql`（升级后重启 init 自动应用）；SAML/SCIM 默认关闭，按需在「系统配置 → 安全与访问」启用；自定义 Nginx 反代需参照 `nginx.example.conf` 增加 `/scim/`、`/bio/`、`/conv.js` 三段。YOURLS 核心 API 无全量列举端点，仍使用导出文件导入；PHP 彻底单栈化仍为长期事项。
 
 ## 📸 界面预览
 
@@ -37,7 +37,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ![架构总览](media/architecture.svg)
 
 - **Go 后端（Gin 单二进制）**：管理 API、会员 API、公开 API v1、跳转网关 `/r/<code>`、点击队列、Webhook worker、定时任务、`/metrics` 与 `/health`。
-- **Web 容器（Nginx + PHP-FPM）**：托管预构建的 Vue 管理台/会员中心资源、公开 PHP 页面（`index.php`、`do.php`、`api.php`、`batch.php`、`member.php`）、API 文档，并把 `/admin/api`、`/member/api`、`/public/api`、`/health`、`/metrics` 反代到 Go 后端。
+- **Web 容器（Nginx + PHP-FPM）**：托管预构建的 Vue 管理台/会员中心资源、公开 PHP 页面（`index.php`、`do.php`、`api.php`、`batch.php`、`member.php`）、API 文档，并把 `/admin/api`、`/member/api`、`/public/api`、`/scim`、`/bio`、`/conv.js`、`/health`、`/metrics` 反代到 Go 后端。
 - **MySQL 8（单库）+ Redis**：短链、点击明细分区分表、工作区、Webhook 队列、API 密钥、审计日志、配置与会员等；Redis 承担短链缓存、限流与令牌吊销；共享卷存放 `config.yaml`/`config.php`、GeoIP 数据与加密备份。
 
 ## 🚀 快速上手
@@ -112,7 +112,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.20.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.21.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -129,10 +129,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.20.1
+  --url=https://s.example.com --tag=v1.21.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.20.1`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.21.0`。
 
 **等价手动步骤：**
 

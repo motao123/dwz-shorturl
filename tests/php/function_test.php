@@ -384,5 +384,18 @@ $html2 = link_preview_page_html('abc123', '', '仅描述', '', 'https://example.
 check('og-preview: 无自定义标题回退链接标题、无图时 summary 且无 og:image',
     strpos($html2, 'content="默认标题"') !== false && strpos($html2, 'name="twitter:card" content="summary"') !== false && strpos($html2, 'property="og:image"') === false);
 
+// ---- 转化归因（v1.21）：跳转目标附加/覆盖 dwz_cid 点击标识 ----
+check('tracking-param: 无查询串时追加 dwz_cid', append_tracking_param('https://example.com/a', 'dwz_cid', 'abc123') === 'https://example.com/a?dwz_cid=abc123');
+$q = append_tracking_param('https://example.com/a?b=1#frag', 'dwz_cid', 'abc123');
+check('tracking-param: 保留原有参数与 fragment', $q === 'https://example.com/a?b=1&dwz_cid=abc123#frag', $q);
+$q = append_tracking_param('https://example.com/a?dwz_cid=old&a=1', 'dwz_cid', 'new');
+$parsed = array();
+parse_str((string)parse_url($q, PHP_URL_QUERY), $parsed);
+check('tracking-param: 覆盖已有同名参数且保留其他参数', $parsed === array('dwz_cid' => 'new', 'a' => '1') && substr_count($q, 'dwz_cid=') === 1, $q);
+check('tracking-param: 保留端口', append_tracking_param('https://example.com:8443/p?x=1', 'dwz_cid', 'z') === 'https://example.com:8443/p?x=1&dwz_cid=z');
+check('tracking-param: 非 http(s) 目标原样返回', append_tracking_param('ftp://example.com/a', 'dwz_cid', 'z') === 'ftp://example.com/a');
+check('tracking-param: 非法目标原样返回', append_tracking_param('not a url', 'dwz_cid', 'z') === 'not a url');
+check('tracking-param: 空 key 原样返回', append_tracking_param('https://example.com/a', '', 'z') === 'https://example.com/a');
+
 echo "\nSUMMARY passed=$passed failed=$failed\n";
 exit($failed > 0 ? 1 : 0);

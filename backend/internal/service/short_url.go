@@ -78,6 +78,8 @@ type LinkOptions struct {
 	OGTitle       string
 	OGDescription string
 	OGImage       string
+	// ConvTrack appends dwz_cid to the redirect target (v1.21).
+	ConvTrack bool
 }
 
 // LinkUpdateOptions uses explicit Set flags so an edit can distinguish
@@ -96,6 +98,9 @@ type LinkUpdateOptions struct {
 	OGDescription    string
 	OGImageSet       bool
 	OGImage          string
+	// v1.21 conversion tracking option
+	ConvTrackSet bool
+	ConvTrack    bool
 }
 
 type ShortUrlService interface {
@@ -436,6 +441,7 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 			OGTitle:       opt.OGTitle,
 			OGDescription: opt.OGDescription,
 			OGImage:       opt.OGImage,
+			ConvTrack:     opt.ConvTrack,
 			PasswordHash:  passwordHash,
 			CreatedBy:     createdBy,
 			Source:        source,
@@ -974,6 +980,9 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 	if uopt.OGImageSet {
 		record.OGImage = uopt.OGImage
 	}
+	if uopt.ConvTrackSet {
+		record.ConvTrack = uopt.ConvTrack
+	}
 	if err := pkg.ValidateLinkWindow(record.StartAt, record.ExpireAt); err != nil {
 		return nil, err
 	}
@@ -1243,6 +1252,7 @@ func (s *shortUrlService) resolveAndCache(uid string) (*model.ShortUrl, error) {
 		UID: record.UID, WorkspaceID: record.WorkspaceID, LongURL: record.LongURL, Status: record.Status,
 		ExpireAt: record.ExpireAt, StartAt: record.StartAt, MaxVisits: record.MaxVisits, PasswordHash: record.PasswordHash,
 		ForwardQuery: record.ForwardQuery, OGTitle: record.OGTitle, OGDescription: record.OGDescription, OGImage: record.OGImage,
+		ConvTrack: record.ConvTrack,
 	}
 	if data, err := json.Marshal(&rec); err == nil {
 		s.rdb.Set(s.rdb.Context(), "shorturl:"+uid, data, ttl)
@@ -1279,6 +1289,7 @@ type cachedShortURL struct {
 	OGTitle       string     `json:"og_title,omitempty"`
 	OGDescription string     `json:"og_description,omitempty"`
 	OGImage       string     `json:"og_image,omitempty"`
+	ConvTrack     bool       `json:"conv_track,omitempty"`
 }
 
 func (c cachedShortURL) isExpired() bool {
@@ -1305,6 +1316,7 @@ func (c cachedShortURL) toShortUrl() *model.ShortUrl {
 		OGTitle:       c.OGTitle,
 		OGDescription: c.OGDescription,
 		OGImage:       c.OGImage,
+		ConvTrack:     c.ConvTrack,
 	}
 }
 

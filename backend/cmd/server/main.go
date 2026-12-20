@@ -358,6 +358,19 @@ func main() {
 		Demo:           handler.NewDemoHandler(db, shortUrlSvc, auditSvc),
 		GeoIP:          handler.NewGeoIPHandler(),
 		ReportSchedule: handler.NewReportScheduleHandler(db, auditSvc).WithEmail(emailSvc),
+		SAML: handler.NewSAMLHandler(
+			service.NewSAMLService(runtimeCfg.SAMLSettings, userRepo, repository.NewSAMLUserStore(db), repository.NewSAMLKeyStore(db)),
+			adminSessions, auditSvc).
+			WithBaseURL(func() string {
+				if c := config.Get(); c != nil {
+					return c.Public.BaseURL
+				}
+				return ""
+			}).
+			WithLogger(zapLogger),
+		SCIM:       handler.NewSCIMHandler(db, userSvc, workspaceSvc, runtimeCfg.SCIMSettings).WithLogger(zapLogger),
+		Bio:        handler.NewBioHandler(db, auditSvc),
+		Conversion: handler.NewConversionHandler(db).WithAnalyticsPolicy(runtimeCfg),
 	}
 
 	// Permission loader function for RBAC middleware

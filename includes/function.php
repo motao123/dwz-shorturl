@@ -707,6 +707,20 @@ function click_logs_has_is_bot() {
     return $has = $found;
 }
 
+// click_logs.click_id 是否存在（v1.21 转化归因迁移后为 true）。未迁移的旧库
+// 自动退回不含 click_id 的 INSERT，保证纯 PHP 升级期间跳转与计数不中断。
+function click_logs_has_click_id() {
+    static $has = null;
+    if ($has !== null) return $has;
+    global $ADMIN_DB;
+    if (!$ADMIN_DB || empty($ADMIN_DB->link)) return $has = false;
+    $res = @$ADMIN_DB->query("SHOW COLUMNS FROM click_logs LIKE 'click_id'");
+    if (!$res) return $has = false;
+    $found = $res->num_rows > 0;
+    $res->free();
+    return $has = $found;
+}
+
 // 当前请求是否应按机器人处理（配置开启 + UA 命中规则）。do.php 在扣减访问
 // 次数上限与派发 link.clicked 前调用它，避免预览抓取耗尽一次性链接额度。
 function analytics_click_is_bot() {
@@ -715,7 +729,7 @@ function analytics_click_is_bot() {
     return analytics_is_bot_user_agent($ua);
 }
 
-function record_click_analytics($uid, $workspaceId = 0) {
+function record_click_analytics($uid, $workspaceId = 0, $clickId = '') {
     global $ADMIN_DB;
     if (!$ADMIN_DB || empty($ADMIN_DB->link)) {
         // Analytics has no admin connection, so this click cannot be recorded
@@ -732,9 +746,19 @@ function record_click_analytics($uid, $workspaceId = 0) {
     $ref = isset($_SERVER['HTTP_REFERER']) ? substr($_SERVER['HTTP_REFERER'], 0, 512) : '';
     $isBot = analytics_filter_bots_enabled() && analytics_is_bot_user_agent($ua);
     $storedIp = analytics_mask_ip($ip, analytics_ip_storage_mode());
+    $clickIdStr = is_string($clickId) ? substr($clickId, 0, 32) : '';
     // 2 queries instead of 3: INSERT...SELECT resolves the short_url_id and only
     // inserts when the row exists (same semantics as the old SELECT guard).
-    if (click_logs_has_is_bot()) {
+    if (click_logs_has_click_id()) {
+        $stmt = $ADMIN_DB->prepare('INSERT INTO click_logs (short_url_id, ip, user_agent, referer, is_bot, click_id, created_at) '
+            . 'SELECT id, ?, ?, ?, ?, ?, NOW(3) FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
+        if ($stmt) {
+            $isBotInt = $isBot ? 1 : 0;
+            mysqli_stmt_bind_param($stmt, 'sssiss', $storedIp, $ua, $ref, $isBotInt, $clickIdStr, $uid);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+        }
+    } elseif (click_logs_has_is_bot()) {
         $stmt = $ADMIN_DB->prepare('INSERT INTO click_logs (short_url_id, ip, user_agent, referer, is_bot, created_at) '
             . 'SELECT id, ?, ?, ?, ?, NOW(3) FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
         if ($stmt) {
@@ -1087,6 +1111,37 @@ function append_forward_query($target, $query, $excludeKey = '') {
     if (count($incoming) === 0) return $target;
     $merged = array_merge($existing, $incoming);
     $queryStr = http_build_query($merged, '', '&', PHP_QUERY_RFC3986);
+    $out = $parts['scheme'] . '://';
+    if (isset($parts['user'])) {
+        $out .= $parts['user'];
+        if (isset($parts['pass'])) $out .= ':' . $parts['pass'];
+        $out .= '@';
+    }
+    $out .= $parts['host'];
+    if (isset($parts['port'])) $out .= ':' . (int)$parts['port'];
+    if (isset($parts['path']) && $parts['path'] !== '') $out .= $parts['path'];
+    if ($queryStr !== '') $out .= '?' . $queryStr;
+    if (isset($parts['fragment']) && $parts['fragment'] !== '') $out .= '#' . $parts['fragment'];
+    return $out;
+}
+
+/**
+ * 转化归因点击标识参数（v1.21）：与 Go 侧 pkg.AppendTrackingParam 语义一致，
+ * 设置/覆盖目标 URL 上的指定查询参数（dwz_cid），保留其余参数与 fragment。
+ * 目标非法时原样返回，避免影响跳转可用性。
+ */
+function append_tracking_param($target, $key, $value) {
+    $target = trim((string)$target);
+    $key = (string)$key;
+    if ($target === '' || $key === '') return $target;
+    $parts = parse_url($target);
+    if ($parts === false || empty($parts['scheme']) || empty($parts['host'])) return $target;
+    $scheme = strtolower((string)$parts['scheme']);
+    if ($scheme !== 'http' && $scheme !== 'https') return $target;
+    $params = array();
+    if (!empty($parts['query'])) parse_str((string)$parts['query'], $params);
+    $params[$key] = (string)$value;
+    $queryStr = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
     $out = $parts['scheme'] . '://';
     if (isset($parts['user'])) {
         $out .= $parts['user'];

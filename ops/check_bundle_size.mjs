@@ -10,9 +10,12 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = resolve(root, 'frontend/dist')
 
+// v1.21：管理台新增 SAML/SCIM/个人主页/转化追踪界面与 118 条英文词典条目，
+// 入口首屏 gzip 由 ~159.5KB 增至 ~161KB；预算同步微调至 165KB（仍远低于
+// Element Plus 整包误并入共享 chunk 时的体积，保留该护栏的告警意义）。
 const BUDGET = {
   'member.html': 130 * 1024,
-  'index.html': 160 * 1024,
+  'index.html': 165 * 1024,
 }
 
 let failed = false

@@ -62,6 +62,18 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '角色管理', icon: 'Stamp', perm: 'roles.read' }
       },
       {
+        path: 'bio-pages',
+        name: 'BioPages',
+        component: () => import('@/views/bio/BioPagesView.vue'),
+        meta: { title: '个人主页', icon: 'Postcard', perm: 'short_urls.read' }
+      },
+      {
+        path: 'conversions',
+        name: 'Conversions',
+        component: () => import('@/views/conversions/ConversionsView.vue'),
+        meta: { title: '转化追踪', icon: 'Aim', perm: 'stats.read' }
+      },
+      {
         path: 'stats',
         name: 'Stats',
         component: () => import('@/views/stats/StatsView.vue'),

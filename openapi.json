@@ -145,13 +145,18 @@
         "description": "会员 JWT（Authorization: Bearer，供非浏览器 API 客户端使用）",
         "scheme": "bearer",
         "type": "http"
+      },
+      "scimBearer": {
+        "description": "SCIM 2.0 供应接口静态 Bearer Token（系统配置 security.scim_token）",
+        "scheme": "bearer",
+        "type": "http"
       }
     }
   },
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html; machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.20.1"
+    "version": "1.21.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -1741,6 +1746,123 @@
         ]
       }
     },
+    "/admin/api/auth/saml/acs": {
+      "post": {
+        "description": "公开端点，无需鉴权。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "POST /admin/api/auth/saml/acs",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/auth/saml/login": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "parameters": [
+          {
+            "name": "redirect",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /admin/api/auth/saml/login",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/auth/saml/metadata": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /admin/api/auth/saml/metadata",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/admin/api/auth/saml/status": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /admin/api/auth/saml/status",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/admin/api/auth/sessions": {
       "get": {
         "description": "公开端点，无需鉴权。",
@@ -2158,6 +2280,381 @@
         "summary": "POST /admin/api/auth/totp/provision",
         "tags": [
           "public"
+        ]
+      }
+    },
+    "/admin/api/bio-pages": {
+      "get": {
+        "description": "需要权限点 `short_urls.read`。",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "list": {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "分页列表"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/bio-pages",
+        "tags": [
+          "bio-pages"
+        ]
+      },
+      "post": {
+        "description": "需要权限点 `short_urls.create`。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "冲突：已存在同名资源 / 自定义短码被占用"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "POST /admin/api/bio-pages",
+        "tags": [
+          "bio-pages"
+        ]
+      }
+    },
+    "/admin/api/bio-pages/{id}": {
+      "delete": {
+        "description": "需要权限点 `short_urls.delete`。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "DELETE /admin/api/bio-pages/{id}",
+        "tags": [
+          "bio-pages"
+        ]
+      },
+      "get": {
+        "description": "需要权限点 `short_urls.read`。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/bio-pages/{id}",
+        "tags": [
+          "bio-pages"
+        ]
+      },
+      "put": {
+        "description": "需要权限点 `short_urls.update`。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "冲突：已存在同名资源 / 自定义短码被占用"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "PUT /admin/api/bio-pages/{id}",
+        "tags": [
+          "bio-pages"
         ]
       }
     },
@@ -2762,6 +3259,238 @@
         "summary": "POST /admin/api/configs/mail/test",
         "tags": [
           "configs"
+        ]
+      }
+    },
+    "/admin/api/conversions": {
+      "get": {
+        "description": "需要权限点 `stats.read`。",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "description": "起始日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "description": "结束日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "description": "关键字模糊搜索",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "页码，从 1 开始（默认 1）",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "每页条数（默认 20，上限 100）",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "list": {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "分页列表"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/conversions",
+        "tags": [
+          "conversions"
+        ]
+      }
+    },
+    "/admin/api/conversions/summary": {
+      "get": {
+        "description": "需要权限点 `stats.read`。",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "description": "起始日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "description": "结束日期 YYYY-MM-DD",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/conversions/summary",
+        "tags": [
+          "conversions"
         ]
       }
     },
@@ -7271,6 +8000,10 @@
                               "clicks": {
                                 "type": "integer"
                               },
+                              "conv_track": {
+                                "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                                "type": "boolean"
+                              },
                               "created_at": {
                                 "format": "date-time",
                                 "type": "string"
@@ -7472,6 +8205,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "conv_track": {
+                    "description": "v1.21 转化追踪：开启后跳转目标附带 dwz_cid 点击标识",
+                    "type": "boolean"
+                  },
                   "custom": {
                     "description": "自定义短码（6-8 位 a-z 与 0-5）",
                     "type": "string"
@@ -7548,6 +8285,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -7805,6 +8546,10 @@
                         "clicks": {
                           "type": "integer"
                         },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -8056,6 +8801,10 @@
                         "clicks": {
                           "type": "integer"
                         },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -8296,6 +9045,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -8600,6 +9353,10 @@
                         "clicks": {
                           "type": "integer"
                         },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -8850,6 +9607,10 @@
                         "clicks": {
                           "type": "integer"
                         },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -9092,6 +9853,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -9344,6 +10109,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -9650,6 +10419,10 @@
                         "clicks": {
                           "type": "integer"
                         },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -9861,6 +10634,10 @@
                     "nullable": true,
                     "type": "integer"
                   },
+                  "conv_track": {
+                    "nullable": true,
+                    "type": "boolean"
+                  },
                   "domain_id": {
                     "description": "绑定域名 ID（可选）",
                     "nullable": true,
@@ -9946,6 +10723,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -10164,6 +10945,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -10393,6 +11178,10 @@
                         "clicks": {
                           "type": "integer"
                         },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -10610,6 +11399,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -10864,6 +11657,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -11476,6 +12273,10 @@
                           "clicks": {
                             "type": "integer"
                           },
+                          "conv_track": {
+                            "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                            "type": "boolean"
+                          },
                           "created_at": {
                             "format": "date-time",
                             "type": "string"
@@ -11838,6 +12639,10 @@
                           },
                           "clicks": {
                             "type": "integer"
+                          },
+                          "conv_track": {
+                            "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                            "type": "boolean"
                           },
                           "created_at": {
                             "format": "date-time",
@@ -17521,6 +18326,85 @@
         ]
       }
     },
+    "/bio/{slug}": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /bio/{slug}",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/bio/{slug}/go/{id}": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /bio/{slug}/go/{id}",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/conv.js": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /conv.js",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/do.php": {
       "get": {
         "parameters": [
@@ -21074,6 +21958,10 @@
                         "clicks": {
                           "type": "integer"
                         },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -21272,6 +22160,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "conv_track": {
+                    "description": "v1.21 转化追踪：开启后跳转目标附带 dwz_cid 点击标识",
+                    "type": "boolean"
+                  },
                   "custom": {
                     "description": "自定义短码（6-8 位 a-z 与 0-5）",
                     "type": "string"
@@ -21348,6 +22240,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -21595,6 +22491,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -21903,6 +22803,10 @@
                         "clicks": {
                           "type": "integer"
                         },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -22151,6 +23055,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -22697,6 +23605,97 @@
         ]
       }
     },
+    "/public/api/v1/conversions": {
+      "post": {
+        "description": "公开端点，无需鉴权。 请求体：conversionTrackRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "click_id": {
+                    "type": "string"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "referrer": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "目标长网址（http/https）",
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "依赖不可用（DB / Redis）"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "POST /public/api/v1/conversions",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/public/api/v1/short-urls": {
       "get": {
         "description": "需要 API 密钥持有 scope `short_urls.read`。",
@@ -22741,6 +23740,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -22939,6 +23942,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "conv_track": {
+                    "description": "v1.21 转化追踪：开启后跳转目标附带 dwz_cid 点击标识",
+                    "type": "boolean"
+                  },
                   "custom": {
                     "description": "自定义短码（6-8 位 a-z 与 0-5）",
                     "type": "string"
@@ -23015,6 +24022,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -23261,6 +24272,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -23567,6 +24582,10 @@
                         "clicks": {
                           "type": "integer"
                         },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "format": "date-time",
                           "type": "string"
@@ -23814,6 +24833,10 @@
                         },
                         "clicks": {
                           "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
                         },
                         "created_at": {
                           "format": "date-time",
@@ -24207,6 +25230,587 @@
         "tags": [
           "public",
           "php"
+        ]
+      }
+    },
+    "/scim/v2/Groups": {
+      "get": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startIndex",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "GET /scim/v2/Groups",
+        "tags": [
+          "scim/v2"
+        ]
+      },
+      "post": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。 请求体：scimGroupRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "externalId": {
+                    "type": "string"
+                  },
+                  "members": {
+                    "items": {
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "schemas": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "POST /scim/v2/Groups",
+        "tags": [
+          "scim/v2"
+        ]
+      }
+    },
+    "/scim/v2/Groups/{id}": {
+      "delete": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "DELETE /scim/v2/Groups/{id}",
+        "tags": [
+          "scim/v2"
+        ]
+      },
+      "get": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "GET /scim/v2/Groups/{id}",
+        "tags": [
+          "scim/v2"
+        ]
+      },
+      "patch": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。 请求体：scimPatchRequest。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Operations": {
+                    "items": {
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "schemas": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "PATCH /scim/v2/Groups/{id}",
+        "tags": [
+          "scim/v2"
+        ]
+      },
+      "put": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。 请求体：scimGroupRequest。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "externalId": {
+                    "type": "string"
+                  },
+                  "members": {
+                    "items": {
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "schemas": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "PUT /scim/v2/Groups/{id}",
+        "tags": [
+          "scim/v2"
+        ]
+      }
+    },
+    "/scim/v2/ResourceTypes": {
+      "get": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "GET /scim/v2/ResourceTypes",
+        "tags": [
+          "scim/v2"
+        ]
+      }
+    },
+    "/scim/v2/Schemas": {
+      "get": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "GET /scim/v2/Schemas",
+        "tags": [
+          "scim/v2"
+        ]
+      }
+    },
+    "/scim/v2/ServiceProviderConfig": {
+      "get": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "GET /scim/v2/ServiceProviderConfig",
+        "tags": [
+          "scim/v2"
+        ]
+      }
+    },
+    "/scim/v2/Users": {
+      "get": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startIndex",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "GET /scim/v2/Users",
+        "tags": [
+          "scim/v2"
+        ]
+      },
+      "post": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。 请求体：scimUserRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "active": {
+                    "nullable": true,
+                    "type": "boolean"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "emails": {
+                    "type": "object"
+                  },
+                  "externalId": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "名称",
+                    "nullable": true,
+                    "type": "object"
+                  },
+                  "schemas": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "userName": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "POST /scim/v2/Users",
+        "tags": [
+          "scim/v2"
+        ]
+      }
+    },
+    "/scim/v2/Users/{id}": {
+      "delete": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "DELETE /scim/v2/Users/{id}",
+        "tags": [
+          "scim/v2"
+        ]
+      },
+      "get": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "GET /scim/v2/Users/{id}",
+        "tags": [
+          "scim/v2"
+        ]
+      },
+      "patch": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。 请求体：scimPatchRequest。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Operations": {
+                    "items": {
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "schemas": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "PATCH /scim/v2/Users/{id}",
+        "tags": [
+          "scim/v2"
+        ]
+      },
+      "put": {
+        "description": "需要 SCIM Bearer Token（Authorization: Bearer \u003csecurity.scim_token\u003e），且需启用 SCIM 2.0 自动供应。 请求体：scimUserRequest。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "active": {
+                    "nullable": true,
+                    "type": "boolean"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "emails": {
+                    "type": "object"
+                  },
+                  "externalId": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "名称",
+                    "nullable": true,
+                    "type": "object"
+                  },
+                  "schemas": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "userName": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "scimBearer": []
+          }
+        ],
+        "summary": "PUT /scim/v2/Users/{id}",
+        "tags": [
+          "scim/v2"
         ]
       }
     }

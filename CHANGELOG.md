@@ -3,6 +3,18 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.21.0 — 2026-12-20
+
+**企业身份与增长闭环：SAML 2.0 SSO / SCIM 2.0 供应 / Link-in-bio 聚合主页 / 转化归因与目标事件**
+
+- **SAML 2.0 单点登录**：新增 `security.saml_*` 配置项（启用开关、IdP 元数据地址或内联 XML、SP Entity ID、按钮显示名、自动建号、默认角色、邮箱域名白名单、邮箱/姓名属性名）。公开端点 `GET /admin/api/auth/saml/status`、`GET /admin/api/auth/saml/metadata`、`GET /admin/api/auth/saml/login`、`POST /admin/api/auth/saml/acs`；基于 `github.com/crewjam/saml` 校验签名断言（IdP 元数据证书、受众、时间条件、InResponseTo），状态与 RelayState 封存在 HMAC 签名 Cookie（HttpOnly + SameSite=Lax + 10 分钟）；SP 签名密钥对自动生成并持久化到 `saml_sp_keys`（跨实例稳定），IdP 元数据 10 分钟缓存并按内容哈希失效；账号映射/绑定/自动建号与会话 Cookie 与 OIDC 同语义（`users.saml_subject/saml_issuer`），审计 `admin_saml_login`；登录页按状态接口并列展示 OIDC 与 SAML 按钮。ACS 为跨站 POST 表单，路由注册在管理台同源中间件之外并单独按 IP 限流。
+- **SCIM 2.0 用户/组自动供应**：`/scim/v2/*` 静态 Bearer Token 鉴权（`security.scim_enabled` + ≥16 位 `security.scim_token` + `security.scim_default_role`；默认关闭，Token 掩码；禁用返回 404、Token 错误返回 401 + `WWW-Authenticate`）。实现 `ServiceProviderConfig`、`Schemas`、`ResourceTypes`、`Users` 与 `Groups` 的列表（`filter` 支持 `eq`/`co`、`startIndex`/`count` 分页）、创建、读取、PUT、PATCH（`active`、`displayName`、`name`、`emails`、`userName`、`externalId`、`members` 与对象值形式）与删除。Users 映射管理员账号（`users.scim_external_id` / `scim_user_name`，随机密码不可密码登录，授予默认角色并加入默认工作区）；Groups 映射角色（新建 `scim_<slug>` 自定义角色默认无权限，成员写入 `user_roles`；系统角色不可删除），冲突返回 409。Nginx 新增 `/scim/` 反代。
+- **Link-in-bio 聚合主页**：迁移新增 `bio_pages` / `bio_links`；管理端 `GET/POST /admin/api/bio-pages`、`GET/PUT/DELETE /admin/api/bio-pages/{id}`（工作区隔离、slug 全局唯一、最多 50 个链接、链接经 SSRF 校验、头像仅允许本地上传的 `/public/og-images/:token`、更新时按 id 对账保留点击数）；公网 `GET /bio/{slug}` 输出 Go 服务端渲染 HTML（全转义、OG 标签、canonical、外置 `assets/bio.css` 满足严格 CSP、未发布 404 品牌页），`GET /bio/{slug}/go/{id}` 计数并 302；管理台新增「个人主页」菜单与视图（链接排序/头像上传/主题/发布开关）；Nginx 新增 `/bio/` 反代。
+- **转化归因与目标事件**：迁移新增 `short_urls.conv_track`、`click_logs.click_id`（含索引）与 `conversions` 表；短链创建/更新（管理端与公开 API）接受 `conv_track`，跳转时 Go `/r/:code` 与 PHP `do.php` 回落路径均对非机器人访客生成 24 位十六进制 `dwz_cid` 并追加/覆盖到目标 URL、随点击落库；新增 `GET /conv.js`（落地页脚本，暴露 `window.dwzTrack`）、`OPTIONS`/`POST /public/api/v1/conversions`（CORS、8KB 请求体上限、IP 限流、事件名/数值/币种/元数据校验，只归因到真实且未删除短链的人类点击，访客 IP 遵循 `analytics.ip_storage_mode`）；管理端 `GET /admin/api/conversions`（事件/短码/关键词/日期过滤与分页）与 `GET /admin/api/conversions/summary`（总量、按事件、按短链，工作区隔离）。管理台新增「转化追踪」视图（指标卡、筛选、汇总表、事件明细与接入代码复制）；Nginx 新增 `/conv.js` 反代。
+- **配置与前端细节**：系统配置页补齐 13 项 SAML/SCIM 设置的中文标签/说明与 118 条英文词典（含敏感项掩码、SAML XML 多行输入）；修复管理台新建短链表单的提交映射遗漏 `forward_query` / `og_*`（以及新增的 `conv_track`）导致创建时勾选只在编辑后生效的问题；管理台运行期词典新增「个人主页 / 转化追踪」菜单与页面文案。
+- **测试与门禁**：Go 新增 `service/saml_test.go`、`handler/saml_test.go`、`handler/scim_test.go`、`handler/bio_test.go`、`handler/conversion_test.go`、`repository/saml_test.go`、`pkg/tracking_test.go`、`service/runtime_config_v121_test.go`（测试库采用纯 Go SQLite 驱动 `github.com/glebarez/sqlite`，无 CGO；覆盖 SAML 元数据/登录跳转/账号映射、SCIM Users/Groups 全生命周期、个人主页 CRUD/公网渲染/点击/隔离、转化上报/汇总/校验/隐私策略）；coverage 基线升至 47.0%；Go 依赖新增 `github.com/crewjam/saml v0.5.0`。PHP 单测 214→221（`append_tracking_param`）；集成测试新增 `tests/integration/v121_test.py` 并接入 `deploy/e2e.sh`；浏览器回归 221→227（个人主页创建、转化追踪页、SAML 按钮、表单转化开关）；自检关键迁移 25/25 + v1.21 对象断言；迁移演练基线 38 并覆盖 v1.21 删列/删表/删配置恢复；OpenAPI 191 路径 / 238 操作并重新生成产物；`api.html` 新增 v1.21 章节、SECURITY 补充边界说明；`ops/check_bundle_size.mjs` 首屏预算 160→165KB（新增词典与界面后实测 161.0KB）。
+- **升级备注**：应用迁移 `backend/migrations/add_v121_enterprise_growth.sql`；SAML/SCIM 默认关闭，需在「系统配置 → 安全与访问」填写并开启；主 Nginx 需包含仓库内置的 `/scim/`、`/bio/`、`/conv.js` 反代段（自定义反代请参照 `nginx.example.conf`）。YOURLS 核心 API 无全量列举端点，仍通过导出文件导入；PHP 彻底单栈化仍为长期立项（本轮未变）。
+
 ## v1.20.1 — 2026-12-20
 
 **修复：PHP 渲染首页时语言切换脚本被统计清理正则误删（v1.20.0 已废弃，请使用 v1.20.1）**

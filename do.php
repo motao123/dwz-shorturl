@@ -50,16 +50,17 @@ $limitOGTitle = null;
 $limitOGDescription = null;
 $limitOGImage = null;
 $limitTitle = null;
+$limitConvTrack = null;
 $adminDb = isset($GLOBALS['ADMIN_DB']) ? $GLOBALS['ADMIN_DB'] : null;
 if ($adminDb && !empty($adminDb->link)) {
-    $limitStmt = $adminDb->prepare('SELECT id, workspace_id, start_at, max_visits, forward_query, og_title, og_description, og_image, title FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
+    $limitStmt = $adminDb->prepare('SELECT id, workspace_id, start_at, max_visits, forward_query, og_title, og_description, og_image, title, conv_track FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
     if ($limitStmt) {
         mysqli_stmt_bind_param($limitStmt, 's', $uid);
         if (mysqli_stmt_execute($limitStmt)) {
-            mysqli_stmt_bind_result($limitStmt, $limitId, $limitWorkspaceId, $limitStartAt, $limitMaxVisits, $limitForwardQuery, $limitOGTitle, $limitOGDescription, $limitOGImage, $limitTitle);
+            mysqli_stmt_bind_result($limitStmt, $limitId, $limitWorkspaceId, $limitStartAt, $limitMaxVisits, $limitForwardQuery, $limitOGTitle, $limitOGDescription, $limitOGImage, $limitTitle, $limitConvTrack);
             if (!mysqli_stmt_fetch($limitStmt)) {
                 $limitId = null; $limitWorkspaceId = null; $limitStartAt = null; $limitMaxVisits = null;
-                $limitForwardQuery = null; $limitOGTitle = null; $limitOGDescription = null; $limitOGImage = null; $limitTitle = null;
+                $limitForwardQuery = null; $limitOGTitle = null; $limitOGDescription = null; $limitOGImage = null; $limitTitle = null; $limitConvTrack = null;
             }
         }
         mysqli_stmt_close($limitStmt);
@@ -147,6 +148,14 @@ if (!empty($limitForwardQuery) && isset($_GET) && is_array($_GET)) {
     $redirectTarget = append_forward_query($redirectTarget, $_GET, 'uid');
 }
 
+// 转化归因（v1.21）：开启 conv_track 且非机器人访问时生成 24 位点击标识并
+// 追加到跳转目标（dwz_cid），同时写入 click_logs.click_id（Go 侧同语义）。
+$clickId = '';
+if (!empty($limitConvTrack) && !$isBotClick) {
+    $clickId = bin2hex(random_bytes(12));
+    $redirectTarget = append_tracking_param($redirectTarget, 'dwz_cid', $clickId);
+}
+
 // Open Graph 链接预览（v1.19）：配置了自定义 og_* 字段且访客为爬虫/预览抓取时
 // 返回带 og:title / og:description / og:image / og:url 的 HTML 预览页（与 Go 侧
 // 一致），普通浏览器继续 302；预览页不计点击、不消耗访问次数。
@@ -190,7 +199,7 @@ if (function_exists('fastcgi_finish_request')) {
 // 现在只调用 record_click_analytics()：它写入权威的 click_logs 明细并递增
 // short_urls.clicks；wjoy_log.clicks 由 cron reconcileClicks 从
 // short_urls.clicks 单向回填，不再由跳转路径直接自增。
-record_click_analytics($uid, $limitWorkspaceId === null ? 0 : (int)$limitWorkspaceId);
+record_click_analytics($uid, $limitWorkspaceId === null ? 0 : (int)$limitWorkspaceId, $clickId);
 
 // Fire link.clicked webhook (best-effort) — bots excluded like Go ClickQueue.
 if (!$isBotClick) {

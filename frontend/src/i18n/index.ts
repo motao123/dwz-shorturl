@@ -1010,7 +1010,143 @@ const EN: Record<string, string> = {
     'Chat apps and search crawlers read these Open Graph tags; regular visitors still get a 302 redirect. You can upload PNG / JPEG / WebP / GIF images up to 512 KB.',
   '预览图片地址 https://…（≤2048 字符）或点击右侧上传':
     'Preview image URL https://… (≤2048 chars) or upload on the right',
-  '仅本次请求发往服务端，不会保存': 'Sent to the server for this request only and never stored'
+  '仅本次请求发往服务端，不会保存': 'Sent to the server for this request only and never stored',
+
+  个人主页: 'Link-in-bio',
+  转化追踪: 'Conversions',
+  新建个人主页: 'New bio page',
+  编辑个人主页: 'Edit bio page',
+  '把多个链接聚合到 /bio/:slug 公网主页，适合社媒简介与个人名片；每个链接的点击都会单独计数。':
+    'Aggregate multiple links on a public /bio/:slug page for social bios and profile cards; every link click is counted separately.',
+  加载个人主页失败: 'Failed to load bio pages',
+  已复制个人主页地址: 'Bio page URL copied',
+  '复制失败，请手动复制': 'Copy failed — please copy manually',
+  '最多添加 50 个链接': 'Up to 50 links per page',
+  头像已上传: 'Avatar uploaded',
+  上传头像失败: 'Failed to upload avatar',
+  '请填写主页短路径（slug）': 'Enter the bio page slug',
+  '主页短路径需为 2–48 位小写字母、数字或连字符': 'Slug must be 2–48 lowercase letters, digits or hyphens',
+  请填写主页标题: 'Enter a page title',
+  '第 {n} 个链接需要同时填写标题与目标地址': 'Link {n} needs both a title and a destination URL',
+  个人主页已更新: 'Bio page updated',
+  个人主页已创建: 'Bio page created',
+  保存个人主页失败: 'Failed to save bio page',
+  '确定删除个人主页「{title}」吗？公网地址 /bio/{slug} 将立即失效，链接点击数据会一并删除。':
+    'Delete bio page “{title}”? The public URL /bio/{slug} will stop working immediately and its link click data will be removed.',
+  删除个人主页: 'Delete bio page',
+  个人主页已删除: 'Bio page deleted',
+  删除个人主页失败: 'Failed to delete bio page',
+  暂无个人主页: 'No bio pages yet',
+  短路径: 'Slug',
+  链接数: 'Links',
+  链接点击: 'Link clicks',
+  主页访问: 'Page views',
+  已发布: 'Published',
+  未发布: 'Unpublished',
+  更新时间: 'Updated',
+  操作: 'Actions',
+  复制地址: 'Copy URL',
+  '主页短路径（slug）': 'Page slug',
+  '例如 about 或 team-links': 'e.g. about or team-links',
+  主页标题: 'Page title',
+  '例如 小明 · 内容创作者': 'e.g. Alex · Creator',
+  简介: 'Bio',
+  一句话介绍自己或这个主页: 'A short introduction to you or this page',
+  主题: 'Theme',
+  浅色: 'Light',
+  深色: 'Dark',
+  跟随系统: 'Follow system',
+  发布状态: 'Visibility',
+  公网可访问: 'Publicly visible',
+  仅保存不对外展示: 'Saved but hidden',
+  '头像（可选）': 'Avatar (optional)',
+  上传头像: 'Upload avatar',
+  链接列表: 'Links',
+  '（最多 50 个链接，按展示顺序排列）': '(up to 50 links, shown in order)',
+  添加链接: 'Add link',
+  链接标题: 'Link title',
+  '目标地址 https://…': 'Destination https://…',
+  '补充说明（可选）': 'Description (optional)',
+  上移: 'Move up',
+  下移: 'Move down',
+  删除链接: 'Remove link',
+  '还没有链接，点击「添加链接」开始': 'No links yet — click “Add link” to start',
+  '保存后公网地址：': 'Public URL after saving:',
+  'PNG / JPEG / WebP / GIF，≤512 KB': 'PNG / JPEG / WebP / GIF, ≤512 KB',
+  加载转化事件失败: 'Failed to load conversion events',
+  已复制接入代码: 'Integration snippet copied',
+  '为短链开启「转化追踪」后，跳转目标会附带 dwz_cid；落地页引入 /conv.js 并调用 dwzTrack() 即可把注册、付费等目标事件归因回对应短链。':
+    'When “Conversion tracking” is enabled on a short link, the redirect target carries a dwz_cid click id. Include /conv.js on the landing page and call dwzTrack() to attribute signups, payments and other goals back to the link.',
+  转化事件总数: 'Total conversion events',
+  转化价值合计: 'Total conversion value',
+  归因短链数: 'Attributed links',
+  '事件名，如 signup': 'Event name, e.g. signup',
+  '短码，如 abc123': 'Short code, e.g. abc123',
+  '关键词（短码 / 事件 / 页面地址）': 'Keyword (code / event / page URL)',
+  按事件汇总: 'By event',
+  暂无转化数据: 'No conversion data yet',
+  事件名: 'Event',
+  价值合计: 'Total value',
+  按短链汇总: 'By short link',
+  短码: 'Code',
+  转化事件明细: 'Conversion events',
+  '共 {n} 条': '{n} total',
+  暂无转化事件: 'No conversion events yet',
+  价值: 'Value',
+  点击标识: 'Click ID',
+  页面地址: 'Page URL',
+  附加数据: 'Metadata',
+  落地页接入: 'Landing page integration',
+  复制代码: 'Copy snippet',
+  '在短链编辑弹窗开启「转化追踪」，重新保存后生效；':
+    'Enable “Conversion tracking” in the short-link edit dialog and save;',
+  '在落地页引入下方脚本，脚本会自动读取地址栏中的 dwz_cid 点击标识；':
+    'Include the snippet below on the landing page — it reads the dwz_cid parameter automatically;',
+  '在注册 / 下单成功等目标动作处调用 dwzTrack(事件名, { value, currency, metadata })。':
+    'Call dwzTrack(eventName, { value, currency, metadata }) on signup / purchase success.',
+  '说明：dwzTrack 使用 sendBeacon/fetch 上报到 /public/api/v1/conversions，仅记录来自真实人类点击的事件；机器人访问不会生成点击标识。':
+    'Note: dwzTrack reports to /public/api/v1/conversions via sendBeacon/fetch; only events tied to genuine human clicks are recorded and bot visits never get a click id.',
+  'SAML 按钮显示名': 'SAML button label',
+  'SAML 首次登录自动创建管理员': 'Auto-create admin on first SAML login',
+  'SAML 自动建号默认角色': 'Default role for SAML provisioning',
+  'SAML 允许的邮箱域名': 'Allowed email domains for SAML',
+  'SAML 邮箱属性名': 'SAML email attribute',
+  'SAML 姓名属性名': 'SAML display name attribute',
+  '启用 SCIM 2.0 自动供应': 'Enable SCIM 2.0 provisioning',
+  'SCIM Bearer Token': 'SCIM bearer token',
+  'SCIM 新建用户默认角色': 'Default role for SCIM users',
+  '开启后管理端登录页显示 SAML 登录按钮（SAML 2.0 HTTP-Redirect 请求 + HTTP-POST 断言）；需填写 IdP 元数据地址或 XML 后生效':
+    'Shows a SAML 2.0 login button on the admin login page (HTTP-Redirect AuthnRequest + HTTP-POST assertion). Requires an IdP metadata URL or metadata XML to take effect.',
+  '身份提供方 SAML 元数据地址（如 https://idp.example.com/realms/main/protocol/saml/descriptor）；与下方 XML 二选一':
+    'SAML metadata URL of your identity provider (e.g. https://idp.example.com/realms/main/protocol/saml/descriptor); provide either this or the XML below.',
+  '直接粘贴 IdP Metadata XML 原文（离线或内网环境推荐）；与元数据地址二选一，配置后自动刷新缓存':
+    'Paste the raw IdP Metadata XML (recommended for offline/intranet setups). Provide either this or the metadata URL; cache refreshes automatically after saving.',
+  'SP Entity ID；留空默认使用站点访问地址 + /admin/api/auth/saml/metadata。SP 元数据可从 /admin/api/auth/saml/metadata 获取':
+    'SP Entity ID; defaults to the site URL + /admin/api/auth/saml/metadata when blank. Download the SP metadata from /admin/api/auth/saml/metadata.',
+  '登录页 SAML 按钮上显示的名称': 'Label shown on the SAML login button.',
+  '开启后，首次 SAML 登录且邮箱未匹配本地管理员时自动创建账号并授予下方默认角色；关闭则仅允许已存在的管理员邮箱登录':
+    'When enabled, a first SAML login with an unknown email creates an admin account with the default role below; when disabled only existing admin emails may sign in.',
+  'SAML 自动创建管理员时授予的角色名：viewer（只读）/ operator（运营）/ admin（管理员）':
+    'Role granted to SAML-provisioned admins: viewer (read-only) / operator / admin.',
+  '允许通过 SAML 登录的邮箱域名（逗号分隔）；留空不限制域名':
+    'Email domains allowed to sign in via SAML (comma-separated); blank means no restriction.',
+  'SAML 断言中承载邮箱的属性名（默认 email，自动兼容 mail / emailAddress 与常见 URN）':
+    'Assertion attribute carrying the email address (default email; mail / emailAddress and common URNs are recognised automatically).',
+  'SAML 断言中承载显示姓名的属性名（默认 displayName，自动兼容 name / cn 等）':
+    'Assertion attribute carrying the display name (default displayName; name / cn etc. are recognised automatically).',
+  '开启后允许 IdP 通过 /scim/v2/* 自动供应管理员用户与分组（映射为角色）；必须同时配置至少 16 位的 Bearer Token 才会生效':
+    'When enabled, an IdP may provision admin users and groups (mapped to roles) via /scim/v2/*. Requires a bearer token of at least 16 characters to take effect.',
+  'SCIM 2.0 静态 Bearer Token（至少 16 位随机字符串）；IdP 以 Authorization: Bearer <token> 调用。保存后不再明文显示':
+    'Static SCIM 2.0 bearer token (at least 16 random characters). The IdP calls with Authorization: Bearer <token>. Once saved it is never shown in plaintext again.',
+  'SCIM 新建用户时授予的默认角色名：viewer（只读）/ operator（运营）/ admin（管理员）':
+    'Default role granted to SCIM-provisioned users: viewer (read-only) / operator / admin.',
+  '开启后跳转目标会附带 dwz_cid 点击标识；落地页引入 <script src="/conv.js"> 并调用 dwzTrack(\'事件名\', { value }) 即可把转化归因到本短链':
+    'When enabled, the redirect target carries a dwz_cid click id. Add <script src="/conv.js"> to the landing page and call dwzTrack(\'event\', { value }) to attribute conversions back to this link.',
+
+  '启用 SAML 2.0 单点登录': 'Enable SAML 2.0 single sign-on',
+  'SAML IdP 元数据地址': 'SAML IdP metadata URL',
+  'SAML IdP Metadata XML': 'SAML IdP metadata XML',
+  'SAML SP Entity ID': 'SAML SP Entity ID'
 }
 
 /** Translate a server-returned dynamic message for en-US (exact dictionary

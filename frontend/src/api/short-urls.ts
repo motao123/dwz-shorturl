@@ -26,6 +26,8 @@ export interface ShortUrl {
   og_title?: string
   og_description?: string
   og_image?: string
+  /** 转化追踪（v1.21）：跳转目标附加 dwz_cid */
+  conv_track?: boolean
   created_by: number | null
   creator_name?: string
   source: string
@@ -88,6 +90,8 @@ export interface ShortUrlPayload {
   og_title?: string
   og_description?: string
   og_image?: string
+  /** 转化追踪（v1.21）：跳转目标附加 dwz_cid 点击标识 */
+  conv_track?: boolean
 }
 
 /** 分页列表 */
@@ -114,7 +118,14 @@ export function buildAdminCreatePayload(data: ShortUrlPayload) {
     domain_id: data.domain_id,
     password: data.password,
     start_at: data.start_at || undefined,
-    max_visits: data.max_visits || undefined
+    max_visits: data.max_visits || undefined,
+    // v1.19/v1.21 增长选项：此前创建映射遗漏这些字段，导致新建时勾选的透传 /
+    // OG 预览 / 转化追踪在创建后丢失，只有编辑一次才生效。
+    forward_query: data.forward_query,
+    og_title: data.og_title,
+    og_description: data.og_description,
+    og_image: data.og_image,
+    conv_track: data.conv_track
   }
 }
 

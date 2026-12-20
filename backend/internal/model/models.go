@@ -18,8 +18,18 @@ type User struct {
 	// to this admin account for SSO login (v1.17). Empty = password-only account.
 	OIDCSubject string `gorm:"column:oidc_subject;size:255;not null;default:''" json:"-"`
 	OIDCIssuer  string `gorm:"column:oidc_issuer;size:255;not null;default:''" json:"-"`
-	AvatarURL   string `gorm:"size:512" json:"avatar_url"`
-	Status      int8   `gorm:"default:1;not null" json:"status"`
+	// SAMLSubject / SAMLIssuer bind a SAML 2.0 identity (IdP entityID + NameID)
+	// to this admin account for SSO login (v1.21). Empty = not bound.
+	SAMLSubject string `gorm:"column:saml_subject;size:255;not null;default:''" json:"-"`
+	SAMLIssuer  string `gorm:"column:saml_issuer;size:255;not null;default:''" json:"-"`
+	// SCIMExternalID is the IdP-side externalId used by SCIM 2.0 provisioning
+	// to keep user records idempotent across rename attempts (v1.21).
+	SCIMExternalID string `gorm:"column:scim_external_id;size:128;not null;default:''" json:"-"`
+	// SCIMUserName stores the IdP-supplied SCIM userName (often an email/UPN),
+	// which can differ from the local username constraints (v1.21).
+	SCIMUserName string `gorm:"column:scim_user_name;size:255;not null;default:''" json:"-"`
+	AvatarURL    string `gorm:"size:512" json:"avatar_url"`
+	Status       int8   `gorm:"default:1;not null" json:"status"`
 	// TotpSecret is the base32 TOTP shared secret; non-empty = 2FA enabled.
 	// Never serialised. TotpEnabled is computed for the UI.
 	TotpSecret  string `gorm:"size:64" json:"-"`
@@ -43,13 +53,16 @@ func (User) TableName() string { return "users" }
 
 // Role represents a permission role.
 type Role struct {
-	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
-	Name        string    `gorm:"size:32;uniqueIndex:uk_name;not null" json:"name"`
-	DisplayName string    `gorm:"size:64;not null" json:"display_name"`
-	Description string    `gorm:"size:255" json:"description"`
-	IsSystem    int8      `gorm:"default:0;not null" json:"is_system"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name        string `gorm:"size:32;uniqueIndex:uk_name;not null" json:"name"`
+	DisplayName string `gorm:"size:64;not null" json:"display_name"`
+	Description string `gorm:"size:255" json:"description"`
+	IsSystem    int8   `gorm:"default:0;not null" json:"is_system"`
+	// SCIMExternalID lets a SCIM Group created by an IdP be looked up by the
+	// IdP's own externalId (v1.21). Empty for locally managed roles.
+	SCIMExternalID string    `gorm:"column:scim_external_id;size:128;not null;default:''" json:"-"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 	// Permissions is the role's permission codes as `resource.action` strings.
 	// Not a column: loaded on demand. The admin UI keys its permission tree by
 	// these strings, so returning them is what lets the edit dialog show the
@@ -229,6 +242,10 @@ type ShortUrl struct {
 	// workspace, so seeded examples can always be removed without touching real
 	// links.
 	IsDemo bool `gorm:"column:is_demo;not null;default:false" json:"is_demo"`
+	// ConvTrack appends a per-click attribution id (dwz_cid) to the redirect
+	// target so the destination page can report conversion events back to
+	// /public/api/v1/conversions (v1.21).
+	ConvTrack bool `gorm:"column:conv_track;not null;default:false" json:"conv_track"`
 	// PasswordHash is the bcrypt hash of the optional access password; never
 	// serialised. HasPassword is computed for the UI (lock indicator).
 	PasswordHash string `gorm:"size:255" json:"-"`
@@ -290,6 +307,9 @@ type ClickLog struct {
 	UserAgent  string `gorm:"size:512" json:"user_agent"`
 	Referer    string `gorm:"size:512" json:"referer"`
 	Country    string `gorm:"size:2" json:"country"`
+	// ClickID is the attribution token appended to conversion-tracked redirects
+	// (dwz_cid). Empty for ordinary links and legacy rows (v1.21).
+	ClickID string `gorm:"column:click_id;size:32;not null;default:''" json:"click_id,omitempty"`
 	// IsBot marks automated traffic (crawlers, link previews, monitors, scripted
 	// clients). Rows stay for transparency/audit but every stats query filters
 	// is_bot = 0 and bot clicks never bump short_urls.clicks or visit caps.
@@ -542,3 +562,77 @@ type OGImage struct {
 }
 
 func (OGImage) TableName() string { return "og_images" }
+
+// SamlSPKey stores the auto-generated SAML Service Provider signing keypair
+// (v1.21). A single row keeps SP metadata identical across replicas and
+// restarts, so an IdP configured against one pod's metadata keeps working.
+type SamlSPKey struct {
+	ID        uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	KeyPEM    string    `gorm:"column:key_pem;type:text;not null" json:"-"`
+	CertPEM   string    `gorm:"column:cert_pem;type:text;not null" json:"-"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (SamlSPKey) TableName() string { return "saml_sp_keys" }
+
+// Conversion is one conversion / goal event attributed to a short-link click
+// (v1.21). click_id joins to click_logs.click_id; workspace_id is denormalised
+// so admin summaries never depend on a multi-table join.
+type Conversion struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64    `gorm:"not null;default:1;index:idx_conversions_workspace_time" json:"workspace_id"`
+	ShortURLID  uint64    `gorm:"column:short_url_id;not null;default:0" json:"short_url_id"`
+	UID         string    `gorm:"column:uid;size:16;not null;default:''" json:"uid"`
+	ClickID     string    `gorm:"column:click_id;size:32;not null;default:''" json:"click_id"`
+	EventName   string    `gorm:"column:event_name;size:64;not null" json:"event_name"`
+	Value       float64   `gorm:"column:value;type:decimal(14,2);not null;default:0" json:"value"`
+	Currency    string    `gorm:"column:currency;size:8;not null;default:''" json:"currency"`
+	URL         string    `gorm:"column:url;size:1024;not null;default:''" json:"url"`
+	Referrer    string    `gorm:"column:referrer;size:512;not null;default:''" json:"referrer"`
+	Metadata    string    `gorm:"column:metadata;size:1024;not null;default:''" json:"metadata"`
+	IP          string    `gorm:"column:ip;size:45;not null;default:''" json:"ip,omitempty"`
+	UserAgent   string    `gorm:"column:user_agent;size:512;not null;default:''" json:"user_agent,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func (Conversion) TableName() string { return "conversions" }
+
+// BioPage is a public link-in-bio profile page (v1.21) served at /bio/:slug.
+// Each page belongs to a workspace and owns an ordered list of BioLinks.
+type BioPage struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64    `gorm:"not null;default:1;index:idx_bio_pages_workspace" json:"workspace_id"`
+	Slug        string    `gorm:"size:48;not null;uniqueIndex:uk_bio_pages_slug" json:"slug"`
+	Title       string    `gorm:"size:100;not null" json:"title"`
+	Bio         string    `gorm:"size:500;not null;default:''" json:"bio"`
+	AvatarURL   string    `gorm:"column:avatar_url;size:2048;not null;default:''" json:"avatar_url"`
+	Theme       string    `gorm:"size:16;not null;default:'light'" json:"theme"`
+	Published   bool      `gorm:"not null;default:true" json:"published"`
+	Views       uint64    `gorm:"not null;default:0" json:"views"`
+	CreatedBy   *uint64   `json:"created_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	// Links / LinkCount / ClickTotal are read-only projections for the UI.
+	Links      []BioLink `gorm:"-" json:"links,omitempty"`
+	LinkCount  int64     `gorm:"-" json:"link_count,omitempty"`
+	ClickTotal uint64    `gorm:"-" json:"click_total,omitempty"`
+}
+
+func (BioPage) TableName() string { return "bio_pages" }
+
+// BioLink is one button on a link-in-bio page. Clicks are counted when the
+// visitor follows /bio/:slug/go/:id (302) rather than on page render.
+type BioLink struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	BioPageID   uint64    `gorm:"not null;index:idx_bio_links_page" json:"bio_page_id"`
+	Title       string    `gorm:"size:100;not null" json:"title"`
+	URL         string    `gorm:"column:url;size:2048;not null" json:"url"`
+	Description string    `gorm:"size:255;not null;default:''" json:"description"`
+	SortOrder   int       `gorm:"not null;default:0" json:"sort_order"`
+	Clicks      uint64    `gorm:"not null;default:0" json:"clicks"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+func (BioLink) TableName() string { return "bio_links" }

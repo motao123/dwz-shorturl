@@ -18,8 +18,12 @@ func TestUserOIDCColumnsMatchMigration(t *testing.T) {
 		t.Fatalf("parse user schema: %v", err)
 	}
 	for field, want := range map[string]string{
-		"OIDCSubject": "oidc_subject",
-		"OIDCIssuer":  "oidc_issuer",
+		"OIDCSubject":    "oidc_subject",
+		"OIDCIssuer":     "oidc_issuer",
+		"SAMLSubject":    "saml_subject",
+		"SAMLIssuer":     "saml_issuer",
+		"SCIMExternalID": "scim_external_id",
+		"SCIMUserName":   "scim_user_name",
 	} {
 		f := s.LookUpField(field)
 		if f == nil {
