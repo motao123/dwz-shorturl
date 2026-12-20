@@ -715,7 +715,7 @@ function analytics_click_is_bot() {
     return analytics_is_bot_user_agent($ua);
 }
 
-function record_click_analytics($uid) {
+function record_click_analytics($uid, $workspaceId = 0) {
     global $ADMIN_DB;
     if (!$ADMIN_DB || empty($ADMIN_DB->link)) {
         // Analytics has no admin connection, so this click cannot be recorded
@@ -760,6 +760,8 @@ function record_click_analytics($uid) {
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
         }
+        // 实时分析流（v1.17）：与 Go ClickQueue 同一频道/载荷，供 SSE 推送。
+        redis_publish_click($uid, $workspaceId);
     }
 }
 
@@ -1060,6 +1062,55 @@ function invalidate_short_url_cache($uid) {
     }
     fclose($fp);
     if (!$ok) error_log('[dwz] 短链跳转缓存失效失败：Redis 返回异常');
+    return $ok;
+}
+
+/**
+ * 实时分析流（v1.17）：PHP 跳转路径把已记录的非机器人点击发布到 Redis 频道
+ * dwz:clicks（与 Go ClickQueue 同一载荷结构），供管理台 SSE 实时卡片消费。
+ * Redis 未配置/不可达时静默跳过：跳转已完成，实时流不能影响访客体验。
+ */
+function redis_publish_click($uid, $workspaceId = 0) {
+    global $redis_host, $redis_port, $redis_password;
+    $uid = trim((string)$uid);
+    if ($uid === '' || !isset($redis_host) || trim((string)$redis_host) === '') return false;
+    if (!function_exists('fsockopen')) return false;
+    $host = trim((string)$redis_host);
+    $port = isset($redis_port) && (int)$redis_port > 0 ? (int)$redis_port : 6379;
+    $password = isset($redis_password) && is_string($redis_password) ? $redis_password : '';
+    $payload = json_encode(array(
+        'workspace_id' => (int)$workspaceId > 0 ? (int)$workspaceId : 1,
+        'uid' => $uid,
+        'short_url' => function_exists('public_short_url') ? public_short_url($uid) : '/' . $uid,
+        'at' => time(),
+    ), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $fp = @fsockopen($host, $port, $errno, $errstr, 0.3);
+    if (!$fp) return false;
+    stream_set_timeout($fp, 1);
+    $send = function ($parts) use ($fp) {
+        $frame = '*' . count($parts) . "\r\n";
+        foreach ($parts as $part) {
+            $part = (string)$part;
+            $frame .= '$' . strlen($part) . "\r\n" . $part . "\r\n";
+        }
+        return @fwrite($fp, $frame) !== false;
+    };
+    $read_line = function () use ($fp) {
+        $line = @fgets($fp, 512);
+        return $line === false ? '' : rtrim($line, "\r\n");
+    };
+    $ok = true;
+    if ($password !== '') {
+        if (!$send(array('AUTH', $password))) $ok = false;
+        $reply = $read_line();
+        if ($reply === '' || $reply[0] !== '+') $ok = false;
+    }
+    if ($ok) {
+        if (!$send(array('PUBLISH', 'dwz:clicks', $payload))) $ok = false;
+        $reply = $read_line();
+        if ($reply === '' || $reply[0] !== ':') $ok = false;
+    }
+    fclose($fp);
     return $ok;
 }
 

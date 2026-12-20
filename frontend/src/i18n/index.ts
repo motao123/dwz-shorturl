@@ -161,6 +161,8 @@ const EN: Record<string, string> = {
   '请输入 6 位验证码': 'Please enter the 6-digit code',
   '验证码为 6 位数字': 'The code must be 6 digits',
   '登录成功，欢迎回来': 'Signed in successfully',
+  '或': 'or',
+  '使用 {name} 登录': 'Sign in with {name}',
   '该账号已开启两步验证，请输入验证码': 'Two-factor authentication is enabled. Enter your code.',
   '登录失败，请检查用户名或密码': 'Sign-in failed. Check your username and password.',
   // Dashboard

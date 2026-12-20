@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Refresh, DocumentCopy, Download } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
@@ -18,6 +18,7 @@ import { useChartTheme } from '@/composables/useChartTheme'
 import { useExportCsv } from '@/composables/useExportCsv'
 import { useAuthStore } from '@/stores/auth'
 import { hasPermission } from '@/utils/permission'
+import { startClickStream, type ClickStreamEvent, type ClickStreamStatus } from '@/utils/clickStream'
 
 const auth = useAuthStore()
 const canExport = computed(() => auth.isSuperAdmin || hasPermission('stats.export'))
@@ -302,9 +303,52 @@ async function handleCopy(row: RecentUrl) {
   }
 }
 
+/* ---------------- 实时访问（SSE，v1.17） ---------------- */
+const liveEvents = ref<ClickStreamEvent[]>([])
+const liveCount = ref(0)
+const liveStatus = ref<ClickStreamStatus>('connecting')
+const livePaused = ref(false)
+let stopStream: (() => void) | null = null
+
+function startLive() {
+  if (stopStream) return
+  stopStream = startClickStream({
+    onStatus: (st) => {
+      liveStatus.value = st
+    },
+    onEvent: (evt) => {
+      if (livePaused.value) return
+      liveCount.value += 1
+      liveEvents.value = [evt, ...liveEvents.value].slice(0, 30)
+    }
+  })
+}
+
+function stopLive() {
+  if (stopStream) {
+    stopStream()
+    stopStream = null
+  }
+  liveStatus.value = 'closed'
+}
+
+function toggleLive() {
+  livePaused.value = !livePaused.value
+  if (livePaused.value) {
+    stopLive()
+  } else {
+    startLive()
+  }
+}
+
 onMounted(() => {
   reload()
   loadGeoDistribution()
+  startLive()
+})
+
+onUnmounted(() => {
+  stopLive()
 })
 </script>
 
@@ -341,6 +385,46 @@ onMounted(() => {
         <el-button v-if="canExport" :icon="Download" :loading="exporting" title="按当前筛选导出 CSV" @click="exportCsv()">导出</el-button>
       </div>
     </div>
+
+    <!-- 实时访问（SSE，v1.17）：展示当前工作区最新发生的非机器人点击 -->
+    <section class="app-card live-card" data-testid="live-clicks-card">
+      <header class="live-head">
+        <div class="live-title-wrap">
+          <h3 class="chart-card__title">
+            <span
+              class="live-dot"
+              :class="{ 'live-dot--on': liveStatus === 'open' && !livePaused }"
+              aria-hidden="true"
+            ></span>
+            实时访问
+          </h3>
+          <span class="chart-card__sub">
+            {{ livePaused ? '已暂停' : liveStatus === 'open' ? '实时连接中 · 仅统计非机器人点击' : '连接中…' }}
+          </span>
+        </div>
+        <div class="live-meta">
+          <span class="live-count-label">本次会话</span>
+          <span class="live-count mono" data-testid="live-clicks-count">{{ liveCount }}</span>
+          <el-button size="small" :data-testid="livePaused ? 'live-resume' : 'live-pause'" @click="toggleLive">
+            {{ livePaused ? '继续' : '暂停' }}
+          </el-button>
+        </div>
+      </header>
+      <ul v-if="liveEvents.length" class="live-list" data-testid="live-clicks-list">
+        <li v-for="(evt, i) in liveEvents" :key="`${evt.at}-${evt.uid}-${i}`" class="live-item">
+          <a
+            v-if="evt.short_url"
+            :href="evt.short_url"
+            target="_blank"
+            rel="noopener"
+            class="mono live-uid"
+          >{{ evt.uid }}</a>
+          <span v-else class="mono live-uid">{{ evt.uid }}</span>
+          <span class="mono live-time">{{ evt.at ? dayjs.unix(evt.at).format('HH:mm:ss') : dayjs().format('HH:mm:ss') }}</span>
+        </li>
+      </ul>
+      <p v-else class="live-empty">等待新的点击…（打开短链后这里会实时出现）</p>
+    </section>
 
     <!-- 趋势图 -->
     <section class="app-card chart-card">
@@ -634,4 +718,102 @@ onMounted(() => {
     display: none;
   }
 }
+
+.live-card {
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+
+.live-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.live-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--dwz-text-dim, #94a3b8);
+  vertical-align: middle;
+}
+
+.live-dot--on {
+  background: #16a34a;
+  box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.18);
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.live-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-count-label {
+  font-size: 12px;
+  color: var(--dwz-text-dim, #64748b);
+}
+
+.live-count {
+  font-size: 20px;
+  font-weight: 700;
+  min-width: 28px;
+  text-align: right;
+}
+
+.live-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 92px;
+  overflow-y: auto;
+}
+
+.live-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--dwz-line, #e2e8f0);
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--el-bg-color, #fff);
+}
+
+.live-uid {
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--dwz-petrol, #155ef0);
+}
+
+.live-time {
+  color: var(--dwz-text-dim, #64748b);
+}
+
+.live-empty {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--dwz-text-dim, #64748b);
+}
+
 </style>

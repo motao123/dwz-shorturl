@@ -649,6 +649,24 @@ Referrer-Policy: no-referrer</code></pre>
   ]}'</code></pre>
   <p>校验规则：名称 ≤ 100 字符；优先级 0–1000；设备仅支持 <code>mobile/tablet/desktop</code>；语言如 <code>zh</code> / <code>zh-cn</code>；国家为两位代码；IP 支持精确地址或 CIDR；查询条件 ≤ 10 个（参数名 ≤ 64 字符，值 ≤ 512 字符）；跳转目标 ≤ 2048 字符且必须为可访问的 http/https 地址；A/B 目标 1–10 个、权重 1–1000；条件均为空表示匹配全部访客。管理台入口在「短链管理」每行的「条件跳转规则」图标。</p>
 
+  <h2>企业单点登录（OIDC / SSO，v1.17）</h2>
+  <p>管理端支持标准 OIDC 授权码 + PKCE（S256）登录，默认关闭。在「系统配置 → 安全与访问」填写 Issuer、Client ID / Secret（机密客户端）并开启「启用企业单点登录 (OIDC)」后，登录页会出现 SSO 按钮；在身份提供方注册的回调地址（Redirect URI）为 <code>https://&lt;你的域名&gt;/admin/api/auth/oidc/callback</code>。后端会读取 <code>/.well-known/openid-configuration</code> 与 JWKS 校验 ID Token 的签名（RS256/384/512、PS256、ES256/384/512，支持密钥轮换自动刷新）、<code>iss</code>、<code>aud</code>、过期时间与 <code>nonce</code>，并要求 <code>email_verified</code> 不为 false。账号映射按幂等规则：已绑定的 (issuer, subject) 直接登录；邮箱匹配本地管理员则绑定该账号（已绑定其他外部身份时拒绝）；未匹配且开启「SSO 首次登录自动创建管理员」时自动建号并授予「SSO 自动建号默认角色」（默认 <code>viewer</code>）。可另用「SSO 允许的邮箱域名」限制登录范围。state / nonce / PKCE verifier / 登录后跳转目标封存在 HMAC 签名的 HttpOnly Cookie（10 分钟有效），回调目标只允许 <code>/admin</code> 下的站内路径，避免开放重定向；回调成功后签发与密码登录相同的 HttpOnly 会话 Cookie 并记录登录设备会话与审计日志 <code>admin_oidc_login</code>。</p>
+  <div class="table-wrap">
+<table>
+    <thead><tr><th>接口</th><th>鉴权</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /admin/api/auth/oidc/status</code></td><td>公开</td><td>返回 <code>{"enabled":bool,"display_name":"…","login_url":"/admin/api/auth/oidc/login"}</code>，登录页据此显示 SSO 按钮</td></tr>
+      <tr><td><code>GET /admin/api/auth/oidc/login?redirect=/admin/dashboard</code></td><td>公开（限流）</td><td>生成 state / nonce / PKCE verifier，写入签名 Cookie 并 302 跳转到 IdP 授权端点</td></tr>
+      <tr><td><code>GET /admin/api/auth/oidc/callback</code></td><td>公开（限流）</td><td>校验 state，换取令牌并验证 ID Token，映射/创建管理员，签发会话 Cookie 后 302 回管理台；失败跳回 <code>/admin/login?oidc_error=…</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>实时分析流（SSE，v1.17）</h2>
+  <p><code>GET /admin/api/stats/stream</code>（权限点 <code>stats.read</code>）以 Server-Sent Events 实时推送<strong>当前工作区</strong>的非机器人点击：Go <code>/r/:code</code> 点击队列与 PHP <code>do.php</code> 在写入统计后把事件发布到 Redis Pub/Sub 频道 <code>dwz:clicks</code>（载荷 <code>{"workspace_id","uid","short_url","at"}</code>），流按订阅者工作区过滤后输出 <code>event: click</code>；连接建立后先发送 <code>event: ready</code>，每 20 秒发送注释心跳（<code>: ping</code>），响应带 <code>X-Accel-Buffering: no</code> 以便反向代理即时刷新。未携带管理员会话返回 401；未配置 Redis 时返回 503。管理台「统计分析」页顶部「实时访问」卡片展示本次会话计数与最近点击，支持暂停/继续。</p>
+  <pre><code>curl -N https://your-domain.com/admin/api/stats/stream \\
+  -H "Cookie: dwz_admin_token=&lt;admin_session&gt;"</code></pre>
+
   <div class="footer">
     <p>© 2020–2026 <a href="https://github.com/motao123/dwz-shorturl">DWZ ShortURL</a></p>
   </div>

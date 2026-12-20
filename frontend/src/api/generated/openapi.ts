@@ -28,6 +28,9 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/admin/api/auth/login", tag: "public", summary: "POST /admin/api/auth/login", deprecated: false, auth: "public", permission: "" },
   { method: "POST", path: "/admin/api/auth/logout", tag: "public", summary: "POST /admin/api/auth/logout", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/admin/api/auth/me", tag: "public", summary: "GET /admin/api/auth/me", deprecated: false, auth: "public", permission: "" },
+  { method: "GET", path: "/admin/api/auth/oidc/callback", tag: "public", summary: "GET /admin/api/auth/oidc/callback", deprecated: false, auth: "public", permission: "" },
+  { method: "GET", path: "/admin/api/auth/oidc/login", tag: "public", summary: "GET /admin/api/auth/oidc/login", deprecated: false, auth: "public", permission: "" },
+  { method: "GET", path: "/admin/api/auth/oidc/status", tag: "public", summary: "GET /admin/api/auth/oidc/status", deprecated: false, auth: "public", permission: "" },
   { method: "POST", path: "/admin/api/auth/refresh", tag: "public", summary: "POST /admin/api/auth/refresh", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/admin/api/auth/sessions", tag: "public", summary: "GET /admin/api/auth/sessions", deprecated: false, auth: "public", permission: "" },
   { method: "POST", path: "/admin/api/auth/sessions/revoke-others", tag: "public", summary: "POST /admin/api/auth/sessions/revoke-others", deprecated: false, auth: "public", permission: "" },
@@ -98,6 +101,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "GET", path: "/admin/api/stats/overview", tag: "stats", summary: "GET /admin/api/stats/overview", deprecated: false, auth: "adminCookie", permission: "stats.read" },
   { method: "GET", path: "/admin/api/stats/recent", tag: "stats", summary: "GET /admin/api/stats/recent", deprecated: false, auth: "adminCookie", permission: "stats.read" },
   { method: "GET", path: "/admin/api/stats/referrer-types", tag: "stats", summary: "GET /admin/api/stats/referrer-types", deprecated: false, auth: "adminCookie", permission: "stats.read" },
+  { method: "GET", path: "/admin/api/stats/stream", tag: "stats", summary: "GET /admin/api/stats/stream", deprecated: false, auth: "adminCookie", permission: "stats.read" },
   { method: "GET", path: "/admin/api/stats/top", tag: "stats", summary: "GET /admin/api/stats/top", deprecated: false, auth: "adminCookie", permission: "stats.read" },
   { method: "GET", path: "/admin/api/stats/trend", tag: "stats", summary: "GET /admin/api/stats/trend", deprecated: false, auth: "adminCookie", permission: "stats.read" },
   { method: "GET", path: "/admin/api/todo", tag: "public", summary: "GET /admin/api/todo", deprecated: false, auth: "public", permission: "stats.read" },
@@ -204,7 +208,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/report.php", tag: "public", summary: "违法信息举报（写入违规审核队列）", deprecated: false, auth: "public", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 187
+export const API_OPERATION_COUNT = 191
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {

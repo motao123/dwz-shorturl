@@ -10,14 +10,25 @@ import (
 	"dwz-admin/internal/service"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
 )
 
 type StatsHandler struct {
 	svc service.StatsService
+	// rdb backs the realtime analytics SSE stream (v1.17): click events are
+	// published to ClickStreamChannel and fanned out to connected consoles.
+	rdb *redis.Client
 }
 
 func NewStatsHandler(svc service.StatsService) *StatsHandler {
 	return &StatsHandler{svc: svc}
+}
+
+// WithRedis wires the Redis client used by GET /admin/api/stats/stream. Nil
+// keeps the endpoint unavailable (503) instead of panicking.
+func (h *StatsHandler) WithRedis(rdb *redis.Client) *StatsHandler {
+	h.rdb = rdb
+	return h
 }
 
 // scoped returns the tenant-scoped stats service.

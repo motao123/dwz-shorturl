@@ -3,6 +3,14 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.17.0 — 2026-12-20
+
+**企业单点登录（OIDC/SSO）与实时分析 SSE（事件流双栈推送）**
+
+- **管理端 OIDC / SSO 登录**：新增迁移 `add_oidc.sql`（`users` 增加 `oidc_subject` / `oidc_issuer` 及组合索引 `idx_users_oidc`；新增 9 项 `security.oidc_*` 配置，默认关闭）。新增 `service/oidc.go`（发现文档与 JWKS 内存缓存 10 分钟、授权码 + PKCE S256、RS256/384/512·PS256·ES256/384/512 验签、未知 kid 自动刷新 JWKS、校验 issuer/audience/expiry(60s leeway)/nonce、要求 `email_verified`；幂等账号映射：已绑定 (issuer, subject) 直接登录、同邮箱本地账号自动绑定且已绑定其他身份时拒绝、未匹配时按开关自动建号并授予默认角色（默认 `viewer`）、邮箱域名白名单、同名用户名自动加后缀；随机密码哈希使 SSO 账号不可密码登录）、`repository/oidc.go`（事务化建号 + 授角）、`handler/oidc.go`（`GET /admin/api/auth/oidc/status|login|callback`，state/nonce/verifier/redirect 封存在 HMAC 签名的 HttpOnly Cookie，`/admin` 站内跳转白名单防开放重定向，回调复用登录设备会话记录与 HttpOnly 会话 Cookie，写审计 `admin_oidc_login`，失败跳回登录页带 `oidc_error` 提示）。`RuntimeConfig.OIDCSettings()` 实时读取配置；配置页新增 9 项中文标签/说明（`oidc_client_secret` 自动掩码）；登录页按公开状态接口展示「使用 {名称} 登录」SSO 按钮并支持 `oidc_error` 提示。
+- **实时分析 SSE**：`GET /admin/api/stats/stream`（`stats.read`，按 `X-Workspace-Id` 当前工作区过滤）基于 Redis Pub/Sub 频道 `dwz:clicks` 推送非机器人点击（`event: ready` + `event: click` + 20s 心跳，`X-Accel-Buffering: no` 即时刷新；未配置 Redis 返回 503，未登录 401）。Go `ClickQueue` 新增 `SetOnHumanClick` 回调由 `main.go` 发布事件（仅人类点击）；PHP `record_click_analytics` 通过最小 RESP 客户端发布同一频道/载荷（`do.php` 读取 `workspace_id` 后传入），双栈实时流一致。管理台「统计分析」页新增「实时访问」卡片（本次会话计数、最近 30 条点击、连接状态灯、暂停/继续），`utils/clickStream.ts` 以 fetch 流式读取 + 指数退避自动重连实现。
+- **测试**：Go 新增 `service/oidc_test.go`（httptest 模拟 IdP：发现/PKCE/令牌交换/验签/nonce/过期/未验证邮箱/JWKS 密钥轮换/自动建号幂等/邮箱绑定/冲突拒绝/域名白名单/关闭自动建号/禁用账号/用户名冲突）与 `handler/oidc_test.go`（state 签名篡改/开放重定向/完整登录→回调流程/各类失败跳转/无 Redis 降级），`runtime_config_test` 覆盖 OIDC 配置解析；新增 `tests/integration/realtime_stream_test.py`（真实栈：未登录 401、ready、Go 与 PHP 双路径点击推送、机器人不推送、清理）接入 `deploy/e2e.sh`；浏览器回归新增 3 项（未登录态 SSO 按钮、实时卡片收到推送、暂停/继续）210 → 213；前端 vitest 新增 `clickStream.spec.ts` 3 项（109 → 112）；自检 22/22 迁移 + 2 列 + 9 配置项，迁移演练基线 35 条并覆盖删列/配置恢复；OpenAPI 159 路径 / 191 操作与生成产物同步；`api.html` 新增 OIDC 与实时分析流章节，中英文 README / SECURITY 更新；版本号同步为 1.17.0。
+
 ## v1.16.0 — 2026-12-20
 
 **条件重定向规则与 A/B 分流（Go + PHP 双栈一致 + 共享契约矩阵）**
