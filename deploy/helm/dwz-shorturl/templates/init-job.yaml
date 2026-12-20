@@ -1,0 +1,118 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "dwz.fullname" . }}-init
+  labels:
+    {{- include "dwz.labels" . | nindent 4 }}
+    app.kubernetes.io/component: init
+  annotations:
+    # Runs after the PVCs/Deployments are created; re-runs on every upgrade so
+    # new migrations are applied. The backend/frontend pods wait for the config
+    # files this Job writes into the shared config PVC.
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        {{- include "dwz.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: init
+    spec:
+      restartPolicy: Never
+      {{- include "dwz.imagePullSecrets" . | nindent 6 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: init
+          image: "{{ .Values.image.prefix }}-init:{{ include "dwz.imageTag" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: DB_HOST
+              value: {{ .Values.database.host | quote }}
+            - name: DB_PORT
+              value: {{ .Values.database.port | quote }}
+            - name: DB_NAME
+              value: {{ .Values.database.name | quote }}
+            - name: DB_USER
+              value: {{ .Values.database.user | quote }}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "dwz.envSecretName" . }}
+                  key: DB_PASSWORD
+            - name: REDIS_ADDR
+              value: {{ printf "%s:%v" .Values.redis.host .Values.redis.port | quote }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "dwz.envSecretName" . }}
+                  key: REDIS_PASSWORD
+            - name: PUBLIC_BASE_URL
+              value: {{ .Values.publicBaseUrl | quote }}
+            - name: TRUSTED_PROXIES
+              value: {{ .Values.trustedProxies | quote }}
+            - name: ADMIN_USERNAME
+              value: {{ .Values.admin.username | quote }}
+            - name: ADMIN_EMAIL
+              value: {{ .Values.admin.email | quote }}
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "dwz.envSecretName" . }}
+                  key: ADMIN_PASSWORD
+            - name: RESET_ADMIN_PASSWORD
+              value: {{ ternary "1" "0" .Values.admin.resetPassword | quote }}
+            - name: APP_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "dwz.envSecretName" . }}
+                  key: APP_SECRET_KEY
+            - name: BACKUP_DIR
+              value: {{ .Values.backup.dir | quote }}
+            - name: SMTP_HOST
+              value: {{ .Values.smtp.host | quote }}
+            - name: SMTP_PORT
+              value: {{ .Values.smtp.port | quote }}
+            - name: SMTP_USER
+              value: {{ .Values.smtp.user | quote }}
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "dwz.envSecretName" . }}
+                  key: SMTP_PASSWORD
+            - name: SMTP_FROM
+              value: {{ .Values.smtp.from | quote }}
+            - name: SMTP_FROM_NAME
+              value: {{ .Values.smtp.fromName | quote }}
+            - name: SMTP_SSL
+              value: {{ ternary "true" "false" .Values.smtp.ssl | quote }}
+            - name: GEOIP_DB_URL
+              value: {{ .Values.geoip.downloadUrl | quote }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/configs
+            - name: geoip
+              mountPath: /app/data
+          resources:
+            {{- toYaml .Values.resources.init | nindent 12 }}
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: {{ include "dwz.configClaimName" . }}
+        - name: geoip
+          persistentVolumeClaim:
+            claimName: {{ include "dwz.geoipClaimName" . }}

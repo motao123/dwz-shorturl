@@ -1,0 +1,133 @@
+# Default values for dwz-shorturl.
+# This chart deploys the stateless application tier (backend + web/PHP frontend + a
+# one-shot init Job that migrates the database and creates the first administrator).
+# It expects an external MySQL 8 and Redis reachable from the cluster — use your
+# operator/cloud managed services or install a MySQL/Redis chart separately.
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+image:
+  # Image prefix; the chart pulls <prefix>-init, <prefix>-backend and <prefix>-web
+  # (multi-arch linux/amd64 + linux/arm64 since v1.14.0).
+  prefix: ghcr.io/motao123/dwz-shorturl
+  # Defaults to .Chart.AppVersion when empty.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Public base URL used to build short links and share URLs (no trailing slash).
+publicBaseUrl: "http://localhost"
+
+# JSON array of trusted reverse-proxy CIDRs (Go Gin SetTrustedProxies / PHP
+# $trusted_proxies). The defaults cover localhost + common Docker/Kubernetes pod
+# CIDRs so client IPs survive the ingress -> nginx -> backend chain; tighten to
+# your cluster's actual node/pod CIDR in production.
+trustedProxies: '["127.0.0.1", "172.16.0.0/12", "10.0.0.0/8", "192.168.0.0/16"]'
+
+database:
+  # MySQL 8 host reachable from the cluster (external/operator-managed).
+  host: mysql
+  port: 3306
+  name: dwz
+  user: dwz
+  # Required (also accepted via --set or an external values file).
+  password: ""
+
+redis:
+  host: redis
+  port: 6379
+  # Leave empty when Redis has no password.
+  password: ""
+
+admin:
+  username: admin
+  email: admin@localhost
+  # Required; minimum 8 characters (init.php refuses weaker passwords).
+  password: ""
+  # Set true to force-reset the administrator password on every init run.
+  resetPassword: false
+
+# Required: shared JWT/member secret (e.g. `openssl rand -hex 32`). Keep stable
+# across upgrades — rotating it invalidates sessions and password-protected links.
+appSecretKey: ""
+
+backup:
+  # Optional in-container directory for backup scripts (chart does not schedule
+  # database backups; back up your MySQL with your platform tooling).
+  dir: ""
+  # Optional AES-256 backup encryption key (only used by deploy/backup.sh).
+  encryptionKey: ""
+
+smtp:
+  enabled: false
+  host: ""
+  port: 465
+  user: ""
+  password: ""
+  from: ""
+  fromName: "短网址"
+  ssl: true
+
+geoip:
+  # Override the GeoIP database download URL used by the init Job (defaults to
+  # the upstream ip2region v1 mirror). Set to an internal mirror in air-gapped
+  # clusters, or pre-populate the geoip PVC with /app/data/ip2region.db.
+  downloadUrl: ""
+
+persistence:
+  # Empty uses the cluster default StorageClass.
+  storageClassName: ""
+  # ReadWriteOnce works on single-node clusters (kind/k3s/minikube) and when all
+  # pods land on the same node. For multi-node clusters that may schedule the
+  # init Job, backend and frontend on different nodes, use a storage class that
+  # supports ReadWriteMany (NFS/CephFS/cloud RWX).
+  accessModes:
+    - ReadWriteOnce
+  configSize: 10Mi
+  geoipSize: 64Mi
+
+podAnnotations: {}
+
+resources:
+  backend:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  frontend:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  init:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+service:
+  backendPort: 8080
+  frontendPort: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: dwz.example.com
+  path: /
+  pathType: Prefix
+  tls: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,5 +1,9 @@
 # Build stage
-FROM golang:1.26.12-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS builder
+
+# buildx 注入的目标平台：在构建机原生架构上交叉编译，避免 arm64 下 QEMU 编译 Go。
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 
 RUN apk add --no-cache git ca-certificates tzdata
 
@@ -15,8 +19,8 @@ COPY . .
 # Build the server and the migration tool. The migration binary is shipped so a
 # deployment can migrate a database without a Go toolchain (and without the
 # repo checked out next to it).
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /app/server ./cmd/server \
-    && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /app/migrate ./cmd/migrate
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /app/server ./cmd/server \
+    && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /app/migrate ./cmd/migrate
 
 # Runtime stage
 FROM alpine:3.20

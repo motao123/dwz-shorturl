@@ -54,6 +54,21 @@ $adminEmail = env('ADMIN_EMAIL', 'admin@localhost');
 $appKey = env('APP_SECRET_KEY');
 $resetAdmin = env('RESET_ADMIN_PASSWORD', '') === '1';
 $backupDir = env('BACKUP_DIR', '');
+$trustedProxiesRaw = env('TRUSTED_PROXIES', '["127.0.0.1", "172.16.0.0/12"]');
+$trustedProxies = json_decode($trustedProxiesRaw, true);
+if (!is_array($trustedProxies)) {
+    $trustedProxies = array();
+}
+$trustedProxies = array_values(array_filter(array_map(static function ($v) {
+    return is_string($v) ? trim($v) : '';
+}, $trustedProxies), static function ($v) {
+    return $v !== '' && preg_match('/^[0-9a-fA-F:.\/]+$/', $v) === 1;
+}));
+if (count($trustedProxies) === 0) {
+    $trustedProxies = array('127.0.0.1', '172.16.0.0/12');
+}
+$trustedProxiesYaml = json_encode($trustedProxies, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+$trustedProxiesPhp = "array('" . implode("', '", $trustedProxies) . "')";
 
 function logLine(string $msg, bool $err = false): void
 {
@@ -158,7 +173,7 @@ $yaml = "server:\n"
     . "  base_url: " . yamlQuote($publicBaseUrl) . "\n"
     // 反代链（宿主 nginx → 容器 nginx → backend）都在 docker 内网：声明可信
     // 网段后 backend 才会信任 X-Forwarded-For，按真实访客 IP 限流与审计。
-    . "  trusted_proxies: [\"127.0.0.1\", \"172.16.0.0/12\"]\n"
+    . "  trusted_proxies: " . $trustedProxiesYaml . "\n"
     . "redis:\n"
     . "  addr: " . yamlQuote(env('REDIS_ADDR', 'redis:6379')) . "\n"
     . "  password: " . yamlQuote(env('REDIS_PASSWORD', '')) . "\n"
@@ -369,7 +384,7 @@ $public_base_url = '{{PUBLIC_BASE_URL}}';
 // 容器部署的代理链（宿主 nginx → 容器 nginx → php-fpm）都在 docker 内网，
 // 必须声明网段后 PHP 才会按 X-Forwarded-For 还原真实访客 IP 做限流与审计，
 // 否则全体访客会被并成同一个限流桶（20 次/分钟全局共享，瞬间全部 429）。
-$trusted_proxies = array('127.0.0.1', '172.16.0.0/12');
+$trusted_proxies = {{TRUSTED_PROXIES_PHP}};
 
 // 单库模式：管理库与公共库是同一个库，双写连接复用主库。
 // 不需要第二个库的账号与权限，也不会有跨库 COLLATE 差异。
@@ -423,6 +438,7 @@ $phpConfig = strtr($phpConfigTemplate, [
     '{{REDIS_HOST}}'      => $phpEscape($redisHost),
     '{{REDIS_PORT}}'      => (string) $redisPort,
     '{{REDIS_PASSWORD}}'  => $phpEscape($redisPass),
+    '{{TRUSTED_PROXIES_PHP}}' => $trustedProxiesPhp,
 ]);
 
 $phpConfigPath = $configDir . '/config.php';
