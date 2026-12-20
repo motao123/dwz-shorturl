@@ -1,0 +1,115 @@
+{
+  "description": "Dual-stack (Go /r/:code vs PHP do.php) redirect contract (v1.20). Each case is executed against both redirect stacks with a freshly created link; the integration runner asserts identical status, Location and body markers plus the final human click count. Placeholders: {uid} {url} {suffix} {stack}.",
+  "cases": [
+    {
+      "id": "normal_redirect",
+      "name": "普通短链 302 到目标并计数 1 次",
+      "create": {"url": "https://example.com/ds-normal-{suffix}-{stack}"},
+      "actions": [
+        {"expect_status": 302, "expect_location": "{url}", "expect_no_location": false}
+      ],
+      "expect_clicks": 1
+    },
+    {
+      "id": "forward_query_merge",
+      "name": "查询参数透传（目标同名参数优先，其余追加）",
+      "create": {"url": "https://example.com/ds-fq-{suffix}-{stack}?a=1", "forward_query": true},
+      "actions": [
+        {"query": "a=2&b=3", "expect_status": 302, "expect_location": "{url}&b=3"},
+        {"query": "c=4", "expect_status": 302, "expect_location": "{url}&c=4"}
+      ],
+      "expect_clicks": 2
+    },
+    {
+      "id": "forward_query_off",
+      "name": "关闭透传时访客查询串被丢弃",
+      "create": {"url": "https://example.com/ds-fqoff-{suffix}-{stack}"},
+      "actions": [
+        {"query": "utm_source=wx&x=1", "expect_status": 302, "expect_location": "{url}"}
+      ],
+      "expect_clicks": 1
+    },
+    {
+      "id": "not_started",
+      "name": "未到生效时间返回 403 且不跳转",
+      "create": {"url": "https://example.com/ds-future-{suffix}-{stack}", "start_at": "2099-01-01 00:00:00"},
+      "actions": [
+        {"expect_status": 403, "expect_no_location": true, "expect_body_contains": ["尚未生效"]}
+      ],
+      "expect_clicks": 0
+    },
+    {
+      "id": "max_visits_one_time",
+      "name": "一次性短链（max_visits=1）第二次访问 410 达上限",
+      "create": {"url": "https://example.com/ds-once-{suffix}-{stack}", "max_visits": 1},
+      "actions": [
+        {"expect_status": 302, "expect_location": "{url}"},
+        {"expect_status": 410, "expect_no_location": true, "expect_body_contains": ["已达到访问次数上限"]}
+      ],
+      "expect_clicks": 1
+    },
+    {
+      "id": "bot_not_counted_nor_consuming_cap",
+      "name": "机器人访问不计数、不消耗一次性额度（Bot 过滤）",
+      "create": {"url": "https://example.com/ds-bot-{suffix}-{stack}", "max_visits": 1},
+      "actions": [
+        {"ua": "bot", "expect_status": 302, "expect_location": "{url}"},
+        {"expect_status": 302, "expect_location": "{url}"},
+        {"expect_status": 410, "expect_no_location": true, "expect_body_contains": ["已达到访问次数上限"]}
+      ],
+      "expect_clicks": 1
+    },
+    {
+      "id": "og_preview_crawler",
+      "name": "OG 预览：爬虫 UA 返回 200 预览页不计数，普通浏览器仍 302",
+      "create": {
+        "url": "https://example.com/ds-og-{suffix}-{stack}",
+        "og_title": "双栈契约预览标题-{stack}",
+        "og_description": "双栈契约预览描述",
+        "og_image": "https://example.com/og-{stack}.png"
+      },
+      "actions": [
+        {
+          "ua": "bot",
+          "expect_status": 200,
+          "expect_no_location": true,
+          "expect_content_type_contains": "text/html",
+          "expect_body_contains": ["og:title", "双栈契约预览标题-{stack}", "og:description", "双栈契约预览描述", "og:image", "https://example.com/og-{stack}.png"]
+        },
+        {"expect_status": 302, "expect_location": "{url}"}
+      ],
+      "expect_clicks": 1
+    },
+    {
+      "id": "password_unlock_flow",
+      "name": "密码保护：未解锁 200 密码页；错误密码 200 提示；正确密码 302 回跳；解锁后 302 并计数",
+      "create": {"url": "https://example.com/ds-pw-{suffix}-{stack}", "password": "Pw1234!"},
+      "actions": [
+        {"expect_status": 200, "expect_no_location": true, "expect_content_type_contains": "text/html", "expect_body_contains": ["此链接受密码保护", "访问密码"]},
+        {"method": "POST", "form": {"password": "WrongPw"}, "expect_status": 200, "expect_no_location": true, "expect_body_contains": ["密码错误"]},
+        {"method": "POST", "form": {"password": "Pw1234!"}, "jar": "pw", "expect_status": 302, "expect_location_ends_with": "/{uid}"},
+        {"jar": "pw", "expect_status": 302, "expect_location": "{url}"}
+      ],
+      "expect_clicks": 1
+    },
+    {
+      "id": "disabled_link",
+      "name": "禁用短链返回 410 停用页且不计数",
+      "create": {"url": "https://example.com/ds-disabled-{suffix}-{stack}"},
+      "update": {"status": 0},
+      "actions": [
+        {"expect_status": 410, "expect_no_location": true, "expect_body_contains": ["这个短链已被停用"]}
+      ],
+      "expect_clicks": 0
+    },
+    {
+      "id": "unknown_code",
+      "name": "不存在的短码返回 404 错误页",
+      "unknown_code": true,
+      "actions": [
+        {"expect_status": 404, "expect_no_location": true, "expect_body_contains": ["短链不存在"]}
+      ],
+      "expect_clicks": 0
+    }
+  ]
+}

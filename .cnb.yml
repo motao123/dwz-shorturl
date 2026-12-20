@@ -321,6 +321,14 @@
             set -e
             php tests/php/function_test.php
 
+        # --- PHP 静态分析（PHPStan 级别 5 + 历史基线，v1.20）------------------
+        - name: PHP 静态分析（PHPStan）
+          image: php:8.2-cli
+          script: |
+            set -e
+            curl -fsSL -o /tmp/phpstan.phar https://github.com/phpstan/phpstan/releases/download/2.4.0/phpstan.phar
+            php /tmp/phpstan.phar analyse -c phpstan.neon --no-progress --memory-limit=1G
+
         # --- Content-Type 改写行为断言 ---------------------------------------
         # api_proxy.php 的白名单是一段单引号字符串里的正则字面量。转义写错
         # （例如把 \' 写成会让字符串提前终止的形式）时语法完全合法，php -l
@@ -413,10 +421,12 @@
             node ops/check_version_sync.mjs
             node ops/check_api_docs.mjs
             node ops/check_api_artifacts.mjs
+            node ops/build_public_i18n.mjs --check
             node --test tests/sdk/sdk_test.mjs
             cd frontend
             npm ci --no-audit --no-fund
             npm run lint
+            npm run format:check
             npm test
             npm run build
             node ../ops/check_bundle_size.mjs
@@ -746,6 +756,14 @@ master:
             set -e
             php tests/php/function_test.php
 
+        # --- PHP 静态分析（PHPStan 级别 5 + 历史基线，v1.20）------------------
+        - name: PHP 静态分析（PHPStan）
+          image: php:8.2-cli
+          script: |
+            set -e
+            curl -fsSL -o /tmp/phpstan.phar https://github.com/phpstan/phpstan/releases/download/2.4.0/phpstan.phar
+            php /tmp/phpstan.phar analyse -c phpstan.neon --no-progress --memory-limit=1G
+
         # --- Content-Type 改写行为断言 ---------------------------------------
         # api_proxy.php 的白名单是一段单引号字符串里的正则字面量。转义写错
         # （例如把 \' 写成会让字符串提前终止的形式）时语法完全合法，php -l
@@ -838,10 +856,12 @@ master:
             node ops/check_version_sync.mjs
             node ops/check_api_docs.mjs
             node ops/check_api_artifacts.mjs
+            node ops/build_public_i18n.mjs --check
             node --test tests/sdk/sdk_test.mjs
             cd frontend
             npm ci --no-audit --no-fund
             npm run lint
+            npm run format:check
             npm test
             npm run build
             node ../ops/check_bundle_size.mjs

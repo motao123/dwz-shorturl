@@ -5,7 +5,7 @@
     "node": ">=20 <25",
     "npm": ">=10"
   },
-  "version": "1.19.0",
+  "version": "1.20.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint . --max-warnings=0"
+    "lint": "eslint . --max-warnings=0",
+    "format:check": "prettier --check \"src/**/*.{ts,vue,scss}\""
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
@@ -38,6 +39,7 @@
     "eslint": "^9.39.5",
     "eslint-plugin-vue": "^9.33.0",
     "globals": "^15.15.0",
+    "prettier": "^3.8.1",
     "sass": "^1.83.0",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.76.0",

@@ -3,8 +3,18 @@ import { fetchSession } from './api'
 
 const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'Login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
-  { path: '/reset', name: 'ResetPassword', component: () => import('./views/ResetPasswordView.vue'), meta: { public: true } },
-  { path: '/verify', name: 'VerifyEmail', component: () => import('./views/VerifyEmailView.vue'), meta: { public: true } },
+  {
+    path: '/reset',
+    name: 'ResetPassword',
+    component: () => import('./views/ResetPasswordView.vue'),
+    meta: { public: true }
+  },
+  {
+    path: '/verify',
+    name: 'VerifyEmail',
+    component: () => import('./views/VerifyEmailView.vue'),
+    meta: { public: true }
+  },
   { path: '/', name: 'Dashboard', component: () => import('./views/DashboardView.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]

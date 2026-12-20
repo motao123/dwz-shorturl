@@ -24,7 +24,9 @@ const { isMobile } = useResponsive()
 const pinging = ref(false)
 
 const route = useRoute()
-const activeTab = ref(['subs', 'deliveries', 'jobs'].includes(String(route.query.tab || '')) ? String(route.query.tab) : 'subs')
+const activeTab = ref(
+  ['subs', 'deliveries', 'jobs'].includes(String(route.query.tab || '')) ? String(route.query.tab) : 'subs'
+)
 
 const loading = ref(false)
 const refreshing = ref(false)
@@ -139,11 +141,10 @@ async function handleRotateSecret(row: WebhookSub) {
   }
   try {
     const res = await rotateWebhookSecret(row.id)
-    await ElMessageBox.alert(
-      `新签名密钥（仅展示一次，请立即保存）：\n${res.secret}`,
-      '签名密钥已轮换',
-      { confirmButtonText: '我已保存', type: 'success' }
-    )
+    await ElMessageBox.alert(`新签名密钥（仅展示一次，请立即保存）：\n${res.secret}`, '签名密钥已轮换', {
+      confirmButtonText: '我已保存',
+      type: 'success'
+    })
     loadData()
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '轮换失败')
@@ -180,10 +181,10 @@ onMounted(() => loadData(false))
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          Webhook
-        </h1>
-        <p class="app-page__desc">事件先持久化进投递队列再由后台异步投递（重启/多实例不丢），支持签名、退避重试与失败任务手动重试</p>
+        <h1 class="app-page__title">Webhook</h1>
+        <p class="app-page__desc">
+          事件先持久化进投递队列再由后台异步投递（重启/多实例不丢），支持签名、退避重试与失败任务手动重试
+        </p>
       </div>
       <div class="head-actions">
         <el-button :icon="Refresh" :loading="isBusy" @click="loadData()">刷新</el-button>
@@ -198,43 +199,58 @@ onMounted(() => loadData(false))
             <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
             <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
             <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe>
-          <el-table-column prop="name" label="名称" min-width="140" />
-          <el-table-column prop="url" label="回调 URL" min-width="260">
-            <template #default="{ row }">
-              <span class="mono">{{ row.url }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="事件" min-width="180">
-            <template #default="{ row }">
-              <el-tag v-for="e in row.events" :key="e" size="small" effect="plain" round class="evt">
-                {{ eventLabel(e) }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="创建时间" width="170">
-            <template #default="{ row }">
-              <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="170" fixed="right" align="center">
-            <template #default="{ row }">
-              <div class="op-row">
-                <button class="mini-btn" aria-label="测试 Ping" :disabled="pinging" title="测试 Ping" @click="handlePing(row as WebhookSub)">
-                  <el-icon :size="13"><Promotion /></el-icon>
-                </button>
-                <button class="mini-btn" aria-label="轮换签名密钥" title="轮换签名密钥" @click="handleRotateSecret(row as WebhookSub)">
-                  <el-icon :size="13"><Key /></el-icon>
-                </button>
-                <button class="mini-btn mini-btn--danger" aria-label="删除订阅" @click="handleRemove(row as WebhookSub)">
-                  <el-icon :size="13"><Delete /></el-icon>
-                </button>
-              </div>
-            </template>
-          </el-table-column>
-          <template #empty>
-            <el-empty description="暂无 Webhook，点击右上角创建" />
-          </template>
-        </el-table>
+              <el-table-column prop="name" label="名称" min-width="140" />
+              <el-table-column prop="url" label="回调 URL" min-width="260">
+                <template #default="{ row }">
+                  <span class="mono">{{ row.url }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="事件" min-width="180">
+                <template #default="{ row }">
+                  <el-tag v-for="e in row.events" :key="e" size="small" effect="plain" round class="evt">
+                    {{ eventLabel(e) }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="创建时间" width="170">
+                <template #default="{ row }">
+                  <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="170" fixed="right" align="center">
+                <template #default="{ row }">
+                  <div class="op-row">
+                    <button
+                      class="mini-btn"
+                      aria-label="测试 Ping"
+                      :disabled="pinging"
+                      title="测试 Ping"
+                      @click="handlePing(row as WebhookSub)"
+                    >
+                      <el-icon :size="13"><Promotion /></el-icon>
+                    </button>
+                    <button
+                      class="mini-btn"
+                      aria-label="轮换签名密钥"
+                      title="轮换签名密钥"
+                      @click="handleRotateSecret(row as WebhookSub)"
+                    >
+                      <el-icon :size="13"><Key /></el-icon>
+                    </button>
+                    <button
+                      class="mini-btn mini-btn--danger"
+                      aria-label="删除订阅"
+                      @click="handleRemove(row as WebhookSub)"
+                    >
+                      <el-icon :size="13"><Delete /></el-icon>
+                    </button>
+                  </div>
+                </template>
+              </el-table-column>
+              <template #empty>
+                <el-empty description="暂无 Webhook，点击右上角创建" />
+              </template>
+            </el-table>
           </div>
 
           <!-- 移动端卡片（≤640px）：回调 URL、事件与全部操作 -->
@@ -249,10 +265,14 @@ onMounted(() => loadData(false))
                 </div>
                 <div class="mobile-card__url mono">{{ row.url }}</div>
                 <div class="mobile-card__meta">
-                  <el-tag v-for="e in row.events" :key="e" size="small" effect="plain" round>{{ eventLabel(e) }}</el-tag>
+                  <el-tag v-for="e in row.events" :key="e" size="small" effect="plain" round>{{
+                    eventLabel(e)
+                  }}</el-tag>
                 </div>
                 <div class="mobile-card__ops">
-                  <el-button size="small" :disabled="pinging" @click="handlePing(row as WebhookSub)">测试 Ping</el-button>
+                  <el-button size="small" :disabled="pinging" @click="handlePing(row as WebhookSub)"
+                    >测试 Ping</el-button
+                  >
                   <el-button size="small" @click="handleRotateSecret(row as WebhookSub)">轮换密钥</el-button>
                   <el-button size="small" type="danger" plain @click="handleRemove(row as WebhookSub)">删除</el-button>
                 </div>

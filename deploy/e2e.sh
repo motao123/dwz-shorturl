@@ -165,6 +165,18 @@ reset_rate_limits
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
   python3 tests/integration/experience_test.py
 
+# 收尾增强（v1.20）：点击明细公开 API、UTM 预设、OG 图片上传、示例数据、定时报表、GeoIP 检测。
+echo "== E2E: 重置隔离栈限流额度（收尾增强套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/completion_test.py
+
+# 双栈共享契约（v1.20）：同一组用例分别打 Go /r/:code 与 PHP do.php，断言状态/跳转/计数一致。
+echo "== E2E: 重置隔离栈限流额度（双栈契约套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/dual_stack_contract_test.py
+
 # 实时分析 SSE（v1.17）：未登录 401、管理员收到 ready、Go/PHP 双路径点击推送、机器人不推送。
 echo "== E2E: 重置隔离栈限流额度（实时分析流套件） =="
 reset_rate_limits

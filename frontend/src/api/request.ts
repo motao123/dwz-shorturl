@@ -1,10 +1,6 @@
-import axios, {
-  AxiosError,
-  type AxiosInstance,
-  type AxiosRequestConfig,
-  type InternalAxiosRequestConfig
-} from 'axios'
+import axios, { AxiosError, type AxiosInstance, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 import { ensureStepUpToken, getStepUpToken } from './stepUp'
+import { t, translateText } from '@/i18n'
 
 /** 后端统一响应包裹 */
 export interface ApiEnvelope<T = unknown> {
@@ -127,11 +123,15 @@ service.interceptors.response.use(
         return envelope.data as never
       }
       const rid = (response.headers?.['x-request-id'] as string | undefined) || ''
-      const err = new Error(envelope.msg || '请求失败') as Error & { code?: number; data?: unknown; requestId?: string }
+      const err = new Error(translateText(envelope.msg || t('请求失败'))) as Error & {
+        code?: number
+        data?: unknown
+        requestId?: string
+      }
       err.code = envelope.code
       err.data = envelope.data
       err.requestId = rid || undefined
-      if (rid) err.message = `${err.message}（请求编号 ${rid}）`
+      if (rid) err.message = `${err.message}${t('（请求编号 ')}${rid}）`
       return Promise.reject(err)
     }
 
@@ -139,7 +139,9 @@ service.interceptors.response.use(
     return body as never
   },
   async (error: AxiosError<ApiEnvelope>) => {
-    const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean; _stepUpRetried?: boolean }) | undefined
+    const original = error.config as
+      | (InternalAxiosRequestConfig & { _retried?: boolean; _stepUpRetried?: boolean })
+      | undefined
     const status = error.response?.status
     const msg = error.response?.data?.msg
 
@@ -158,7 +160,7 @@ service.interceptors.response.use(
         }
         return service(original)
       } catch (stepErr) {
-        const finalMsg = stepErr instanceof Error ? stepErr.message : '已取消二次验证'
+        const finalMsg = stepErr instanceof Error ? stepErr.message : t('已取消二次验证')
         const err = new Error(finalMsg) as Error & { status?: number; stepUpCancelled?: boolean }
         err.status = status
         err.stepUpCancelled = true
@@ -167,12 +169,7 @@ service.interceptors.response.use(
     }
 
     // 401：尝试静默续期并重放一次。凭证在 Cookie 里，不需要前端持有任何 token。
-    if (
-      status === 401 &&
-      original &&
-      !original._retried &&
-      !isSessionProbe(original.url)
-    ) {
+    if (status === 401 && original && !original._retried && !isSessionProbe(original.url)) {
       original._retried = true
 
       if (refreshing) {
@@ -192,7 +189,7 @@ service.interceptors.response.use(
       } catch (refreshErr) {
         rejectQueue(refreshErr)
         hardLogout()
-        return Promise.reject(new Error('登录已过期，请重新登录'))
+        return Promise.reject(new Error(t('登录已过期，请重新登录')))
       } finally {
         refreshing = false
       }
@@ -202,11 +199,11 @@ service.interceptors.response.use(
       hardLogout()
     }
 
-    const fallback = status ? `请求失败（${status}）` : '网络异常，请检查后端服务'
+    const fallback = status ? `${t('请求失败（')}${status}）` : t('网络异常，请检查后端服务')
     // 错误提示带上服务端请求编号：用户截图/反馈时可直接对照 nginx 与后端日志。
     const rid = (error.response?.headers?.['x-request-id'] as string | undefined) || ''
-    const finalMsg = msg || fallback
-    const err = new Error(rid ? `${finalMsg}（请求编号 ${rid}）` : finalMsg) as Error & {
+    const finalMsg = msg ? translateText(msg) : fallback
+    const err = new Error(rid ? `${finalMsg}${t('（请求编号 ')}${rid}）` : finalMsg) as Error & {
       code?: number
       status?: number
       data?: unknown
@@ -223,18 +220,18 @@ service.interceptors.response.use(
 /* ---------------- 便捷方法（直接返回 data） ---------------- */
 
 const request = {
-	get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
-		return service.get(url, config) as unknown as Promise<T>
-	},
-	post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-		return service.post(url, data, config) as unknown as Promise<T>
-	},
-	put<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-		return service.put(url, data, config) as unknown as Promise<T>
-	},
-	delete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
-		return service.delete(url, config) as unknown as Promise<T>
-	}
+  get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    return service.get(url, config) as unknown as Promise<T>
+  },
+  post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
+    return service.post(url, data, config) as unknown as Promise<T>
+  },
+  put<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
+    return service.put(url, data, config) as unknown as Promise<T>
+  },
+  delete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    return service.delete(url, config) as unknown as Promise<T>
+  }
 }
 
 export default request

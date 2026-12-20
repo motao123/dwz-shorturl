@@ -81,12 +81,7 @@ export async function fetchSession(): Promise<{ member: any }> {
   return { member: m }
 }
 
-export async function login(
-  username: string,
-  password: string,
-  totpCode = '',
-  recoveryCode = ''
-): Promise<any> {
+export async function login(username: string, password: string, totpCode = '', recoveryCode = ''): Promise<any> {
   const params: Record<string, string> = { username, password }
   if (totpCode) params.totp_code = totpCode
   if (recoveryCode) params.recovery_code = recoveryCode
@@ -481,11 +476,7 @@ export function provisionTotp(): Promise<{ secret: string; uri: string }> {
 }
 
 /** 校验当前密码 + 6 位动态码后开启两步验证；恢复码仅在本次返回 */
-export function enableTotp(
-  password: string,
-  code: string,
-  secret: string
-): Promise<{ recovery_codes: string[] }> {
+export function enableTotp(password: string, code: string, secret: string): Promise<{ recovery_codes: string[] }> {
   return go('/member/api/security/totp/enable', {
     method: 'POST',
     body: JSON.stringify({ password, code, secret })
@@ -549,10 +540,7 @@ export interface MemberQRCodeStyle {
  * 批量导出二维码（ZIP，每链一个 PNG）。
  * 只导出本人名下的短链：非本人的 id 被后端静默忽略，不会泄露存在性。
  */
-export async function exportMemberLinkQRCodes(
-  ids: number[],
-  style: MemberQRCodeStyle = {}
-): Promise<Blob> {
+export async function exportMemberLinkQRCodes(ids: number[], style: MemberQRCodeStyle = {}): Promise<Blob> {
   const res = await fetch('/member/api/links/qrcodes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

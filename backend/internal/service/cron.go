@@ -166,6 +166,56 @@ func (s *CronService) registerTasks() {
 	if _, err := s.cron.AddFunc("40 3 * * *", s.task("cleanup_webhook_jobs", func() { s.cleanupWebhookJobs() })); err != nil {
 		s.logger.Error("failed to register webhook job cleanup task", zap.Error(err))
 	}
+
+	// Task 14 (v1.20): Deliver due scheduled analytics e-mail reports. Every 10
+	// minutes so daily/weekly/monthly schedules fire close to their 09:00 slot.
+	if _, err := s.cron.AddFunc("*/10 * * * *", s.task("send_report_schedules", func() { s.sendScheduledReports() })); err != nil {
+		s.logger.Error("failed to register scheduled report task", zap.Error(err))
+	}
+
+	// Task 15 (v1.20): Remove uploaded OG preview images that are older than 24h
+	// and no longer referenced by any short link (including soft-deleted rows).
+	if _, err := s.cron.AddFunc("30 3 * * *", s.task("cleanup_og_images", func() { s.cleanupOGImages() })); err != nil {
+		s.logger.Error("failed to register OG image cleanup task", zap.Error(err))
+	}
+}
+
+// sendScheduledReports executes every enabled report schedule whose next_run_at
+// has passed (bounded batch). RunReportSchedule advances next_run_at and records
+// a status even when SMTP is not configured, so a misconfiguration never causes
+// a retry storm.
+func (s *CronService) sendScheduledReports() {
+	if s.db == nil {
+		return
+	}
+	now := time.Now()
+	var due []model.ReportSchedule
+	if err := s.db.Where("enabled = ? AND next_run_at <= ?", true, now).
+		Order("next_run_at ASC").Limit(50).Find(&due).Error; err != nil {
+		s.logger.Warn("send_report_schedules query failed", zap.Error(err))
+		return
+	}
+	for i := range due {
+		status := RunReportSchedule(s.db, s.email, &due[i], now)
+		s.logger.Info("scheduled report processed",
+			zap.Uint64("schedule_id", due[i].ID),
+			zap.String("status", status))
+	}
+}
+
+// cleanupOGImages deletes uploaded preview images with no remaining references.
+func (s *CronService) cleanupOGImages() {
+	if s.db == nil {
+		return
+	}
+	removed, err := CleanupOrphanOGImages(s.db, time.Now().Add(-24*time.Hour), 500)
+	if err != nil {
+		s.logger.Warn("cleanup_og_images failed", zap.Error(err))
+		return
+	}
+	if removed > 0 {
+		s.logger.Info("cleanup_og_images completed", zap.Int("deleted", removed))
+	}
 }
 
 // cleanupWebhookJobs removes terminal webhook_jobs rows older than 30 days.

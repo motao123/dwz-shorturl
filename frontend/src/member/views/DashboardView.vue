@@ -119,7 +119,17 @@ const groupFilter = list.filterRef<string>('group')
 const handleSearch = list.search
 const handlePageChange = list.handlePageChange
 
-const createForm = reactive({ url: '', title: '', group_name: '', custom: '', expire_days: 0, domain_id: null as number | null, password: '', start_at: '', max_visits: '' })
+const createForm = reactive({
+  url: '',
+  title: '',
+  group_name: '',
+  custom: '',
+  expire_days: 0,
+  domain_id: null as number | null,
+  password: '',
+  start_at: '',
+  max_visits: ''
+})
 // P1-9：管理端配好的域名池，会员端也能选到；加载失败时提示「仅主域名」
 const domains = ref<ActiveDomain[]>([])
 const domainsLoaded = ref(false)
@@ -345,7 +355,6 @@ const qrVisible = ref(false)
 const qrUrl = ref('')
 const qrBox = ref<HTMLElement>()
 
-
 const expiryVisible = ref(false)
 const expiryLink = ref<MemberLink | null>(null)
 const expiryDays = ref(0)
@@ -354,7 +363,14 @@ const expirySaving = ref(false)
 const editVisible = ref(false)
 const editLink = ref<MemberLink | null>(null)
 // expire_days 的 -1 表示「保持原有效期不变」，避免用户仅改标题时把有效期清空
-const editForm = reactive({ long_url: '', title: '', group_name: '', expire_days: -1, password_mode: 'keep' as 'keep' | 'set' | 'clear', password: '' })
+const editForm = reactive({
+  long_url: '',
+  title: '',
+  group_name: '',
+  expire_days: -1,
+  password_mode: 'keep' as 'keep' | 'set' | 'clear',
+  password: ''
+})
 const editSaving = ref(false)
 
 /** 把链接当前的 expire_at 换算成可选的有效期天数，无法精确匹配时返回 null */
@@ -464,9 +480,7 @@ const qrSizeOptions = [
   { label: '中 640px', value: 640 as const },
   { label: '大 1024px', value: 1024 as const }
 ]
-const qrFileName = computed(
-  () => qrUrl.value.replace(/^https?:\/\//, '').replace(/[^a-z0-9]/gi, '_') || 'qr'
-)
+const qrFileName = computed(() => qrUrl.value.replace(/^https?:\/\//, '').replace(/[^a-z0-9]/gi, '_') || 'qr')
 
 async function renderQr(container: HTMLElement, url: string) {
   container.innerHTML = ''
@@ -689,7 +703,10 @@ function openBatch() {
 }
 
 async function submitBatch() {
-  const lines = batchText.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  const lines = batchText.value
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
   if (!lines.length) {
     ElMessage.warning('请至少输入一个网址')
     return
@@ -798,7 +815,12 @@ async function handleBatchGroup() {
     const { value } = await ElMessageBox.prompt(
       `为选中的 ${selectedIds.value.length} 条短链设置分组（留空表示清除分组）`,
       '批量设置分组',
-      { confirmButtonText: '保存', cancelButtonText: '取消', inputPlaceholder: '例如：活动 / 社媒 / 产品', inputValue: '' }
+      {
+        confirmButtonText: '保存',
+        cancelButtonText: '取消',
+        inputPlaceholder: '例如：活动 / 社媒 / 产品',
+        inputValue: ''
+      }
     )
     groupName = (value || '').trim()
   } catch {
@@ -1017,13 +1039,47 @@ onMounted(async () => {
         <span class="brand-text">短网址<span class="brand-sub mono">MEMBER CENTER</span></span>
       </a>
       <nav class="member-nav" aria-label="会员中心导航">
-        <button type="button" class="member-tab" :class="{ on: activeTab === 'overview' }" @click="activeTab = 'overview'">概览</button>
-        <button type="button" class="member-tab" :class="{ on: activeTab === 'links' }" @click="activeTab = 'links'">我的短链</button>
-        <button type="button" class="member-tab" :class="{ on: activeTab === 'data' }" @click="activeTab = 'data'; loadOverview()">数据中心</button>
-        <button type="button" class="member-tab" :class="{ on: activeTab === 'account' }" @click="activeTab = 'account'">账户设置</button>
+        <button
+          type="button"
+          class="member-tab"
+          :class="{ on: activeTab === 'overview' }"
+          @click="activeTab = 'overview'"
+        >
+          概览
+        </button>
+        <button type="button" class="member-tab" :class="{ on: activeTab === 'links' }" @click="activeTab = 'links'">
+          我的短链
+        </button>
+        <button
+          type="button"
+          class="member-tab"
+          :class="{ on: activeTab === 'data' }"
+          @click="
+            () => {
+              activeTab = 'data'
+              loadOverview()
+            }
+          "
+        >
+          数据中心
+        </button>
+        <button
+          type="button"
+          class="member-tab"
+          :class="{ on: activeTab === 'account' }"
+          @click="activeTab = 'account'"
+        >
+          账户设置
+        </button>
       </nav>
       <div class="user">
-        <el-button text :icon="themeStore.dark ? Sunny : Moon" :aria-label="themeStore.dark ? '切换到浅色' : '切换到深色'" :title="themeStore.dark ? '切换到浅色' : '切换到深色'" @click="themeStore.toggle()" />
+        <el-button
+          text
+          :icon="themeStore.dark ? Sunny : Moon"
+          :aria-label="themeStore.dark ? '切换到浅色' : '切换到深色'"
+          :title="themeStore.dark ? '切换到浅色' : '切换到深色'"
+          @click="themeStore.toggle()"
+        />
         <span class="user-name">{{ member?.username }}</span>
         <a class="home-link" href="/">返回首页</a>
         <el-button text @click="handleLogout">退出</el-button>
@@ -1034,12 +1090,16 @@ onMounted(async () => {
       <!-- 邮箱未验证提示：明确说明「验证后才能用批量生成」，避免用户点到批量才被拒 -->
       <div v-if="member && member.email_verified === 0" class="verify-banner" role="status">
         <span>您的邮箱尚未验证。<strong>验证后可解锁批量生成</strong>，并提升账号安全。</span>
-        <el-button size="small" type="primary" plain :loading="verifying" @click="handleSendVerification">发送验证邮件</el-button>
+        <el-button size="small" type="primary" plain :loading="verifying" @click="handleSendVerification"
+          >发送验证邮件</el-button
+        >
       </div>
 
       <!-- 游客短链认领 -->
       <div v-if="guestLinks.length && activeTab === 'overview'" class="claim-banner" role="status">
-        <span>发现 <strong>{{ guestLinks.length }}</strong> 条你在本机生成的游客短链，登录后可保存到账号统一管理。</span>
+        <span
+          >发现 <strong>{{ guestLinks.length }}</strong> 条你在本机生成的游客短链，登录后可保存到账号统一管理。</span
+        >
         <el-button size="small" type="primary" :loading="claiming" @click="handleClaimGuest">保存到我的短链</el-button>
       </div>
 
@@ -1061,8 +1121,12 @@ onMounted(async () => {
 
       <!-- 到期提醒 -->
       <div v-if="activeTab === 'overview' && (summary.expiring_soon ?? 0) > 0" class="expire-banner" role="status">
-        <span>有 <strong>{{ summary.expiring_soon }}</strong> 条短链将在 7 天内到期，建议及时续期或导出备份。</span>
-        <el-button size="small" type="warning" plain :loading="renewing" @click="handleRenewExpiring">一键续期</el-button>
+        <span
+          >有 <strong>{{ summary.expiring_soon }}</strong> 条短链将在 7 天内到期，建议及时续期或导出备份。</span
+        >
+        <el-button size="small" type="warning" plain :loading="renewing" @click="handleRenewExpiring"
+          >一键续期</el-button
+        >
       </div>
 
       <!-- 创建 -->
@@ -1115,12 +1179,7 @@ onMounted(async () => {
             placeholder="默认域名"
             aria-label="短链域名"
           >
-            <el-option
-              v-for="d in domains"
-              :key="d.id"
-              :label="`${d.scheme || 'https'}://${d.domain}`"
-              :value="d.id"
-            />
+            <el-option v-for="d in domains" :key="d.id" :label="`${d.scheme || 'https'}://${d.domain}`" :value="d.id" />
           </el-select>
           <span v-else class="domain-hint">仅主域名</span>
           <el-button type="primary" :icon="Link" :loading="creating" @click="handleCreate">创建</el-button>
@@ -1141,13 +1200,28 @@ onMounted(async () => {
               @keyup.enter="handleSearch"
               @clear="handleSearch"
             />
-            <el-select v-model="statusFilter" placeholder="状态" aria-label="按状态筛选" clearable class="status-select" @change="handleSearch">
+            <el-select
+              v-model="statusFilter"
+              placeholder="状态"
+              aria-label="按状态筛选"
+              clearable
+              class="status-select"
+              @change="handleSearch"
+            >
               <el-option label="有效" value="active" />
               <el-option label="即将过期" value="expiring" />
               <el-option label="已过期" value="expired" />
               <el-option label="已禁用" value="disabled" />
             </el-select>
-            <el-input v-model="groupFilter" placeholder="分组筛选" aria-label="按分组筛选" clearable class="group-filter-input" @keyup.enter="handleSearch" @clear="handleSearch" />
+            <el-input
+              v-model="groupFilter"
+              placeholder="分组筛选"
+              aria-label="按分组筛选"
+              clearable
+              class="group-filter-input"
+              @keyup.enter="handleSearch"
+              @clear="handleSearch"
+            />
             <el-button type="primary" @click="handleSearch">搜索</el-button>
             <el-button type="warning" plain @click="handleRenewExpiring">一键续期</el-button>
             <el-button @click="handleExport">导出 CSV</el-button>
@@ -1156,14 +1230,24 @@ onMounted(async () => {
           </div>
         </div>
         <div v-if="selectedIds.length" class="batch-bar" role="region" aria-label="批量操作">
-          <span class="batch-bar__count">已选 <b class="mono">{{ selectedIds.length }}</b> 条</span>
+          <span class="batch-bar__count"
+            >已选 <b class="mono">{{ selectedIds.length }}</b> 条</span
+          >
           <el-button size="small" @click="openQrBatch">导出二维码</el-button>
           <el-button size="small" :loading="batchBusy" @click="handleBatchGroup">批量改分组</el-button>
           <el-button size="small" :loading="batchBusy" @click="handleBatchRenew">批量续期 30 天</el-button>
-          <el-button size="small" type="danger" plain :loading="batchBusy" @click="handleBatchDelete">批量删除</el-button>
+          <el-button size="small" type="danger" plain :loading="batchBusy" @click="handleBatchDelete"
+            >批量删除</el-button
+          >
           <el-button size="small" text @click="clearSelection">取消选择</el-button>
         </div>
-        <el-table v-loading="loading" :data="rows" stripe class="desktop-table" @selection-change="handleSelectionChange">
+        <el-table
+          v-loading="loading"
+          :data="rows"
+          stripe
+          class="desktop-table"
+          @selection-change="handleSelectionChange"
+        >
           <el-table-column type="selection" width="44" />
           <el-table-column label="短链" min-width="200">
             <template #default="{ row }">
@@ -1208,8 +1292,24 @@ onMounted(async () => {
           <el-table-column label="操作" width="160" align="center">
             <template #default="{ row }">
               <div class="ops">
-                <el-button :icon="CopyDocument" circle size="small" aria-label="复制短链" title="复制短链" @click="copy(row.short_url)" />
-                <el-button :icon="Delete" circle size="small" type="danger" plain aria-label="删除短链" title="删除" @click="handleDelete(row as MemberLink)" />
+                <el-button
+                  :icon="CopyDocument"
+                  circle
+                  size="small"
+                  aria-label="复制短链"
+                  title="复制短链"
+                  @click="copy(row.short_url)"
+                />
+                <el-button
+                  :icon="Delete"
+                  circle
+                  size="small"
+                  type="danger"
+                  plain
+                  aria-label="删除短链"
+                  title="删除"
+                  @click="handleDelete(row as MemberLink)"
+                />
                 <el-dropdown trigger="click" @command="(cmd: string) => handleMore(cmd, row as MemberLink)">
                   <el-button size="small" aria-label="更多操作" title="更多">
                     更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
@@ -1242,7 +1342,13 @@ onMounted(async () => {
               />
               <a :href="row.short_url" target="_blank" rel="noopener" class="short-link">{{ row.short_url }}</a>
               <el-tag v-if="isExpired(row.expire_at)" size="small" type="danger" effect="plain">已过期</el-tag>
-              <el-tag v-else-if="row.expire_at" size="small" :type="expiryDaysLeft(row.expire_at) <= 7 ? 'danger' : 'warning'" effect="plain">{{ expiryLabel(row.expire_at) }}</el-tag>
+              <el-tag
+                v-else-if="row.expire_at"
+                size="small"
+                :type="expiryDaysLeft(row.expire_at) <= 7 ? 'danger' : 'warning'"
+                effect="plain"
+                >{{ expiryLabel(row.expire_at) }}</el-tag
+              >
               <el-tag v-else size="small" type="info" effect="plain">永久</el-tag>
             </div>
             <div class="link-card__title">
@@ -1251,14 +1357,18 @@ onMounted(async () => {
             </div>
             <div class="link-card__url">{{ row.long_url }}</div>
             <div class="link-card__meta">
-              <span>点击 <b class="mono">{{ row.clicks }}</b></span>
+              <span
+                >点击 <b class="mono">{{ row.clicks }}</b></span
+              >
               <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD') }}</span>
             </div>
             <div class="link-card__ops">
               <el-button size="small" :icon="CopyDocument" @click="copy(row.short_url || '')">复制</el-button>
               <el-button size="small" @click="openEdit(row as MemberLink)">编辑</el-button>
               <el-button size="small" @click="openStats(row.uid)">统计</el-button>
-              <el-button size="small" type="danger" plain :icon="Delete" @click="handleDelete(row as MemberLink)">删除</el-button>
+              <el-button size="small" type="danger" plain :icon="Delete" @click="handleDelete(row as MemberLink)"
+                >删除</el-button
+              >
             </div>
           </div>
           <el-empty v-if="!loading && !rows.length" description="还没有短链，先在上方创建一个" />
@@ -1295,7 +1405,9 @@ onMounted(async () => {
               :aria-checked="overviewDays === 7"
               :class="{ on: overviewDays === 7 }"
               @click="switchOverviewDays(7)"
-            >近 7 天</button>
+            >
+              近 7 天
+            </button>
             <button
               type="button"
               class="range-btn"
@@ -1303,20 +1415,36 @@ onMounted(async () => {
               :aria-checked="overviewDays === 30"
               :class="{ on: overviewDays === 30 }"
               @click="switchOverviewDays(30)"
-            >近 30 天</button>
+            >
+              近 30 天
+            </button>
           </div>
         </div>
         <div v-if="overviewLoading && !overview" class="data-loading">加载中…</div>
         <template v-else-if="overview">
           <div class="data-kpis">
-            <div class="data-kpi"><b class="mono">{{ overview.total_clicks.toLocaleString() }}</b><span>累计点击</span></div>
-            <div class="data-kpi"><b class="mono">{{ overview.period_clicks.toLocaleString() }}</b><span>周期内点击</span></div>
-            <div class="data-kpi"><b class="mono">{{ overview.total_links.toLocaleString() }}</b><span>短链总数</span></div>
+            <div class="data-kpi">
+              <b class="mono">{{ overview.total_clicks.toLocaleString() }}</b
+              ><span>累计点击</span>
+            </div>
+            <div class="data-kpi">
+              <b class="mono">{{ overview.period_clicks.toLocaleString() }}</b
+              ><span>周期内点击</span>
+            </div>
+            <div class="data-kpi">
+              <b class="mono">{{ overview.total_links.toLocaleString() }}</b
+              ><span>短链总数</span>
+            </div>
           </div>
 
           <div class="data-block">
             <h3>点击趋势</h3>
-            <div v-if="overview.period_clicks > 0" class="trend-bars" role="img" :aria-label="`近 ${overviewDays} 天点击趋势`">
+            <div
+              v-if="overview.period_clicks > 0"
+              class="trend-bars"
+              role="img"
+              :aria-label="`近 ${overviewDays} 天点击趋势`"
+            >
               <div v-for="p in overview.trend" :key="p.date" class="trend-col" :title="`${p.date}：${p.clicks} 次点击`">
                 <div class="trend-bar" :style="{ height: trendHeight(p.clicks) }"></div>
                 <span class="trend-label mono">{{ p.date.slice(5) }}</span>
@@ -1330,7 +1458,9 @@ onMounted(async () => {
               <h3>Top 短链</h3>
               <ul v-if="overview.top.length" class="rank-list">
                 <li v-for="item in overview.top" :key="item.uid">
-                  <a :href="item.short_url" target="_blank" rel="noopener" class="short-link">{{ item.short_url || item.uid }}</a>
+                  <a :href="item.short_url" target="_blank" rel="noopener" class="short-link">{{
+                    item.short_url || item.uid
+                  }}</a>
                   <span class="rank-count mono">{{ item.clicks.toLocaleString() }}</span>
                 </li>
               </ul>
@@ -1340,7 +1470,8 @@ onMounted(async () => {
               <h3>来源类型</h3>
               <ul v-if="overview.referrer_types.length" class="rank-list">
                 <li v-for="item in overview.referrer_types" :key="item.device">
-                  <span>{{ item.device }}</span><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
+                  <span>{{ item.device }}</span
+                  ><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
                 </li>
               </ul>
               <el-empty v-else description="暂无数据" :image-size="54" />
@@ -1349,7 +1480,8 @@ onMounted(async () => {
               <h3>访问设备</h3>
               <ul v-if="overview.devices.length" class="rank-list">
                 <li v-for="item in overview.devices" :key="item.device">
-                  <span>{{ item.device }}</span><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
+                  <span>{{ item.device }}</span
+                  ><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
                 </li>
               </ul>
               <el-empty v-else description="暂无数据" :image-size="54" />
@@ -1358,7 +1490,8 @@ onMounted(async () => {
               <h3>国家 / 地区</h3>
               <ul v-if="overview.countries.length" class="rank-list">
                 <li v-for="item in overview.countries" :key="item.device">
-                  <span>{{ item.device === 'UNKNOWN' ? '未知' : item.device }}</span><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
+                  <span>{{ item.device === 'UNKNOWN' ? '未知' : item.device }}</span
+                  ><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
                 </li>
               </ul>
               <el-empty v-else description="暂无数据" :image-size="54" />
@@ -1384,10 +1517,22 @@ onMounted(async () => {
             <div class="account-body">
               <b>登录邮箱</b>
               <span>{{ member?.email || '—' }}</span>
-              <small>{{ member?.email_verified === 1 ? '已验证，可接收到期提醒与找回密码邮件' : '验证后可解锁批量生成并提升账号安全' }}</small>
+              <small>{{
+                member?.email_verified === 1
+                  ? '已验证，可接收到期提醒与找回密码邮件'
+                  : '验证后可解锁批量生成并提升账号安全'
+              }}</small>
             </div>
             <div class="account-ops">
-              <el-button v-if="member?.email_verified === 0" size="small" type="primary" plain :loading="verifying" @click="handleSendVerification">发送验证邮件</el-button>
+              <el-button
+                v-if="member?.email_verified === 0"
+                size="small"
+                type="primary"
+                plain
+                :loading="verifying"
+                @click="handleSendVerification"
+                >发送验证邮件</el-button
+              >
               <el-button size="small" @click="openEmail">修改邮箱</el-button>
             </div>
           </div>
@@ -1407,7 +1552,9 @@ onMounted(async () => {
               <span>停用账号并停止名下短链</span>
               <small>注销后无法登录，点击明细与审计记录保留</small>
             </div>
-            <div class="account-ops"><el-button size="small" type="danger" plain @click="openClose">注销账号</el-button></div>
+            <div class="account-ops">
+              <el-button size="small" type="danger" plain @click="openClose">注销账号</el-button>
+            </div>
           </div>
         </div>
         <SecurityPanel :member="member" @changed="refreshMember" />
@@ -1417,20 +1564,44 @@ onMounted(async () => {
     <!-- 单链统计弹窗（共享组件） -->
     <LinkStatsDialog v-model="statsVisible" :loading="statsLoading" :stats="normalizedStats" />
 
-    <el-dialog v-model="passwordVisible" title="账号设置 · 修改密码" width="440px" align-center :close-on-click-modal="false">
+    <el-dialog
+      v-model="passwordVisible"
+      title="账号设置 · 修改密码"
+      width="440px"
+      align-center
+      :close-on-click-modal="false"
+    >
       <el-form label-width="90px">
         <el-form-item label="当前密码">
           <el-input v-model="passwordForm.current" type="password" show-password autocomplete="current-password" />
         </el-form-item>
         <el-form-item label="新密码">
-          <el-input v-model="passwordForm.next" type="password" show-password autocomplete="new-password" placeholder="8-64 位，含字母和数字" />
+          <el-input
+            v-model="passwordForm.next"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            placeholder="8-64 位，含字母和数字"
+          />
         </el-form-item>
         <el-form-item label="确认新密码">
-          <el-input v-model="passwordForm.confirm" type="password" show-password autocomplete="new-password" @keyup.enter="submitPassword" />
+          <el-input
+            v-model="passwordForm.confirm"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            @keyup.enter="submitPassword"
+          />
         </el-form-item>
         <template v-if="member?.totp_enabled === 1">
           <el-form-item label="动态验证码">
-            <el-input v-model="passwordForm.totp_code" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code" />
+            <el-input
+              v-model="passwordForm.totp_code"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="6 位数字"
+              autocomplete="one-time-code"
+            />
           </el-form-item>
           <el-form-item label="或恢复码">
             <el-input v-model="passwordForm.recovery_code" placeholder="XXXXX-XXXXX" autocomplete="off" />
@@ -1444,7 +1615,13 @@ onMounted(async () => {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="emailVisible" title="账号设置 · 修改邮箱" width="440px" align-center :close-on-click-modal="false">
+    <el-dialog
+      v-model="emailVisible"
+      title="账号设置 · 修改邮箱"
+      width="440px"
+      align-center
+      :close-on-click-modal="false"
+    >
       <el-form label-width="90px">
         <el-form-item label="当前密码">
           <el-input v-model="emailForm.password" type="password" show-password autocomplete="current-password" />
@@ -1454,7 +1631,13 @@ onMounted(async () => {
         </el-form-item>
         <template v-if="member?.totp_enabled === 1">
           <el-form-item label="动态验证码">
-            <el-input v-model="emailForm.totp_code" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code" />
+            <el-input
+              v-model="emailForm.totp_code"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="6 位数字"
+              autocomplete="one-time-code"
+            />
           </el-form-item>
           <el-form-item label="或恢复码">
             <el-input v-model="emailForm.recovery_code" placeholder="XXXXX-XXXXX" autocomplete="off" />
@@ -1469,7 +1652,9 @@ onMounted(async () => {
     </el-dialog>
 
     <el-dialog v-model="closeVisible" title="注销账号" width="460px" align-center :close-on-click-modal="false">
-      <p class="pw-hint">注销后：账号无法登录、全部登录令牌立即失效、该账号名下所有短链停止跳转。点击明细与审计记录保留，如需彻底删除请联系管理员。</p>
+      <p class="pw-hint">
+        注销后：账号无法登录、全部登录令牌立即失效、该账号名下所有短链停止跳转。点击明细与审计记录保留，如需彻底删除请联系管理员。
+      </p>
       <el-form label-width="90px" class="u-mt-14">
         <el-form-item label="当前密码">
           <el-input v-model="closeForm.password" type="password" show-password autocomplete="current-password" />
@@ -1479,7 +1664,13 @@ onMounted(async () => {
         </el-form-item>
         <template v-if="member?.totp_enabled === 1">
           <el-form-item label="动态验证码">
-            <el-input v-model="closeForm.totp_code" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code" />
+            <el-input
+              v-model="closeForm.totp_code"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="6 位数字"
+              autocomplete="one-time-code"
+            />
           </el-form-item>
           <el-form-item label="或恢复码">
             <el-input v-model="closeForm.recovery_code" placeholder="XXXXX-XXXXX" autocomplete="off" />
@@ -1552,18 +1743,15 @@ onMounted(async () => {
     </el-dialog>
 
     <el-dialog v-model="batchVisible" title="批量创建短链" width="560px" :close-on-click-modal="false">
-      <el-input
-        v-model="batchText"
-        type="textarea"
-        :rows="8"
-        :placeholder="`每行一个网址，最多 ${batchMax} 条`"
-      />
+      <el-input v-model="batchText" type="textarea" :rows="8" :placeholder="`每行一个网址，最多 ${batchMax} 条`" />
       <div v-if="batchResults.length" class="batch-results">
         <div v-for="(r, i) in batchResults" :key="i" class="batch-row">
           <el-tag v-if="r.error" type="danger" size="small" effect="plain">失败</el-tag>
           <el-tag v-else type="success" size="small" effect="plain">成功</el-tag>
           <span class="mono batch-url">{{ r.url }}</span>
-          <a v-if="r.short_url" :href="r.short_url" target="_blank" rel="noopener" class="mono batch-out">{{ r.short_url }}</a>
+          <a v-if="r.short_url" :href="r.short_url" target="_blank" rel="noopener" class="mono batch-out">{{
+            r.short_url
+          }}</a>
           <span v-else class="batch-err">{{ r.error }}</span>
         </div>
       </div>
@@ -1587,7 +1775,13 @@ onMounted(async () => {
         @drop.prevent="handleImportDrop"
       >
         <span>拖拽 CSV / TXT 文件到这里，或点击选择文件</span>
-        <input ref="importFileInput" type="file" accept=".csv,.txt,text/csv,text/plain" hidden @change="handleImportFileChange" />
+        <input
+          ref="importFileInput"
+          type="file"
+          accept=".csv,.txt,text/csv,text/plain"
+          hidden
+          @change="handleImportFileChange"
+        />
       </div>
       <div class="import-tools">
         <el-button size="small" text @click="downloadImportTemplate">下载 CSV 模板</el-button>
@@ -1604,13 +1798,17 @@ onMounted(async () => {
           <el-tag v-if="r.error" type="danger" size="small" effect="plain">失败</el-tag>
           <el-tag v-else type="success" size="small" effect="plain">成功</el-tag>
           <span class="mono batch-url">{{ r.url }}</span>
-          <a v-if="r.short_url" :href="r.short_url" target="_blank" rel="noopener" class="mono batch-out">{{ r.short_url }}</a>
+          <a v-if="r.short_url" :href="r.short_url" target="_blank" rel="noopener" class="mono batch-out">{{
+            r.short_url
+          }}</a>
           <span v-else class="batch-err">{{ r.error }}</span>
         </div>
       </div>
       <template #footer>
         <el-button @click="importVisible = false">关闭</el-button>
-        <el-button v-if="importResults.some((r) => r.error)" :disabled="importing" @click="retryFailedImport">仅重试失败行</el-button>
+        <el-button v-if="importResults.some((r) => r.error)" :disabled="importing" @click="retryFailedImport"
+          >仅重试失败行</el-button
+        >
         <el-button type="primary" :loading="importing" @click="submitImport">开始导入</el-button>
       </template>
     </el-dialog>
@@ -1631,10 +1829,7 @@ onMounted(async () => {
         </el-form-item>
         <el-form-item label="访问密码">
           <el-select v-model="editForm.password_mode" class="u-w-full">
-            <el-option
-              :label="editLink?.has_password ? '保持当前密码' : '不设置访问密码'"
-              value="keep"
-            />
+            <el-option :label="editLink?.has_password ? '保持当前密码' : '不设置访问密码'" value="keep" />
             <el-option :label="editLink?.has_password ? '设置新密码' : '设置访问密码'" value="set" />
             <el-option v-if="editLink?.has_password" label="清除访问密码" value="clear" />
           </el-select>
@@ -1668,13 +1863,20 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.pw-hint { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.6; }
+.pw-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.6;
+}
 .shell {
   max-width: 1180px;
   margin: 0 auto;
   padding: 0 24px 44px;
 }
-.member-shell { min-height: 100vh; }
+.member-shell {
+  min-height: 100vh;
+}
 
 .topbar {
   position: sticky;
@@ -1712,11 +1914,28 @@ onMounted(async () => {
   font-family: var(--dwz-font-mono);
   font-size: 15px;
 }
-html.dark .brand-mark { background: var(--dwz-text); color: var(--dwz-paper); }
-.brand-text { display: flex; flex-direction: column; line-height: 1.15; }
-.brand-sub { font-size: 8px; letter-spacing: 0.14em; color: var(--dwz-text-dim); font-weight: 600; }
+html.dark .brand-mark {
+  background: var(--dwz-text);
+  color: var(--dwz-paper);
+}
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.brand-sub {
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  color: var(--dwz-text-dim);
+  font-weight: 600;
+}
 
-.member-nav { display: flex; align-items: center; gap: 2px; margin-left: 8px; }
+.member-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 8px;
+}
 .member-tab {
   height: 34px;
   padding: 0 12px;
@@ -1727,15 +1946,39 @@ html.dark .brand-mark { background: var(--dwz-text); color: var(--dwz-paper); }
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
 }
-.member-tab:hover { background: var(--dwz-surface); color: var(--dwz-ink); }
-.member-tab.on { background: var(--dwz-brand-soft); color: var(--dwz-petrol); }
+.member-tab:hover {
+  background: var(--dwz-surface);
+  color: var(--dwz-ink);
+}
+.member-tab.on {
+  background: var(--dwz-brand-soft);
+  color: var(--dwz-petrol);
+}
 
-.user { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.user-name { font-weight: 650; color: var(--dwz-ink); font-size: 13px; }
-.home-link { font-size: 12.5px; color: var(--dwz-petrol); text-decoration: none; font-weight: 600; }
-.home-link:hover { text-decoration: underline; }
+.user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.user-name {
+  font-weight: 650;
+  color: var(--dwz-ink);
+  font-size: 13px;
+}
+.home-link {
+  font-size: 12.5px;
+  color: var(--dwz-petrol);
+  text-decoration: none;
+  font-weight: 600;
+}
+.home-link:hover {
+  text-decoration: underline;
+}
 
 .summary-grid {
   display: grid;
@@ -1759,7 +2002,12 @@ html.dark .brand-mark { background: var(--dwz-text); color: var(--dwz-paper); }
   color: var(--dwz-ink);
   font-variant-numeric: tabular-nums;
 }
-.summary-label { display: block; margin-top: 4px; font-size: 12px; color: var(--dwz-text-dim); }
+.summary-label {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
 
 .verify-banner {
   display: flex;
@@ -1784,35 +2032,127 @@ html.dark .brand-mark { background: var(--dwz-text); color: var(--dwz-paper); }
   border-radius: 14px;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
-.card h2 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.02em; color: var(--dwz-ink); }
-.card-desc { margin: 4px 0 0; color: var(--dwz-text-dim); font-size: 12px; }
+.card h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--dwz-ink);
+}
+.card-desc {
+  margin: 4px 0 0;
+  color: var(--dwz-text-dim);
+  font-size: 12px;
+}
 
-.create-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
-.create-row + .create-row { margin-top: 10px; }
+.create-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.create-row + .create-row {
+  margin-top: 10px;
+}
 .create-row-options .domain-select,
-.create-row-options .expire-select { width: 170px; }
-.url-input { flex: 1; min-width: 240px; }
-.title-input { width: 180px; }
-.custom-input, .password-input { width: 170px; }
-.expire-select { width: 130px; }
-.domain-hint { display: inline-flex; align-items: center; padding: 0 10px; color: var(--dwz-text-dim); font-size: 12px; }
+.create-row-options .expire-select {
+  width: 170px;
+}
+.url-input {
+  flex: 1;
+  min-width: 240px;
+}
+.title-input {
+  width: 180px;
+}
+.custom-input,
+.password-input {
+  width: 170px;
+}
+.expire-select {
+  width: 130px;
+}
+.domain-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  color: var(--dwz-text-dim);
+  font-size: 12px;
+}
 
-.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.search-input { width: 200px; }
-.status-select { width: 130px; }
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.search-input {
+  width: 200px;
+}
+.status-select {
+  width: 130px;
+}
 
-.short-link { color: var(--dwz-petrol); font-weight: 600; text-decoration: none; font-family: var(--dwz-font-mono); font-size: 12px; }
-.short-link:hover { text-decoration: underline; }
-.title-cell { display: flex; flex-direction: column; gap: 2px; }
-.title { font-weight: 600; color: var(--dwz-ink); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
-.long { color: var(--dwz-text-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; display: inline-block; }
-.mono { font-family: var(--dwz-font-mono); font-size: 12px; color: var(--dwz-text-dim); }
-.ops { display: inline-flex; align-items: center; gap: 5px; }
-.pager { margin-top: 14px; display: flex; justify-content: flex-end; }
+.short-link {
+  color: var(--dwz-petrol);
+  font-weight: 600;
+  text-decoration: none;
+  font-family: var(--dwz-font-mono);
+  font-size: 12px;
+}
+.short-link:hover {
+  text-decoration: underline;
+}
+.title-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.title {
+  font-weight: 600;
+  color: var(--dwz-ink);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+.long {
+  color: var(--dwz-text-dim);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+  display: inline-block;
+}
+.mono {
+  font-family: var(--dwz-font-mono);
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
+.ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pager {
+  margin-top: 14px;
+  display: flex;
+  justify-content: flex-end;
+}
 
 /* 账户设置 */
-.account-card .card-head { margin-bottom: 16px; }
+.account-card .card-head {
+  margin-bottom: 16px;
+}
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -1822,54 +2162,196 @@ html.dark .brand-mark { background: var(--dwz-text); color: var(--dwz-paper); }
   font-size: 11px;
   font-weight: 700;
 }
-.status-pill.ok { background: var(--dwz-good-soft); color: var(--dwz-good); }
-.status-pill.warn { background: var(--dwz-warn-soft); color: var(--dwz-warn); }
-.account-grid { display: grid; gap: 0; }
-.account-item { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--dwz-line); }
-.account-item:last-child { border-bottom: 0; padding-bottom: 0; }
-.account-icon {
-  width: 34px; height: 34px; flex: none; display: grid; place-items: center;
-  border-radius: 9px; background: var(--dwz-brand-soft); color: var(--dwz-petrol);
-  font-family: var(--dwz-font-mono); font-size: 11px; font-weight: 700;
+.status-pill.ok {
+  background: var(--dwz-good-soft);
+  color: var(--dwz-good);
 }
-.account-item--danger .account-icon { background: var(--dwz-bad-soft); color: var(--dwz-bad); }
-.account-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.account-body b { font-size: 13px; color: var(--dwz-ink); font-weight: 700; }
-.account-body span { font-size: 12.5px; color: var(--dwz-text); overflow-wrap: anywhere; }
-.account-body small { font-size: 11.5px; color: var(--dwz-text-dim); }
-.account-ops { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.status-pill.warn {
+  background: var(--dwz-warn-soft);
+  color: var(--dwz-warn);
+}
+.account-grid {
+  display: grid;
+  gap: 0;
+}
+.account-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--dwz-line);
+}
+.account-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.account-icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--dwz-brand-soft);
+  color: var(--dwz-petrol);
+  font-family: var(--dwz-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+.account-item--danger .account-icon {
+  background: var(--dwz-bad-soft);
+  color: var(--dwz-bad);
+}
+.account-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.account-body b {
+  font-size: 13px;
+  color: var(--dwz-ink);
+  font-weight: 700;
+}
+.account-body span {
+  font-size: 12.5px;
+  color: var(--dwz-text);
+  overflow-wrap: anywhere;
+}
+.account-body small {
+  font-size: 11.5px;
+  color: var(--dwz-text-dim);
+}
+.account-ops {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 
 @media (max-width: 900px) {
-  .topbar { height: auto; min-height: 58px; padding: 10px 2px; flex-wrap: wrap; gap: 8px; }
-  .member-nav { order: 3; width: 100%; margin-left: 0; overflow-x: auto; padding-bottom: 2px; }
-  .user-name, .home-link { display: none; }
-  .summary-grid { grid-template-columns: 1fr; }
-  .card { padding: 16px; }
+  .topbar {
+    height: auto;
+    min-height: 58px;
+    padding: 10px 2px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .member-nav {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .user-name,
+  .home-link {
+    display: none;
+  }
+  .summary-grid {
+    grid-template-columns: 1fr;
+  }
+  .card {
+    padding: 16px;
+  }
 }
 @media (max-width: 640px) {
-  .shell { padding: 0 14px 32px; }
-  .create-row { flex-direction: column; }
-  .custom-input, .password-input, .expire-select, .domain-select, .title-input, .url-input, .search-input, .status-select { width: 100%; }
-  .fetch-title-btn { width: 100%; }
-  .account-item { flex-wrap: wrap; align-items: flex-start; }
-  .account-ops { width: 100%; justify-content: flex-start; }
+  .shell {
+    padding: 0 14px 32px;
+  }
+  .create-row {
+    flex-direction: column;
+  }
+  .custom-input,
+  .password-input,
+  .expire-select,
+  .domain-select,
+  .title-input,
+  .url-input,
+  .search-input,
+  .status-select {
+    width: 100%;
+  }
+  .fetch-title-btn {
+    width: 100%;
+  }
+  .account-item {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .account-ops {
+    width: 100%;
+    justify-content: flex-start;
+  }
 }
 
-.create-result { text-align: center; padding: 14px; }
-.create-result .result-link {
-  display: inline-block; padding: 10px 14px; background: var(--dwz-surface-2);
-  border: 1px solid var(--dwz-line); border-radius: 8px; color: var(--dwz-petrol);
-  font-weight: 600; text-decoration: none; word-break: break-all;
+.create-result {
+  text-align: center;
+  padding: 14px;
 }
-.qr-box { text-align: center; }
-.qr-canvas { display: inline-block; padding: 10px; background: #fff; border: 1px solid var(--dwz-line); border-radius: 10px; }
-.qr-hint { margin-top: 12px; font-size: 12px; color: var(--dwz-text-dim); word-break: break-all; }
-.batch-results { margin-top: 14px; max-height: 260px; overflow-y: auto; border: 1px solid var(--dwz-line); border-radius: 8px; padding: 8px; }
-.batch-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--dwz-line); }
-.batch-row:last-child { border-bottom: none; }
-.batch-url { flex: 1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.batch-out { font-size: 12px; color: var(--dwz-petrol); text-decoration: none; }
-.batch-err { font-size: 12px; color: var(--dwz-bad); }
+.create-result .result-link {
+  display: inline-block;
+  padding: 10px 14px;
+  background: var(--dwz-surface-2);
+  border: 1px solid var(--dwz-line);
+  border-radius: 8px;
+  color: var(--dwz-petrol);
+  font-weight: 600;
+  text-decoration: none;
+  word-break: break-all;
+}
+.qr-box {
+  text-align: center;
+}
+.qr-canvas {
+  display: inline-block;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--dwz-line);
+  border-radius: 10px;
+}
+.qr-hint {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+  word-break: break-all;
+}
+.batch-results {
+  margin-top: 14px;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--dwz-line);
+  border-radius: 8px;
+  padding: 8px;
+}
+.batch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--dwz-line);
+}
+.batch-row:last-child {
+  border-bottom: none;
+}
+.batch-url {
+  flex: 1;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batch-out {
+  font-size: 12px;
+  color: var(--dwz-petrol);
+  text-decoration: none;
+}
+.batch-err {
+  font-size: 12px;
+  color: var(--dwz-bad);
+}
 
 /* 到期提醒 */
 .expire-banner {
@@ -1888,42 +2370,205 @@ html.dark .brand-mark { background: var(--dwz-text); color: var(--dwz-paper); }
 }
 
 /* 数据中心 */
-.data-range { display: inline-flex; padding: 3px; gap: 2px; background: var(--dwz-surface-2); border: 1px solid var(--dwz-line); border-radius: 9px; }
-.range-btn { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--dwz-text-dim); font-size: 12px; font-weight: 650; cursor: pointer; }
-.range-btn.on { background: var(--dwz-surface); color: var(--dwz-petrol); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08); }
-.data-loading { padding: 36px 0; text-align: center; color: var(--dwz-text-dim); font-size: 13px; }
-.data-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
-.data-kpi { padding: 14px 16px; border: 1px solid var(--dwz-line); border-radius: 11px; background: var(--dwz-surface-2); display: flex; flex-direction: column; gap: 2px; }
-.data-kpi b { font-size: 22px; font-weight: 700; color: var(--dwz-ink); letter-spacing: -0.02em; }
-.data-kpi span { font-size: 12px; color: var(--dwz-text-dim); }
-.data-block { margin-top: 18px; }
-.data-block h3 { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: var(--dwz-ink); }
-.trend-bars { display: flex; align-items: flex-end; gap: 6px; height: 150px; padding: 12px 14px 8px; border: 1px solid var(--dwz-line); border-radius: 11px; background: var(--dwz-surface-2); }
-.trend-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
-.trend-bar { width: 100%; max-width: 34px; border-radius: 5px 5px 2px 2px; background: var(--dwz-petrol); opacity: 0.85; transition: height 0.2s ease; }
-.trend-col:hover .trend-bar { opacity: 1; }
-.trend-label { font-size: 10px; color: var(--dwz-text-dim); white-space: nowrap; }
-.data-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; }
-.rank-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.rank-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--dwz-line); border-radius: 9px; background: var(--dwz-surface-2); font-size: 12.5px; }
-.rank-list li .short-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rank-count { font-weight: 700; color: var(--dwz-ink); flex: none; }
+.data-range {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  background: var(--dwz-surface-2);
+  border: 1px solid var(--dwz-line);
+  border-radius: 9px;
+}
+.range-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dwz-text-dim);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.range-btn.on {
+  background: var(--dwz-surface);
+  color: var(--dwz-petrol);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+.data-loading {
+  padding: 36px 0;
+  text-align: center;
+  color: var(--dwz-text-dim);
+  font-size: 13px;
+}
+.data-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.data-kpi {
+  padding: 14px 16px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 11px;
+  background: var(--dwz-surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.data-kpi b {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--dwz-ink);
+  letter-spacing: -0.02em;
+}
+.data-kpi span {
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
+.data-block {
+  margin-top: 18px;
+}
+.data-block h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dwz-ink);
+}
+.trend-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 150px;
+  padding: 12px 14px 8px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 11px;
+  background: var(--dwz-surface-2);
+}
+.trend-col {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.trend-bar {
+  width: 100%;
+  max-width: 34px;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--dwz-petrol);
+  opacity: 0.85;
+  transition: height 0.2s ease;
+}
+.trend-col:hover .trend-bar {
+  opacity: 1;
+}
+.trend-label {
+  font-size: 10px;
+  color: var(--dwz-text-dim);
+  white-space: nowrap;
+}
+.data-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 22px;
+}
+.rank-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.rank-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 9px;
+  background: var(--dwz-surface-2);
+  font-size: 12.5px;
+}
+.rank-list li .short-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rank-count {
+  font-weight: 700;
+  color: var(--dwz-ink);
+  flex: none;
+}
 
 /* 移动端卡片列表 */
-.link-cards { display: none; }
-.link-card { padding: 14px; border: 1px solid var(--dwz-line); border-radius: 12px; background: var(--dwz-surface); display: grid; gap: 8px; }
-.link-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.link-card__head .short-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.link-card__title { font-weight: 650; font-size: 13px; color: var(--dwz-ink); }
-.link-card__url { font-size: 12px; color: var(--dwz-text-dim); word-break: break-all; line-height: 1.5; }
-.link-card__meta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--dwz-text-dim); }
-.link-card__ops { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; border-top: 1px solid var(--dwz-line); }
-.link-card__ops .el-button { margin-left: 0; }
+.link-cards {
+  display: none;
+}
+.link-card {
+  padding: 14px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 12px;
+  background: var(--dwz-surface);
+  display: grid;
+  gap: 8px;
+}
+.link-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.link-card__head .short-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-card__title {
+  font-weight: 650;
+  font-size: 13px;
+  color: var(--dwz-ink);
+}
+.link-card__url {
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+  word-break: break-all;
+  line-height: 1.5;
+}
+.link-card__meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--dwz-text-dim);
+}
+.link-card__ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--dwz-line);
+}
+.link-card__ops .el-button {
+  margin-left: 0;
+}
 @media (max-width: 640px) {
-  .data-kpis { grid-template-columns: 1fr; }
-  .data-grid { grid-template-columns: 1fr; }
-  .desktop-table { display: none; }
-  .link-cards { display: grid; gap: 10px; margin-top: 12px; }
+  .data-kpis {
+    grid-template-columns: 1fr;
+  }
+  .data-grid {
+    grid-template-columns: 1fr;
+  }
+  .desktop-table {
+    display: none;
+  }
+  .link-cards {
+    display: grid;
+    gap: 10px;
+    margin-top: 12px;
+  }
 }
 
 /* 游客认领 */
@@ -1943,9 +2588,15 @@ html.dark .brand-mark { background: var(--dwz-text); color: var(--dwz-paper); }
 }
 
 /* 分组与批量操作 */
-.group-input { width: 150px; }
-.group-filter-input { width: 130px; }
-.group-empty { color: var(--dwz-text-dim); }
+.group-input {
+  width: 150px;
+}
+.group-filter-input {
+  width: 130px;
+}
+.group-empty {
+  color: var(--dwz-text-dim);
+}
 .batch-bar {
   display: flex;
   align-items: center;
@@ -1957,9 +2608,21 @@ html.dark .brand-mark { background: var(--dwz-text); color: var(--dwz-paper); }
   border-radius: 10px;
   background: var(--dwz-brand-soft);
 }
-.batch-bar__count { font-size: 12.5px; color: var(--dwz-petrol); font-weight: 650; margin-right: 4px; }
-.batch-bar .el-button { margin-left: 0; }
-.link-card__title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.batch-bar__count {
+  font-size: 12.5px;
+  color: var(--dwz-petrol);
+  font-weight: 650;
+  margin-right: 4px;
+}
+.batch-bar .el-button {
+  margin-left: 0;
+}
+.link-card__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 
 /* 导入拖拽 */
 .import-drop {
@@ -1972,16 +2635,31 @@ html.dark .brand-mark { background: var(--dwz-text); color: var(--dwz-paper); }
   font-size: 12.5px;
   text-align: center;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
-.import-drop:hover, .import-drop.is-dragging {
+.import-drop:hover,
+.import-drop.is-dragging {
   border-color: var(--dwz-petrol);
   background: var(--dwz-brand-soft);
   color: var(--dwz-petrol);
 }
-.import-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.import-tools__hint { font-size: 11px; color: var(--dwz-text-dim); }
+.import-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.import-tools__hint {
+  font-size: 11px;
+  color: var(--dwz-text-dim);
+}
 @media (max-width: 640px) {
-  .group-input, .group-filter-input { width: 100%; }
+  .group-input,
+  .group-filter-input {
+    width: 100%;
+  }
 }
 </style>

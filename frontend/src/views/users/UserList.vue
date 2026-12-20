@@ -313,8 +313,7 @@ async function handleSubmit() {
     if (userId) {
       const original = [...(editingRow.value?.role_ids ?? [])].sort((a, b) => a - b)
       const next = [...form.role_ids].sort((a, b) => a - b)
-      const rolesChanged = !isEdit.value || original.length !== next.length
-        || original.some((v, i) => v !== next[i])
+      const rolesChanged = !isEdit.value || original.length !== next.length || original.some((v, i) => v !== next[i])
 
       if (rolesChanged) {
         try {
@@ -403,9 +402,7 @@ onMounted(() => {
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          用户管理
-        </h1>
+        <h1 class="app-page__title">用户管理</h1>
         <p class="app-page__desc">共 {{ total }} 个管理员账户</p>
       </div>
       <el-button type="primary" :icon="Plus" @click="openCreate">新建用户</el-button>
@@ -432,7 +429,9 @@ onMounted(() => {
           <el-table-column label="用户" min-width="190">
             <template #default="{ row }">
               <div class="user-cell">
-                <span class="user-cell__avatar">{{ (row.display_name || row.username).slice(0, 1).toUpperCase() }}</span>
+                <span class="user-cell__avatar">{{
+                  (row.display_name || row.username).slice(0, 1).toUpperCase()
+                }}</span>
                 <span>
                   <div class="user-cell__name">{{ row.username }}</div>
                   <div class="user-cell__sub">{{ row.display_name || '—' }}</div>
@@ -491,7 +490,10 @@ onMounted(() => {
                     <el-icon :size="13"><RefreshLeft /></el-icon>
                   </button>
                 </el-tooltip>
-                <el-tooltip :content="(row as AdminUser).totp_enabled ? '2FA 已开启，管理' : '开启两步验证'" placement="top">
+                <el-tooltip
+                  :content="(row as AdminUser).totp_enabled ? '2FA 已开启，管理' : '开启两步验证'"
+                  placement="top"
+                >
                   <button class="mini-btn" aria-label="管理两步验证" @click="openTotp(row as AdminUser)">
                     <el-icon :size="13"><Lock /></el-icon>
                   </button>
@@ -502,7 +504,11 @@ onMounted(() => {
                   </button>
                 </el-tooltip>
                 <el-tooltip content="删除" placement="top">
-                  <button class="mini-btn mini-btn--danger" aria-label="删除用户" @click="handleRemove(row as AdminUser)">
+                  <button
+                    class="mini-btn mini-btn--danger"
+                    aria-label="删除用户"
+                    @click="handleRemove(row as AdminUser)"
+                  >
                     <el-icon :size="13"><Delete /></el-icon>
                   </button>
                 </el-tooltip>
@@ -546,13 +552,17 @@ onMounted(() => {
                 </el-tag>
               </template>
               <span v-else>未分配角色</span>
-              <span v-if="row.last_login_at" class="mono">最近登录 {{ dayjs(row.last_login_at).format('YYYY-MM-DD HH:mm') }}</span>
+              <span v-if="row.last_login_at" class="mono"
+                >最近登录 {{ dayjs(row.last_login_at).format('YYYY-MM-DD HH:mm') }}</span
+              >
               <span v-else>从未登录</span>
             </div>
             <div class="mobile-card__ops">
               <el-button size="small" @click="openEdit(row as AdminUser)">编辑</el-button>
               <el-button size="small" @click="handleResetPassword(row as AdminUser)">重置密码</el-button>
-              <el-button size="small" @click="openTotp(row as AdminUser)">{{ row.totp_enabled ? '2FA 管理' : '开启 2FA' }}</el-button>
+              <el-button size="small" @click="openTotp(row as AdminUser)">{{
+                row.totp_enabled ? '2FA 管理' : '开启 2FA'
+              }}</el-button>
               <el-button size="small" @click="openSessions(row as AdminUser)">登录设备</el-button>
               <el-button size="small" type="danger" plain @click="handleRemove(row as AdminUser)">删除</el-button>
             </div>
@@ -618,12 +628,7 @@ onMounted(() => {
           <el-col :span="12">
             <el-form-item label="角色">
               <el-select v-model="form.role_ids" multiple placeholder="选择角色" class="u-w-full">
-                <el-option
-                  v-for="r in allRoles"
-                  :key="r.id"
-                  :label="r.display_name"
-                  :value="r.id"
-                />
+                <el-option v-for="r in allRoles" :key="r.id" :label="r.display_name" :value="r.id" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -661,13 +666,7 @@ onMounted(() => {
           </div>
           <div class="totp-secret mono">{{ totpSecret }}</div>
           <p class="totp-step">2. 输入 App 显示的 6 位动态验证码完成绑定：</p>
-          <el-input
-            v-model="totpCode"
-            placeholder="6 位验证码"
-            :maxlength="6"
-            inputmode="numeric"
-            class="totp-code"
-          />
+          <el-input v-model="totpCode" placeholder="6 位验证码" :maxlength="6" inputmode="numeric" class="totp-code" />
           <el-button type="primary" class="totp-submit" :loading="totpSubmitting" @click="handleEnableTotp">
             确认并开启
           </el-button>
@@ -684,7 +683,9 @@ onMounted(() => {
       data-testid="user-sessions-dialog"
     >
       <div class="session-bar">
-        <span class="session-bar__hint">共 {{ userSessions.length }} 台活跃设备。强制下线后该设备上的登录状态立即失效。</span>
+        <span class="session-bar__hint"
+          >共 {{ userSessions.length }} 台活跃设备。强制下线后该设备上的登录状态立即失效。</span
+        >
         <div class="session-bar__ops">
           <el-button size="small" :loading="sessionsLoading" @click="loadUserSessions">刷新</el-button>
           <el-button
@@ -695,7 +696,8 @@ onMounted(() => {
             :loading="sessionsLoading"
             data-testid="user-sessions-revoke-all"
             @click="handleRevokeAllUserSessions"
-          >全部强制下线</el-button>
+            >全部强制下线</el-button
+          >
         </div>
       </div>
       <div v-loading="sessionsLoading" class="session-list">
@@ -705,12 +707,24 @@ onMounted(() => {
             <span class="mono session-ip">{{ s.ip || '—' }}</span>
             <small v-if="s.user_agent" class="session-ua" :title="s.user_agent">{{ s.user_agent }}</small>
             <small class="session-time">
-              最近活动 {{ dayjs(s.last_active_at).format('MM-DD HH:mm') }} · 登录于 {{ dayjs(s.created_at).format('YYYY-MM-DD HH:mm') }}
+              最近活动 {{ dayjs(s.last_active_at).format('MM-DD HH:mm') }} · 登录于
+              {{ dayjs(s.created_at).format('YYYY-MM-DD HH:mm') }}
             </small>
           </div>
-          <el-button size="small" type="danger" plain data-testid="user-session-revoke" @click="handleRevokeUserSession(s)">强制下线</el-button>
+          <el-button
+            size="small"
+            type="danger"
+            plain
+            data-testid="user-session-revoke"
+            @click="handleRevokeUserSession(s)"
+            >强制下线</el-button
+          >
         </div>
-        <el-empty v-if="!sessionsLoading && !userSessions.length" description="该用户暂无活跃登录设备" :image-size="56" />
+        <el-empty
+          v-if="!sessionsLoading && !userSessions.length"
+          description="该用户暂无活跃登录设备"
+          :image-size="56"
+        />
       </div>
       <template #footer>
         <el-button @click="sessionsVisible = false">关闭</el-button>

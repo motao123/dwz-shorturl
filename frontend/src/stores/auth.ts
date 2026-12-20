@@ -23,9 +23,7 @@ export const useAuthStore = defineStore('auth', () => {
   const sessionReady = ref(false)
 
   const isLoggedIn = computed(() => sessionReady.value && Boolean(userInfo.value))
-  const displayName = computed(
-    () => userInfo.value?.display_name || userInfo.value?.username || '未登录'
-  )
+  const displayName = computed(() => userInfo.value?.display_name || userInfo.value?.username || '未登录')
   const roles = computed<string[]>(() => userInfo.value?.roles ?? [])
   const permissions = computed<string[]>(() => userInfo.value?.permissions ?? [])
   const isSuperAdmin = computed(() => roles.value.includes('super_admin'))

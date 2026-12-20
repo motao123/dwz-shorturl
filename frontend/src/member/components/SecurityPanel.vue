@@ -200,11 +200,15 @@ async function copySecret() {
 
 async function handleRevokeSession(item: MemberSessionItem) {
   try {
-    await ElMessageBox.confirm(`确定退出设备「${item.device || '未知设备'}」的登录吗？该设备需重新登录。`, '退出该设备', {
-      confirmButtonText: '退出该设备',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
+    await ElMessageBox.confirm(
+      `确定退出设备「${item.device || '未知设备'}」的登录吗？该设备需重新登录。`,
+      '退出该设备',
+      {
+        confirmButtonText: '退出该设备',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
   } catch {
     return
   }
@@ -255,12 +259,18 @@ onMounted(reloadAll)
       <div v-if="status.enabled" class="sec-body">
         <p class="sec-line">
           剩余一次性恢复码：<b class="mono">{{ status.recovery_codes_remaining }}</b> 个
-          <span v-if="status.enabled_at" class="sec-dim">· 开启于 {{ new Date(status.enabled_at).toLocaleDateString() }}</span>
+          <span v-if="status.enabled_at" class="sec-dim"
+            >· 开启于 {{ new Date(status.enabled_at).toLocaleDateString() }}</span
+          >
         </p>
-        <p class="sec-hint">恢复码仅用于丢失验证器时登录或关闭两步验证；每个恢复码只能使用一次。修改密码、邮箱、注销账号及安全设置时也需通过两步验证。</p>
+        <p class="sec-hint">
+          恢复码仅用于丢失验证器时登录或关闭两步验证；每个恢复码只能使用一次。修改密码、邮箱、注销账号及安全设置时也需通过两步验证。
+        </p>
         <div class="sec-actions">
           <el-button size="small" :loading="statusLoading" @click="openRegen">重新生成恢复码</el-button>
-          <el-button size="small" type="danger" plain :loading="statusLoading" @click="openDisable">关闭两步验证</el-button>
+          <el-button size="small" type="danger" plain :loading="statusLoading" @click="openDisable"
+            >关闭两步验证</el-button
+          >
         </div>
       </div>
 
@@ -303,9 +313,14 @@ onMounted(reloadAll)
                 <el-tag v-if="s.current" size="small" type="success" round effect="plain">当前设备</el-tag>
               </div>
               <span class="sec-dim mono">{{ s.ip || '—' }}</span>
-              <small>最近活跃 {{ new Date(s.last_active_at).toLocaleString() }} · 登录于 {{ new Date(s.created_at).toLocaleString() }}</small>
+              <small
+                >最近活跃 {{ new Date(s.last_active_at).toLocaleString() }} · 登录于
+                {{ new Date(s.created_at).toLocaleString() }}</small
+              >
             </div>
-            <el-button v-if="!s.current" size="small" type="danger" plain @click="handleRevokeSession(s)">退出该设备</el-button>
+            <el-button v-if="!s.current" size="small" type="danger" plain @click="handleRevokeSession(s)"
+              >退出该设备</el-button
+            >
           </li>
         </ul>
         <p v-else class="sec-hint">暂无活跃的登录设备。</p>
@@ -324,7 +339,9 @@ onMounted(reloadAll)
     <div v-loading="totpBusy" class="totp-body">
       <!-- 开启：展示密钥 + 二维码，输入密码与验证码 -->
       <template v-if="totpMode === 'enable' && !newRecoveryCodes.length">
-        <p class="sec-step">1. 在身份验证器 App（Google Authenticator、Microsoft Authenticator 等）中扫描二维码，或手动添加密钥：</p>
+        <p class="sec-step">
+          1. 在身份验证器 App（Google Authenticator、Microsoft Authenticator 等）中扫描二维码，或手动添加密钥：
+        </p>
         <div class="totp-qr">
           <img v-if="provisionedQr" :src="provisionedQr" alt="TOTP 绑定二维码" width="200" height="200" />
         </div>
@@ -338,7 +355,13 @@ onMounted(reloadAll)
             <el-input v-model="totpPassword" type="password" show-password autocomplete="current-password" />
           </el-form-item>
           <el-form-item label="动态验证码">
-            <el-input v-model="totpCode" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code" />
+            <el-input
+              v-model="totpCode"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="6 位数字"
+              autocomplete="one-time-code"
+            />
           </el-form-item>
         </el-form>
       </template>
@@ -354,7 +377,13 @@ onMounted(reloadAll)
             <el-input v-model="totpPassword" type="password" show-password autocomplete="current-password" />
           </el-form-item>
           <el-form-item label="动态验证码">
-            <el-input v-model="totpCode" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code" />
+            <el-input
+              v-model="totpCode"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="6 位数字"
+              autocomplete="one-time-code"
+            />
           </el-form-item>
           <el-form-item label="或恢复码">
             <el-input v-model="totpRecovery" placeholder="XXXXX-XXXXX" autocomplete="off" />

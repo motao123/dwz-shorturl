@@ -13,7 +13,12 @@ describe('OpenAPI 生成的接口清单', () => {
   })
 
   it('旧版未版本化公开接口标记为 deprecated', () => {
-    const legacy = API_OPERATIONS.filter((o) => o.path.startsWith('/public/api/') && !o.path.startsWith('/public/api/v1/') && o.path !== '/public/api/report-status')
+    const legacy = API_OPERATIONS.filter(
+      (o) =>
+        o.path.startsWith('/public/api/') &&
+        !o.path.startsWith('/public/api/v1/') &&
+        o.path !== '/public/api/report-status'
+    )
     expect(legacy.length).toBeGreaterThan(0)
     expect(legacy.every((o) => o.deprecated)).toBe(true)
     const v1 = API_OPERATIONS.filter((o) => o.path.startsWith('/public/api/v1/'))

@@ -104,7 +104,10 @@ async function submitWorkspace() {
 async function handleDelete(ws: Workspace) {
   try {
     await confirmDanger(
-      t('确定删除工作区「{name}」吗？该工作区停用后，其中的短链、域名、API 密钥、Webhook 与审计日志将无法再通过控制台访问（数据仍保留在数据库）。', { name: ws.name }),
+      t(
+        '确定删除工作区「{name}」吗？该工作区停用后，其中的短链、域名、API 密钥、Webhook 与审计日志将无法再通过控制台访问（数据仍保留在数据库）。',
+        { name: ws.name }
+      ),
       t('删除工作区'),
       { confirmButtonText: t('删除工作区') }
     )
@@ -193,7 +196,10 @@ async function handleRemoveMember(member: WorkspaceMember) {
   const who = member.display_name || member.username || `#${member.user_id}`
   try {
     await confirmDanger(
-      t('确定将「{name}」移出工作区「{ws}」吗？移出后该管理员将无法再访问此工作区的数据。', { name: who, ws: membersWorkspace.value.name }),
+      t('确定将「{name}」移出工作区「{ws}」吗？移出后该管理员将无法再访问此工作区的数据。', {
+        name: who,
+        ws: membersWorkspace.value.name
+      }),
       t('移除成员'),
       { confirmButtonText: t('移除成员') }
     )
@@ -243,17 +249,25 @@ onMounted(() => {
         data-testid="workspace-card"
       >
         <header class="ws-card__head">
-          <span class="ws-card__icon" aria-hidden="true"><el-icon :size="18"><OfficeBuilding /></el-icon></span>
+          <span class="ws-card__icon" aria-hidden="true"
+            ><el-icon :size="18"><OfficeBuilding /></el-icon
+          ></span>
           <div class="ws-card__title-wrap">
             <h2 class="ws-card__title">
               {{ ws.name }}
-              <span v-if="ws.id === wsStore.currentId" class="ws-badge ws-badge--current" data-testid="workspace-current-badge">
+              <span
+                v-if="ws.id === wsStore.currentId"
+                class="ws-badge ws-badge--current"
+                data-testid="workspace-current-badge"
+              >
                 {{ t('当前工作区') }}
               </span>
             </h2>
             <p class="ws-card__meta">
               {{ roleLabel(ws.my_role) }} · {{ t('{n} 位成员', { n: ws.member_count ?? 0 }) }}
-              <template v-if="ws.created_at"> · {{ t('创建于 {date}', { date: dayjs(ws.created_at).format('YYYY-MM-DD') }) }}</template>
+              <template v-if="ws.created_at">
+                · {{ t('创建于 {date}', { date: dayjs(ws.created_at).format('YYYY-MM-DD') }) }}</template
+              >
             </p>
           </div>
         </header>
@@ -267,7 +281,8 @@ onMounted(() => {
             :icon="SwitchButton"
             data-testid="workspace-switch"
             @click="handleSwitch(ws)"
-          >{{ t('切换到此工作区') }}</el-button>
+            >{{ t('切换到此工作区') }}</el-button
+          >
           <el-tag v-else size="small" effect="plain" round>{{ t('正在使用') }}</el-tag>
           <el-button size="small" :icon="UserFilled" data-testid="workspace-members-open" @click="openMembers(ws)">
             {{ t('成员') }}（{{ ws.member_count ?? 0 }}）
@@ -281,7 +296,8 @@ onMounted(() => {
             :icon="Delete"
             data-testid="workspace-delete"
             @click="handleDelete(ws)"
-          >{{ t('删除') }}</el-button>
+            >{{ t('删除') }}</el-button
+          >
         </div>
       </section>
     </div>
@@ -377,7 +393,8 @@ onMounted(() => {
               plain
               data-testid="member-remove-btn"
               @click="handleRemoveMember(m)"
-            >{{ t('移除') }}</el-button>
+              >{{ t('移除') }}</el-button
+            >
           </div>
         </div>
         <el-empty v-if="!membersLoading && !members.length" :description="t('暂无成员')" :image-size="56" />

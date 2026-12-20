@@ -1,4 +1,8 @@
 .workbuddy/
+# Local tooling downloads (phpstan.phar etc.)
+.tools/
+.tmp_*/
+.tmp_*
 # Local helper scripts (may contain server/DB credentials) - never commit
 .zcode/
 config.php

@@ -68,7 +68,12 @@ async function submit() {
 
 <template>
   <div class="login-wrap member-login">
-    <button class="theme-toggle" :aria-label="themeStore.dark ? '切换到浅色主题' : '切换到深色主题'" :title="themeStore.dark ? '切换到浅色' : '切换到深色'" @click="themeStore.toggle()">
+    <button
+      class="theme-toggle"
+      :aria-label="themeStore.dark ? '切换到浅色主题' : '切换到深色主题'"
+      :title="themeStore.dark ? '切换到浅色' : '切换到深色'"
+      @click="themeStore.toggle()"
+    >
       <el-icon :size="17"><component :is="themeStore.dark ? Sunny : Moon" /></el-icon>
     </button>
     <div class="login-card">
@@ -76,14 +81,25 @@ async function submit() {
       <h2 class="reset-title">设置新密码</h2>
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
         <el-form-item prop="password">
-          <el-input v-model="form.password" type="password" show-password placeholder="新密码（8-64 位，含字母和数字）" size="large" />
+          <el-input
+            v-model="form.password"
+            type="password"
+            show-password
+            placeholder="新密码（8-64 位，含字母和数字）"
+            size="large"
+          />
         </el-form-item>
         <el-form-item prop="confirm">
-          <el-input v-model="form.confirm" type="password" show-password placeholder="确认新密码" size="large" @keyup.enter="submit" />
+          <el-input
+            v-model="form.confirm"
+            type="password"
+            show-password
+            placeholder="确认新密码"
+            size="large"
+            @keyup.enter="submit"
+          />
         </el-form-item>
-        <el-button type="primary" size="large" class="submit" :loading="loading" @click="submit">
-          重置密码
-        </el-button>
+        <el-button type="primary" size="large" class="submit" :loading="loading" @click="submit"> 重置密码 </el-button>
       </el-form>
       <p class="foot"><a href="/">← 返回首页</a></p>
     </div>

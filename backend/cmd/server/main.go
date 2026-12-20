@@ -353,6 +353,11 @@ func main() {
 				return ""
 			}).
 			WithLogger(zapLogger),
+		OGImage:        handler.NewOGImageHandler(db, auditSvc),
+		UTMPreset:      handler.NewUTMPresetHandler(db, auditSvc),
+		Demo:           handler.NewDemoHandler(db, shortUrlSvc, auditSvc),
+		GeoIP:          handler.NewGeoIPHandler(),
+		ReportSchedule: handler.NewReportScheduleHandler(db, auditSvc).WithEmail(emailSvc),
 	}
 
 	// Permission loader function for RBAC middleware

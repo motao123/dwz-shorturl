@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Plus, DocumentCopy, CircleClose, DataLine, WarningFilled, Location, Refresh} from '@element-plus/icons-vue'
+import { Plus, DocumentCopy, CircleClose, DataLine, WarningFilled, Location, Refresh } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
   listApiKeys,
@@ -109,7 +109,13 @@ async function loadData() {
 }
 
 function openCreate() {
-  Object.assign(form, { name: '', rate_limit: 100, expires_days: null, permissions: ['short_urls.create'], allowed_ips: '' })
+  Object.assign(form, {
+    name: '',
+    rate_limit: 100,
+    expires_days: null,
+    permissions: ['short_urls.create'],
+    allowed_ips: ''
+  })
   createVisible.value = true
 }
 
@@ -191,8 +197,7 @@ async function openStats(row: ApiKey) {
   }
 }
 
-const statsMax = () =>
-  Math.max(1, ...(statsData.value?.recent?.map((r) => r.count) ?? [1]))
+const statsMax = () => Math.max(1, ...(statsData.value?.recent?.map((r) => r.count) ?? [1]))
 
 /** 轮换密钥：确认后旧密钥立即失效，新明文仅展示一次 */
 async function handleRotate(row: ApiKey) {
@@ -256,9 +261,7 @@ onMounted(loadData)
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          API 密钥
-        </h1>
+        <h1 class="app-page__title">API 密钥</h1>
         <p class="app-page__desc">共 {{ total }} 个密钥 · 明文仅在创建时展示一次</p>
       </div>
       <el-button type="primary" :icon="Plus" @click="openCreate">创建密钥</el-button>
@@ -321,7 +324,12 @@ onMounted(loadData)
                   </button>
                 </el-tooltip>
                 <el-tooltip content="轮换密钥" placement="top">
-                  <button class="mini-btn" aria-label="轮换密钥" :disabled="row.status === 0" @click="handleRotate(row as ApiKey)">
+                  <button
+                    class="mini-btn"
+                    aria-label="轮换密钥"
+                    :disabled="row.status === 0"
+                    @click="handleRotate(row as ApiKey)"
+                  >
                     <el-icon :size="13"><Refresh /></el-icon>
                   </button>
                 </el-tooltip>
@@ -369,14 +377,27 @@ onMounted(loadData)
             </div>
             <div class="mobile-card__meta">
               <span class="mono">IP：{{ row.allowed_ips || '不限制' }}</span>
-              <span class="mono">最近使用：{{ row.last_used_at ? dayjs(row.last_used_at).format('YYYY-MM-DD HH:mm') : '从未使用' }}</span>
-              <span class="mono">有效期：{{ row.expires_at ? dayjs(row.expires_at).format('YYYY-MM-DD') : '永久' }}</span>
+              <span class="mono"
+                >最近使用：{{
+                  row.last_used_at ? dayjs(row.last_used_at).format('YYYY-MM-DD HH:mm') : '从未使用'
+                }}</span
+              >
+              <span class="mono"
+                >有效期：{{ row.expires_at ? dayjs(row.expires_at).format('YYYY-MM-DD') : '永久' }}</span
+              >
             </div>
             <div class="mobile-card__ops">
               <el-button size="small" @click="handleEditIPs(row as ApiKey)">白名单</el-button>
               <el-button size="small" :disabled="row.status === 0" @click="handleRotate(row as ApiKey)">轮换</el-button>
               <el-button size="small" @click="openStats(row as ApiKey)">统计</el-button>
-              <el-button size="small" type="danger" plain :disabled="row.status === 0" @click="handleRevoke(row as ApiKey)">吊销</el-button>
+              <el-button
+                size="small"
+                type="danger"
+                plain
+                :disabled="row.status === 0"
+                @click="handleRevoke(row as ApiKey)"
+                >吊销</el-button
+              >
             </div>
           </div>
           <el-empty v-if="!loading && !rows.length" description="暂无 API 密钥，点击右上角创建" />
@@ -392,13 +413,25 @@ onMounted(loadData)
           layout="total, sizes, prev, pager, next"
           background
           @current-change="loadData"
-          @size-change="() => { query.page = 1; loadData() }"
+          @size-change="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
         />
       </div>
     </section>
 
     <!-- 创建弹窗 -->
-    <el-dialog v-model="createVisible" title="创建 API 密钥" width="480px" :close-on-click-modal="false" destroy-on-close append-to-body>
+    <el-dialog
+      v-model="createVisible"
+      title="创建 API 密钥"
+      width="480px"
+      :close-on-click-modal="false"
+      destroy-on-close
+      append-to-body
+    >
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
         <el-form-item label="密钥用途" prop="name">
           <el-input v-model="form.name" placeholder="如：小程序后端调用" maxlength="64" show-word-limit />
@@ -466,7 +499,14 @@ onMounted(loadData)
     </el-dialog>
 
     <!-- 统计弹窗 -->
-    <el-dialog v-model="statsVisible" :title="`调用统计 · ${statsKeyName}`" width="460px" :close-on-click-modal="false" destroy-on-close append-to-body>
+    <el-dialog
+      v-model="statsVisible"
+      :title="`调用统计 · ${statsKeyName}`"
+      width="460px"
+      :close-on-click-modal="false"
+      destroy-on-close
+      append-to-body
+    >
       <div v-loading="statsLoading" class="key-stats">
         <template v-if="statsData">
           <div class="key-stats__row">
@@ -674,5 +714,12 @@ onMounted(loadData)
   color: var(--dwz-ink);
 }
 
-.ip-list { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.ip-list {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
 </style>

@@ -38,6 +38,11 @@ type Handlers struct {
 	Workspace      *handler.WorkspaceHandler
 	LinkRule       *handler.LinkRuleHandler
 	OIDC           *handler.OIDCHandler
+	OGImage        *handler.OGImageHandler
+	UTMPreset      *handler.UTMPresetHandler
+	Demo           *handler.DemoHandler
+	GeoIP          *handler.GeoIPHandler
+	ReportSchedule *handler.ReportScheduleHandler
 }
 
 func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig, workspaceResolver middleware.WorkspaceResolver) {
@@ -121,6 +126,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
 			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
 			h.Stats.PublicLinkStats)
+		public.GET("/analytics/clicks",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicClicks)
 	}
 
 	publicV1 := engine.Group("/public/api/v1", middleware.APIVersion("v1", false, ""))
@@ -174,12 +183,20 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
 			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
 			h.Stats.PublicLinkStats)
+		publicV1.GET("/analytics/clicks",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicClicks)
 	}
 
 	// Reporter-facing report status lookup (P2-2). Unauthenticated by design: the
 	// query ticket IS the credential, and the response carries no reporter
 	// metadata (no IP, no contact, no internal memo). IP-rate-limited because the
 	// only abuse shape here is guessing tickets.
+	// Public read-only Open Graph preview images (v1.20): tokens are unguessable
+	// and responses are immutable, so the URL can be given to social crawlers.
+	engine.GET("/public/og-images/:token", h.OGImage.Serve)
+
 	engine.GET("/public/api/report-status",
 		middleware.RateLimitByIP(rateLimiter, "report-status", 30, 10*time.Minute),
 		h.Violation.PublicReportStatus)
@@ -316,6 +333,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				shortUrls.POST("", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.Create)
 				shortUrls.POST("/batch-create", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.BatchCreate)
 				shortUrls.POST("/import", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.Import)
+				// 远端 API 导入（v1.20）：从 Shlink / Kutt / Bitly 的 REST API 直接拉取短链。
+				shortUrls.POST("/import-remote", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.ImportRemote)
 				shortUrls.POST("/batch-delete", middleware.RequirePermission("short_urls", "delete"), stepUp, h.ShortUrl.BatchDelete)
 				shortUrls.POST("/batch-update", middleware.RequirePermission("short_urls", "update"), stepUp, h.ShortUrl.BatchUpdate)
 				shortUrls.PUT("/:id", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.Update)
@@ -353,6 +372,33 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				stats.GET("/stream", middleware.RequirePermission("stats", "read"), h.Stats.Stream)
 			}
 
+			// 定时邮件报表（v1.20）：读取需 stats.read，创建/修改/删除/立即发送需 stats.export。
+			reportSchedules := scoped.Group("/report-schedules")
+			{
+				reportSchedules.GET("", middleware.RequirePermission("stats", "read"), h.ReportSchedule.List)
+				reportSchedules.POST("", middleware.RequirePermission("stats", "export"), h.ReportSchedule.Create)
+				reportSchedules.PUT("/:id", middleware.RequirePermission("stats", "export"), h.ReportSchedule.Update)
+				reportSchedules.DELETE("/:id", middleware.RequirePermission("stats", "export"), h.ReportSchedule.Delete)
+				reportSchedules.POST("/:id/run", middleware.RequirePermission("stats", "export"), h.ReportSchedule.RunNow)
+			}
+
+			// UTM 预设模板（v1.20）：工作区级复用，一次保存多次套用。
+			utmPresets := scoped.Group("/utm-presets")
+			{
+				utmPresets.GET("", middleware.RequirePermission("short_urls", "read"), h.UTMPreset.List)
+				utmPresets.POST("", middleware.RequirePermission("short_urls", "update"), h.UTMPreset.Create)
+				utmPresets.PUT("/:id", middleware.RequirePermission("short_urls", "update"), h.UTMPreset.Update)
+				utmPresets.DELETE("/:id", middleware.RequirePermission("short_urls", "update"), h.UTMPreset.Delete)
+			}
+
+			// Open Graph 预览图片本地上传（v1.20）：存储于 og_images 表，
+			// 通过 /public/og-images/:token 公网只读提供。
+			scoped.POST("/og-images", middleware.RequirePermission("short_urls", "update"), h.OGImage.Upload)
+
+			// 新装示例数据（v1.20）：一键生成/清理当前工作区的演示短链，仅影响 is_demo=1 的行。
+			scoped.POST("/demo/seed", middleware.RequirePermission("short_urls", "create"), h.Demo.Seed)
+			scoped.DELETE("/demo/cleanup", middleware.RequirePermission("short_urls", "delete"), h.Demo.Cleanup)
+
 			// System monitoring
 			scoped.GET("/todo", middleware.RequirePermission("stats", "read"), h.Todo.Summary)
 			// Global admin search + notification center (P1-6): per-group
@@ -374,6 +420,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			scoped.GET("/monitor/link-health", middleware.RequirePermission("monitor", "read"), h.Monitor.LinkHealthStatus)
 			// Webhook 持久化投递队列摘要。
 			scoped.GET("/monitor/webhooks", middleware.RequirePermission("monitor", "read"), h.Monitor.WebhookStatus)
+			// GeoIP 一键检测（v1.20）：探测 ip2region 数据库是否存在并用样例 IP 解析国家。
+			scoped.GET("/system/geoip-check", middleware.RequirePermission("monitor", "read"), h.GeoIP.Check)
 
 			// Users
 			users := scoped.Group("/users")

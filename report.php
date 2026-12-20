@@ -184,6 +184,14 @@ if (!$ok) {
     report_respond(500, 10010, '提交失败，请稍后重试');
 }
 $id = isset($DB->link) ? (int)mysqli_insert_id($DB->link) : 0;
+// Webhook 生命周期事件（v1.20）：新举报进入人工审核队列后派发 violation.reported，
+// 便于运营侧即时告警；载荷不含举报人联系方式，只带工单号与被举报短码。
+dispatch_webhook_event('violation.reported', array(
+    'id' => $id,
+    'uid' => $uid,
+    'reason' => $reason,
+    'ticket' => $ticket,
+));
 report_respond(200, 1, '举报已提交，我们将在 48 小时内复核', array('duplicate' => false, 'id' => $id, 'uid' => $uid, 'ticket' => $ticket));
 
 /**

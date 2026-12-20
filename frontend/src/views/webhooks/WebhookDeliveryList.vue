@@ -3,12 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Search, Refresh, RefreshLeft } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
-import {
-  listWebhookDeliveries,
-  retryWebhookDelivery,
-  WEBHOOK_EVENTS,
-  type WebhookDelivery
-} from '@/api/webhooks'
+import { listWebhookDeliveries, retryWebhookDelivery, WEBHOOK_EVENTS, type WebhookDelivery } from '@/api/webhooks'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
 const retrying = ref(false)
@@ -212,7 +207,12 @@ onMounted(() => loadData(false))
         :disabled="isBusy"
         background
         @current-change="() => loadData()"
-        @size-change="() => { query.page = 1; loadData() }"
+        @size-change="
+          () => {
+            query.page = 1
+            loadData()
+          }
+        "
       />
     </div>
   </section>

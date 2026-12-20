@@ -88,3 +88,45 @@ export function getCountries(limit = 12): Promise<TrendPoint[]> {
 export function getReferrerTypes(limit = 8): Promise<TrendPoint[]> {
   return request.get<TrendPoint[]>('/stats/referrer-types', { params: { limit } })
 }
+
+/** 定时邮件报表（v1.20） */
+export interface ReportSchedule {
+  id: number
+  workspace_id: number
+  name: string
+  frequency: 'daily' | 'weekly' | 'monthly'
+  recipients: string
+  enabled: boolean
+  last_run_at?: string | null
+  last_status: string
+  next_run_at: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface ReportSchedulePayload {
+  name: string
+  frequency: 'daily' | 'weekly' | 'monthly'
+  recipients: string
+  enabled?: boolean
+}
+
+export function listReportSchedules(): Promise<ReportSchedule[]> {
+  return request.get<ReportSchedule[]>('/report-schedules')
+}
+
+export function createReportSchedule(data: ReportSchedulePayload): Promise<ReportSchedule> {
+  return request.post<ReportSchedule>('/report-schedules', data)
+}
+
+export function updateReportSchedule(id: number, data: ReportSchedulePayload): Promise<ReportSchedule> {
+  return request.put<ReportSchedule>(`/report-schedules/${id}`, data)
+}
+
+export function deleteReportSchedule(id: number): Promise<{ deleted: boolean }> {
+  return request.delete<{ deleted: boolean }>(`/report-schedules/${id}`)
+}
+
+export function runReportSchedule(id: number): Promise<ReportSchedule> {
+  return request.post<ReportSchedule>(`/report-schedules/${id}/run`)
+}

@@ -16,6 +16,7 @@ import type { StatsOverview } from '@/api/stats'
 import { useChartTheme } from '@/composables/useChartTheme'
 import { getTodo, type TodoSummary } from '@/api/todo'
 import { t, todoText } from '@/i18n'
+import { seedDemoData, cleanupDemoData } from '@/api/short-urls'
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, DataZoomComponent])
 type ECOption = ComposeOption<LineSeriesOption | GridComponentOption | TooltipComponentOption | DataZoomComponentOption>
@@ -146,7 +147,10 @@ async function loadTrend() {
           areaStyle: {
             color: {
               type: 'linear',
-              x: 0, y: 0, x2: 0, y2: 1,
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
               colorStops: [
                 { offset: 0, color: hexToRgba(c.primary, 0.22) },
                 { offset: 1, color: hexToRgba(c.primary, 0.01) }
@@ -188,11 +192,41 @@ const statCards: StatCard[] = [
 const ONBOARDING_KEY = 'dwz_onboarding_dismissed'
 const onboardingVisible = ref(false)
 const onboardingSteps = [
-  { key: 'link', title: '创建第一条短链', desc: '在短链管理生成短链，复制链接或下载二维码即可分享', to: '/short-urls', action: '去创建' },
-  { key: 'domain', title: '绑定自定义域名', desc: '使用自己的品牌域名提升信任度（支持 CNAME 校验与批量检测）', to: '/domains', action: '配置域名' },
-  { key: 'security', title: '开启管理员两步验证', desc: '右上角账号菜单 → 两步验证，绑定动态口令保护账号安全', to: '', action: '查看入口' },
-  { key: 'smtp', title: '配置邮件与通知', desc: '在系统配置填写 SMTP，启用注册验证、密码找回与告警通知', to: '/configs', action: '去配置' },
-  { key: 'apikey', title: '接入 API / SDK / CLI', desc: '创建 API 密钥，通过开放 API、Python / Go SDK 或命令行批量管理短链', to: '/api-keys', action: '创建密钥' }
+  {
+    key: 'link',
+    title: '创建第一条短链',
+    desc: '在短链管理生成短链，复制链接或下载二维码即可分享',
+    to: '/short-urls',
+    action: '去创建'
+  },
+  {
+    key: 'domain',
+    title: '绑定自定义域名',
+    desc: '使用自己的品牌域名提升信任度（支持 CNAME 校验与批量检测）',
+    to: '/domains',
+    action: '配置域名'
+  },
+  {
+    key: 'security',
+    title: '开启管理员两步验证',
+    desc: '右上角账号菜单 → 两步验证，绑定动态口令保护账号安全',
+    to: '',
+    action: '查看入口'
+  },
+  {
+    key: 'smtp',
+    title: '配置邮件与通知',
+    desc: '在系统配置填写 SMTP，启用注册验证、密码找回与告警通知',
+    to: '/configs',
+    action: '去配置'
+  },
+  {
+    key: 'apikey',
+    title: '接入 API / SDK / CLI',
+    desc: '创建 API 密钥，通过开放 API、Python / Go SDK 或命令行批量管理短链',
+    to: '/api-keys',
+    action: '创建密钥'
+  }
 ]
 
 function dismissOnboarding() {
@@ -202,6 +236,36 @@ function dismissOnboarding() {
     /* 隐私模式下忽略持久化失败 */
   }
   onboardingVisible.value = false
+}
+
+/* ---------------- 示例数据（v1.20）：一键生成 / 清理 is_demo=1 的演示短链 ---------------- */
+const demoBusy = ref(false)
+
+async function handleSeedDemo() {
+  demoBusy.value = true
+  try {
+    const res = await seedDemoData()
+    if (res.created > 0) ElMessage.success(`已生成 ${res.created} 条示例短链，可在短链管理中查看`)
+    else ElMessage.info(`当前工作区已有 ${res.existing} 条示例短链`)
+    reload()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '生成示例数据失败')
+  } finally {
+    demoBusy.value = false
+  }
+}
+
+async function handleCleanupDemo() {
+  demoBusy.value = true
+  try {
+    const res = await cleanupDemoData()
+    ElMessage.success(res.deleted > 0 ? `已清理 ${res.deleted} 条示例短链` : '当前工作区没有示例数据')
+    reload()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '清理示例数据失败')
+  } finally {
+    demoBusy.value = false
+  }
 }
 
 function goOnboardingStep(to: string) {
@@ -258,6 +322,25 @@ onMounted(() => {
           <span class="onboarding-action">{{ step.action }} →</span>
         </button>
       </div>
+      <div class="onboarding-demo">
+        <span class="onboarding-demo__hint"
+          >想先看看效果？可一键生成 4 条带「示例」标记的短链体验统计与列表，随时清理且不影响真实数据。</span
+        >
+        <div class="onboarding-demo__actions">
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            :loading="demoBusy"
+            data-testid="demo-seed"
+            @click="handleSeedDemo"
+            >生成示例数据</el-button
+          >
+          <el-button size="small" :loading="demoBusy" data-testid="demo-cleanup" @click="handleCleanupDemo"
+            >清理示例数据</el-button
+          >
+        </div>
+      </div>
     </section>
 
     <!-- 指标卡 -->
@@ -303,7 +386,9 @@ onMounted(() => {
             <span class="todo-body">
               <b>{{ todoText(item.key, item.label) }}</b>
               <small>
-                <template v-if="item.count > 0"><span class="mono">{{ item.count }}</span> {{ todoText(item.key, item.description) }}</template>
+                <template v-if="item.count > 0"
+                  ><span class="mono">{{ item.count }}</span> {{ todoText(item.key, item.description) }}</template
+                >
                 <template v-else>{{ t('暂无待处理事项') }}</template>
               </small>
             </span>
@@ -315,19 +400,17 @@ onMounted(() => {
 
       <!-- 趋势图 -->
       <section class="chart-card app-card">
-      <header class="chart-card__head">
-        <div>
-          <h3 class="chart-card__title">{{ t('近 7 日点击趋势') }}</h3>
-          <p class="chart-card__sub">{{ t('最近 7 天每日点击量') }}</p>
+        <header class="chart-card__head">
+          <div>
+            <h3 class="chart-card__title">{{ t('近 7 日点击趋势') }}</h3>
+            <p class="chart-card__sub">{{ t('最近 7 天每日点击量') }}</p>
+          </div>
+          <span class="chart-card__legend"> <i></i>{{ t('点击量') }} </span>
+        </header>
+        <div v-loading="chartLoading" class="chart-card__body">
+          <VChart v-if="Object.keys(chartOption).length" :option="chartOption" autoresize class="chart" />
+          <el-empty v-else-if="!chartLoading" :description="t('暂无趋势数据')" />
         </div>
-        <span class="chart-card__legend">
-          <i></i>{{ t('点击量') }}
-        </span>
-      </header>
-      <div v-loading="chartLoading" class="chart-card__body">
-        <VChart v-if="Object.keys(chartOption).length" :option="chartOption" autoresize class="chart" />
-        <el-empty v-else-if="!chartLoading" :description="t('暂无趋势数据')" />
-      </div>
       </section>
     </div>
   </div>
@@ -352,7 +435,9 @@ onMounted(() => {
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
   border-radius: 14px;
   overflow: hidden;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .stat::before {
@@ -368,10 +453,18 @@ onMounted(() => {
   box-shadow: 0 12px 28px rgba(16, 24, 40, 0.09);
 }
 
-.stat--petrol { --tone: var(--dwz-petrol); }
-.stat--amber { --tone: var(--dwz-amber); }
-.stat--green { --tone: var(--dwz-good); }
-.stat--steel { --tone: #3d6b9e; }
+.stat--petrol {
+  --tone: var(--dwz-petrol);
+}
+.stat--amber {
+  --tone: var(--dwz-amber);
+}
+.stat--green {
+  --tone: var(--dwz-good);
+}
+.stat--steel {
+  --tone: #3d6b9e;
+}
 
 .stat__icon {
   width: 48px;
@@ -487,8 +580,15 @@ onMounted(() => {
   font-weight: 700;
   white-space: nowrap;
 }
-.todo-total--clear { background: color-mix(in srgb, var(--dwz-good) 12%, transparent); color: var(--dwz-good); }
-.todo-list { display: grid; gap: 0; min-height: 120px; }
+.todo-total--clear {
+  background: color-mix(in srgb, var(--dwz-good) 12%, transparent);
+  color: var(--dwz-good);
+}
+.todo-list {
+  display: grid;
+  gap: 0;
+  min-height: 120px;
+}
 .todo-item {
   display: flex;
   align-items: center;
@@ -502,19 +602,56 @@ onMounted(() => {
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
-.todo-item:last-child { border-bottom: 0; }
-.todo-item:hover { background: var(--dwz-surface-2); }
-.todo-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--dwz-text-dim); }
-.todo-item--warn .todo-dot { background: var(--dwz-warn); }
-.todo-item--bad .todo-dot { background: var(--dwz-bad); }
-.todo-item--ok .todo-dot { background: var(--dwz-good); }
-.todo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.todo-body b { font-size: 12.5px; font-weight: 650; color: var(--dwz-ink); }
-.todo-body small { font-size: 11.5px; color: var(--dwz-text-dim); }
-.todo-arrow { color: var(--dwz-text-dim); font-size: 13px; flex: none; }
-.todo-item--ok .todo-arrow { opacity: 0.45; }
+.todo-item:last-child {
+  border-bottom: 0;
+}
+.todo-item:hover {
+  background: var(--dwz-surface-2);
+}
+.todo-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--dwz-text-dim);
+}
+.todo-item--warn .todo-dot {
+  background: var(--dwz-warn);
+}
+.todo-item--bad .todo-dot {
+  background: var(--dwz-bad);
+}
+.todo-item--ok .todo-dot {
+  background: var(--dwz-good);
+}
+.todo-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.todo-body b {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--dwz-ink);
+}
+.todo-body small {
+  font-size: 11.5px;
+  color: var(--dwz-text-dim);
+}
+.todo-arrow {
+  color: var(--dwz-text-dim);
+  font-size: 13px;
+  flex: none;
+}
+.todo-item--ok .todo-arrow {
+  opacity: 0.45;
+}
 @media (max-width: 1100px) {
-  .dash-grid { grid-template-columns: 1fr; }
+  .dash-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .onboarding-card {
@@ -547,7 +684,9 @@ onMounted(() => {
   background: var(--el-bg-color, #fff);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
   font: inherit;
   color: inherit;
 }
@@ -595,4 +734,24 @@ onMounted(() => {
   align-self: center;
 }
 
+.onboarding-demo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--dwz-line, #e5e7eb);
+}
+
+.onboarding-demo__hint {
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
+
+.onboarding-demo__actions {
+  display: flex;
+  gap: 8px;
+}
 </style>

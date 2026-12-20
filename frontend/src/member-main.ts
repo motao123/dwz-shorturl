@@ -9,6 +9,7 @@ import '@/styles/index.scss'
 import { installElementPlusA11yFallback } from '@/utils/a11y'
 
 import App from './member/App.vue'
+import { installMemberTranslator } from './member/i18n'
 import router from './member/router'
 import { initTheme } from '@/stores/theme'
 
@@ -22,3 +23,6 @@ app.use(router)
 installElementPlusA11yFallback()
 
 app.mount('#app')
+
+// 会员端英文模式：复用公共词典在 DOM 层翻译（与公开静态页同一份 public-en.json）。
+installMemberTranslator()

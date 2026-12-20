@@ -98,6 +98,9 @@ func (f *fakeStatsForExport) LinkStats(uint64) (*service.LinkStatsResult, error)
 }
 func (f *fakeStatsForExport) Countries(int) ([]service.TrendPoint, error)     { return nil, nil }
 func (f *fakeStatsForExport) ReferrerTypes(int) ([]service.TrendPoint, error) { return nil, nil }
+func (f *fakeStatsForExport) Clicks(service.ClickFilter) ([]service.ClickRecord, int64, error) {
+	return nil, 0, nil
+}
 
 type fakeAuditForExport struct {
 	logs []model.AuditLog

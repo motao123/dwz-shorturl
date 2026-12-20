@@ -2,7 +2,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { Search, Download } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
-import { listAuditLogs, exportAuditLogs, getAuditAnomalies, type AuditLog, type AuditLogQuery, type AuditAnomaly } from '@/api/audit'
+import {
+  listAuditLogs,
+  exportAuditLogs,
+  getAuditAnomalies,
+  type AuditLog,
+  type AuditLogQuery,
+  type AuditAnomaly
+} from '@/api/audit'
 import { useExportCsv } from '@/composables/useExportCsv'
 import { useListPage } from '@/composables/useListPage'
 import TableSkeleton from '@/components/TableSkeleton.vue'
@@ -93,9 +100,7 @@ function buildRequestParams(params: Record<string, unknown>): AuditLogQuery {
 /** 日期范围：date_start/date_end ↔ el-date-picker 的 [start, end] */
 const dateRange = computed({
   get: (): [string, string] | null =>
-    dateStart.value && dateEnd.value
-      ? ([String(dateStart.value), String(dateEnd.value)] as [string, string])
-      : null,
+    dateStart.value && dateEnd.value ? ([String(dateStart.value), String(dateEnd.value)] as [string, string]) : null,
   set: (value: [string, string] | null) => {
     page.setFilters({ date_start: value?.[0] ?? '', date_end: value?.[1] ?? '' })
   }
@@ -177,14 +182,11 @@ async function loadAnomalies() {
 onMounted(loadAnomalies)
 </script>
 
-
 <template>
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          审计日志
-        </h1>
+        <h1 class="app-page__title">审计日志</h1>
         <p class="app-page__desc">共 {{ total.toLocaleString() }} 条操作记录</p>
       </div>
       <el-button :icon="Download" :loading="exporting" @click="exportCsv">导出 CSV</el-button>
@@ -234,9 +236,7 @@ onMounted(loadAnomalies)
           class="u-w-250"
           @change="handleDateChange"
         />
-        <el-button type="primary" :icon="Search" aria-label="按筛选条件查询审计日志" @click="search">
-          查询
-        </el-button>
+        <el-button type="primary" :icon="Search" aria-label="按筛选条件查询审计日志" @click="search"> 查询 </el-button>
         <el-button aria-label="重置筛选条件" @click="handleReset">重置</el-button>
       </div>
 
@@ -304,7 +304,9 @@ onMounted(loadAnomalies)
             </div>
             <div class="mobile-card__meta">
               <span>操作人：{{ row.username || (row.user_id ? `#${row.user_id}` : '系统') }}</span>
-              <span class="mono">资源：{{ row.resource ?? '—' }}{{ row.resource_id ? ` / ${row.resource_id}` : '' }}</span>
+              <span class="mono"
+                >资源：{{ row.resource ?? '—' }}{{ row.resource_id ? ` / ${row.resource_id}` : '' }}</span
+              >
               <span class="mono">IP：{{ row.ip || '—' }}</span>
             </div>
             <details v-if="row.detail || row.user_agent" class="audit-more">
@@ -402,6 +404,12 @@ onMounted(loadAnomalies)
   color: var(--dwz-warn);
   font-size: 12.5px;
 }
-.anomaly-item { display: inline-flex; align-items: center; gap: 4px; }
-.anomaly-item--bad { color: var(--dwz-bad); }
+.anomaly-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.anomaly-item--bad {
+  color: var(--dwz-bad);
+}
 </style>

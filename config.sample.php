@@ -9,6 +9,10 @@ $dbname = 'Imotao';
 // 对外短链的唯一规范地址。必须包含 http:// 或 https://，可包含子目录，不要以 / 结尾。
 // 例如：https://s.example.com 或 https://example.com/short
 $public_base_url = 'https://s.example.com';
+// 跳转层收敛（可选）：填写 Go 后端内网地址（如 http://backend:8080）后，
+// do.php 会把跳转请求代理给 Go /r/:code 统一处理；Go 不可用时自动回落本地逻辑。
+// 留空则保持纯 PHP 本地求值（默认）。
+$redirect_delegate_url = '';
 
 // ⚠️ 反向代理部署必填：只有来自这些代理地址或 CIDR 网段时，程序才会信任 X-Forwarded-For。
 // - 直连部署：保持空数组。

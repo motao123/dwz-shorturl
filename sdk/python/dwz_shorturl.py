@@ -173,3 +173,47 @@ class DwzShortUrlClient:
     def analytics_link(self, link_id: int) -> Dict[str, Any]:
         """单链统计：GET /analytics/links/{id}。"""
         return self.request("GET", "/analytics/links/%d" % int(link_id))
+
+    def analytics_clicks(
+        self,
+        uid: Optional[str] = None,
+        link_id: Optional[int] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
+        page: Optional[int] = None,
+        per_page: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """人类点击明细分页（Bot 已排除）：GET /analytics/clicks（scope analytics.read）。"""
+        return self.request(
+            "GET",
+            "/analytics/clicks",
+            query={
+                "uid": uid,
+                "link_id": link_id,
+                "date_from": date_from,
+                "date_to": date_to,
+                "page": page,
+                "per_page": per_page,
+            },
+        )
+
+    def health(self) -> Dict[str, Any]:
+        """读取服务健康检查 GET /health（无需 API 密钥，返回 status/version 等原始 JSON）。"""
+        url = self.base_url + "/health"
+        req = urllib.request.Request(url, headers={"Accept": "application/json"}, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                raw = resp.read().decode("utf-8", "replace")
+                status = resp.status
+        except urllib.error.HTTPError as exc:
+            raw = exc.read().decode("utf-8", "replace")
+            status = exc.code
+        except urllib.error.URLError as exc:
+            raise DwzApiError("网络请求失败：%s" % exc.reason, status=0) from exc
+        try:
+            payload = json.loads(raw) if raw else {}
+        except ValueError:
+            payload = {"raw": raw}
+        if status < 200 or status >= 300:
+            raise DwzApiError("健康检查失败：HTTP %s" % status, status=status, data=payload)
+        return payload if isinstance(payload, dict) else {"data": payload}

@@ -35,9 +35,7 @@ const saving = ref(false)
 const rules = ref<LinkRule[]>([])
 
 const linkUid = computed(() => props.link?.uid ?? '')
-const dialogTitle = computed(() =>
-  linkUid.value ? `条件跳转规则 · ${linkUid.value}` : '条件跳转规则'
-)
+const dialogTitle = computed(() => (linkUid.value ? `条件跳转规则 · ${linkUid.value}` : '条件跳转规则'))
 
 const DEVICE_OPTIONS = [
   { value: 'desktop', label: '桌面设备' },
@@ -198,7 +196,7 @@ function buildPayload(): LinkRule[] {
       query: (r.conditions.query ?? []).map((q: LinkRuleQueryCond) => ({
         key: q.key.trim(),
         op: q.op,
-        value: q.op === 'present' || q.op === 'absent' ? '' : q.value ?? ''
+        value: q.op === 'present' || q.op === 'absent' ? '' : (q.value ?? '')
       }))
     },
     action: r.action,
@@ -362,22 +360,12 @@ async function save() {
           <div class="query-block">
             <div class="query-head">
               <span class="cond-label">查询参数</span>
-              <el-button
-                link
-                type="primary"
-                size="small"
-                :data-testid="`rule-add-query-${ri}`"
-                @click="addQuery(rule)"
-              >
+              <el-button link type="primary" size="small" :data-testid="`rule-add-query-${ri}`" @click="addQuery(rule)">
                 + 添加参数条件
               </el-button>
             </div>
             <div v-if="!rule.conditions.query?.length" class="query-empty">未设置查询参数条件</div>
-            <div
-              v-for="(q, qi) in rule.conditions.query"
-              :key="qi"
-              class="query-row"
-            >
+            <div v-for="(q, qi) in rule.conditions.query" :key="qi" class="query-row">
               <el-input
                 v-model="q.key"
                 placeholder="参数名，如 utm_source"
@@ -394,13 +382,7 @@ async function save() {
                 class="query-val"
                 :data-testid="`rule-query-value-${ri}-${qi}`"
               />
-              <el-button
-                link
-                type="danger"
-                :icon="Delete"
-                aria-label="删除参数条件"
-                @click="removeQuery(rule, qi)"
-              />
+              <el-button link type="danger" :icon="Delete" aria-label="删除参数条件" @click="removeQuery(rule, qi)" />
             </div>
           </div>
         </div>
@@ -436,13 +418,7 @@ async function save() {
                 :data-testid="`rule-ab-weight-${ri}-${ti}`"
               />
               <span class="target-unit">权重</span>
-              <el-button
-                link
-                type="danger"
-                :icon="Delete"
-                aria-label="删除分流目标"
-                @click="removeTarget(rule, ti)"
-              />
+              <el-button link type="danger" :icon="Delete" aria-label="删除分流目标" @click="removeTarget(rule, ti)" />
             </div>
             <div class="target-foot">
               <el-button
@@ -474,9 +450,7 @@ async function save() {
     <template #footer>
       <span class="footer-count">共 {{ rules.length }} / {{ MAX_RULES }} 条规则</span>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" data-testid="rules-save" @click="save">
-        保存规则
-      </el-button>
+      <el-button type="primary" :loading="saving" data-testid="rules-save" @click="save"> 保存规则 </el-button>
     </template>
   </el-dialog>
 </template>

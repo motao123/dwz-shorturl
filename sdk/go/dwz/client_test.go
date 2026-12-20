@@ -103,6 +103,11 @@ func TestClientAnalyticsAndErrors(t *testing.T) {
 			_, _ = io.WriteString(w, envelopeJSON([]map[string]interface{}{{"label": "CN", "clicks": 5}}))
 		case "/public/api/v1/analytics/referrer-types":
 			_, _ = io.WriteString(w, envelopeJSON([]map[string]interface{}{{"label": "直接访问", "clicks": 4}}))
+		case "/public/api/v1/analytics/clicks":
+			_, _ = io.WriteString(w, envelopeJSON(map[string]interface{}{
+				"list":  []map[string]interface{}{{"id": 1, "short_url_id": 9, "uid": "abc123", "short_url": "https://s.example/abc123", "clicked_at": "2026-12-20T10:00:00Z", "ip": "203.0.113.0", "user_agent": "Chrome", "referer": "", "country": "CN"}},
+				"total": 1, "page": 1, "per_page": 20,
+			}))
 		case "/public/api/v1/analytics/links/9":
 			_, _ = io.WriteString(w, envelopeJSON(map[string]interface{}{"uid": "abc123", "total": 6, "trend": []map[string]interface{}{{"label": "d1", "clicks": 6}}}))
 		case "/public/api/v1/short-urls/denied":
@@ -144,6 +149,14 @@ func TestClientAnalyticsAndErrors(t *testing.T) {
 	stats, err := c.AnalyticsLink(ctx, 9)
 	if err != nil || stats.Total != 6 || len(stats.Trend) != 1 || lastPath != "/public/api/v1/analytics/links/9" {
 		t.Fatalf("link stats: %+v err=%v", stats, err)
+	}
+
+	clicks, err := c.AnalyticsClicks(ctx, ClicksQuery{UID: "abc123", DateFrom: "2026-12-01", DateTo: "2026-12-20", Page: 1, PerPage: 20})
+	if err != nil || clicks.Total != 1 || len(clicks.List) != 1 || clicks.List[0].UID != "abc123" || clicks.List[0].Country != "CN" || clicks.PerPage != 20 {
+		t.Fatalf("clicks: %+v err=%v", clicks, err)
+	}
+	if lastPath != "/public/api/v1/analytics/clicks" || lastQuery != "date_from=2026-12-01&date_to=2026-12-20&page=1&per_page=20&uid=abc123" {
+		t.Errorf("clicks path/query = %s / %s", lastPath, lastQuery)
 	}
 
 	// Non-2xx responses surface as *APIError with code/status/message/data.

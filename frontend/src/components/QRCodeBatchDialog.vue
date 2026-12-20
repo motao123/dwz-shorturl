@@ -69,9 +69,7 @@ const previewBox = ref<HTMLElement | null>(null)
 const previewError = ref('')
 
 /** 前台校验与后端一致：颜色不能相同 */
-const colorConflict = computed(
-  () => foreground.value.toLowerCase() === background.value.toLowerCase()
-)
+const colorConflict = computed(() => foreground.value.toLowerCase() === background.value.toLowerCase())
 const overLimit = computed(() => props.ids.length > props.maxCount)
 
 /**
@@ -130,7 +128,16 @@ async function renderPreview() {
 }
 
 watch(
-  () => [props.modelValue, props.previewUrl, size.value, margin.value, foreground.value, background.value, level.value, logoDataUrl.value],
+  () => [
+    props.modelValue,
+    props.previewUrl,
+    size.value,
+    margin.value,
+    foreground.value,
+    background.value,
+    level.value,
+    logoDataUrl.value
+  ],
   () => {
     if (props.modelValue) void renderPreview()
   },
@@ -281,22 +288,98 @@ function close() {
 </template>
 
 <style scoped>
-.qr-batch{display:grid;grid-template-columns:200px 1fr;gap:18px}
-.qr-batch__preview{display:flex;flex-direction:column;align-items:center;gap:8px}
-.qr-preview{position:relative;width:180px;height:180px;display:flex;align-items:center;justify-content:center;border:1px solid var(--el-border-color-lighter);border-radius:10px;overflow:hidden;background:#fff}
-.qr-preview :deep(canvas){width:100%!important;height:100%!important}
-.qr-preview__logo{position:absolute;width:26%;height:26%;object-fit:contain;background:#fff;border-radius:4px;padding:2px}
-.qr-batch__hint{font-size:11px;word-break:break-all;color:var(--el-text-color-secondary);margin:0;text-align:center}
-.qr-batch__count{margin:0;font-size:12px;color:var(--el-text-color-regular)}
-.qr-batch__form{display:flex;flex-direction:column;gap:10px}
-.qr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.qr-row>label{font-size:12px;color:var(--el-text-color-regular);min-width:84px}
-.qr-row__gap{margin-left:8px}
-.qr-batch__logo{font-size:12px;color:var(--el-text-color-secondary);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.qr-batch__warn,.qr-batch__err{font-size:12px;margin:0;color:var(--el-color-warning)}
-.qr-batch__err{color:var(--el-color-danger)}
-.qr-batch__note{font-size:12px;color:var(--el-text-color-secondary);margin:0}
-@media (max-width:640px){
-  .qr-batch{grid-template-columns:1fr}
+.qr-batch {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 18px;
+}
+.qr-batch__preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.qr-preview {
+  position: relative;
+  width: 180px;
+  height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
+.qr-preview :deep(canvas) {
+  width: 100% !important;
+  height: 100% !important;
+}
+.qr-preview__logo {
+  position: absolute;
+  width: 26%;
+  height: 26%;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 4px;
+  padding: 2px;
+}
+.qr-batch__hint {
+  font-size: 11px;
+  word-break: break-all;
+  color: var(--el-text-color-secondary);
+  margin: 0;
+  text-align: center;
+}
+.qr-batch__count {
+  margin: 0;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+.qr-batch__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.qr-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.qr-row > label {
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  min-width: 84px;
+}
+.qr-row__gap {
+  margin-left: 8px;
+}
+.qr-batch__logo {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qr-batch__warn,
+.qr-batch__err {
+  font-size: 12px;
+  margin: 0;
+  color: var(--el-color-warning);
+}
+.qr-batch__err {
+  color: var(--el-color-danger);
+}
+.qr-batch__note {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .qr-batch {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

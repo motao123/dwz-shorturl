@@ -7,7 +7,9 @@ const router = useRouter()
 
 <template>
   <div class="forbidden">
-    <div class="forbidden__icon"><el-icon :size="64"><Lock /></el-icon></div>
+    <div class="forbidden__icon">
+      <el-icon :size="64"><Lock /></el-icon>
+    </div>
     <h1 class="forbidden__code">403</h1>
     <p class="forbidden__desc">你没有访问该页面的权限</p>
     <p class="forbidden__hint">如需访问，请联系管理员分配相应权限</p>

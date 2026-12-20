@@ -308,12 +308,13 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
       <tr><td><code>GET /public/api/v1/analytics/countries?limit=12</code></td><td><code>analytics.read</code></td><td>近 30 天国家/地区点击分布</td></tr>
       <tr><td><code>GET /public/api/v1/analytics/referrer-types?limit=8</code></td><td><code>analytics.read</code></td><td>近 30 天来源类型分布（搜索 / 社交 / 直接访问 / 其他）</td></tr>
       <tr><td><code>GET /public/api/v1/analytics/links/{id}</code></td><td><code>analytics.read</code></td><td>单条短链统计（id 取自短链列表或创建响应）；非本工作区短链返回 404</td></tr>
+      <tr><td><code>GET /public/api/v1/analytics/clicks</code></td><td><code>analytics.read</code></td><td>人类点击明细分页（<code>is_bot=0</code>）；查询参数 <code>uid</code> / <code>link_id</code> / <code>date_from</code> / <code>date_to</code> / <code>page</code> / <code>per_page</code>（≤100），返回 <code>{list,total,page,per_page}</code>，字段不含内部标记</td></tr>
     </tbody>
   </table>
   </div>
   <pre><code>curl https://your-domain.com/public/api/v1/analytics/overview \
   -H "X-API-Key: dwz_xxxxxxxxxxxxxxxx"</code></pre>
-  <p>旧前缀 <code>/public/api/analytics/*</code> 保持兼容并返回弃用响应头；公开创建接口响应现在同时返回短链 <code>id</code> 与 <code>uid</code>。Webhook 订阅事件扩展为 <code>link.created</code> / <code>link.clicked</code> / <code>link.updated</code> / <code>link.deleted</code> / <code>link.expired</code> / <code>link.health_broken</code> / <code>workspace.member_changed</code>。</p>
+  <p>旧前缀 <code>/public/api/analytics/*</code> 保持兼容并返回弃用响应头；公开创建接口响应现在同时返回短链 <code>id</code> 与 <code>uid</code>。Webhook 订阅事件扩展为 <code>link.created</code> / <code>link.clicked</code> / <code>link.updated</code> / <code>link.deleted</code> / <code>link.expired</code> / <code>link.health_broken</code> / <code>workspace.member_changed</code>；v1.20 新增 <code>member.registered</code>（会员注册）、<code>violation.reported</code>（违规举报提交）与 <code>system.partition_alert</code> / <code>system.partition_ok</code>（点击日志分区告警/恢复）。</p>
 
   <h3>错误码对照</h3>
   <div class="table-wrap">
@@ -692,6 +693,22 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
   <h2>增长体验：查询参数透传与 Open Graph 自定义预览（v1.19）</h2>
   <p>创建/更新短链（管理端 <code>POST /admin/api/short-urls</code>、<code>PUT /admin/api/short-urls/:id</code> 与公开 API <code>POST /public/api/v1/short-urls</code>）新增以下可选字段：<code>forward_query</code>（布尔，默认 false）开启后访客访问短链时携带的查询串会合并到最终跳转目标（目标 URL 已有同名参数时保留目标值；PHP <code>do.php</code> 路径自动排除路由参数 <code>uid</code>）；<code>og_title</code>（≤120 字）、<code>og_description</code>（≤255 字）、<code>og_image</code>（≤2048 字符，经与建链相同的 SSRF 校验，仅允许可访问的 http/https 地址）。配置了任意 <code>og_*</code> 字段后，链接预览爬虫（Telegram / 微信 / WhatsApp / Slack / Googlebot / 各类 <code>Bot</code> UA 等）访问 Go <code>/r/:code</code> 或 PHP <code>do.php</code> 会收到 200 HTML 预览页，包含 <code>og:title</code> / <code>og:description</code> / <code>og:image</code> / <code>og:url</code> 与 Twitter Card 元数据（所有插值 HTML 转义，不输出外链图片标签），普通浏览器仍 302 跳转，预览抓取不计点击、不消耗访问次数上限。管理端「编辑短链」弹窗提供对应的透传开关与 OG 字段，并在目标 URL 下内置 <strong>UTM 构建器</strong>（<code>utm_source/medium/campaign/term/content</code> 一键写入目标地址）。</p>
 
+  <h2>收尾增强（v1.20）</h2>
+  <p>本版本补齐国际化、开放能力与运维体验的剩余项：</p>
+  <ul>
+    <li><strong>点击明细 API</strong>：<code>GET /public/api/v1/analytics/clicks</code> 分页返回本工作区的人类点击明细（Bot 已排除），可按 <code>uid</code> / <code>link_id</code> / 日期过滤，响应字段为公开投影（<code>id, short_url_id, uid, short_url, clicked_at, ip, user_agent, referer, country</code>），IP 已按 <code>analytics.ip_storage_mode</code> 处理。</li>
+    <li><strong>远端 API 导入</strong>：<code>POST /admin/api/short-urls/import-remote</code> 支持 <code>source=shlink|kutt|bitly</code>、<code>base_url</code>、<code>api_key</code>、可选 <code>max_items</code>（≤500），服务端经 SSRF 防护客户端自动分页拉取并复用批内去重 / 逐行错误报告；YOURLS 官方核心 API 不支持列举全部链接，继续使用导出文件导入。</li>
+    <li><strong>UTM 预设</strong>：<code>GET /admin/api/utm-presets</code>、<code>POST /admin/api/utm-presets</code>、<code>PUT /admin/api/utm-presets/{id}</code>、<code>DELETE /admin/api/utm-presets/{id}</code> 管理工作区级命名预设（name/source/medium/campaign/term/content），短链表单 UTM 构建器可一键套用或保存。</li>
+    <li><strong>OG 预览图片上传</strong>：<code>POST /admin/api/og-images</code> 接受 ≤512 KB 的 PNG / JPEG / WebP / GIF data URL（校验魔数与尺寸，拒绝 SVG），存储于 <code>og_images</code> 表并返回公网地址 <code>GET /public/og-images/{token}</code>（不可变缓存 + ETag）；未被任何短链引用且超过 24 小时的图片由每日清理任务删除。</li>
+    <li><strong>示例数据</strong>：<code>POST /admin/api/demo/seed</code> 生成 4 条带「示例」标记的演示短链（幂等），<code>DELETE /admin/api/demo/cleanup</code> 只删除当前工作区 <code>is_demo=1</code> 的行。</li>
+    <li><strong>定时邮件报表</strong>：<code>GET /admin/api/report-schedules</code>、<code>POST /admin/api/report-schedules</code>、<code>PUT /admin/api/report-schedules/{id}</code>、<code>DELETE /admin/api/report-schedules/{id}</code> 与 <code>POST /admin/api/report-schedules/{id}/run</code> 管理日/周/月报表（最多 10 个收件人），cron 每 10 分钟检查到期计划，通过既有邮件 outbox 发送概览 + 趋势 + Top 10 + 地域 / 来源统计；未配置 SMTP 时记录原因并推进下次时间，不产生重试风暴。</li>
+    <li><strong>统计增强</strong>：统计页支持对比上期（环比摘要 + 上一周期虚线序列）、复制带筛选参数的分享链接；CSV 导出新增国家/地区分布与来源类型分布两个维度。</li>
+    <li><strong>GeoIP 一键检测</strong>：<code>GET /admin/api/system/geoip-check</code> 探测 ip2region 数据库是否存在并解析样例 IP，系统监控页新增「GeoIP 数据库」卡片。</li>
+    <li><strong>跳转层收敛</strong>：配置 <code>$redirect_delegate_url</code>（Docker 初始化默认 <code>http://backend:8080</code>）后，<code>do.php</code> 将跳转请求代理至 Go <code>/r/:code</code> 统一处理（保留 uid 之外的查询串与 POST 密码表单）；Go 不可用或超时自动回落本地 PHP 逻辑。双栈行为由 <code>tests/contracts/dual_stack_cases.json</code> 共享契约逐条验证。</li>
+    <li><strong>CLI 增强</strong>：<code>dwz.py</code> 新增 <code>export</code>（全量分页导出 CSV/JSON）、<code>import</code>（CSV/JSON 文件按 100 条分批）、<code>health</code>（无需密钥）、<code>analytics clicks</code> 与 <code>config get/set/unset/list</code>（本机 CLI 配置，密钥脱敏；优先级 参数 &gt; 环境变量 &gt; 配置文件）。</li>
+    <li><strong>集成模板</strong>：新增 iOS 快捷指令配置指南、Alfred Workflow（<code>integrations/alfred</code>）、n8n 可导入 Workflow（<code>integrations/n8n/dwz-shorturl-create.json</code>）与 Zapier 模板说明。</li>
+  </ul>
+
   <h2>客户端集成：ShareX 与浏览器扩展（v1.19）</h2>
   <p>仓库新增 <code>integrations/sharex/dwz-shorturl.sxcu</code>（ShareX 自定义上传器预设，填入服务地址与 API 密钥后截图/上传自动生成短链）与 <code>integrations/browser-extension/</code>（Chrome / Edge Manifest V3 扩展：设置页保存服务地址与 API 密钥，弹窗自动带入当前标签页地址，一键生成并复制短链），两者均调用公开 API v1 <code>POST /public/api/v1/short-urls</code>，仅需 <code>short_urls.create</code> 权限的 API 密钥；使用说明见 <code>integrations/README.md</code>。</p>
 
@@ -699,5 +716,6 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <p>© 2020–2026 <a href="https://github.com/motao123/dwz-shorturl">DWZ ShortURL</a></p>
   </div>
 </div>
+  <script src="./assets/public-i18n.js" defer></script>
 </body>
 </html>

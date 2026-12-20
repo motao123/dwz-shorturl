@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  QR_MAX_BATCH,
-  QR_MAX_SIZE,
-  QR_MIN_SIZE,
-  validateQRBatchCount,
-  validateQRCodeStyle
-} from '../qrCode'
+import { QR_MAX_BATCH, QR_MAX_SIZE, QR_MIN_SIZE, validateQRBatchCount, validateQRCodeStyle } from '../qrCode'
 
 // 这些约束与后端 pkg.QRCodeStyle 一致：前端先拦是为了少一次往返，
 // 真正的边界仍在后端（见 backend/internal/pkg/qrcode.go）。

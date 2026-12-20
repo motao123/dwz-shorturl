@@ -5,7 +5,15 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Refresh, Check, Operation, Clock, Search } from '@element-plus/icons-vue'
-import { getAllConfigs, batchUpdateConfigs, getConfigHistory, rollbackConfig, sendTestMail, type ConfigItem, type ConfigHistoryItem } from '@/api/configs'
+import {
+  getAllConfigs,
+  batchUpdateConfigs,
+  getConfigHistory,
+  rollbackConfig,
+  sendTestMail,
+  type ConfigItem,
+  type ConfigHistoryItem
+} from '@/api/configs'
 import { runTask } from '@/api/monitor'
 import CardSkeleton from '@/components/CardSkeleton.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
@@ -125,16 +133,22 @@ const CONFIG_DESCRIPTIONS: Record<string, string> = {
   'smtp.from': '收件人看到的发件邮箱，留空沿用发信邮箱账号',
   'smtp.from_name': '收件人看到的发件人名称，例如「短网址」',
   'security.admin_require_2fa': '开启后未绑定动态口令的管理员账号将无法登录；开启前请先为当前账号绑定动态口令',
-  'security.admin_step_up': '开启后，修改系统配置、删除数据、轮换密钥、重置密码等敏感操作需要先输入 6 位动态口令二次确认（通过后 10 分钟内有效）；开启前请先为当前账号绑定动态口令',
-  'security.oidc_enabled': '开启后管理端登录页显示企业单点登录按钮（授权码 + PKCE 流程）；需同时填写 Issuer 与 Client ID 才会生效',
-  'security.oidc_issuer': '身份提供方的 OIDC Issuer，例如 https://accounts.example.com；系统会自动读取 /.well-known/openid-configuration',
-  'security.oidc_client_id': '在身份提供方注册的客户端 ID；回调地址（Redirect URI）填写 https://<你的域名>/admin/api/auth/oidc/callback',
+  'security.admin_step_up':
+    '开启后，修改系统配置、删除数据、轮换密钥、重置密码等敏感操作需要先输入 6 位动态口令二次确认（通过后 10 分钟内有效）；开启前请先为当前账号绑定动态口令',
+  'security.oidc_enabled':
+    '开启后管理端登录页显示企业单点登录按钮（授权码 + PKCE 流程）；需同时填写 Issuer 与 Client ID 才会生效',
+  'security.oidc_issuer':
+    '身份提供方的 OIDC Issuer，例如 https://accounts.example.com；系统会自动读取 /.well-known/openid-configuration',
+  'security.oidc_client_id':
+    '在身份提供方注册的客户端 ID；回调地址（Redirect URI）填写 https://<你的域名>/admin/api/auth/oidc/callback',
   'security.oidc_client_secret': '机密客户端的 Client Secret；公开客户端可留空（仅使用 PKCE）',
   'security.oidc_scopes': '请求的 scope（空格分隔，必须包含 openid 与 email）',
   'security.oidc_display_name': '登录页 SSO 按钮上显示的名称',
-  'security.oidc_auto_create': '开启后，首次 SSO 登录且邮箱未匹配本地管理员时自动创建账号并授予下方默认角色；关闭则仅允许已存在的管理员邮箱登录',
+  'security.oidc_auto_create':
+    '开启后，首次 SSO 登录且邮箱未匹配本地管理员时自动创建账号并授予下方默认角色；关闭则仅允许已存在的管理员邮箱登录',
   'security.oidc_default_role': '自动创建管理员时授予的角色名：viewer（只读）/ operator（运营）/ admin（管理员）',
-  'security.oidc_allowed_domains': '允许通过 SSO 登录的邮箱域名（逗号分隔，如 example.com,corp.example.com）；留空不限制域名',
+  'security.oidc_allowed_domains':
+    '允许通过 SSO 登录的邮箱域名（逗号分隔，如 example.com,corp.example.com）；留空不限制域名',
   'shorturl.allow_custom_code': '关闭后，所有自定义短码的请求都会被拒绝',
   'shorturl.default_expire_days': '新建短链未指定有效期时采用的默认值',
   'shorturl.anon_rate_max': '同一 IP 在统计窗口内可匿名创建的最大次数',
@@ -155,8 +169,10 @@ const CONFIG_DESCRIPTIONS: Record<string, string> = {
   'rate_limit.batch_window': '批量创建限流统计窗口的长度（秒）',
   'analytics.audit_log_retention_days': '操作审计记录的保留天数，过期后由清理任务删除',
   'analytics.click_logs_retention_days': '点击明细的保留天数，过期后由清理任务删除',
-  'analytics.filter_bots': '开启后，搜索引擎爬虫、链接预览、监控探针与无头浏览器访问只留明细不计数，避免污染统计或耗尽一次性短链额度',
-  'analytics.ip_storage_mode': '访问明细里保存的访客 IP 方式：截断网段只保留 IPv4 /24、IPv6 /48 前缀（推荐）；完整保存可还原精确地址；哈希伪匿名不可还原；不保存最彻底',
+  'analytics.filter_bots':
+    '开启后，搜索引擎爬虫、链接预览、监控探针与无头浏览器访问只留明细不计数，避免污染统计或耗尽一次性短链额度',
+  'analytics.ip_storage_mode':
+    '访问明细里保存的访客 IP 方式：截断网段只保留 IPv4 /24、IPv6 /48 前缀（推荐）；完整保存可还原精确地址；哈希伪匿名不可还原；不保存最彻底',
   'analytics.stats_hourly_retention_days': '按小时汇总的统计数据保留天数',
   'stats.click_log_retention_days': '点击日志的保留天数',
   'ssrf.enabled': '开启后会在创建短链时拦截内网地址与云元数据地址'
@@ -214,12 +230,7 @@ function originValue(c: ConfigItem): string {
 }
 
 /** 长文本配置项：用多行输入避免 SEO 描述/关键词在单行里截断 */
-const LONG_TEXT_KEYS = new Set([
-  'seo.description',
-  'seo.keywords',
-  'seo.og_description',
-  'site.copyright'
-])
+const LONG_TEXT_KEYS = new Set(['seo.description', 'seo.keywords', 'seo.og_description', 'site.copyright'])
 
 /** 取值有限的配置项渲染为下拉框（值 -> 展示文案） */
 const ENUM_OPTIONS: Record<string, { value: string; label: string }[]> = {
@@ -250,8 +261,17 @@ const OPS_TASKS: { name: string; label: string; hint: string; danger?: boolean }
   { name: 'cleanup_click_logs', label: '清理过期点击日志', hint: '删除超出保留期的点击明细', danger: true },
   { name: 'remind_expiring', label: '发送到期提醒', hint: '给临期链接的属主发送提醒（需邮件服务）' },
   { name: 'ensure_partitions', label: '补齐日志分区', hint: '创建缺失的月度日志分区（幂等）' },
-  { name: 'scan_violations_deep', label: '违规深度扫描', hint: '抓取短链目标页正文，关键词命中写入违规审核队列（不自动封禁）' },
-  { name: 'cleanup_audit_logs', label: '清理过期审计日志', hint: '按「审计日志保留天数」删除过期审计记录', danger: true }
+  {
+    name: 'scan_violations_deep',
+    label: '违规深度扫描',
+    hint: '抓取短链目标页正文，关键词命中写入违规审核队列（不自动封禁）'
+  },
+  {
+    name: 'cleanup_audit_logs',
+    label: '清理过期审计日志',
+    hint: '按「审计日志保留天数」删除过期审计记录',
+    danger: true
+  }
 ]
 const runningTask = ref('')
 
@@ -467,7 +487,11 @@ const mailConfig = computed(() => {
 const mailState = computed(() => {
   const c = mailConfig.value
   if (!c.host) {
-    return { tone: 'off', label: '未配置', detail: '填写下方「邮件推送」分组的服务器地址、发信邮箱与密码并保存后即可启用' }
+    return {
+      tone: 'off',
+      label: '未配置',
+      detail: '填写下方「邮件推送」分组的服务器地址、发信邮箱与密码并保存后即可启用'
+    }
   }
   if (!c.enabled) {
     return { tone: 'off', label: '已停用', detail: `服务器 ${c.host}:${c.port} · 邮件推送开关已关闭` }
@@ -558,13 +582,7 @@ onMounted(() => {
       <div class="head-actions">
         <el-button :icon="Refresh" @click="loadConfigs">刷新</el-button>
         <el-button :disabled="!dirtyCount" @click="resetAll">放弃修改</el-button>
-        <el-button
-          type="primary"
-          :icon="Check"
-          :loading="saving"
-          :disabled="!dirtyCount"
-          @click="handleSave"
-        >
+        <el-button type="primary" :icon="Check" :loading="saving" :disabled="!dirtyCount" @click="handleSave">
           保存更改<span v-if="dirtyCount" class="save-count">{{ dirtyCount }}</span>
         </el-button>
       </div>
@@ -595,7 +613,9 @@ onMounted(() => {
               <span class="mail-status" :class="`mail-status--${mailState.tone}`">{{ mailState.label }}</span>
             </div>
             <p class="mail-test-card__meta">{{ mailState.detail }}</p>
-            <p v-if="hasDirtyMail" class="mail-test-card__hint">邮件设置有未保存的修改，请先点击「保存更改」后再发送测试邮件。</p>
+            <p v-if="hasDirtyMail" class="mail-test-card__hint">
+              邮件设置有未保存的修改，请先点击「保存更改」后再发送测试邮件。
+            </p>
           </div>
           <div class="mail-test-card__form">
             <el-input
@@ -605,7 +625,13 @@ onMounted(() => {
               aria-label="测试邮件收件邮箱"
               clearable
             />
-            <el-button type="primary" plain :loading="sendingTestMail" :disabled="hasDirtyMail" @click="handleSendTestMail">
+            <el-button
+              type="primary"
+              plain
+              :loading="sendingTestMail"
+              :disabled="hasDirtyMail"
+              @click="handleSendTestMail"
+            >
               发送测试邮件
             </el-button>
           </div>
@@ -653,7 +679,12 @@ onMounted(() => {
                       :id="`cfg-field-${gi}-${idx}`"
                       :model-value="edits[item.config_key]"
                       :aria-label="`${labelOf(item)} 设置值`"
-                      @change="(v: unknown) => { edits[item.config_key] = String(v); onEdit(item.config_key, String(v)) }"
+                      @change="
+                        (v: unknown) => {
+                          edits[item.config_key] = String(v)
+                          onEdit(item.config_key, String(v))
+                        }
+                      "
                     >
                       <el-option
                         v-for="o in ENUM_OPTIONS[item.config_key]"
@@ -669,9 +700,17 @@ onMounted(() => {
                         :id="`cfg-field-${gi}-${idx}`"
                         :model-value="isEnabled(edits[item.config_key])"
                         :aria-label="`${labelOf(item)} 开关`"
-                        @change="(v: string | number | boolean) => { const s = String(v); edits[item.config_key] = s; onEdit(item.config_key, s) }"
+                        @change="
+                          (v: string | number | boolean) => {
+                            const s = String(v)
+                            edits[item.config_key] = s
+                            onEdit(item.config_key, s)
+                          }
+                        "
                       />
-                      <span class="config-switch__text">{{ isEnabled(edits[item.config_key]) ? '已开启' : '已关闭' }}</span>
+                      <span class="config-switch__text">{{
+                        isEnabled(edits[item.config_key]) ? '已开启' : '已关闭'
+                      }}</span>
                     </div>
                   </template>
                   <template v-else-if="SECRET_KEYS.has(item.config_key)">
@@ -681,7 +720,11 @@ onMounted(() => {
                       type="password"
                       show-password
                       autocomplete="new-password"
-                      :placeholder="item.config_value === SECRET_MASK ? '已保存，留空表示不修改；如需更换请填写新密码' : '填写邮箱密码或客户端授权码'"
+                      :placeholder="
+                        item.config_value === SECRET_MASK
+                          ? '已保存，留空表示不修改；如需更换请填写新密码'
+                          : '填写邮箱密码或客户端授权码'
+                      "
                       :aria-label="`${labelOf(item)} 设置值`"
                       @input="(v: string) => onEdit(item.config_key, v)"
                     />
@@ -759,7 +802,13 @@ onMounted(() => {
             </el-table-column>
             <el-table-column label="操作" width="110" align="center">
               <template #default="{ row }">
-                <el-button size="small" plain :loading="rollingBack === row.id" @click="handleRollback(row as ConfigHistoryItem)">恢复此值</el-button>
+                <el-button
+                  size="small"
+                  plain
+                  :loading="rollingBack === row.id"
+                  @click="handleRollback(row as ConfigHistoryItem)"
+                  >恢复此值</el-button
+                >
               </template>
             </el-table-column>
             <template #empty>
@@ -768,7 +817,12 @@ onMounted(() => {
           </el-table>
 
           <!-- 移动端卡片（≤640px）：逐条配置变更 + 恢复操作 -->
-          <div v-if="isMobile" v-loading="historyLoading" class="mobile-cards history-mobile" aria-label="配置变更记录卡片列表">
+          <div
+            v-if="isMobile"
+            v-loading="historyLoading"
+            class="mobile-cards history-mobile"
+            aria-label="配置变更记录卡片列表"
+          >
             <TableSkeleton v-if="historyLoading && !history.length" :rows="3" :widths="['100%']" />
             <template v-else>
               <div v-for="row in history" :key="row.id" class="mobile-card history-item">
@@ -778,11 +832,23 @@ onMounted(() => {
                   <span class="history-time">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm:ss') }}</span>
                 </div>
                 <div class="mobile-card__meta history-diff">
-                  <div><span class="history-label">修改前</span><span class="history-val">{{ displayValue(row.config_key, row.old_value) }}</span></div>
-                  <div><span class="history-label">修改后</span><span class="history-val">{{ displayValue(row.config_key, row.new_value) }}</span></div>
+                  <div>
+                    <span class="history-label">修改前</span
+                    ><span class="history-val">{{ displayValue(row.config_key, row.old_value) }}</span>
+                  </div>
+                  <div>
+                    <span class="history-label">修改后</span
+                    ><span class="history-val">{{ displayValue(row.config_key, row.new_value) }}</span>
+                  </div>
                 </div>
                 <div class="mobile-card__ops">
-                  <el-button size="small" plain :loading="rollingBack === row.id" @click="handleRollback(row as ConfigHistoryItem)">恢复此值</el-button>
+                  <el-button
+                    size="small"
+                    plain
+                    :loading="rollingBack === row.id"
+                    @click="handleRollback(row as ConfigHistoryItem)"
+                    >恢复此值</el-button
+                  >
                 </div>
               </div>
               <el-empty v-if="!historyLoading && !history.length" description="暂无配置变更记录" :image-size="70" />
@@ -796,7 +862,12 @@ onMounted(() => {
           以下操作与「系统监控」页的定时任务同源，点击后<strong>立即执行一次</strong>；带「谨慎操作」标记的任务会删除历史数据，请确认后执行。
         </p>
         <div class="ops-grid">
-          <div v-for="task in OPS_TASKS" :key="task.name" class="ops-card app-card" :class="{ 'ops-card--danger': task.danger }">
+          <div
+            v-for="task in OPS_TASKS"
+            :key="task.name"
+            class="ops-card app-card"
+            :class="{ 'ops-card--danger': task.danger }"
+          >
             <div class="ops-card__head">
               <el-icon class="ops-card__icon"><Operation /></el-icon>
               <strong>{{ task.label }}</strong>

@@ -69,6 +69,9 @@ var groupPrefix = map[string]string{
 	"auditLogs":  "/admin/api/audit-logs",
 	"apiKeys":    "/admin/api/api-keys",
 	"webhooks":   "/admin/api/webhooks",
+	// v1.20
+	"reportSchedules": "/admin/api/report-schedules",
+	"utmPresets":      "/admin/api/utm-presets",
 }
 
 func repoRoot() (string, error) {
@@ -448,7 +451,8 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 		prefix == "/admin/api/members" || prefix == "/admin/api/violations" ||
 		prefix == "/admin/api/roles" || prefix == "/admin/api/configs" ||
 		prefix == "/admin/api/audit-logs" || prefix == "/admin/api/api-keys" ||
-		prefix == "/admin/api/webhooks":
+		prefix == "/admin/api/webhooks" || prefix == "/admin/api/report-schedules" ||
+		prefix == "/admin/api/utm-presets":
 		// /admin/api/auth/* and /admin/api/domains/active are public by design
 		// (the router registers them before the auth middleware).
 		publicAdmin := strings.HasPrefix(full, "/admin/api/auth/") || full == "/admin/api/domains/active"

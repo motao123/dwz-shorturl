@@ -71,10 +71,9 @@ describe('useBatchAction', () => {
   it('公共库同步失败：走统一契约提示并列出失败 UID', async () => {
     const batch = useBatchAction<Row>()
     batch.setSelected(rows(1, 2, 3))
-    const ok = await batch.execute(
-      async () => ({ public_sync_failed: true, sync_failed_uids: ['u1', 'u3'] }),
-      { confirm: null }
-    )
+    const ok = await batch.execute(async () => ({ public_sync_failed: true, sync_failed_uids: ['u1', 'u3'] }), {
+      confirm: null
+    })
     expect(ok).toBe(true)
     expect(ElMessage.warning).toHaveBeenCalledTimes(1)
     const message = vi.mocked(ElMessage.warning).mock.calls[0][0] as { message: string; duration: number }
@@ -130,11 +129,7 @@ describe('同步失败契约提示', () => {
   })
 
   it('支持自定义文案', () => {
-    notifyBatchSyncResult(
-      { public_sync_failed: true },
-      1,
-      { batch: '短链删除后公共库同步失败。' }
-    )
+    notifyBatchSyncResult({ public_sync_failed: true }, 1, { batch: '短链删除后公共库同步失败。' })
     const arg = vi.mocked(ElMessage.warning).mock.calls[0][0] as { message: string }
     expect(arg.message).toBe('短链删除后公共库同步失败。')
   })

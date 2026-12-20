@@ -282,9 +282,7 @@ onMounted(() => loadData(false))
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          注册用户
-        </h1>
+        <h1 class="app-page__title">注册用户</h1>
         <p class="app-page__desc">共 {{ total }} 个注册用户</p>
       </div>
     </div>
@@ -297,8 +295,18 @@ onMounted(() => loadData(false))
           :prefix-icon="Search"
           clearable
           class="toolbar-search"
-          @keyup.enter="() => { query.page = 1; loadData() }"
-          @clear="() => { query.page = 1; loadData() }"
+          @keyup.enter="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
+          @clear="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
         />
         <el-select
           v-model="query.status"
@@ -306,12 +314,27 @@ onMounted(() => loadData(false))
           aria-label="按状态筛选"
           clearable
           class="toolbar-select"
-          @change="() => { query.page = 1; loadData() }"
+          @change="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
         >
           <el-option label="正常" :value="1" />
           <el-option label="禁用" :value="0" />
         </el-select>
-        <el-button type="primary" :icon="Search" @click="query.page = 1; loadData()">查询</el-button>
+        <el-button
+          type="primary"
+          :icon="Search"
+          @click="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
+          >查询</el-button
+        >
       </div>
 
       <div v-if="!isCompact" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
@@ -374,12 +397,21 @@ onMounted(() => loadData(false))
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip :content="row.status === 1 ? '禁用' : '启用'" placement="top">
-                  <button class="mini-btn" :aria-label="row.status === 1 ? '禁用会员' : '启用会员'" @click="handleToggleStatus(row as Member)">
+                  <button
+                    class="mini-btn"
+                    :aria-label="row.status === 1 ? '禁用会员' : '启用会员'"
+                    @click="handleToggleStatus(row as Member)"
+                  >
                     <el-icon :size="13"><component :is="row.status === 1 ? CircleClose : CircleCheck" /></el-icon>
                   </button>
                 </el-tooltip>
                 <el-tooltip :content="row.email_verified === 1 ? '邮箱已验证' : '手动验证邮箱'" placement="top">
-                  <button class="mini-btn" :aria-label="row.email_verified === 1 ? '邮箱已验证' : '手动验证会员邮箱'" :disabled="row.email_verified === 1" @click="handleVerifyEmail(row as Member)">
+                  <button
+                    class="mini-btn"
+                    :aria-label="row.email_verified === 1 ? '邮箱已验证' : '手动验证会员邮箱'"
+                    :disabled="row.email_verified === 1"
+                    @click="handleVerifyEmail(row as Member)"
+                  >
                     <el-icon :size="13"><CircleCheck /></el-icon>
                   </button>
                 </el-tooltip>
@@ -435,22 +467,24 @@ onMounted(() => loadData(false))
               <el-tag :type="row.totp_enabled === 1 ? 'success' : 'info'" size="small" effect="light" round>
                 {{ row.totp_enabled === 1 ? '两步验证已开启' : '两步验证未开启' }}
               </el-tag>
-              <span v-if="row.last_login_at" class="mono">最近登录 {{ dayjs(row.last_login_at).format('YYYY-MM-DD HH:mm') }}</span>
+              <span v-if="row.last_login_at" class="mono"
+                >最近登录 {{ dayjs(row.last_login_at).format('YYYY-MM-DD HH:mm') }}</span
+              >
               <span v-else>从未登录</span>
               <span class="mono">注册 {{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </div>
             <div class="mobile-card__ops">
-              <el-button size="small" @click="handleToggleStatus(row as Member)">{{ row.status === 1 ? '禁用' : '启用' }}</el-button>
-              <el-button
-                size="small"
-                :disabled="row.email_verified === 1"
-                @click="handleVerifyEmail(row as Member)"
-              >
+              <el-button size="small" @click="handleToggleStatus(row as Member)">{{
+                row.status === 1 ? '禁用' : '启用'
+              }}</el-button>
+              <el-button size="small" :disabled="row.email_verified === 1" @click="handleVerifyEmail(row as Member)">
                 {{ row.email_verified === 1 ? '已验证' : '验证邮箱' }}
               </el-button>
               <el-button size="small" @click="handleResetPassword(row as Member)">重置密码</el-button>
               <el-button size="small" @click="openSessions(row as Member)">登录设备</el-button>
-              <el-button v-if="row.totp_enabled === 1" size="small" @click="handleResetTotp(row as Member)">重置 2FA</el-button>
+              <el-button v-if="row.totp_enabled === 1" size="small" @click="handleResetTotp(row as Member)"
+                >重置 2FA</el-button
+              >
               <el-button size="small" type="danger" plain @click="handleRemove(row as Member)">删除</el-button>
             </div>
           </div>
@@ -468,7 +502,12 @@ onMounted(() => loadData(false))
           :disabled="isBusy"
           background
           @current-change="() => loadData()"
-          @size-change="() => { query.page = 1; loadData() }"
+          @size-change="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
         />
       </div>
     </section>
@@ -486,7 +525,14 @@ onMounted(() => loadData(false))
         </span>
         <div class="session-bar__ops">
           <el-button size="small" :loading="sessionsLoading" @click="loadSessions">刷新</el-button>
-          <el-button size="small" type="danger" plain :disabled="!sessions.length" :loading="sessionsLoading" @click="handleRevokeAllSessions">
+          <el-button
+            size="small"
+            type="danger"
+            plain
+            :disabled="!sessions.length"
+            :loading="sessionsLoading"
+            @click="handleRevokeAllSessions"
+          >
             全部强制下线
           </el-button>
         </div>
@@ -499,7 +545,10 @@ onMounted(() => loadData(false))
               <span v-if="s.current" class="session-current">当前会话</span>
             </div>
             <span class="mono session-ip">{{ s.ip || '—' }}</span>
-            <small>最近活跃 {{ dayjs(s.last_active_at).format('YYYY-MM-DD HH:mm') }} · 登录于 {{ dayjs(s.created_at).format('YYYY-MM-DD HH:mm') }}</small>
+            <small
+              >最近活跃 {{ dayjs(s.last_active_at).format('YYYY-MM-DD HH:mm') }} · 登录于
+              {{ dayjs(s.created_at).format('YYYY-MM-DD HH:mm') }}</small
+            >
             <small v-if="s.user_agent" class="session-ua" :title="s.user_agent">{{ s.user_agent }}</small>
           </div>
           <el-button size="small" type="danger" plain @click="handleRevokeSession(s)">强制下线</el-button>

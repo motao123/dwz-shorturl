@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import type { FormRules, FormInstance } from 'element-plus'
 import { Link } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
-import { createShortUrl, updateShortUrl, type ShortUrl, type ShortUrlPayload } from '@/api/short-urls'
+import {
+  createShortUrl,
+  updateShortUrl,
+  listUTMPresets,
+  createUTMPreset,
+  uploadOGImage,
+  type ShortUrl,
+  type ShortUrlPayload,
+  type UTMPreset
+} from '@/api/short-urls'
 import { getActiveDomains, type ActiveDomain } from '@/api/domains'
 import { URL_CATEGORIES } from '@/utils/constants'
 import { buildUTMUrl } from '@/utils/utm'
@@ -41,7 +51,10 @@ async function loadActiveDomains() {
   }
 }
 
-onMounted(loadActiveDomains)
+onMounted(() => {
+  loadActiveDomains()
+  loadUtmPresets()
+})
 
 interface FormState {
   long_url: string
@@ -101,6 +114,115 @@ function applyUtm() {
     ElMessage.success('已把 UTM 参数写入目标 URL')
   } catch (err) {
     ElMessage.warning(err instanceof Error ? err.message : '无法生成 UTM 链接')
+  }
+}
+
+/* ---------------- UTM 预设模板（v1.20，工作区共享） ---------------- */
+const utmPresets = ref<UTMPreset[]>([])
+const utmPresetSel = ref<number | null>(null)
+const utmSaving = ref(false)
+
+async function loadUtmPresets() {
+  try {
+    const res = await listUTMPresets()
+    utmPresets.value = Array.isArray(res) ? res : []
+  } catch {
+    utmPresets.value = []
+  }
+}
+
+function applyUtmPreset(id: number | null | undefined) {
+  if (!id) return
+  const preset = utmPresets.value.find((p) => p.id === id)
+  if (!preset) return
+  utmSource.value = preset.source
+  utmMedium.value = preset.medium
+  utmCampaign.value = preset.campaign
+  utmTerm.value = preset.term
+  utmContent.value = preset.content
+  ElMessage.success(`已套用 UTM 预设：${preset.name}`)
+}
+
+async function saveUtmPreset() {
+  if (
+    !utmSource.value.trim() &&
+    !utmMedium.value.trim() &&
+    !utmCampaign.value.trim() &&
+    !utmTerm.value.trim() &&
+    !utmContent.value.trim()
+  ) {
+    ElMessage.warning('请先填写至少一个 UTM 参数')
+    return
+  }
+  let name = ''
+  try {
+    const res = await ElMessageBox.prompt('给当前 UTM 参数组合起个名字，保存为工作区共享预设', '保存 UTM 预设', {
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+      inputPlaceholder: '例如：双十二活动 / 邮件推广',
+      inputValidator: (v: string) => (v && v.trim() ? true : '名称不能为空')
+    })
+    name = String(res.value || '').trim()
+  } catch {
+    return
+  }
+  if (!name) return
+  utmSaving.value = true
+  try {
+    const created = await createUTMPreset({
+      name,
+      source: utmSource.value.trim(),
+      medium: utmMedium.value.trim(),
+      campaign: utmCampaign.value.trim(),
+      term: utmTerm.value.trim(),
+      content: utmContent.value.trim()
+    })
+    utmPresets.value = [created, ...utmPresets.value]
+    utmPresetSel.value = created.id
+    ElMessage.success(`UTM 预设已保存：${name}`)
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '保存 UTM 预设失败')
+  } finally {
+    utmSaving.value = false
+  }
+}
+
+/* ---------------- OG 预览图片本地上传（v1.20） ---------------- */
+const ogUploading = ref(false)
+const ogFileInput = ref<HTMLInputElement | null>(null)
+
+function triggerOgUpload() {
+  ogFileInput.value?.click()
+}
+
+async function onOgFileChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) {
+    ElMessage.warning('仅支持 PNG / JPEG / WebP / GIF 图片')
+    return
+  }
+  if (file.size > 512 * 1024) {
+    ElMessage.warning('图片不能超过 512 KB')
+    return
+  }
+  ogUploading.value = true
+  try {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result || ''))
+      reader.onerror = () => reject(new Error('读取图片失败'))
+      reader.readAsDataURL(file)
+    })
+    const res = await uploadOGImage(dataUrl)
+    form.og_image = res.url
+    ElMessage.success('预览图片已上传并填入地址')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '上传预览图片失败')
+  } finally {
+    ogUploading.value = false
   }
 }
 
@@ -296,7 +418,7 @@ async function handleSubmit() {
     visible.value = false
     emit('saved')
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : (isEdit.value ? '更新失败' : '创建失败'))
+    ElMessage.error(err instanceof Error ? err.message : isEdit.value ? '更新失败' : '创建失败')
   } finally {
     submitting.value = false
   }
@@ -313,13 +435,10 @@ async function handleSubmit() {
   >
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
       <el-form-item label="目标 URL" prop="long_url" required>
-        <el-input
-          v-model="form.long_url"
-          placeholder="https://example.com/very/long/path"
-          clearable
-          :maxlength="2048"
-        >
-          <template #prefix><el-icon><Link /></el-icon></template>
+        <el-input v-model="form.long_url" placeholder="https://example.com/very/long/path" clearable :maxlength="2048">
+          <template #prefix
+            ><el-icon><Link /></el-icon
+          ></template>
         </el-input>
         <div class="utm-bar">
           <el-button link type="primary" size="small" data-testid="utm-toggle" @click="showUtm = !showUtm">
@@ -327,11 +446,46 @@ async function handleSubmit() {
           </el-button>
         </div>
         <div v-if="showUtm" class="utm-builder" data-testid="utm-builder">
-          <el-input v-model="utmSource" size="small" placeholder="utm_source 来源（如 newsletter）" data-testid="utm-source" />
-          <el-input v-model="utmMedium" size="small" placeholder="utm_medium 渠道（如 email）" data-testid="utm-medium" />
-          <el-input v-model="utmCampaign" size="small" placeholder="utm_campaign 活动（如 spring-sale）" data-testid="utm-campaign" />
+          <div class="utm-presets">
+            <el-select
+              v-model="utmPresetSel"
+              size="small"
+              clearable
+              placeholder="套用工作区 UTM 预设"
+              data-testid="utm-preset-select"
+              @change="applyUtmPreset"
+            >
+              <el-option v-for="p in utmPresets" :key="p.id" :label="p.name" :value="p.id" />
+            </el-select>
+            <el-button size="small" :loading="utmSaving" data-testid="utm-preset-save" @click="saveUtmPreset"
+              >保存为预设</el-button
+            >
+          </div>
+          <el-input
+            v-model="utmSource"
+            size="small"
+            placeholder="utm_source 来源（如 newsletter）"
+            data-testid="utm-source"
+          />
+          <el-input
+            v-model="utmMedium"
+            size="small"
+            placeholder="utm_medium 渠道（如 email）"
+            data-testid="utm-medium"
+          />
+          <el-input
+            v-model="utmCampaign"
+            size="small"
+            placeholder="utm_campaign 活动（如 spring-sale）"
+            data-testid="utm-campaign"
+          />
           <el-input v-model="utmTerm" size="small" placeholder="utm_term 关键词（可选）" data-testid="utm-term" />
-          <el-input v-model="utmContent" size="small" placeholder="utm_content 内容（可选）" data-testid="utm-content" />
+          <el-input
+            v-model="utmContent"
+            size="small"
+            placeholder="utm_content 内容（可选）"
+            data-testid="utm-content"
+          />
           <el-button type="primary" size="small" data-testid="utm-apply" @click="applyUtm">写入目标 URL</el-button>
         </div>
       </el-form-item>
@@ -357,12 +511,7 @@ async function handleSubmit() {
           <el-form-item label="有效期">
             <el-select v-model="expireSel" placeholder="选择有效期" class="u-w-full" @change="setExpireSel">
               <el-option v-if="isEdit" label="不修改（保留当前有效期）" :value="EXPIRE_UNCHANGED" />
-              <el-option
-                v-for="opt in expireOptions"
-                :key="String(opt.value)"
-                :label="opt.label"
-                :value="opt.value"
-              />
+              <el-option v-for="opt in expireOptions" :key="String(opt.value)" :label="opt.label" :value="opt.value" />
             </el-select>
           </el-form-item>
         </el-col>
@@ -420,12 +569,7 @@ async function handleSubmit() {
           class="u-w-full"
           :disabled="!activeDomains.length"
         >
-          <el-option
-            v-for="d in activeDomains"
-            :key="d.id"
-            :label="`${d.scheme}://${d.domain}`"
-            :value="d.id"
-          />
+          <el-option v-for="d in activeDomains" :key="d.id" :label="`${d.scheme}://${d.domain}`" :value="d.id" />
         </el-select>
       </el-form-item>
 
@@ -461,16 +605,52 @@ async function handleSubmit() {
       <el-form-item label="查询参数透传">
         <div class="growth-switch">
           <el-switch v-model="form.forward_query" data-testid="forward-query-switch" />
-          <span class="growth-hint">开启后，访客访问短链时携带的 ? 参数会合并到跳转目标（目标已有同名参数时保留目标值）</span>
+          <span class="growth-hint"
+            >开启后，访客访问短链时携带的 ? 参数会合并到跳转目标（目标已有同名参数时保留目标值）</span
+          >
         </div>
       </el-form-item>
 
       <el-form-item label="链接预览（Open Graph，可选）">
         <div class="og-grid">
-          <el-input v-model="form.og_title" placeholder="预览标题，如：春季新品发布会（≤120 字）" maxlength="120" clearable data-testid="og-title" />
-          <el-input v-model="form.og_description" placeholder="预览描述（≤255 字）" maxlength="255" clearable data-testid="og-description" />
-          <el-input v-model="form.og_image" placeholder="预览图片地址 https://…（≤2048 字符）" maxlength="2048" clearable data-testid="og-image" />
-          <span class="growth-hint">配置后，聊天软件 / 搜索引擎的链接预览爬虫会抓取这些 Open Graph 信息；普通访客仍直接 302 跳转</span>
+          <el-input
+            v-model="form.og_title"
+            placeholder="预览标题，如：春季新品发布会（≤120 字）"
+            maxlength="120"
+            clearable
+            data-testid="og-title"
+          />
+          <el-input
+            v-model="form.og_description"
+            placeholder="预览描述（≤255 字）"
+            maxlength="255"
+            clearable
+            data-testid="og-description"
+          />
+          <div class="og-image-row">
+            <el-input
+              v-model="form.og_image"
+              placeholder="预览图片地址 https://…（≤2048 字符）或点击右侧上传"
+              maxlength="2048"
+              clearable
+              data-testid="og-image"
+            />
+            <el-button size="small" :loading="ogUploading" data-testid="og-upload" @click="triggerOgUpload"
+              >上传图片</el-button
+            >
+            <input
+              ref="ogFileInput"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              class="og-file-input"
+              data-testid="og-file-input"
+              @change="onOgFileChange"
+            />
+          </div>
+          <span class="growth-hint"
+            >配置后，聊天软件 / 搜索引擎的链接预览爬虫会抓取这些 Open Graph 信息；普通访客仍直接 302 跳转；可直接上传
+            ≤512 KB 的 PNG / JPEG / WebP / GIF 图片</span
+          >
         </div>
       </el-form-item>
 
@@ -568,4 +748,25 @@ async function handleSubmit() {
   }
 }
 
+.utm-presets {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.utm-presets :deep(.el-select) {
+  flex: 1;
+}
+
+.og-image-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+
+.og-file-input {
+  display: none;
+}
 </style>

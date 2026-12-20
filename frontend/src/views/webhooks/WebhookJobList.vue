@@ -137,7 +137,9 @@ onMounted(() => loadData(false))
           </template>
         </el-table-column>
         <el-table-column label="任务" width="80">
-          <template #default="{ row }"><span class="mono">#{{ row.id }}</span></template>
+          <template #default="{ row }"
+            ><span class="mono">#{{ row.id }}</span></template
+          >
         </el-table-column>
         <el-table-column label="创建时间" width="165">
           <template #default="{ row }">
@@ -150,7 +152,9 @@ onMounted(() => loadData(false))
           </template>
         </el-table-column>
         <el-table-column label="Webhook" width="100">
-          <template #default="{ row }"><span class="mono">#{{ row.webhook_id }}</span></template>
+          <template #default="{ row }"
+            ><span class="mono">#{{ row.webhook_id }}</span></template
+          >
         </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
@@ -167,7 +171,11 @@ onMounted(() => loadData(false))
             <span v-if="row.last_error" class="job-err">{{ row.last_error }}</span>
             <span v-else-if="row.last_http_status" class="mono">HTTP {{ row.last_http_status }}</span>
             <span v-else class="job-muted">
-              {{ row.status === 'pending' && row.next_attempt_at ? `下次重试 ${dayjs(row.next_attempt_at).format('HH:mm:ss')}` : '—' }}
+              {{
+                row.status === 'pending' && row.next_attempt_at
+                  ? `下次重试 ${dayjs(row.next_attempt_at).format('HH:mm:ss')}`
+                  : '—'
+              }}
             </span>
           </template>
         </el-table-column>
@@ -182,7 +190,8 @@ onMounted(() => loadData(false))
               :loading="retrying === row.id"
               :data-testid="`job-retry-${row.id}`"
               @click="handleRetry(row as WebhookJob)"
-            >重试</el-button>
+              >重试</el-button
+            >
             <span v-else class="job-muted">—</span>
           </template>
         </el-table-column>
@@ -200,7 +209,12 @@ onMounted(() => loadData(false))
         layout="total, prev, pager, next"
         :disabled="isBusy"
         background
-        @current-change="(p: number) => { query.page = p; loadData() }"
+        @current-change="
+          (p: number) => {
+            query.page = p
+            loadData()
+          }
+        "
       />
     </div>
   </section>
@@ -247,6 +261,10 @@ onMounted(() => loadData(false))
   color: var(--dwz-text-dim);
 }
 
-.u-w-140 { width: 140px; }
-.u-w-200 { width: 200px; }
+.u-w-140 {
+  width: 140px;
+}
+.u-w-200 {
+  width: 200px;
+}
 </style>

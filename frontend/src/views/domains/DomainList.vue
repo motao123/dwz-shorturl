@@ -96,9 +96,7 @@ const CHECK_MAP: Record<string, { label: string; type: 'success' | 'info' | 'dan
 async function loadData() {
   loading.value = true
   try {
-    const res = await listDomains(
-      statusFilter.value !== '' ? (statusFilter.value as number) : undefined
-    )
+    const res = await listDomains(statusFilter.value !== '' ? (statusFilter.value as number) : undefined)
     rows.value = Array.isArray(res) ? res : []
     initialized.value = true
   } catch (err) {
@@ -112,11 +110,7 @@ async function loadData() {
 const filteredRows = computed<Domain[]>(() => {
   const kw = searchKeyword.value.trim().toLowerCase()
   if (!kw) return rows.value
-  return rows.value.filter(
-    (r) =>
-      r.domain.toLowerCase().includes(kw) ||
-      (r.name ?? '').toLowerCase().includes(kw)
-  )
+  return rows.value.filter((r) => r.domain.toLowerCase().includes(kw) || (r.name ?? '').toLowerCase().includes(kw))
 })
 
 /* ---------------- 增删改 ---------------- */
@@ -184,11 +178,9 @@ async function handleSubmit() {
 
 async function handleRemove(row: Domain) {
   try {
-    await confirmDanger(
-      `确定删除域名「${row.domain}」吗？该操作不可撤销，使用该域名的短链将受影响。`,
-      '删除域名确认',
-      { confirmButtonText: '删除域名' }
-    )
+    await confirmDanger(`确定删除域名「${row.domain}」吗？该操作不可撤销，使用该域名的短链将受影响。`, '删除域名确认', {
+      confirmButtonText: '删除域名'
+    })
   } catch {
     return
   }
@@ -219,11 +211,11 @@ async function handleBatchStatus(status: number) {
   if (!selected.value.length) return
   const label = status === 1 ? '启用' : '停用'
   try {
-    await ElMessageBox.confirm(
-      `确定批量${label}选中的 ${selected.value.length} 个域名吗？`,
-      `批量${label}`,
-      { confirmButtonText: `批量${label}`, cancelButtonText: '取消', type: 'warning' }
-    )
+    await ElMessageBox.confirm(`确定批量${label}选中的 ${selected.value.length} 个域名吗？`, `批量${label}`, {
+      confirmButtonText: `批量${label}`,
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
   } catch {
     return
   }
@@ -266,24 +258,14 @@ function sslDaysLeft(expireAt: string): number {
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          域名管理
-        </h1>
+        <h1 class="app-page__title">域名管理</h1>
         <p class="app-page__desc">共 {{ rows.length }} 个域名</p>
       </div>
       <div class="head-actions">
-        <el-button
-          :icon="CircleCheck"
-          :disabled="!selected.length"
-          @click="handleBatchStatus(1)"
-        >
+        <el-button :icon="CircleCheck" :disabled="!selected.length" @click="handleBatchStatus(1)">
           批量启用<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
         </el-button>
-        <el-button
-          :icon="CircleClose"
-          :disabled="!selected.length"
-          @click="handleBatchStatus(0)"
-        >
+        <el-button :icon="CircleClose" :disabled="!selected.length" @click="handleBatchStatus(0)">
           批量停用<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
         </el-button>
         <el-button type="primary" :icon="Plus" @click="openCreate">添加域名</el-button>
@@ -344,12 +326,7 @@ function sslDaysLeft(expireAt: string): number {
           </el-table-column>
           <el-table-column label="状态" width="80" align="center">
             <template #default="{ row }">
-              <el-tag
-                :type="STATUS_MAP[row.status as 0 | 1 | 2]?.type ?? 'info'"
-                size="small"
-                effect="light"
-                round
-              >
+              <el-tag :type="STATUS_MAP[row.status as 0 | 1 | 2]?.type ?? 'info'" size="small" effect="light" round>
                 {{ STATUS_MAP[row.status as 0 | 1 | 2]?.label ?? '未知' }}
               </el-tag>
             </template>
@@ -362,20 +339,10 @@ function sslDaysLeft(expireAt: string): number {
           <el-table-column label="健康" width="120" align="center">
             <template #default="{ row }">
               <div class="health-cell">
-                <el-tag
-                  :type="CHECK_MAP[row.dns_status]?.type ?? 'info'"
-                  size="small"
-                  effect="plain"
-                  round
-                >
+                <el-tag :type="CHECK_MAP[row.dns_status]?.type ?? 'info'" size="small" effect="plain" round>
                   DNS {{ CHECK_MAP[row.dns_status]?.label ?? '-' }}
                 </el-tag>
-                <el-tag
-                  :type="CHECK_MAP[row.ssl_status]?.type ?? 'info'"
-                  size="small"
-                  effect="plain"
-                  round
-                >
+                <el-tag :type="CHECK_MAP[row.ssl_status]?.type ?? 'info'" size="small" effect="plain" round>
                   SSL {{ CHECK_MAP[row.ssl_status]?.label ?? '-' }}
                 </el-tag>
               </div>
@@ -385,7 +352,11 @@ function sslDaysLeft(expireAt: string): number {
             <template #default="{ row }">
               <template v-if="row.ssl_expire_at">
                 <span class="mono ssl-date">{{ dayjs(row.ssl_expire_at).format('YYYY-MM-DD') }}</span>
-                <span v-if="sslDaysLeft(row.ssl_expire_at) <= 30" class="ssl-warn" :class="{ 'ssl-warn--expired': sslDaysLeft(row.ssl_expire_at) < 0 }">
+                <span
+                  v-if="sslDaysLeft(row.ssl_expire_at) <= 30"
+                  class="ssl-warn"
+                  :class="{ 'ssl-warn--expired': sslDaysLeft(row.ssl_expire_at) < 0 }"
+                >
                   {{ sslDaysLeft(row.ssl_expire_at) < 0 ? '已过期' : `${sslDaysLeft(row.ssl_expire_at)} 天后到期` }}
                 </span>
               </template>
@@ -457,7 +428,11 @@ function sslDaysLeft(expireAt: string): number {
               </el-tag>
               <template v-if="row.ssl_expire_at">
                 <span class="mono ssl-date">{{ dayjs(row.ssl_expire_at).format('YYYY-MM-DD') }}</span>
-                <span v-if="sslDaysLeft(row.ssl_expire_at) <= 30" class="ssl-warn" :class="{ 'ssl-warn--expired': sslDaysLeft(row.ssl_expire_at) < 0 }">
+                <span
+                  v-if="sslDaysLeft(row.ssl_expire_at) <= 30"
+                  class="ssl-warn"
+                  :class="{ 'ssl-warn--expired': sslDaysLeft(row.ssl_expire_at) < 0 }"
+                >
                   {{ sslDaysLeft(row.ssl_expire_at) < 0 ? '已过期' : `${sslDaysLeft(row.ssl_expire_at)} 天后到期` }}
                 </span>
               </template>
@@ -468,7 +443,10 @@ function sslDaysLeft(expireAt: string): number {
               <el-button size="small" type="danger" plain @click="handleRemove(row as Domain)">删除</el-button>
             </div>
           </div>
-          <el-empty v-if="!loading && !filteredRows.length" description="暂无域名数据，点击右上角「添加域名」配置第一个域名" />
+          <el-empty
+            v-if="!loading && !filteredRows.length"
+            description="暂无域名数据，点击右上角「添加域名」配置第一个域名"
+          />
         </template>
       </div>
     </section>
@@ -484,12 +462,7 @@ function sslDaysLeft(expireAt: string): number {
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
         <el-form-item label="域名" prop="domain" required>
-          <el-input
-            v-model="form.domain"
-            placeholder="如 dwz.cn"
-            clearable
-            class="mono"
-          />
+          <el-input v-model="form.domain" placeholder="如 dwz.cn" clearable class="mono" />
         </el-form-item>
 
         <el-row :gutter="16">
@@ -619,8 +592,22 @@ function sslDaysLeft(expireAt: string): number {
   color: var(--dwz-ink);
 }
 
-.ssl-date { display: block; font-size: 11.5px; color: var(--dwz-text); }
-.ssl-warn { display: inline-block; margin-top: 2px; font-size: 10.5px; font-weight: 650; color: var(--dwz-warn); }
-.ssl-warn--expired { color: var(--dwz-bad); }
-.ssl-none { color: var(--dwz-text-dim); }
+.ssl-date {
+  display: block;
+  font-size: 11.5px;
+  color: var(--dwz-text);
+}
+.ssl-warn {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--dwz-warn);
+}
+.ssl-warn--expired {
+  color: var(--dwz-bad);
+}
+.ssl-none {
+  color: var(--dwz-text-dim);
+}
 </style>

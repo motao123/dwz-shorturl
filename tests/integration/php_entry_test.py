@@ -605,13 +605,15 @@ if click_uid:
     check("do.php 302 响应头：no-referrer / noindex / no-store", r.status == 302 and r.h("Location") == click_target and r.h("Referrer-Policy") == "no-referrer" and "noindex" in r.h("X-Robots-Tag") and "no-store" in r.h("Cache-Control"),
           f"{r.status} {r.h('Referrer-Policy')} {r.h('X-Robots-Tag')} {r.h('Cache-Control')}")
     clicks = -1
-    for _ in range(10):
+    # v1.20：do.php 默认代理到 Go /r/:code，人类点击由 Go ClickQueue 批量落库
+    # （约 2s 刷新一次）；本地 PHP 回落路径则是同步写入。轮询 6s 兼容两种模式。
+    for _ in range(30):
         row = admin_short_url(admin_token, click_uid) if admin_token else None
         if row is not None:
             clicks = row.get("clicks", -1)
             if clicks >= 1:
                 break
-        time.sleep(0.15)
+        time.sleep(0.2)
     check("do.php 跳转后点击计数 +1", clicks >= 1, f"clicks={clicks}")
 
 # 过期短链双路径：通过 e2e compose 内 MySQL 把 expire_at 改到过去

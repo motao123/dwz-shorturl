@@ -7,11 +7,7 @@ describe('批量二维码导出契约', () => {
   it('管理台导出按 blob 请求且透传 ids 与样式', async () => {
     const calls: { url: string; data: unknown; config: unknown }[] = []
     const original = request.post
-    ;(request as { post: typeof request.post }).post = (async (
-      url: string,
-      data?: unknown,
-      config?: unknown
-    ) => {
+    ;(request as { post: typeof request.post }).post = (async (url: string, data?: unknown, config?: unknown) => {
       calls.push({ url, data, config })
       return new Blob() as never
     }) as typeof request.post

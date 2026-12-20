@@ -23,7 +23,8 @@ export interface SyncFailureMessages {
 
 const DEFAULT_MESSAGES: Required<SyncFailureMessages> = {
   single: '本地已操作成功，但公共库(wjoy_log)同步失败，链接可能仍可通过 PHP 路径访问（系统会在 30 分钟内自动补偿）。',
-  batch: '本地已操作成功，但部分公共库(wjoy_log)同步失败，这些短码可能仍可通过 PHP 路径访问，系统将在 30 分钟内自动补偿。'
+  batch:
+    '本地已操作成功，但部分公共库(wjoy_log)同步失败，这些短码可能仍可通过 PHP 路径访问，系统将在 30 分钟内自动补偿。'
 }
 
 function hasSyncFailure(res: SyncFailurePayload | null | undefined): boolean {
@@ -93,7 +94,11 @@ export interface UseBatchActionOptions<T> {
  * 或把刷新动作交给调用方注入，保持「谁拥有请求谁负责刷新」的边界。
  */
 export function useBatchAction<T extends object>(options: UseBatchActionOptions<T> = {}) {
-  const { rowKey = 'id' as keyof T & string, emptySelectionMessage = '请先勾选要操作的数据', clearAfterSuccess = true } = options
+  const {
+    rowKey = 'id' as keyof T & string,
+    emptySelectionMessage = '请先勾选要操作的数据',
+    clearAfterSuccess = true
+  } = options
 
   const selected = shallowRef<T[]>([]) as Ref<T[]>
   const executing = ref(false)

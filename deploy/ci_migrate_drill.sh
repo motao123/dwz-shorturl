@@ -180,6 +180,10 @@ oidc_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key LIKE 
 [ "$oidc_cfg" = "9" ] || { echo "OIDC 配置项缺失（$oidc_cfg/9）：add_oidc.sql 未生效"; fail=1; }
 growth_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='short_urls' AND COLUMN_NAME IN ('forward_query','og_title','og_description','og_image')")
 [ "$growth_cols" = "4" ] || { echo "短链透传/OG 字段缺失（$growth_cols/4）：add_growth_features.sql 未生效"; fail=1; }
+# v1.20：示例数据标记 + 定时报表 / UTM 预设 / OG 图片三张表
+assert_col short_urls is_demo
+v120_tables=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('report_schedules','utm_presets','og_images')")
+[ "$v120_tables" = "3" ] || { echo "v1.20 新表缺失（$v120_tables/3）：add_v120_features.sql 未生效"; fail=1; }
 for tbl in short_urls domains api_keys webhooks audit_logs; do
   assert_col "$tbl" workspace_id
 done
@@ -216,7 +220,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 36 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 37 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -248,6 +252,10 @@ $MYSQL -e "
   DROP TABLE IF EXISTS link_rules;
   ALTER TABLE users DROP COLUMN oidc_subject, DROP COLUMN oidc_issuer;
   ALTER TABLE short_urls DROP COLUMN forward_query, DROP COLUMN og_title, DROP COLUMN og_description, DROP COLUMN og_image;
+  ALTER TABLE short_urls DROP COLUMN is_demo;
+  DROP TABLE IF EXISTS report_schedules;
+  DROP TABLE IF EXISTS utm_presets;
+  DROP TABLE IF EXISTS og_images;
   DROP TABLE IF EXISTS webhook_jobs;
   DROP TABLE IF EXISTS workspace_members;
   DROP TABLE IF EXISTS workspaces;

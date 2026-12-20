@@ -58,6 +58,14 @@ if ($action === 'register') {
         // 会员 JWT 只写入 HttpOnly SameSite=Lax Cookie，响应 JSON 不再返回 token：
         // 前端无法读取/持久化凭据，/member/api/* 由浏览器自动带 Cookie 鉴权。
         member_set_token_cookie(member_issue_token($member['id'], $member['username'], (int)($member['token_version'] ?? 0)));
+        // Webhook 生命周期事件（v1.20）：注册成功后派发 member.registered，订阅方据此
+        // 做欢迎邮件、CRM 同步或企微通知；不包含任何密码/令牌字段。
+        dispatch_webhook_event('member.registered', array(
+            'member_id' => (int)($member['id'] ?? 0),
+            'username' => (string)($member['username'] ?? $username),
+            'email' => (string)($member['email'] ?? $email),
+            'created_at' => date('c'),
+        ));
         member_result(1, '注册成功', 1, 200, array('member' => $member));
     }
     member_result(1, '注册成功，请登录', 1, 200);
