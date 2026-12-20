@@ -157,7 +157,12 @@ async function handleForgot() {
 
 <template>
   <div class="login-wrap member-login">
-    <button class="theme-toggle" :aria-label="themeStore.dark ? '切换到浅色主题' : '切换到深色主题'" :title="themeStore.dark ? '切换到浅色' : '切换到深色'" @click="themeStore.toggle()">
+    <button
+      class="theme-toggle"
+      :aria-label="themeStore.dark ? '切换到浅色主题' : '切换到深色主题'"
+      :title="themeStore.dark ? '切换到浅色' : '切换到深色'"
+      @click="themeStore.toggle()"
+    >
       <el-icon :size="17"><component :is="themeStore.dark ? Sunny : Moon" /></el-icon>
     </button>
     <!-- 用 <main> 包住登录卡片：登录页此前整页没有 main 地标，
@@ -188,7 +193,14 @@ async function handleForgot() {
           <el-input v-model="form.email" placeholder="邮箱" size="large" />
         </el-form-item>
         <el-form-item prop="password">
-          <el-input v-model="form.password" type="password" show-password placeholder="密码" size="large" @keyup.enter="submit" />
+          <el-input
+            v-model="form.password"
+            type="password"
+            show-password
+            placeholder="密码"
+            size="large"
+            @keyup.enter="submit"
+          />
         </el-form-item>
         <el-form-item v-if="mode === 'login' && totpRequired" prop="totp_code">
           <el-input
@@ -238,7 +250,11 @@ async function handleForgot() {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--dwz-petrol, #155eef) 10%, transparent), transparent 70%),
+    radial-gradient(
+      1200px 600px at 50% -10%,
+      color-mix(in srgb, var(--dwz-petrol, #155eef) 10%, transparent),
+      transparent 70%
+    ),
     var(--el-bg-color-page, #f5f7f8);
   padding: 20px;
 }

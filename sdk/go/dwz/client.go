@@ -207,6 +207,39 @@ type LinkStats struct {
 	Countries     []TrendPoint `json:"countries"`
 }
 
+// ClickRecord is one human click row returned by GET /analytics/clicks.
+// Bot traffic is always excluded and the IP already follows the server's
+// configured analytics.ip_storage_mode privacy policy.
+type ClickRecord struct {
+	ID         uint64 `json:"id"`
+	ShortURLID uint64 `json:"short_url_id"`
+	UID        string `json:"uid"`
+	ShortURL   string `json:"short_url"`
+	ClickedAt  string `json:"clicked_at"`
+	IP         string `json:"ip"`
+	UserAgent  string `json:"user_agent"`
+	Referer    string `json:"referer"`
+	Country    string `json:"country"`
+}
+
+// ClicksResult is the paginated response of GET /analytics/clicks.
+type ClicksResult struct {
+	List    []ClickRecord `json:"list"`
+	Total   int64         `json:"total"`
+	Page    int           `json:"page"`
+	PerPage int           `json:"per_page"`
+}
+
+// ClicksQuery filters the click-detail listing.
+type ClicksQuery struct {
+	UID      string
+	LinkID   uint64
+	DateFrom string // YYYY-MM-DD
+	DateTo   string // YYYY-MM-DD
+	Page     int
+	PerPage  int
+}
+
 // --- short URL endpoints -------------------------------------------------
 
 // CreateShortURL creates one short link (scope short_urls.create).
@@ -342,6 +375,35 @@ func (c *Client) AnalyticsReferrerTypes(ctx context.Context, limit int) ([]Trend
 		return nil, err
 	}
 	return out, nil
+}
+
+// AnalyticsClicks lists human click records (non-bot) for the workspace with
+// optional uid / link id / date filters and pagination.
+func (c *Client) AnalyticsClicks(ctx context.Context, q ClicksQuery) (*ClicksResult, error) {
+	values := url.Values{}
+	if q.UID != "" {
+		values.Set("uid", q.UID)
+	}
+	if q.LinkID > 0 {
+		values.Set("link_id", strconv.FormatUint(q.LinkID, 10))
+	}
+	if q.DateFrom != "" {
+		values.Set("date_from", q.DateFrom)
+	}
+	if q.DateTo != "" {
+		values.Set("date_to", q.DateTo)
+	}
+	if q.Page > 0 {
+		values.Set("page", strconv.Itoa(q.Page))
+	}
+	if q.PerPage > 0 {
+		values.Set("per_page", strconv.Itoa(q.PerPage))
+	}
+	var out ClicksResult
+	if err := c.do(ctx, http.MethodGet, "/analytics/clicks", values, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // AnalyticsLink returns per-link analytics for a link id from this workspace.

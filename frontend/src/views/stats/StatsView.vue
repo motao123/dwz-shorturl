@@ -12,7 +12,23 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import type { ComposeOption } from 'echarts/core'
 import type { LineSeriesOption, BarSeriesOption } from 'echarts/charts'
 import type { GridComponentOption, TooltipComponentOption } from 'echarts/components'
-import { getTrend, getTop, getRecent, getCountries, getReferrerTypes, exportStatsCsv, type TrendGranularity, type RecentUrl, type TrendPoint } from '@/api/stats'
+import {
+  getTrend,
+  getTop,
+  getRecent,
+  getCountries,
+  getReferrerTypes,
+  exportStatsCsv,
+  listReportSchedules,
+  createReportSchedule,
+  updateReportSchedule,
+  deleteReportSchedule,
+  runReportSchedule,
+  type TrendGranularity,
+  type RecentUrl,
+  type TrendPoint,
+  type ReportSchedule
+} from '@/api/stats'
 import { SOURCE_LABELS, shortUrlOf } from '@/utils/constants'
 import { copyText } from '@/utils/clipboard'
 import { useChartTheme } from '@/composables/useChartTheme'
@@ -21,6 +37,8 @@ import { useAuthStore } from '@/stores/auth'
 import { hasPermission } from '@/utils/permission'
 import { startClickStream, type ClickStreamEvent, type ClickStreamStatus } from '@/utils/clickStream'
 import { loadReportPresets, saveReportPreset, removeReportPreset, type ReportPreset } from '@/utils/reportPresets'
+import { previousRange, alignPreviousSeries, sumClicks, changePercent } from '@/utils/statsCompare'
+import { parseStatsShareQuery, buildStatsShareUrl } from '@/utils/statsShare'
 
 const auth = useAuthStore()
 const canExport = computed(() => auth.isSuperAdmin || hasPermission('stats.export'))
@@ -47,6 +65,10 @@ const dateRange = ref<[string, string]>([
   dayjs().format('YYYY-MM-DD')
 ])
 
+// 区间对比（v1.20）：开启后额外请求上一周期趋势，按位置对齐为第二序列并给出环比。
+const comparePrev = ref(false)
+const compareSummary = ref<{ current: number; previous: number; pct: number | null } | null>(null)
+
 const trendOption = ref<ECOption>({})
 const topOption = ref<ECOption>({})
 const recentRows = ref<RecentUrl[]>([])
@@ -55,14 +77,54 @@ const refTypeRows = ref<TrendPoint[]>([])
 
 /** ISO 3166-1 alpha-2 → 中文名 + 旗帜 emoji（地域分布展示） */
 const COUNTRY_NAMES: Record<string, string> = {
-  CN: '中国', HK: '中国香港', MO: '中国澳门', TW: '中国台湾', US: '美国', JP: '日本',
-  KR: '韩国', SG: '新加坡', GB: '英国', DE: '德国', FR: '法国', IT: '意大利',
-  ES: '西班牙', RU: '俄罗斯', NL: '荷兰', CA: '加拿大', AU: '澳大利亚', NZ: '新西兰',
-  IN: '印度', MY: '马来西亚', TH: '泰国', VN: '越南', ID: '印度尼西亚', PH: '菲律宾',
-  BR: '巴西', TR: '土耳其', AE: '阿联酋', SA: '沙特阿拉伯', MX: '墨西哥', CH: '瑞士',
-  SE: '瑞典', NO: '挪威', FI: '芬兰', DK: '丹麦', PL: '波兰', UA: '乌克兰',
-  IE: '爱尔兰', AT: '奥地利', PT: '葡萄牙', GR: '希腊', CZ: '捷克', IL: '以色列',
-  AR: '阿根廷', CL: '智利', ZA: '南非', EG: '埃及', PK: '巴基斯坦', KZ: '哈萨克斯坦'
+  CN: '中国',
+  HK: '中国香港',
+  MO: '中国澳门',
+  TW: '中国台湾',
+  US: '美国',
+  JP: '日本',
+  KR: '韩国',
+  SG: '新加坡',
+  GB: '英国',
+  DE: '德国',
+  FR: '法国',
+  IT: '意大利',
+  ES: '西班牙',
+  RU: '俄罗斯',
+  NL: '荷兰',
+  CA: '加拿大',
+  AU: '澳大利亚',
+  NZ: '新西兰',
+  IN: '印度',
+  MY: '马来西亚',
+  TH: '泰国',
+  VN: '越南',
+  ID: '印度尼西亚',
+  PH: '菲律宾',
+  BR: '巴西',
+  TR: '土耳其',
+  AE: '阿联酋',
+  SA: '沙特阿拉伯',
+  MX: '墨西哥',
+  CH: '瑞士',
+  SE: '瑞典',
+  NO: '挪威',
+  FI: '芬兰',
+  DK: '丹麦',
+  PL: '波兰',
+  UA: '乌克兰',
+  IE: '爱尔兰',
+  AT: '奥地利',
+  PT: '葡萄牙',
+  GR: '希腊',
+  CZ: '捷克',
+  IL: '以色列',
+  AR: '阿根廷',
+  CL: '智利',
+  ZA: '南非',
+  EG: '埃及',
+  PK: '巴基斯坦',
+  KZ: '哈萨克斯坦'
 }
 
 function countryName(code: string): string {
@@ -78,10 +140,14 @@ function countryFlag(code: string): string {
 
 function refTypeIcon(type: string): string {
   switch (type) {
-    case '搜索引擎': return '🔍'
-    case '社交媒体': return '📣'
-    case '直接访问': return '🔗'
-    default: return '🌐'
+    case '搜索引擎':
+      return '🔍'
+    case '社交媒体':
+      return '📣'
+    case '直接访问':
+      return '🔗'
+    default:
+      return '🌐'
   }
 }
 
@@ -118,6 +184,24 @@ async function loadTrend() {
   try {
     const points = (await getTrend({ granularity: granularity.value, ...dateParams() })) ?? []
     const c = chart.value
+    let prevSeries: number[] = []
+    compareSummary.value = null
+    if (comparePrev.value) {
+      const dp = dateParams()
+      const pr = previousRange(dp.date_from ?? '', dp.date_to ?? '')
+      if (pr) {
+        try {
+          const prevPoints =
+            (await getTrend({ granularity: granularity.value, date_from: pr.from, date_to: pr.to })) ?? []
+          prevSeries = alignPreviousSeries(points, prevPoints)
+          const cur = sumClicks(points)
+          const prev = sumClicks(prevPoints)
+          compareSummary.value = { current: cur, previous: prev, pct: changePercent(cur, prev) }
+        } catch {
+          prevSeries = []
+        }
+      }
+    }
     trendOption.value = {
       tooltip: {
         trigger: 'axis',
@@ -165,7 +249,10 @@ async function loadTrend() {
           areaStyle: {
             color: {
               type: 'linear',
-              x: 0, y: 0, x2: 0, y2: 1,
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
               colorStops: [
                 { offset: 0, color: hexToRgba(c.primary, 0.22) },
                 { offset: 1, color: hexToRgba(c.primary, 0.01) }
@@ -183,7 +270,20 @@ async function loadTrend() {
           data: points.map((p) => p.new_urls ?? 0),
           lineStyle: { width: 2, color: c.accent, type: 'dashed' },
           itemStyle: { color: c.accent, borderColor: c.tooltipBg, borderWidth: 1.5 }
-        }
+        },
+        ...(comparePrev.value
+          ? [
+              {
+                name: '上期点击',
+                type: 'line' as const,
+                smooth: true,
+                symbol: 'none',
+                data: prevSeries,
+                lineStyle: { width: 2, color: c.axis, type: 'dashed' as const },
+                itemStyle: { color: c.axis }
+              }
+            ]
+          : [])
       ]
     }
   } catch (err) {
@@ -242,7 +342,10 @@ async function loadTop() {
             borderRadius: [0, 6, 6, 0],
             color: {
               type: 'linear',
-              x: 0, y: 0, x2: 1, y2: 0,
+              x: 0,
+              y: 0,
+              x2: 1,
+              y2: 0,
               colorStops: [
                 { offset: 0, color: c.primary },
                 { offset: 1, color: c.primary2 }
@@ -350,12 +453,16 @@ const presetSel = ref('')
 async function saveCurrentPreset() {
   let name = ''
   try {
-    const res = await ElMessageBox.prompt('给当前筛选起个名字（保存统计粒度与日期范围，便于之后一键回填并导出 CSV 报表）', '保存筛选 / 报表', {
-      confirmButtonText: '保存',
-      cancelButtonText: '取消',
-      inputPlaceholder: '例如：周报 / 双十二活动',
-      inputValidator: (v: string) => (v && v.trim() ? true : '名称不能为空')
-    })
+    const res = await ElMessageBox.prompt(
+      '给当前筛选起个名字（保存统计粒度与日期范围，便于之后一键回填并导出 CSV 报表）',
+      '保存筛选 / 报表',
+      {
+        confirmButtonText: '保存',
+        cancelButtonText: '取消',
+        inputPlaceholder: '例如：周报 / 双十二活动',
+        inputValidator: (v: string) => (v && v.trim() ? true : '名称不能为空')
+      }
+    )
     name = String(res.value || '').trim()
   } catch {
     return
@@ -391,11 +498,148 @@ function deletePreset() {
   ElMessage.success('已删除保存的筛选')
 }
 
+/* ---------------- 分享筛选（v1.20） ---------------- */
+async function copyShareLink() {
+  const dp = dateParams()
+  try {
+    const url = buildStatsShareUrl(window.location.href, {
+      granularity: granularity.value,
+      date_from: dp.date_from,
+      date_to: dp.date_to
+    })
+    await copyText(url)
+    ElMessage.success('已复制当前筛选的分享链接')
+  } catch {
+    ElMessage.error('复制失败，请手动复制地址栏链接')
+  }
+}
+
+/* ---------------- 定时邮件报表（v1.20） ---------------- */
+const schedules = ref<ReportSchedule[]>([])
+const scheduleLoading = ref(false)
+const scheduleDialog = ref(false)
+const scheduleSubmitting = ref(false)
+const scheduleEditingId = ref<number | null>(null)
+const scheduleForm = ref<{
+  name: string
+  frequency: 'daily' | 'weekly' | 'monthly'
+  recipients: string
+  enabled: boolean
+}>({
+  name: '',
+  frequency: 'weekly',
+  recipients: '',
+  enabled: true
+})
+const FREQ_LABELS: Record<string, string> = { daily: '每日', weekly: '每周', monthly: '每月' }
+
+async function loadSchedules() {
+  scheduleLoading.value = true
+  try {
+    const res = await listReportSchedules()
+    schedules.value = Array.isArray(res) ? res : []
+  } catch {
+    schedules.value = []
+  } finally {
+    scheduleLoading.value = false
+  }
+}
+
+function openScheduleDialog(raw?: unknown) {
+  const row = raw as ReportSchedule | undefined
+  scheduleEditingId.value = row?.id ?? null
+  scheduleForm.value = row
+    ? { name: row.name, frequency: row.frequency, recipients: row.recipients, enabled: row.enabled }
+    : { name: '', frequency: 'weekly', recipients: '', enabled: true }
+  scheduleDialog.value = true
+}
+
+async function submitSchedule() {
+  const f = scheduleForm.value
+  if (!f.name.trim()) {
+    ElMessage.warning('请填写报表名称')
+    return
+  }
+  if (!f.recipients.trim()) {
+    ElMessage.warning('请填写至少一个收件人邮箱')
+    return
+  }
+  scheduleSubmitting.value = true
+  try {
+    const payload = { name: f.name.trim(), frequency: f.frequency, recipients: f.recipients.trim(), enabled: f.enabled }
+    if (scheduleEditingId.value) {
+      await updateReportSchedule(scheduleEditingId.value, payload)
+      ElMessage.success('定时报表已更新')
+    } else {
+      await createReportSchedule(payload)
+      ElMessage.success('定时报表已创建')
+    }
+    scheduleDialog.value = false
+    await loadSchedules()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '保存定时报表失败')
+  } finally {
+    scheduleSubmitting.value = false
+  }
+}
+
+async function toggleSchedule(raw: unknown) {
+  const row = raw as ReportSchedule
+  try {
+    await updateReportSchedule(row.id, {
+      name: row.name,
+      frequency: row.frequency,
+      recipients: row.recipients,
+      enabled: !row.enabled
+    })
+    ElMessage.success(!row.enabled ? '定时报表已启用' : '定时报表已停用')
+    await loadSchedules()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '更新定时报表失败')
+  }
+}
+
+async function removeSchedule(raw: unknown) {
+  const row = raw as ReportSchedule
+  try {
+    await ElMessageBox.confirm(`确定删除定时报表「${row.name}」吗？删除后不会再发送邮件。`, '删除定时报表', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
+  try {
+    await deleteReportSchedule(row.id)
+    ElMessage.success('定时报表已删除')
+    await loadSchedules()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '删除定时报表失败')
+  }
+}
+
+async function runScheduleNow(raw: unknown) {
+  const row = raw as ReportSchedule
+  try {
+    const updated = await runReportSchedule(row.id)
+    if (updated?.last_status) ElMessage.success(`已执行：${updated.last_status}`)
+    else ElMessage.success('已触发发送')
+    await loadSchedules()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '立即发送失败')
+  }
+}
+
 onMounted(() => {
+  const shared = parseStatsShareQuery(window.location.search)
+  if (shared.granularity) granularity.value = shared.granularity
+  if (shared.date_from && shared.date_to) dateRange.value = [shared.date_from, shared.date_to]
   presets.value = loadReportPresets()
   reload()
   loadGeoDistribution()
   startLive()
+  loadSchedules()
 })
 
 onUnmounted(() => {
@@ -407,9 +651,7 @@ onUnmounted(() => {
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          统计分析
-        </h1>
+        <h1 class="app-page__title">统计分析</h1>
       </div>
       <div class="filter-bar">
         <el-radio-group v-model="granularity" size="default" @change="handleFilterChange">
@@ -444,8 +686,16 @@ onUnmounted(() => {
         </el-select>
         <el-button data-testid="stats-preset-save" @click="saveCurrentPreset">保存筛选</el-button>
         <el-button v-if="presetSel" data-testid="stats-preset-delete" @click="deletePreset">删除</el-button>
+        <el-button data-testid="stats-share-link" @click="copyShareLink">分享链接</el-button>
         <el-button :icon="Refresh" circle aria-label="刷新" title="刷新" @click="reload" />
-        <el-button v-if="canExport" :icon="Download" :loading="exporting" title="按当前筛选导出 CSV" @click="exportCsv()">导出</el-button>
+        <el-button
+          v-if="canExport"
+          :icon="Download"
+          :loading="exporting"
+          title="按当前筛选导出 CSV"
+          @click="exportCsv()"
+          >导出</el-button
+        >
       </div>
     </div>
 
@@ -475,15 +725,13 @@ onUnmounted(() => {
       </header>
       <ul v-if="liveEvents.length" class="live-list" data-testid="live-clicks-list">
         <li v-for="(evt, i) in liveEvents" :key="`${evt.at}-${evt.uid}-${i}`" class="live-item">
-          <a
-            v-if="evt.short_url"
-            :href="evt.short_url"
-            target="_blank"
-            rel="noopener"
-            class="mono live-uid"
-          >{{ evt.uid }}</a>
+          <a v-if="evt.short_url" :href="evt.short_url" target="_blank" rel="noopener" class="mono live-uid">{{
+            evt.uid
+          }}</a>
           <span v-else class="mono live-uid">{{ evt.uid }}</span>
-          <span class="mono live-time">{{ evt.at ? dayjs.unix(evt.at).format('HH:mm:ss') : dayjs().format('HH:mm:ss') }}</span>
+          <span class="mono live-time">{{
+            evt.at ? dayjs.unix(evt.at).format('HH:mm:ss') : dayjs().format('HH:mm:ss')
+          }}</span>
         </li>
       </ul>
       <p v-else class="live-empty">等待新的点击…（打开短链后这里会实时出现）</p>
@@ -491,9 +739,34 @@ onUnmounted(() => {
 
     <!-- 趋势图 -->
     <section class="app-card chart-card">
-      <header class="chart-card__head">
+      <header class="chart-card__head chart-card__head--wrap">
         <h3 class="chart-card__title">点击趋势</h3>
-        <span class="chart-card__legend mono"><i class="lg lg--clicks"></i>点击量<i class="lg lg--new"></i>新增短链</span>
+        <div class="chart-card__tools">
+          <span v-if="compareSummary" class="compare-summary" data-testid="compare-summary">
+            较上期
+            <b
+              :class="
+                compareSummary.pct === null
+                  ? 'is-up'
+                  : compareSummary.pct > 0
+                    ? 'is-up'
+                    : compareSummary.pct < 0
+                      ? 'is-down'
+                      : ''
+              "
+            >
+              {{ compareSummary.pct === null ? '新增' : `${compareSummary.pct > 0 ? '+' : ''}${compareSummary.pct}%` }}
+            </b>
+            <span class="mono">（本期 {{ compareSummary.current }} / 上期 {{ compareSummary.previous }}）</span>
+          </span>
+          <label class="compare-toggle">
+            <el-switch v-model="comparePrev" size="small" data-testid="stats-compare-toggle" @change="loadTrend" />
+            <span>对比上期</span>
+          </label>
+          <span class="chart-card__legend mono"
+            ><i class="lg lg--clicks"></i>点击量<i class="lg lg--new"></i>新增短链</span
+          >
+        </div>
       </header>
       <div v-loading="loading" class="chart-box">
         <VChart v-if="Object.keys(trendOption).length" :option="trendOption" autoresize class="chart" />
@@ -588,6 +861,122 @@ onUnmounted(() => {
         </div>
       </section>
     </div>
+
+    <!-- 定时邮件报表（v1.20）：日/周/月自动把概览 + 趋势 + Top 链接发送给指定收件人 -->
+    <section class="app-card schedule-card" data-testid="report-schedules-card">
+      <header class="chart-card__head">
+        <div>
+          <h3 class="chart-card__title">定时邮件报表</h3>
+          <span class="chart-card__sub"
+            >按日 / 周 / 月自动把概览、趋势与 Top 链接发送到指定邮箱（复用系统 SMTP 配置）</span
+          >
+        </div>
+        <el-button v-if="canExport" type="primary" data-testid="report-schedule-new" @click="openScheduleDialog()"
+          >新建定时报表</el-button
+        >
+      </header>
+      <div v-loading="scheduleLoading" class="schedule-wrap">
+        <el-table v-if="schedules.length" :data="schedules" size="small" data-testid="report-schedule-table">
+          <el-table-column prop="name" label="名称" min-width="130" />
+          <el-table-column label="频率" width="84">
+            <template #default="{ row }">{{ FREQ_LABELS[row.frequency] ?? row.frequency }}</template>
+          </el-table-column>
+          <el-table-column prop="recipients" label="收件人" min-width="180" show-overflow-tooltip />
+          <el-table-column label="状态" width="84">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.enabled ? 'success' : 'info'" effect="plain" round>{{
+                row.enabled ? '已启用' : '已停用'
+              }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="下次发送" width="152">
+            <template #default="{ row }">{{
+              row.next_run_at ? dayjs(row.next_run_at).format('YYYY-MM-DD HH:mm') : '—'
+            }}</template>
+          </el-table-column>
+          <el-table-column label="上次结果" min-width="160" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.last_status || '尚未发送' }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="236" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :data-testid="`report-schedule-run-${row.id}`"
+                @click="runScheduleNow(row)"
+                >立即发送</el-button
+              >
+              <el-button
+                link
+                size="small"
+                :data-testid="`report-schedule-toggle-${row.id}`"
+                @click="toggleSchedule(row)"
+                >{{ row.enabled ? '停用' : '启用' }}</el-button
+              >
+              <el-button link size="small" @click="openScheduleDialog(row)">编辑</el-button>
+              <el-button
+                link
+                type="danger"
+                size="small"
+                :data-testid="`report-schedule-delete-${row.id}`"
+                @click="removeSchedule(row)"
+                >删除</el-button
+              >
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty
+          v-else-if="!scheduleLoading"
+          description="暂无定时报表，点击右上角「新建定时报表」按日/周/月自动发送统计邮件"
+        />
+      </div>
+    </section>
+
+    <el-dialog
+      v-model="scheduleDialog"
+      :title="scheduleEditingId ? '编辑定时报表' : '新建定时报表'"
+      width="480px"
+      :close-on-click-modal="false"
+    >
+      <el-form label-position="top">
+        <el-form-item label="报表名称" required>
+          <el-input
+            v-model="scheduleForm.name"
+            maxlength="64"
+            placeholder="例如：每周运营周报"
+            data-testid="report-schedule-name"
+          />
+        </el-form-item>
+        <el-form-item label="发送频率" required>
+          <el-select v-model="scheduleForm.frequency" class="u-w-full" data-testid="report-schedule-frequency">
+            <el-option label="每日（每天 09:00）" value="daily" />
+            <el-option label="每周（每周一 09:00）" value="weekly" />
+            <el-option label="每月（每月 1 日 09:00）" value="monthly" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="收件人邮箱" required>
+          <el-input
+            v-model="scheduleForm.recipients"
+            placeholder="多个邮箱用逗号分隔，最多 10 个"
+            data-testid="report-schedule-recipients"
+          />
+        </el-form-item>
+        <el-form-item label="启用">
+          <el-switch v-model="scheduleForm.enabled" data-testid="report-schedule-enabled" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="scheduleDialog = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="scheduleSubmitting"
+          data-testid="report-schedule-submit"
+          @click="submitSchedule"
+          >保存</el-button
+        >
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -643,8 +1032,13 @@ onUnmounted(() => {
   margin-left: 8px;
 }
 
-.lg--clicks { background: var(--dwz-petrol); margin-left: 0; }
-.lg--new { background: var(--dwz-amber); }
+.lg--clicks {
+  background: var(--dwz-petrol);
+  margin-left: 0;
+}
+.lg--new {
+  background: var(--dwz-amber);
+}
 
 .chart-box {
   height: 320px;
@@ -819,8 +1213,13 @@ onUnmounted(() => {
 }
 
 @keyframes live-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 
 .live-meta {
@@ -879,7 +1278,6 @@ onUnmounted(() => {
   color: var(--dwz-text-dim, #64748b);
 }
 
-
 .preset-select {
   width: 140px;
 }
@@ -890,4 +1288,46 @@ onUnmounted(() => {
   }
 }
 
+.chart-card__head--wrap {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chart-card__tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.compare-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+  cursor: pointer;
+}
+
+.compare-summary {
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
+
+.compare-summary .is-up {
+  color: #cf1322;
+}
+.compare-summary .is-down {
+  color: #237804;
+}
+
+.schedule-card {
+  margin-top: 16px;
+  padding: 18px 20px 16px;
+}
+
+.schedule-wrap {
+  margin-top: 8px;
+  min-height: 60px;
+}
 </style>

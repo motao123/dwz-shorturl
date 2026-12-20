@@ -115,9 +115,7 @@ const menuGroups = computed<MenuGroup[]>(() => [
   },
   {
     title: t('内容与安全'),
-    entries: [
-      { path: '/violations', title: t('违规审核'), icon: WarningFilled, perm: 'violations.read' }
-    ]
+    entries: [{ path: '/violations', title: t('违规审核'), icon: WarningFilled, perm: 'violations.read' }]
   },
   {
     title: t('系统运维'),
@@ -153,26 +151,17 @@ const activeMenu = computed(() => '/' + (route.path.split('/')[1] || 'dashboard'
 
 const crumbs = computed(() => {
   const current = allMenus.value.find((m) => m.path === activeMenu.value)
-  return [
-    { title: t('首页'), path: '/dashboard' },
-    ...(current ? [{ title: current.title, path: current.path }] : [])
-  ]
+  return [{ title: t('首页'), path: '/dashboard' }, ...(current ? [{ title: current.title, path: current.path }] : [])]
 })
 
-watch(
-  crumbs,
-  (val) => appStore.setBreadcrumbs(val),
-  { immediate: true }
-)
+watch(crumbs, (val) => appStore.setBreadcrumbs(val), { immediate: true })
 
 const paletteOpen = ref(false)
 const paletteQuery = ref('')
 const paletteInput = ref<HTMLInputElement | null>(null)
 const paletteResults = computed(() => {
   const q = paletteQuery.value.trim().toLowerCase()
-  return allMenus.value.filter(
-    (m) => !q || m.title.toLowerCase().includes(q) || m.group.toLowerCase().includes(q)
-  )
+  return allMenus.value.filter((m) => !q || m.title.toLowerCase().includes(q) || m.group.toLowerCase().includes(q))
 })
 
 // 业务数据搜索（P1-6）：输入 ≥2 个字符后防抖请求 /admin/api/search，
@@ -260,9 +249,7 @@ function readSeenNotifications(): string[] {
   }
 }
 const seenSignatures = ref<string[]>(readSeenNotifications())
-const pendingNotifications = computed(() =>
-  notifications.value.filter((n) => n.count > 0 && n.severity !== 'ok')
-)
+const pendingNotifications = computed(() => notifications.value.filter((n) => n.count > 0 && n.severity !== 'ok'))
 function notifSignature(n: NotificationItem): string {
   return `${n.key}:${n.count}`
 }
@@ -315,7 +302,12 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
   if (paletteTimer) clearTimeout(paletteTimer)
 })
-watch(() => route.path, () => { void loadNotifications() })
+watch(
+  () => route.path,
+  () => {
+    void loadNotifications()
+  }
+)
 
 const roleLabel = computed(() => {
   const map: Record<string, string> = {
@@ -325,7 +317,7 @@ const roleLabel = computed(() => {
     viewer: t('只读')
   }
   const first = authStore.roles[0]
-  return first ? map[first] ?? first : '—'
+  return first ? (map[first] ?? first) : '—'
 })
 
 /* ---------------- 工作区切换 / 语言切换 ---------------- */
@@ -479,9 +471,13 @@ async function handleDisableTotp() {
     return
   }
   try {
-    await confirmDanger(t('关闭后登录只需密码，目标设备上的敏感操作也不再要求动态码二次确认。确定关闭吗？'), t('关闭两步验证'), {
-      confirmButtonText: t('关闭两步验证')
-    })
+    await confirmDanger(
+      t('关闭后登录只需密码，目标设备上的敏感操作也不再要求动态码二次确认。确定关闭吗？'),
+      t('关闭两步验证'),
+      {
+        confirmButtonText: t('关闭两步验证')
+      }
+    )
   } catch {
     return
   }
@@ -508,7 +504,12 @@ function handleUserCommand(cmd: string) {
   <el-container class="layout" :class="{ 'layout--sidebar-open': !appStore.sidebarCollapsed }">
     <a class="skip-link" href="#main-content">{{ t('跳到主内容') }}</a>
     <!-- 移动端侧栏展开时的遮罩；桌面端由 CSS 隐藏 -->
-    <div v-if="!appStore.sidebarCollapsed" class="layout__scrim" aria-hidden="true" @click="appStore.setSidebarCollapsed(true)"></div>
+    <div
+      v-if="!appStore.sidebarCollapsed"
+      class="layout__scrim"
+      aria-hidden="true"
+      @click="appStore.setSidebarCollapsed(true)"
+    ></div>
     <!-- 侧栏 -->
     <el-aside :width="`${appStore.sidebarWidth}px`" class="layout__aside">
       <div class="brand" :class="{ 'brand--mini': appStore.sidebarCollapsed }">
@@ -540,7 +541,9 @@ function handleUserCommand(cmd: string) {
           </li>
           <el-menu-item v-for="item in group.entries" :key="item.path" :index="item.path">
             <el-icon><component :is="item.icon" /></el-icon>
-            <template #title><span>{{ item.title }}</span></template>
+            <template #title
+              ><span>{{ item.title }}</span></template
+            >
           </el-menu-item>
         </template>
       </el-menu>
@@ -554,7 +557,12 @@ function handleUserCommand(cmd: string) {
       <!-- 顶栏 -->
       <el-header class="layout__header" height="58px">
         <div class="header-left">
-          <button class="icon-btn" aria-label="切换侧栏" :title="appStore.sidebarCollapsed ? t('展开菜单') : t('收起菜单')" @click="appStore.toggleSidebar()">
+          <button
+            class="icon-btn"
+            aria-label="切换侧栏"
+            :title="appStore.sidebarCollapsed ? t('展开菜单') : t('收起菜单')"
+            @click="appStore.toggleSidebar()"
+          >
             <el-icon :size="17"><component :is="appStore.sidebarCollapsed ? Expand : Fold" /></el-icon>
           </button>
           <el-breadcrumb separator="/" class="crumbs">
@@ -585,11 +593,29 @@ function handleUserCommand(cmd: string) {
         </div>
 
         <div class="header-right">
-          <el-popover v-model:visible="notifOpen" placement="bottom-end" :width="350" trigger="click" popper-class="notif-popover" @show="loadNotifications">
+          <el-popover
+            v-model:visible="notifOpen"
+            placement="bottom-end"
+            :width="350"
+            trigger="click"
+            popper-class="notif-popover"
+            @show="loadNotifications"
+          >
             <template #reference>
-              <button class="icon-btn notif-trigger" type="button" :aria-label="unseenNotifications.length ? `通知中心，${unseenNotifications.length} 项未读` : '通知中心'" title="通知中心" data-testid="notif-trigger">
+              <button
+                class="icon-btn notif-trigger"
+                type="button"
+                :aria-label="unseenNotifications.length ? `通知中心，${unseenNotifications.length} 项未读` : '通知中心'"
+                title="通知中心"
+                data-testid="notif-trigger"
+              >
                 <el-icon :size="17"><Bell /></el-icon>
-                <span v-if="unseenNotifications.length" class="notif-badge" data-testid="notif-badge" :aria-label="`${unseenNotifications.length} 项新通知`">
+                <span
+                  v-if="unseenNotifications.length"
+                  class="notif-badge"
+                  data-testid="notif-badge"
+                  :aria-label="`${unseenNotifications.length} 项新通知`"
+                >
                   {{ unseenNotifications.length }}
                 </span>
               </button>
@@ -597,13 +623,29 @@ function handleUserCommand(cmd: string) {
             <div class="notif-panel" data-testid="notif-panel">
               <div class="notif-panel__head">
                 <strong>{{ t('通知中心') }}</strong>
-                <button v-if="pendingNotifications.length" type="button" class="notif-read-all" data-testid="notif-read-all" @click="markAllNotificationsRead">
+                <button
+                  v-if="pendingNotifications.length"
+                  type="button"
+                  class="notif-read-all"
+                  data-testid="notif-read-all"
+                  @click="markAllNotificationsRead"
+                >
                   {{ t('全部已读') }}
                 </button>
               </div>
               <ul v-if="pendingNotifications.length" class="notif-list">
-                <li v-for="n in pendingNotifications" :key="n.key" class="notif-item" :class="`notif-item--${n.severity}`">
-                  <button type="button" class="notif-item__btn" :data-testid="`notif-item-${n.key}`" @click="openNotification(n)">
+                <li
+                  v-for="n in pendingNotifications"
+                  :key="n.key"
+                  class="notif-item"
+                  :class="`notif-item--${n.severity}`"
+                >
+                  <button
+                    type="button"
+                    class="notif-item__btn"
+                    :data-testid="`notif-item-${n.key}`"
+                    @click="openNotification(n)"
+                  >
                     <span class="notif-item__dot" aria-hidden="true"></span>
                     <span class="notif-item__body">
                       <span class="notif-item__title">
@@ -638,7 +680,9 @@ function handleUserCommand(cmd: string) {
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item disabled>
-                  <span class="user-handle">{{ t('当前账号：{name}', { name: authStore.userInfo?.username ?? '' }) }}</span>
+                  <span class="user-handle">{{
+                    t('当前账号：{name}', { name: authStore.userInfo?.username ?? '' })
+                  }}</span>
                 </el-dropdown-item>
                 <el-dropdown-item command="sessions">
                   <el-icon><Monitor /></el-icon>{{ t('登录设备') }}
@@ -653,10 +697,22 @@ function handleUserCommand(cmd: string) {
             </template>
           </el-dropdown>
 
-          <button class="icon-btn locale-toggle" type="button" data-testid="locale-toggle" :aria-label="`${locale === 'zh-CN' ? 'EN' : '中'} · ${t('切换语言')}`" :title="t('切换语言')" @click="handleLocaleToggle">
+          <button
+            class="icon-btn locale-toggle"
+            type="button"
+            data-testid="locale-toggle"
+            :aria-label="`${locale === 'zh-CN' ? 'EN' : '中'} · ${t('切换语言')}`"
+            :title="t('切换语言')"
+            @click="handleLocaleToggle"
+          >
             {{ locale === 'zh-CN' ? 'EN' : '中' }}
           </button>
-          <button class="icon-btn" aria-label="切换主题" :title="themeStore.dark ? t('切换到浅色') : t('切换到深色')" @click="themeStore.toggle()">
+          <button
+            class="icon-btn"
+            aria-label="切换主题"
+            :title="themeStore.dark ? t('切换到浅色') : t('切换到深色')"
+            @click="themeStore.toggle()"
+          >
             <el-icon :size="17"><component :is="themeStore.dark ? Sunny : Moon" /></el-icon>
           </button>
         </div>
@@ -673,11 +729,24 @@ function handleUserCommand(cmd: string) {
     </el-container>
 
     <!-- 命令面板 -->
-    <div v-if="paletteOpen" class="palette-backdrop" role="dialog" aria-modal="true" aria-label="快速导航" @click.self="closePalette">
+    <div
+      v-if="paletteOpen"
+      class="palette-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="快速导航"
+      @click.self="closePalette"
+    >
       <section class="palette">
         <div class="palette__search">
           <el-icon :size="16"><Search /></el-icon>
-          <input ref="paletteInput" v-model="paletteQuery" :placeholder="t('搜索功能与业务数据')" :aria-label="t('搜索功能与业务数据')" @keyup.enter="onPaletteEnter" />
+          <input
+            ref="paletteInput"
+            v-model="paletteQuery"
+            :placeholder="t('搜索功能与业务数据')"
+            :aria-label="t('搜索功能与业务数据')"
+            @keyup.enter="onPaletteEnter"
+          />
           <kbd>ESC</kbd>
         </div>
         <ul class="palette__list">
@@ -709,15 +778,25 @@ function handleUserCommand(cmd: string) {
             </template>
             <li v-else-if="!paletteLoading" class="palette__empty">{{ t('没有匹配的业务数据') }}</li>
           </template>
-          <li v-if="!paletteResults.length && paletteQuery.trim().length < 2" class="palette__empty">{{ t('没有匹配的功能') }}</li>
+          <li v-if="!paletteResults.length && paletteQuery.trim().length < 2" class="palette__empty">
+            {{ t('没有匹配的功能') }}
+          </li>
         </ul>
       </section>
     </div>
 
     <!-- 当前账号：登录设备 -->
-    <el-dialog v-model="sessionsVisible" :title="t('登录设备')" width="min(580px, 94vw)" append-to-body data-testid="sessions-dialog">
+    <el-dialog
+      v-model="sessionsVisible"
+      :title="t('登录设备')"
+      width="min(580px, 94vw)"
+      append-to-body
+      data-testid="sessions-dialog"
+    >
       <div class="session-bar">
-        <span class="session-bar__hint">{{ t('共 {n} 台活跃设备。退出后该设备上的登录状态立即失效。', { n: sessions.length }) }}</span>
+        <span class="session-bar__hint">{{
+          t('共 {n} 台活跃设备。退出后该设备上的登录状态立即失效。', { n: sessions.length })
+        }}</span>
         <div class="session-bar__ops">
           <el-button size="small" :loading="sessionsLoading" @click="loadSessions">{{ t('刷新') }}</el-button>
           <el-button
@@ -728,7 +807,8 @@ function handleUserCommand(cmd: string) {
             :loading="sessionsLoading"
             data-testid="sessions-revoke-others"
             @click="handleRevokeOthers"
-          >{{ t('退出其他设备') }}</el-button>
+            >{{ t('退出其他设备') }}</el-button
+          >
         </div>
       </div>
       <div v-loading="sessionsLoading" class="session-list">
@@ -741,7 +821,8 @@ function handleUserCommand(cmd: string) {
             <span class="mono session-ip">{{ s.ip || '—' }}</span>
             <small v-if="s.user_agent" class="session-ua" :title="s.user_agent">{{ s.user_agent }}</small>
             <small class="session-time">
-              最近活动 {{ dayjs(s.last_active_at).format('MM-DD HH:mm') }} · 登录于 {{ dayjs(s.created_at).format('YYYY-MM-DD HH:mm') }}
+              最近活动 {{ dayjs(s.last_active_at).format('MM-DD HH:mm') }} · 登录于
+              {{ dayjs(s.created_at).format('YYYY-MM-DD HH:mm') }}
             </small>
           </div>
           <el-button
@@ -751,7 +832,8 @@ function handleUserCommand(cmd: string) {
             plain
             data-testid="session-revoke"
             @click="handleRevokeSession(s)"
-          >{{ t('退出') }}</el-button>
+            >{{ t('退出') }}</el-button
+          >
         </div>
         <el-empty v-if="!sessionsLoading && !sessions.length" :description="t('暂无登录设备')" :image-size="56" />
       </div>
@@ -761,13 +843,25 @@ function handleUserCommand(cmd: string) {
     </el-dialog>
 
     <!-- 当前账号：两步验证 -->
-    <el-dialog v-model="totpVisible" :title="t('两步验证')" width="min(480px, 94vw)" append-to-body data-testid="totp-dialog">
+    <el-dialog
+      v-model="totpVisible"
+      :title="t('两步验证')"
+      width="min(480px, 94vw)"
+      append-to-body
+      data-testid="totp-dialog"
+    >
       <div v-loading="totpLoading" class="totp-body">
         <template v-if="totpEnabled">
           <div class="totp-enabled">
             <el-icon :size="40" color="#6ea0ff"><Lock /></el-icon>
             <p>{{ t('当前账号已开启两步验证（TOTP）。') }}</p>
-            <p class="totp-hint">{{ t('登录时需要输入 6 位动态验证码；开启「强制管理员两步验证」或「高风险操作二次验证」后，关闭入口会被锁定。') }}</p>
+            <p class="totp-hint">
+              {{
+                t(
+                  '登录时需要输入 6 位动态验证码；开启「强制管理员两步验证」或「高风险操作二次验证」后，关闭入口会被锁定。'
+                )
+              }}
+            </p>
           </div>
           <p class="totp-step">{{ t('如需关闭，请输入身份验证器当前显示的 6 位动态验证码：') }}</p>
           <el-input
@@ -784,10 +878,13 @@ function handleUserCommand(cmd: string) {
             :loading="totpSubmitting"
             data-testid="totp-disable"
             @click="handleDisableTotp"
-          >{{ t('关闭两步验证') }}</el-button>
+            >{{ t('关闭两步验证') }}</el-button
+          >
         </template>
         <template v-else>
-          <p class="totp-step">{{ t('1. 使用身份验证器 App（Google Authenticator 等）扫描二维码，或手动输入密钥：') }}</p>
+          <p class="totp-step">
+            {{ t('1. 使用身份验证器 App（Google Authenticator 等）扫描二维码，或手动输入密钥：') }}
+          </p>
           <div class="totp-qr">
             <img v-if="totpQr" :src="totpQr" alt="两步验证二维码" width="200" height="200" />
           </div>
@@ -806,7 +903,8 @@ function handleUserCommand(cmd: string) {
             :loading="totpSubmitting"
             data-testid="totp-enable"
             @click="handleEnableTotp"
-          >{{ t('确认并开启') }}</el-button>
+            >{{ t('确认并开启') }}</el-button
+          >
         </template>
       </div>
       <template #footer>
@@ -831,7 +929,9 @@ function handleUserCommand(cmd: string) {
   transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
 }
-html.dark .layout__aside { background: var(--dwz-surface); }
+html.dark .layout__aside {
+  background: var(--dwz-surface);
+}
 
 .brand {
   display: flex;
@@ -842,7 +942,10 @@ html.dark .layout__aside { background: var(--dwz-surface); }
   flex-shrink: 0;
   border-bottom: 1px solid var(--dwz-line);
 }
-.brand--mini { justify-content: center; padding: 0; }
+.brand--mini {
+  justify-content: center;
+  padding: 0;
+}
 .brand__mark {
   width: 32px;
   height: 32px;
@@ -857,11 +960,30 @@ html.dark .layout__aside { background: var(--dwz-surface); }
   font-weight: 700;
   line-height: 1;
 }
-.brand__text { display: flex; flex-direction: column; line-height: 1.3; white-space: nowrap; }
-.brand__name { color: var(--dwz-text); font-weight: 700; font-size: 14.5px; letter-spacing: -0.01em; }
-.brand__sub { font-size: 11px; color: var(--dwz-text-dim); }
-.brand-text-enter-active, .brand-text-leave-active { transition: opacity 0.16s ease; }
-.brand-text-enter-from, .brand-text-leave-to { opacity: 0; }
+.brand__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.brand__name {
+  color: var(--dwz-text);
+  font-weight: 700;
+  font-size: 14.5px;
+  letter-spacing: -0.01em;
+}
+.brand__sub {
+  font-size: 11px;
+  color: var(--dwz-text-dim);
+}
+.brand-text-enter-active,
+.brand-text-leave-active {
+  transition: opacity 0.16s ease;
+}
+.brand-text-enter-from,
+.brand-text-leave-to {
+  opacity: 0;
+}
 
 .layout__menu {
   flex: 1;
@@ -889,7 +1011,9 @@ html.dark .layout__aside { background: var(--dwz-surface); }
   font-size: 13px;
   font-weight: 500;
   color: var(--dwz-text-dim) !important;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
 }
 .layout__menu :deep(.el-menu-item:hover) {
   background: color-mix(in srgb, var(--dwz-ink) 5%, transparent) !important;
@@ -900,8 +1024,12 @@ html.dark .layout__aside { background: var(--dwz-surface); }
   color: var(--dwz-petrol-strong) !important;
   font-weight: 600;
 }
-.layout__menu :deep(.el-menu-item.is-active .el-icon) { color: var(--dwz-petrol); }
-.layout__menu :deep(.el-menu-item .el-icon) { font-size: 16px; }
+.layout__menu :deep(.el-menu-item.is-active .el-icon) {
+  color: var(--dwz-petrol);
+}
+.layout__menu :deep(.el-menu-item .el-icon) {
+  font-size: 16px;
+}
 
 .aside-foot {
   flex-shrink: 0;
@@ -914,10 +1042,17 @@ html.dark .layout__aside { background: var(--dwz-surface); }
   border-top: 1px solid var(--dwz-line);
   white-space: nowrap;
 }
-.aside-foot__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dwz-good); }
+.aside-foot__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dwz-good);
+}
 
 /* ---------------- 顶栏 ---------------- */
-.layout__body { min-width: 0; }
+.layout__body {
+  min-width: 0;
+}
 .layout__header {
   display: flex;
   align-items: center;
@@ -930,7 +1065,13 @@ html.dark .layout__aside { background: var(--dwz-surface); }
   top: 0;
   z-index: 20;
 }
-.header-left, .header-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.header-left,
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 
 .icon-btn {
   width: 34px;
@@ -942,13 +1083,26 @@ html.dark .layout__aside { background: var(--dwz-surface); }
   background: var(--dwz-surface);
   color: var(--dwz-text);
   cursor: pointer;
-  transition: border-color 0.16s ease, color 0.16s ease;
+  transition:
+    border-color 0.16s ease,
+    color 0.16s ease;
 }
-.icon-btn:hover { border-color: var(--dwz-petrol); color: var(--dwz-petrol); }
-.icon-btn:focus-visible { outline: 2px solid var(--dwz-petrol); outline-offset: 2px; }
+.icon-btn:hover {
+  border-color: var(--dwz-petrol);
+  color: var(--dwz-petrol);
+}
+.icon-btn:focus-visible {
+  outline: 2px solid var(--dwz-petrol);
+  outline-offset: 2px;
+}
 
-.crumbs :deep(.el-breadcrumb__inner) { font-weight: 600; color: var(--dwz-text-dim); }
-.crumbs :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) { color: var(--dwz-ink); }
+.crumbs :deep(.el-breadcrumb__inner) {
+  font-weight: 600;
+  color: var(--dwz-text-dim);
+}
+.crumbs :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
+  color: var(--dwz-ink);
+}
 
 .search-trigger {
   display: inline-flex;
@@ -963,11 +1117,22 @@ html.dark .layout__aside { background: var(--dwz-surface); }
   color: var(--dwz-text-dim);
   font-size: 12.5px;
   cursor: pointer;
-  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+  transition:
+    border-color 0.16s ease,
+    color 0.16s ease,
+    background-color 0.16s ease;
 }
-.search-trigger:hover { border-color: var(--dwz-petrol); color: var(--dwz-petrol); background: var(--dwz-surface); }
-.search-trigger__text { flex: 1; text-align: left; }
-.search-trigger kbd, .palette kbd {
+.search-trigger:hover {
+  border-color: var(--dwz-petrol);
+  color: var(--dwz-petrol);
+  background: var(--dwz-surface);
+}
+.search-trigger__text {
+  flex: 1;
+  text-align: left;
+}
+.search-trigger kbd,
+.palette kbd {
   padding: 1px 6px;
   border: 1px solid var(--dwz-line);
   border-radius: 5px;
@@ -992,8 +1157,14 @@ html.dark .layout__aside { background: var(--dwz-surface); }
   font-weight: 600;
   cursor: pointer;
 }
-.quick-btn:hover { background: var(--dwz-petrol-strong); border-color: var(--dwz-petrol-strong); }
-html.dark .quick-btn { background: var(--dwz-petrol); border-color: var(--dwz-petrol); }
+.quick-btn:hover {
+  background: var(--dwz-petrol-strong);
+  border-color: var(--dwz-petrol-strong);
+}
+html.dark .quick-btn {
+  background: var(--dwz-petrol);
+  border-color: var(--dwz-petrol);
+}
 
 .user-chip {
   display: flex;
@@ -1005,7 +1176,9 @@ html.dark .quick-btn { background: var(--dwz-petrol); border-color: var(--dwz-pe
   outline: none;
   transition: background-color 0.16s ease;
 }
-.user-chip:hover { background: var(--dwz-surface-2); }
+.user-chip:hover {
+  background: var(--dwz-surface-2);
+}
 .user-chip__avatar {
   width: 30px;
   height: 30px;
@@ -1017,12 +1190,32 @@ html.dark .quick-btn { background: var(--dwz-petrol); border-color: var(--dwz-pe
   font-weight: 800;
   font-size: 12px;
 }
-html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-paper); }
-.user-chip__meta { display: flex; flex-direction: column; line-height: 1.25; }
-.user-chip__name { font-size: 12.5px; font-weight: 600; color: var(--dwz-text); }
-.user-chip__role { font-size: 11px; color: var(--dwz-text-dim); }
-.user-chip__caret { color: var(--dwz-text-dim); font-size: 12px; }
-.user-handle { font-size: 12px; color: var(--dwz-text-dim); }
+html.dark .user-chip__avatar {
+  background: var(--dwz-text);
+  color: var(--dwz-paper);
+}
+.user-chip__meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.user-chip__name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dwz-text);
+}
+.user-chip__role {
+  font-size: 11px;
+  color: var(--dwz-text-dim);
+}
+.user-chip__caret {
+  color: var(--dwz-text-dim);
+  font-size: 12px;
+}
+.user-handle {
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
 
 /* ---------------- 内容区 ---------------- */
 .layout__main {
@@ -1069,7 +1262,13 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   color: var(--dwz-ink);
   font-size: 14px;
 }
-.palette__list { max-height: 320px; margin: 0; padding: 6px; overflow-y: auto; list-style: none; }
+.palette__list {
+  max-height: 320px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+}
 .palette__list li button {
   width: 100%;
   display: flex;
@@ -1086,9 +1285,22 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   cursor: pointer;
   text-align: left;
 }
-.palette__list li button:hover { background: var(--dwz-brand-soft); color: var(--dwz-petrol-strong); }
-.palette__group { margin-left: auto; font-size: 11px; color: var(--dwz-text-dim); }
-.palette__empty { padding: 18px; text-align: center; color: var(--dwz-text-dim); font-size: 12px; list-style: none; }
+.palette__list li button:hover {
+  background: var(--dwz-brand-soft);
+  color: var(--dwz-petrol-strong);
+}
+.palette__group {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--dwz-text-dim);
+}
+.palette__empty {
+  padding: 18px;
+  text-align: center;
+  color: var(--dwz-text-dim);
+  font-size: 12px;
+  list-style: none;
+}
 
 .notif-trigger {
   position: relative;
@@ -1109,7 +1321,9 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.notif-panel { min-width: 0; }
+.notif-panel {
+  min-width: 0;
+}
 .notif-panel__head {
   display: flex;
   align-items: center;
@@ -1129,8 +1343,19 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   padding: 2px 4px;
   border-radius: 4px;
 }
-.notif-read-all:hover { background: var(--dwz-brand-soft); }
-.notif-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+.notif-read-all:hover {
+  background: var(--dwz-brand-soft);
+}
+.notif-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+}
 .notif-item__btn {
   width: 100%;
   display: flex;
@@ -1144,14 +1369,54 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   cursor: pointer;
   color: var(--dwz-text);
 }
-.notif-item__btn:hover { background: var(--dwz-surface-2); }
-.notif-item__dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; background: var(--dwz-amber-deep, #c2571a); }
-.notif-item--bad .notif-item__dot { background: var(--dwz-bad, #d64545); }
-.notif-item__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.notif-item__title { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--dwz-ink); }
-.notif-item__count { font-size: 11px; padding: 0 5px; border-radius: 999px; background: var(--dwz-surface-2); color: var(--dwz-text); font-weight: 700; }
-.notif-item__desc { font-size: 11.5px; line-height: 1.45; color: var(--dwz-text-dim); overflow-wrap: anywhere; }
-.notif-empty { margin: 14px 0 6px; text-align: center; font-size: 12px; color: var(--dwz-text-dim); }
+.notif-item__btn:hover {
+  background: var(--dwz-surface-2);
+}
+.notif-item__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex-shrink: 0;
+  background: var(--dwz-amber-deep, #c2571a);
+}
+.notif-item--bad .notif-item__dot {
+  background: var(--dwz-bad, #d64545);
+}
+.notif-item__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.notif-item__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--dwz-ink);
+}
+.notif-item__count {
+  font-size: 11px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--dwz-surface-2);
+  color: var(--dwz-text);
+  font-weight: 700;
+}
+.notif-item__desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--dwz-text-dim);
+  overflow-wrap: anywhere;
+}
+.notif-empty {
+  margin: 14px 0 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
 
 .palette__section {
   list-style: none;
@@ -1161,10 +1426,30 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   letter-spacing: 0.04em;
   color: var(--dwz-text-dim);
 }
-.palette__remote { height: auto !important; padding: 7px 10px !important; align-items: flex-start !important; }
-.palette__remote-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.palette__remote-title { font-size: 13px; font-weight: 650; color: var(--dwz-text); overflow-wrap: anywhere; }
-.palette__sub { font-size: 11px; font-weight: 400; color: var(--dwz-text-dim); overflow-wrap: anywhere; }
+.palette__remote {
+  height: auto !important;
+  padding: 7px 10px !important;
+  align-items: flex-start !important;
+}
+.palette__remote-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.palette__remote-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--dwz-text);
+  overflow-wrap: anywhere;
+}
+.palette__sub {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--dwz-text-dim);
+  overflow-wrap: anywhere;
+}
 .palette__badge {
   flex-shrink: 0;
   padding: 1px 6px;
@@ -1191,11 +1476,32 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   cursor: pointer;
   max-width: 220px;
 }
-.workspace-chip:hover { border-color: var(--dwz-petrol); color: var(--dwz-ink); }
-.workspace-chip__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
-.ws-menu-item { display: inline-flex; align-items: center; justify-content: space-between; gap: 14px; min-width: 150px; }
-.ws-menu-current { font-size: 11px; color: var(--dwz-petrol); }
-.locale-toggle { font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
+.workspace-chip:hover {
+  border-color: var(--dwz-petrol);
+  color: var(--dwz-ink);
+}
+.workspace-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+.ws-menu-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 150px;
+}
+.ws-menu-current {
+  font-size: 11px;
+  color: var(--dwz-petrol);
+}
+.locale-toggle {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
 
 .skip-link {
   position: fixed;
@@ -1211,14 +1517,36 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   text-decoration: none;
   transition: top 0.15s ease;
 }
-.skip-link:focus { top: 10px; }
-.layout__scrim { display: none; }
+.skip-link:focus {
+  top: 10px;
+}
+.layout__scrim {
+  display: none;
+}
 
 /* 当前账号：登录设备 / 两步验证弹窗 */
-.session-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.session-bar__hint { font-size: 12.5px; color: var(--dwz-text-dim); }
-.session-bar__ops { display: flex; gap: 8px; }
-.session-list { min-height: 90px; display: flex; flex-direction: column; gap: 8px; }
+.session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.session-bar__hint {
+  font-size: 12.5px;
+  color: var(--dwz-text-dim);
+}
+.session-bar__ops {
+  display: flex;
+  gap: 8px;
+}
+.session-list {
+  min-height: 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .session-item {
   display: flex;
   align-items: center;
@@ -1229,29 +1557,121 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
   border-radius: 10px;
   background: var(--dwz-surface);
 }
-.session-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.session-title { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 650; color: var(--dwz-ink); }
-.session-current { font-size: 11px; font-weight: 600; color: var(--dwz-petrol); border: 1px solid var(--dwz-petrol); border-radius: 999px; padding: 0 7px; line-height: 1.6; }
-.session-ip { font-size: 12px; color: var(--dwz-text); }
-.session-ua { font-size: 11.5px; color: var(--dwz-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 380px; }
-.session-time { font-size: 11px; color: var(--dwz-text-dim); }
-.totp-body { min-height: 120px; display: flex; flex-direction: column; gap: 10px; }
-.totp-enabled { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding-top: 4px; }
-.totp-enabled p { margin: 0; font-size: 13.5px; color: var(--dwz-ink); }
-.totp-hint { font-size: 12px !important; color: var(--dwz-text-dim) !important; line-height: 1.6; max-width: 380px; }
-.totp-step { margin: 0; font-size: 12.5px; color: var(--dwz-text-dim); line-height: 1.6; }
-.totp-qr { display: flex; justify-content: center; padding: 6px 0; }
-.totp-secret { text-align: center; font-size: 12.5px; padding: 6px 8px; background: var(--dwz-surface-2); border-radius: 8px; overflow-wrap: anywhere; user-select: all; }
-.totp-action { width: 100%; }
+.session-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.session-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--dwz-ink);
+}
+.session-current {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dwz-petrol);
+  border: 1px solid var(--dwz-petrol);
+  border-radius: 999px;
+  padding: 0 7px;
+  line-height: 1.6;
+}
+.session-ip {
+  font-size: 12px;
+  color: var(--dwz-text);
+}
+.session-ua {
+  font-size: 11.5px;
+  color: var(--dwz-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 380px;
+}
+.session-time {
+  font-size: 11px;
+  color: var(--dwz-text-dim);
+}
+.totp-body {
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.totp-enabled {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  padding-top: 4px;
+}
+.totp-enabled p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--dwz-ink);
+}
+.totp-hint {
+  font-size: 12px !important;
+  color: var(--dwz-text-dim) !important;
+  line-height: 1.6;
+  max-width: 380px;
+}
+.totp-step {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--dwz-text-dim);
+  line-height: 1.6;
+}
+.totp-qr {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0;
+}
+.totp-secret {
+  text-align: center;
+  font-size: 12.5px;
+  padding: 6px 8px;
+  background: var(--dwz-surface-2);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.totp-action {
+  width: 100%;
+}
 
 @media (max-width: 992px) {
-  .layout__header { padding: 0 12px; }
-  .crumbs, .user-chip__meta, .user-chip__caret, .search-trigger__text, .search-trigger kbd, .quick-btn span, .workspace-chip { display: none; }
-  .search-trigger { min-width: 34px; width: 34px; padding: 0; justify-content: center; }
-  .user-chip { padding: 2px; }
+  .layout__header {
+    padding: 0 12px;
+  }
+  .crumbs,
+  .user-chip__meta,
+  .user-chip__caret,
+  .search-trigger__text,
+  .search-trigger kbd,
+  .quick-btn span,
+  .workspace-chip {
+    display: none;
+  }
+  .search-trigger {
+    min-width: 34px;
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .user-chip {
+    padding: 2px;
+  }
 }
 @media (max-width: 640px) {
-  .brand__sub { display: none; }
+  .brand__sub {
+    display: none;
+  }
   /* 移动端侧栏改为抽屉：默认收起后不再占用 64px 内容宽度；
      打开时覆盖在内容上方并带遮罩，点击遮罩或菜单项自动收起。 */
   .layout__aside {
@@ -1265,7 +1685,9 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
     transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     box-shadow: 0 18px 48px rgba(16, 24, 40, 0.22);
   }
-  .layout--sidebar-open .layout__aside { transform: translateX(0); }
+  .layout--sidebar-open .layout__aside {
+    transform: translateX(0);
+  }
   .layout--sidebar-open .layout__scrim {
     display: block;
     position: fixed;
@@ -1273,9 +1695,17 @@ html.dark .user-chip__avatar { background: var(--dwz-text); color: var(--dwz-pap
     z-index: 900;
     background: rgba(11, 18, 32, 0.44);
   }
-  .layout__main { height: calc(100vh - 58px); }
-  .app-page { padding: 14px 12px 22px; }
-  .app-page__title { font-size: 22px; }
-  .head-actions { flex-wrap: wrap; }
+  .layout__main {
+    height: calc(100vh - 58px);
+  }
+  .app-page {
+    padding: 14px 12px 22px;
+  }
+  .app-page__title {
+    font-size: 22px;
+  }
+  .head-actions {
+    flex-wrap: wrap;
+  }
 }
 </style>

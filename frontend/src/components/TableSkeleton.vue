@@ -44,12 +44,7 @@ function toSize(w: number | string): string {
       :class="{ 'sk-table__row--alt': r % 2 === 0 }"
       aria-hidden="true"
     >
-      <span
-        v-for="(w, i) in widths"
-        :key="`c-${r}-${i}`"
-        class="sk-block"
-        :style="{ width: toSize(w) }"
-      />
+      <span v-for="(w, i) in widths" :key="`c-${r}-${i}`" class="sk-block" :style="{ width: toSize(w) }" />
     </div>
   </div>
 </template>

@@ -1,10 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  PAGINATION_SELECT,
-  PAGINATION_SELECT_LABEL,
-  patchPaginationSelects,
-  type LabelTarget
-} from '@/utils/a11y'
+import { PAGINATION_SELECT, PAGINATION_SELECT_LABEL, patchPaginationSelects, type LabelTarget } from '@/utils/a11y'
 
 /**
  * Element Plus 的分页「每页条数」下拉不提供 aria-label，axe 的 label 规则

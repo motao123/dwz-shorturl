@@ -116,6 +116,11 @@ jobs:
             exit 1
           fi
           echo "PHP 语法检查通过（php $(php -r 'echo PHP_VERSION;')）"
+      - name: PHPStan（级别 5 + 基线）
+        # v1.20：PHP 静态分析门禁。基线仅锁存量告警，新增/修改代码不得引入新告警。
+        run: |
+          curl -fsSL -o /tmp/phpstan.phar https://github.com/phpstan/phpstan/releases/download/2.4.0/phpstan.phar
+          php /tmp/phpstan.phar analyse -c phpstan.neon --no-progress --memory-limit=1G
       - name: Python SDK / CLI 测试
         run: python3 tests/sdk/python_test.py
 
@@ -138,6 +143,8 @@ jobs:
           node ../ops/check_api_artifacts.mjs
           npm ci --no-audit --no-fund
           npm run lint
+          npm run format:check
+          node ../ops/build_public_i18n.mjs --check
           npm test
           npm run build
           node ../ops/check_bundle_size.mjs

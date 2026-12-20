@@ -8,6 +8,17 @@ include __DIR__ . '/includes/api.inc.php';
 $uid = isset($_GET['uid']) && is_string($_GET['uid']) ? trim($_GET['uid']) : '';
 if ($uid === '' || !preg_match('/^[a-z0-5]{6,8}$/', $uid)) redirect_error(404, 'Not Found');
 
+// 跳转层收敛（v1.20）：配置 $redirect_delegate_url 后，do.php 不再自行执行跳转
+// 求值与计数，而是把请求代理给 Go 后端的 /r/:code（统一跳转实现、缓存、点击
+// 队列与 SSE 发布）。代理失败（Go 不可用/超时/未安装 curl）时记录日志并回落
+// 到下方本地逻辑，保证纯 PHP 或 Go 短暂故障时短链仍可访问。
+// 可用 $redirect_delegate_url = '' 关闭；非 Docker 部署默认关闭。
+$__dwzDelegateUrl = isset($redirect_delegate_url) ? trim((string) $redirect_delegate_url) : '';
+if ($__dwzDelegateUrl !== '' && do_delegate_redirect_to_go($uid, $__dwzDelegateUrl)) {
+    if (isset($DB) && is_object($DB)) $DB->close();
+    exit();
+}
+
 $stmt = $DB->prepare('SELECT longurl, expire_at, status, password_hash FROM wjoy_log WHERE uid=? LIMIT 1');
 if (!$stmt) redirect_error(500, 'Internal Server Error');
 mysqli_stmt_bind_param($stmt, 's', $uid);
@@ -247,4 +258,100 @@ function redirect_error($status, $message) {
         . '</div></body></html>';
     if (isset($DB)) $DB->close();
     exit();
+}
+
+
+/**
+ * 将当前跳转请求代理给 Go 后端 /r/:code 并回放响应（v1.20 跳转层收敛）。
+ * 返回 true 表示已完整回放响应（调用方应 exit）；返回 false 表示代理不可用，
+ * 调用方回落到本地 PHP 求值逻辑。查询串保留原样并剔除路由参数 uid，与本地
+ * PHP 查询透传语义一致；POST 表单（密码解锁）原样转发。
+ *
+ * 实现使用 PHP 内核的 http 流封装（file_get_contents + stream context），不依赖
+ * curl 扩展 —— 生产 web 镜像只编译了 mysqli/opcache，避免为跳转代理额外引入
+ * libcurl 与扩展编译依赖；ignore_errors=true 让 3xx/4xx/5xx 响应同样回放。
+ */
+function do_delegate_redirect_to_go($uid, $baseUrl) {
+    $qs = isset($_SERVER['QUERY_STRING']) ? (string) $_SERVER['QUERY_STRING'] : '';
+    $kept = array();
+    if ($qs !== '') {
+        foreach (explode('&', $qs) as $pair) {
+            if ($pair === '') continue;
+            $pos = strpos($pair, '=');
+            $rawKey = $pos === false ? $pair : substr($pair, 0, $pos);
+            if (urldecode($rawKey) === 'uid') continue;
+            $kept[] = $pair;
+        }
+    }
+    $target = rtrim($baseUrl, '/') . '/r/' . rawurlencode($uid) . (count($kept) > 0 ? '?' . implode('&', $kept) : '');
+    $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper((string) $_SERVER['REQUEST_METHOD']) : 'GET';
+    $headers = array('Accept: text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8', 'Connection: close');
+    $forwardMap = array(
+        'HTTP_ACCEPT_LANGUAGE' => 'Accept-Language',
+        'HTTP_USER_AGENT' => 'User-Agent',
+        'HTTP_REFERER' => 'Referer',
+        'HTTP_X_REQUEST_ID' => 'X-Request-ID',
+        'HTTP_COOKIE' => 'Cookie',
+    );
+    foreach ($forwardMap as $srv => $hdr) {
+        if (!empty($_SERVER[$srv])) {
+            $headers[] = $hdr . ': ' . str_replace(array("\r", "\n"), '', (string) $_SERVER[$srv]);
+        }
+    }
+    $proto = isset($_SERVER['HTTP_X_FORWARDED_PROTO']) ? strtolower(trim((string) $_SERVER['HTTP_X_FORWARDED_PROTO'])) : '';
+    if ($proto === '' && function_exists('dwz_is_https') && dwz_is_https()) $proto = 'https';
+    if ($proto === 'http' || $proto === 'https') $headers[] = 'X-Forwarded-Proto: ' . $proto;
+    if (function_exists('real_ip')) {
+        $clientIp = real_ip();
+        if ($clientIp !== '') {
+            $headers[] = 'X-Forwarded-For: ' . $clientIp;
+            $headers[] = 'X-Real-IP: ' . $clientIp;
+        }
+    }
+    $http = array(
+        'method' => $method,
+        'header' => implode("\r\n", $headers),
+        'ignore_errors' => true,
+        'follow_location' => 0,
+        'max_redirects' => 0,
+        'protocol_version' => 1.1,
+        'timeout' => 5.0,
+    );
+    if ($method === 'POST') {
+        $http['content'] = http_build_query(isset($_POST) && is_array($_POST) ? $_POST : array());
+        $http['header'] .= "\r\nContent-Type: application/x-www-form-urlencoded";
+    }
+    $context = stream_context_create(array('http' => $http));
+    $respHeaders = array();
+    $respBody = @file_get_contents($target, false, $context);
+    // PHPStan 认为 http 流调用后 $http_response_header 必然存在且为数组；运行时连接失败
+    // 时它可能未定义，仍需 isset 防护，因此忽略该行的两条静态告警。
+    // @phpstan-ignore-next-line
+    if (isset($http_response_header) && is_array($http_response_header)) {
+        $respHeaders = $http_response_header;
+    }
+    $status = 0;
+    if (count($respHeaders) > 0 && preg_match('#^HTTP/\S+\s+(\d{3})#', (string) $respHeaders[0], $m)) {
+        $status = (int) $m[1];
+    }
+    if ($status === 0) {
+        $lastErr = error_get_last();
+        error_log('[dwz] do.php 跳转代理不可用，已回落本地 PHP 逻辑：' . (is_array($lastErr) ? (string) $lastErr['message'] : ''));
+        return false;
+    }
+    if ($respBody === false) $respBody = '';
+    if (!headers_sent()) {
+        http_response_code($status);
+        $skip = array('connection', 'keep-alive', 'transfer-encoding', 'content-length', 'server', 'date', 'x-powered-by', 'http/');
+        $allow = array('location', 'set-cookie', 'content-type', 'cache-control', 'pragma', 'expires', 'referrer-policy', 'x-robots-tag', 'retry-after', 'x-request-id', 'x-content-type-options', 'etag');
+        foreach ($respHeaders as $line) {
+            $pos = strpos($line, ':');
+            if ($pos === false) continue;
+            $name = strtolower(trim(substr($line, 0, $pos)));
+            if (in_array($name, $skip, true) || !in_array($name, $allow, true)) continue;
+            header(substr($line, 0, $pos) . ':' . substr($line, $pos + 1), false);
+        }
+    }
+    echo $respBody;
+    return true;
 }

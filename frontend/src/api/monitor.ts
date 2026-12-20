@@ -253,3 +253,20 @@ export interface WebhookQueueSummary {
 export function getWebhookQueueStatus(): Promise<WebhookQueueSummary> {
   return request.get<WebhookQueueSummary>('/monitor/webhooks')
 }
+
+/** GeoIP 一键检测结果（v1.20） */
+export interface GeoIPCheckResult {
+  ready: boolean
+  path: string
+  exists: boolean
+  size_bytes: number
+  configured_path: string
+  sample_ip: string
+  sample_region: string
+  sample_country: string
+  error?: string
+}
+
+export function getGeoIPCheck(): Promise<GeoIPCheckResult> {
+  return request.get<GeoIPCheckResult>('/system/geoip-check')
+}

@@ -546,6 +546,14 @@ func (h *ShortUrlHandler) Import(c *gin.Context) {
 		return
 	}
 
+	h.finishImport(c, items, req.DomainID, userID)
+}
+
+// finishImport applies the shared per-user import rate limit, batch-creates the
+// parsed rows and returns the per-row report. Both the file importer and the
+// remote API importer funnel through here so validation, dedup, workspace
+// scoping and audit behave identically.
+func (h *ShortUrlHandler) finishImport(c *gin.Context, items []service.ImportItem, domainID *uint64, userID uint64) {
 	if h.rl != nil {
 		key := "import:" + strconv.FormatUint(userID, 10)
 		ok, err := h.rl.AllowN(c.Request.Context(), key, h.rlCfg.BatchMax, len(items), time.Duration(h.rlCfg.BatchWindow)*time.Second)
@@ -559,7 +567,7 @@ func (h *ShortUrlHandler) Import(c *gin.Context) {
 		}
 	}
 
-	outcomes := h.scoped(c).BatchImport(items, req.DomainID, &userID, c.ClientIP())
+	outcomes := h.scoped(c).BatchImport(items, domainID, &userID, c.ClientIP())
 	results := make([]batchResultRow, 0, len(outcomes))
 	errList := make([]string, 0)
 	errItems := make([]gin.H, 0)

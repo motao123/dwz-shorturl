@@ -116,13 +116,58 @@ interface TryItEndpoint {
 }
 
 const TRYIT_ENDPOINTS: TryItEndpoint[] = [
-  { value: 'POST /public/api/v1/short-urls', method: 'POST', path: '/public/api/v1/short-urls', label: '创建短链', hasBody: true, defaultBody: '{\n  "url": "https://example.com/from-tryit"\n}' },
-  { value: 'GET /public/api/v1/short-urls', method: 'GET', path: '/public/api/v1/short-urls', label: '短链列表', defaultQuery: 'page=1&per_page=20' },
-  { value: 'GET /public/api/v1/short-urls/{uid}', method: 'GET', path: '/public/api/v1/short-urls/{uid}', label: '短链详情', needPath: true, pathLabel: '短码 uid' },
-  { value: 'DELETE /public/api/v1/short-urls/{uid}', method: 'DELETE', path: '/public/api/v1/short-urls/{uid}', label: '删除短链', needPath: true, pathLabel: '短码 uid' },
-  { value: 'GET /public/api/v1/analytics/overview', method: 'GET', path: '/public/api/v1/analytics/overview', label: '统计概览' },
-  { value: 'GET /public/api/v1/analytics/top', method: 'GET', path: '/public/api/v1/analytics/top', label: '点击 Top N', defaultQuery: 'limit=10' },
-  { value: 'GET /public/api/v1/analytics/links/{id}', method: 'GET', path: '/public/api/v1/analytics/links/{id}', label: '单链统计', needPath: true, pathLabel: '短链数字 ID' }
+  {
+    value: 'POST /public/api/v1/short-urls',
+    method: 'POST',
+    path: '/public/api/v1/short-urls',
+    label: '创建短链',
+    hasBody: true,
+    defaultBody: '{\n  "url": "https://example.com/from-tryit"\n}'
+  },
+  {
+    value: 'GET /public/api/v1/short-urls',
+    method: 'GET',
+    path: '/public/api/v1/short-urls',
+    label: '短链列表',
+    defaultQuery: 'page=1&per_page=20'
+  },
+  {
+    value: 'GET /public/api/v1/short-urls/{uid}',
+    method: 'GET',
+    path: '/public/api/v1/short-urls/{uid}',
+    label: '短链详情',
+    needPath: true,
+    pathLabel: '短码 uid'
+  },
+  {
+    value: 'DELETE /public/api/v1/short-urls/{uid}',
+    method: 'DELETE',
+    path: '/public/api/v1/short-urls/{uid}',
+    label: '删除短链',
+    needPath: true,
+    pathLabel: '短码 uid'
+  },
+  {
+    value: 'GET /public/api/v1/analytics/overview',
+    method: 'GET',
+    path: '/public/api/v1/analytics/overview',
+    label: '统计概览'
+  },
+  {
+    value: 'GET /public/api/v1/analytics/top',
+    method: 'GET',
+    path: '/public/api/v1/analytics/top',
+    label: '点击 Top N',
+    defaultQuery: 'limit=10'
+  },
+  {
+    value: 'GET /public/api/v1/analytics/links/{id}',
+    method: 'GET',
+    path: '/public/api/v1/analytics/links/{id}',
+    label: '单链统计',
+    needPath: true,
+    pathLabel: '短链数字 ID'
+  }
 ]
 
 const tryitEndpoint = ref(TRYIT_ENDPOINTS[0].value)
@@ -207,9 +252,7 @@ onMounted(() => {
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          API 文档
-        </h1>
+        <h1 class="app-page__title">API 文档</h1>
         <p class="app-page__desc">通过 API 密钥调用公开接口，程序化创建短链</p>
       </div>
       <el-button :icon="DocumentCopy" @click="copy(curlExample)">复制示例</el-button>
@@ -245,7 +288,15 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
             <h4>cURL</h4>
             <div class="code-wrap">
               <pre class="code-block"><code>{{ curlExample }}</code></pre>
-              <el-button class="copy-btn" :icon="CopyDocument" circle size="small" aria-label="复制示例" title="复制" @click="copy(curlExample)" />
+              <el-button
+                class="copy-btn"
+                :icon="CopyDocument"
+                circle
+                size="small"
+                aria-label="复制示例"
+                title="复制"
+                @click="copy(curlExample)"
+              />
             </div>
             <h4>响应</h4>
             <pre class="code-block"><code>{{ responseExample }}</code></pre>
@@ -261,12 +312,16 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
           </el-tab-pane>
 
           <el-tab-pane label="请求参数" name="params">
-            <el-table :data="[
-              { name: 'url', type: 'string', required: '是', desc: '目标长网址，http/https，≤2048 字符' },
-              { name: 'custom', type: 'string', required: '否', desc: '自定义短码，6-8 位 a-z0-5' },
-              { name: 'expire_days', type: 'int', required: '否', desc: '有效期天数：0 / 1 / 7 / 30 / 365' },
-              { name: 'domain_id', type: 'int', required: '否', desc: '指定域名 ID（可选）' }
-            ]" size="small" stripe>
+            <el-table
+              :data="[
+                { name: 'url', type: 'string', required: '是', desc: '目标长网址，http/https，≤2048 字符' },
+                { name: 'custom', type: 'string', required: '否', desc: '自定义短码，6-8 位 a-z0-5' },
+                { name: 'expire_days', type: 'int', required: '否', desc: '有效期天数：0 / 1 / 7 / 30 / 365' },
+                { name: 'domain_id', type: 'int', required: '否', desc: '指定域名 ID（可选）' }
+              ]"
+              size="small"
+              stripe
+            >
               <el-table-column prop="name" label="参数" width="120" />
               <el-table-column prop="type" label="类型" width="90" />
               <el-table-column prop="required" label="必填" width="70" />
@@ -289,14 +344,31 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
         <pre class="code-block"><code>POST {{ baseUrl }}/public/api/short-urls/batch</code></pre>
         <div class="code-wrap">
           <pre class="code-block"><code>{{ curlBatchExample }}</code></pre>
-          <el-button class="copy-btn" :icon="CopyDocument" circle size="small" aria-label="复制批量示例" title="复制" @click="copy(curlBatchExample)" />
+          <el-button
+            class="copy-btn"
+            :icon="CopyDocument"
+            circle
+            size="small"
+            aria-label="复制批量示例"
+            title="复制"
+            @click="copy(curlBatchExample)"
+          />
         </div>
         <h4>响应</h4>
         <pre class="code-block"><code>{{ batchResponseExample }}</code></pre>
         <h4>请求参数</h4>
-        <el-table :data="[
-          { name: 'urls', type: 'string[]', required: '是', desc: '目标网址数组，每项 http/https，条数上限取后台 batch.max_urls（默认 100，上限 1000）' }
-        ]" size="small" stripe>
+        <el-table
+          :data="[
+            {
+              name: 'urls',
+              type: 'string[]',
+              required: '是',
+              desc: '目标网址数组，每项 http/https，条数上限取后台 batch.max_urls（默认 100，上限 1000）'
+            }
+          ]"
+          size="small"
+          stripe
+        >
           <el-table-column prop="name" label="参数" width="120" />
           <el-table-column prop="type" label="类型" width="110" />
           <el-table-column prop="required" label="必填" width="70" />
@@ -308,17 +380,31 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
       <!-- 在线调试 Try it（v1.18） -->
       <section class="app-card app-card--content wide" data-testid="tryit-card">
         <h3 class="card-title">在线调试（Try it）</h3>
-        <p class="desc">选择公开 API v1 端点，填写 API 密钥后可直接在当前站点发起真实请求并查看响应（密钥仅保存在本机浏览器，不会上传到服务器）。</p>
+        <p class="desc">
+          选择公开 API v1 端点，填写 API
+          密钥后可直接在当前站点发起真实请求并查看响应（密钥仅保存在本机浏览器，不会上传到服务器）。
+        </p>
         <div class="tryit-grid">
           <label class="tryit-field">
             <span class="tryit-label">端点</span>
             <el-select v-model="tryitEndpoint" data-testid="tryit-endpoint" @change="handleTryitEndpointChange">
-              <el-option v-for="ep in TRYIT_ENDPOINTS" :key="ep.value" :label="`${ep.method} ${ep.path} · ${ep.label}`" :value="ep.value" />
+              <el-option
+                v-for="ep in TRYIT_ENDPOINTS"
+                :key="ep.value"
+                :label="`${ep.method} ${ep.path} · ${ep.label}`"
+                :value="ep.value"
+              />
             </el-select>
           </label>
           <label class="tryit-field">
             <span class="tryit-label">API 密钥（X-API-Key）</span>
-            <el-input v-model="tryitKey" type="password" show-password placeholder="dwz_xxxxxxxxxxxxxxxx" data-testid="tryit-apikey" />
+            <el-input
+              v-model="tryitKey"
+              type="password"
+              show-password
+              placeholder="dwz_xxxxxxxxxxxxxxxx"
+              data-testid="tryit-apikey"
+            />
           </label>
           <label v-if="currentTryit.needPath" class="tryit-field">
             <span class="tryit-label">{{ currentTryit.pathLabel }}</span>
@@ -334,11 +420,23 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
           <el-input v-model="tryitBody" type="textarea" :rows="5" class="mono" data-testid="tryit-body" />
         </div>
         <div class="tryit-actions">
-          <el-button type="primary" :loading="tryitLoading" data-testid="tryit-send" @click="sendTryit">发送请求</el-button>
-          <span v-if="tryitStatus !== null" class="tryit-status" :class="tryitStatus >= 200 && tryitStatus < 300 ? 'tryit-status--ok' : 'tryit-status--bad'" data-testid="tryit-status">HTTP {{ tryitStatus }}</span>
+          <el-button type="primary" :loading="tryitLoading" data-testid="tryit-send" @click="sendTryit"
+            >发送请求</el-button
+          >
+          <span
+            v-if="tryitStatus !== null"
+            class="tryit-status"
+            :class="tryitStatus >= 200 && tryitStatus < 300 ? 'tryit-status--ok' : 'tryit-status--bad'"
+            data-testid="tryit-status"
+            >HTTP {{ tryitStatus }}</span
+          >
         </div>
         <p v-if="tryitError" class="tryit-error" data-testid="tryit-error">{{ tryitError }}</p>
-        <pre v-if="tryitResult" class="code-block tryit-result" data-testid="tryit-result"><code>{{ tryitResult }}</code></pre>
+        <pre
+          v-if="tryitResult"
+          class="code-block tryit-result"
+          data-testid="tryit-result"
+        ><code>{{ tryitResult }}</code></pre>
       </section>
     </div>
   </div>
@@ -398,7 +496,7 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
   background: #0f2328;
   color: #d7ecea;
   border-radius: 8px;
-  font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
   font-size: 12.5px;
   line-height: 1.6;
   overflow-x: auto;
@@ -493,5 +591,4 @@ h4 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
 </style>

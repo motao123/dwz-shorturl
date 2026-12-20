@@ -51,8 +51,36 @@ type StatsService interface {
 	Countries(limit int) ([]TrendPoint, error)
 	// ReferrerTypes returns the global referrer-type breakdown.
 	ReferrerTypes(limit int) ([]TrendPoint, error)
+	// Clicks returns a paginated list of human (non-bot) click records for the
+	// current workspace, optionally filtered by link uid / id and date range.
+	Clicks(filter ClickFilter) ([]ClickRecord, int64, error)
 	// WithWorkspace returns a tenant-scoped view of the stats service.
 	WithWorkspace(workspaceID uint64) StatsService
+}
+
+// ClickFilter narrows the click-log listing used by the public analytics API.
+type ClickFilter struct {
+	UID      string
+	LinkID   uint64
+	DateFrom *time.Time
+	DateTo   *time.Time
+	Page     int
+	PerPage  int
+}
+
+// ClickRecord is the sanitised public projection of one click_logs row. Only
+// non-bot rows are ever returned; the stored IP already follows the configured
+// analytics.ip_storage_mode policy (truncate / hash / none).
+type ClickRecord struct {
+	ID         uint64    `json:"id"`
+	ShortURLID uint64    `json:"short_url_id"`
+	UID        string    `json:"uid"`
+	ShortURL   string    `json:"short_url"`
+	ClickedAt  time.Time `json:"clicked_at"`
+	IP         string    `json:"ip"`
+	UserAgent  string    `json:"user_agent"`
+	Referer    string    `json:"referer"`
+	Country    string    `json:"country"`
 }
 
 type statsService struct {
@@ -502,4 +530,78 @@ func (s *statsService) ReferrerTypes(limit int) ([]TrendPoint, error) {
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+// Clicks lists human click records for the scoped workspace (v1.20). Bot rows
+// are always excluded so the public API agrees with every other analytics
+// aggregation (all of which filter is_bot = 0).
+func (s *statsService) Clicks(filter ClickFilter) ([]ClickRecord, int64, error) {
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	perPage := filter.PerPage
+	if perPage <= 0 {
+		perPage = 20
+	}
+	if perPage > 100 {
+		perPage = 100
+	}
+	build := func() *gorm.DB {
+		q := s.db.Table("click_logs AS cl").
+			Joins("JOIN short_urls AS su ON su.id = cl.short_url_id").
+			Where("cl.is_bot = 0")
+		if s.workspaceID > 0 {
+			q = q.Where("su.workspace_id = ?", s.workspaceID)
+		}
+		if filter.UID != "" {
+			q = q.Where("su.uid = ?", filter.UID)
+		}
+		if filter.LinkID > 0 {
+			q = q.Where("su.id = ?", filter.LinkID)
+		}
+		if filter.DateFrom != nil {
+			q = q.Where("cl.created_at >= ?", *filter.DateFrom)
+		}
+		if filter.DateTo != nil {
+			q = q.Where("cl.created_at <= ?", *filter.DateTo)
+		}
+		return q
+	}
+	var total int64
+	if err := build().Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	type row struct {
+		ID         uint64
+		ShortURLID uint64
+		UID        string
+		CreatedAt  time.Time
+		IP         string
+		UserAgent  string
+		Referer    string
+		Country    string
+	}
+	rows := make([]row, 0)
+	if err := build().Select("cl.id AS id, cl.short_url_id AS short_url_id, su.uid AS uid, cl.created_at AS created_at, cl.ip AS ip, cl.user_agent AS user_agent, cl.referer AS referer, cl.country AS country").
+		Order("cl.id DESC").
+		Limit(perPage).Offset((page - 1) * perPage).
+		Scan(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+	out := make([]ClickRecord, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ClickRecord{
+			ID:         r.ID,
+			ShortURLID: r.ShortURLID,
+			UID:        r.UID,
+			ShortURL:   PublicShortURL(r.UID),
+			ClickedAt:  r.CreatedAt,
+			IP:         r.IP,
+			UserAgent:  r.UserAgent,
+			Referer:    r.Referer,
+			Country:    r.Country,
+		})
+	}
+	return out, total, nil
 }

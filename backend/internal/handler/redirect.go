@@ -686,8 +686,19 @@ func setPasswordUnlockCookie(c *gin.Context, uid string) {
 	token := fmt.Sprintf("%d.%x", expiry, mac.Sum(nil))
 	// Secure 与管理员会话 cookie 走同一判定（F6）：只看 Request.TLS 会在
 	// 反向代理终止 TLS 时恒为 false，而这枚 cookie 本身就是「已解锁」凭据。
-	c.SetCookie(unlockCookieName(uid), token, int(unlockCookieTTL.Seconds()), "/",
-		"", pkg.RequestIsHTTPS(c), true)
+	// Use net/http directly so SameSite=Lax is always emitted: the gin helper
+	// leaves SameSite unset (browser-dependent), while PHP's do.php issues the
+	// same cookie with SameSite=Lax. Both redirect paths must agree now that
+	// do.php can delegate to /r/:code (v1.20).
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     unlockCookieName(uid),
+		Value:    token,
+		MaxAge:   int(unlockCookieTTL.Seconds()),
+		Path:     "/",
+		Secure:   pkg.RequestIsHTTPS(c),
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 // passwordUnlocked reports whether the request carries a valid unlock cookie.

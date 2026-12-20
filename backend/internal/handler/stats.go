@@ -203,6 +203,21 @@ func (h *StatsHandler) Export(c *gin.Context) {
 		b.WriteString(strconv.Itoa(i+1) + "," + csvCell(u.UID) + "," + csvCell(u.Title) + "," +
 			csvCell(u.LongURL) + "," + strconv.FormatUint(uint64(u.Clicks), 10) + "\n")
 	}
+	// v1.20: the export now also carries the geo and referrer-type breakdowns
+	// shown on the analytics page, so a scheduled/offline report has the same
+	// dimensions as the console instead of only the trend + top tables.
+	if countries, cErr := h.scoped(c).Countries(50); cErr == nil {
+		b.WriteString("\n国家/地区分布\n国家/地区,点击\n")
+		for _, p := range countries {
+			b.WriteString(csvCell(p.Label) + "," + strconv.FormatInt(p.Clicks, 10) + "\n")
+		}
+	}
+	if referrers, rErr := h.scoped(c).ReferrerTypes(50); rErr == nil {
+		b.WriteString("\n来源类型分布\n来源类型,点击\n")
+		for _, p := range referrers {
+			b.WriteString(csvCell(p.Label) + "," + strconv.FormatInt(p.Clicks, 10) + "\n")
+		}
+	}
 
 	c.Header("Content-Type", "text/csv; charset=utf-8")
 	c.Header("Content-Disposition", "attachment; filename=stats_export.csv")
@@ -323,4 +338,46 @@ func (h *StatsHandler) PublicLinkStats(c *gin.Context) {
 		return
 	}
 	pkg.Success(c, result)
+}
+
+// PublicClicks lists human click records for the API key's workspace (v1.20).
+// Filters: uid (short code), link_id, date_from/date_to (YYYY-MM-DD), page,
+// per_page (1..100). Bot traffic is always excluded.
+func (h *StatsHandler) PublicClicks(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	if page < 1 {
+		page = 1
+	}
+	perPage, _ := strconv.Atoi(c.DefaultQuery("per_page", "20"))
+	if perPage < 1 {
+		perPage = 20
+	}
+	if perPage > 100 {
+		perPage = 100
+	}
+	filter := service.ClickFilter{
+		UID:     strings.TrimSpace(c.Query("uid")),
+		Page:    page,
+		PerPage: perPage,
+	}
+	if raw := strings.TrimSpace(c.Query("link_id")); raw != "" {
+		id, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil || id == 0 {
+			pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid link_id")
+			return
+		}
+		filter.LinkID = id
+	}
+	filter.DateFrom, filter.DateTo = queryDateRange(c)
+	list, total, err := h.publicScoped(c).Clicks(filter)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to list clicks")
+		return
+	}
+	pkg.Success(c, gin.H{
+		"list":     list,
+		"total":    total,
+		"page":     page,
+		"per_page": perPage,
+	})
 }

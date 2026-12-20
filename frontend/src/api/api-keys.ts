@@ -58,9 +58,7 @@ export function buildApiKeyCreatePayload(data: ApiKeyCreatePayload) {
     rate_limit: data.rate_limit,
     permissions: JSON.stringify(data.permissions ?? []),
     allowed_ips: (data.allowed_ips ?? '').trim(),
-    expires_at: data.expires_days
-      ? new Date(Date.now() + data.expires_days * 86400000).toISOString()
-      : ''
+    expires_at: data.expires_days ? new Date(Date.now() + data.expires_days * 86400000).toISOString() : ''
   }
 }
 

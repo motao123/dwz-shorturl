@@ -195,9 +195,7 @@ async function handleRemove(row: Role) {
 function openPermDialog(row: Role) {
   permRole.value = row
   // 仅回填叶子权限点，资源父节点由 el-tree 自动推导半选 / 全选
-  checkedPerms.value = (Array.isArray(row.permissions) ? row.permissions : []).filter((id) =>
-    id.includes('.')
-  )
+  checkedPerms.value = (Array.isArray(row.permissions) ? row.permissions : []).filter((id) => id.includes('.'))
   permDialogVisible.value = true
 }
 
@@ -228,9 +226,7 @@ onMounted(() => {
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          角色管理
-        </h1>
+        <h1 class="app-page__title">角色管理</h1>
         <p class="app-page__desc">通过角色聚合权限点，再为用户分配角色</p>
       </div>
       <el-button type="primary" :icon="Plus" @click="openCreate">新建角色</el-button>
@@ -279,10 +275,7 @@ onMounted(() => {
                     <el-icon :size="13"><EditPen /></el-icon>
                   </button>
                 </el-tooltip>
-                <el-tooltip
-                  :content="row.is_system === 1 ? '系统内置角色不可删除' : '删除'"
-                  placement="top"
-                >
+                <el-tooltip :content="row.is_system === 1 ? '系统内置角色不可删除' : '删除'" placement="top">
                   <span>
                     <button
                       class="mini-btn mini-btn--danger"
@@ -310,16 +303,27 @@ onMounted(() => {
           <div v-for="row in rows" :key="row.id" class="mobile-card role-card">
             <div class="mobile-card__head">
               <span class="role-cell__badge mono">{{ row.name }}</span>
-              <el-tag v-if="row.is_system === 1" size="small" effect="dark" round class="role-cell__sys">系统内置</el-tag>
+              <el-tag v-if="row.is_system === 1" size="small" effect="dark" round class="role-cell__sys"
+                >系统内置</el-tag
+              >
               <span class="spacer"></span>
-              <span class="mono perm-count">{{ Array.isArray(row.permissions) ? row.permissions.length : '—' }} 项权限</span>
+              <span class="mono perm-count"
+                >{{ Array.isArray(row.permissions) ? row.permissions.length : '—' }} 项权限</span
+              >
             </div>
             <div class="mobile-card__title">{{ row.display_name }}</div>
             <div class="mobile-card__url">{{ row.description || '暂无描述' }}</div>
             <div class="mobile-card__ops">
               <el-button size="small" @click="openPermDialog(row as Role)">配置权限</el-button>
               <el-button size="small" @click="openEdit(row as Role)">编辑</el-button>
-              <el-button size="small" type="danger" plain :disabled="row.is_system === 1" @click="handleRemove(row as Role)">删除</el-button>
+              <el-button
+                size="small"
+                type="danger"
+                plain
+                :disabled="row.is_system === 1"
+                @click="handleRemove(row as Role)"
+                >删除</el-button
+              >
             </div>
           </div>
           <el-empty v-if="!loading && !rows.length" description="暂无角色数据" />
@@ -337,12 +341,7 @@ onMounted(() => {
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
         <el-form-item label="角色标识" prop="name">
-          <el-input
-            v-model="form.name"
-            :disabled="isEdit"
-            placeholder="如 operator"
-            class="mono"
-          />
+          <el-input v-model="form.name" :disabled="isEdit" placeholder="如 operator" class="mono" />
           <div class="form-hint">唯一标识，创建后不可修改</div>
         </el-form-item>
         <el-form-item label="角色名称" prop="display_name">

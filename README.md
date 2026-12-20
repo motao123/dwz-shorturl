@@ -13,6 +13,15 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
+## 🆕 v1.20.0 更新摘要
+
+- **公开前台 + 会员中心语言切换**：首页、举报/隐私/协议/404、API 文档与会员中心接入英文运行时（右下角 `English / 中文` 悬浮切换，偏好持久化）；管理台 EN 词典补齐全部视图模板文案与错误消息翻译，`prefers` 静态界面可整体切英文。
+- **开放平台补齐**：Webhook 新增 `member.registered` / `violation.reported` 事件，前端可选 `system.partition_alert` / `system.partition_ok`；公开 API 新增 `GET /public/api/v1/analytics/clicks` 人类点击明细分页查询。
+- **导入 / 报表 / 上传 / 体验**：支持从 Shlink / Kutt / Bitly REST API 直接拉取导入（导入弹窗新增模式切换）；统计页支持「对比上期」、分享链接（筛选写入 URL）与「定时邮件报表」（日/周/月 09:00 自动发送 HTML 报表，复用邮件 outbox）；CSV 导出增加地域与来源类型维度；支持上传 ≤512 KB 的 PNG/JPEG/WebP/GIF 作为 OG 预览图（`/public/og-images/:token` 公网只读、ETag 缓存、每日清理孤儿图片）；新增工作区级 UTM 预设模板；仪表盘新增「生成/清理示例数据」，监控页新增「GeoIP 数据库」一键检测。
+- **双栈架构收敛**：新增双栈共享契约 `tests/contracts/dual_stack_cases.json`（10 组用例同时校验 Go `/r/:code` 与 PHP `do.php`）；`do.php` 在配置 `$redirect_delegate_url`（Docker 初始化默认 `http://backend:8080`）后收敛为 Go 跳转代理，后端不可用时自动回落本地逻辑。
+- **CLI / SDK / 门禁 / 集成**：`cli/dwz.py` 新增 `export`、`import`、`health`、`analytics clicks` 与 `config get/set/unset/list`；Python / Go SDK 增加点击明细与健康检查；新增 Python 前台词典构建检查、Prettier 与 PHPStan（级别 5 + 基线）双 CI 门禁；新增 iOS 快捷指令、Alfred、n8n、Zapier 集成模板。
+- **部署备注**：新增迁移 `add_v120_features.sql`（升级后重启 init/backend 即可自动应用）；`do.php` 代理模式依赖 `redirect_delegate_url` 指向可达的 Go 后端，若用纯 PHP 部署请留空该配置。管理台动态后端文案与 API 参考正文的深层说明仍有少量中文回退，详见 `CHANGELOG.md` 与英文文档。
+
 ## 📸 界面预览
 
 | 仪表盘 | 短链管理 |
@@ -103,7 +112,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.19.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.20.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -120,10 +129,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.19.0
+  --url=https://s.example.com --tag=v1.20.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.19.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.20.0`。
 
 **等价手动步骤：**
 

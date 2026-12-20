@@ -31,14 +31,54 @@ function statsMax(items: { clicks: number }[]): number {
 
 /** ISO 3166-1 alpha-2 → 中文名（地域分布展示） */
 const COUNTRY_NAMES: Record<string, string> = {
-  CN: '中国', HK: '中国香港', MO: '中国澳门', TW: '中国台湾', US: '美国', JP: '日本',
-  KR: '韩国', SG: '新加坡', GB: '英国', DE: '德国', FR: '法国', IT: '意大利',
-  ES: '西班牙', RU: '俄罗斯', NL: '荷兰', CA: '加拿大', AU: '澳大利亚', NZ: '新西兰',
-  IN: '印度', MY: '马来西亚', TH: '泰国', VN: '越南', ID: '印度尼西亚', PH: '菲律宾',
-  BR: '巴西', TR: '土耳其', AE: '阿联酋', SA: '沙特阿拉伯', MX: '墨西哥', CH: '瑞士',
-  SE: '瑞典', NO: '挪威', FI: '芬兰', DK: '丹麦', PL: '波兰', UA: '乌克兰',
-  IE: '爱尔兰', AT: '奥地利', PT: '葡萄牙', GR: '希腊', CZ: '捷克', IL: '以色列',
-  AR: '阿根廷', CL: '智利', ZA: '南非', EG: '埃及', PK: '巴基斯坦', KZ: '哈萨克斯坦'
+  CN: '中国',
+  HK: '中国香港',
+  MO: '中国澳门',
+  TW: '中国台湾',
+  US: '美国',
+  JP: '日本',
+  KR: '韩国',
+  SG: '新加坡',
+  GB: '英国',
+  DE: '德国',
+  FR: '法国',
+  IT: '意大利',
+  ES: '西班牙',
+  RU: '俄罗斯',
+  NL: '荷兰',
+  CA: '加拿大',
+  AU: '澳大利亚',
+  NZ: '新西兰',
+  IN: '印度',
+  MY: '马来西亚',
+  TH: '泰国',
+  VN: '越南',
+  ID: '印度尼西亚',
+  PH: '菲律宾',
+  BR: '巴西',
+  TR: '土耳其',
+  AE: '阿联酋',
+  SA: '沙特阿拉伯',
+  MX: '墨西哥',
+  CH: '瑞士',
+  SE: '瑞典',
+  NO: '挪威',
+  FI: '芬兰',
+  DK: '丹麦',
+  PL: '波兰',
+  UA: '乌克兰',
+  IE: '爱尔兰',
+  AT: '奥地利',
+  PT: '葡萄牙',
+  GR: '希腊',
+  CZ: '捷克',
+  IL: '以色列',
+  AR: '阿根廷',
+  CL: '智利',
+  ZA: '南非',
+  EG: '埃及',
+  PK: '巴基斯坦',
+  KZ: '哈萨克斯坦'
 }
 
 function countryName(code: string): string {
@@ -54,10 +94,14 @@ function countryFlag(code: string): string {
 
 function refTypeIcon(type: string): string {
   switch (type) {
-    case '搜索引擎': return '🔍'
-    case '社交媒体': return '📣'
-    case '直接访问': return '🔗'
-    default: return '🌐'
+    case '搜索引擎':
+      return '🔍'
+    case '社交媒体':
+      return '📣'
+    case '直接访问':
+      return '🔗'
+    default:
+      return '🌐'
   }
 }
 </script>

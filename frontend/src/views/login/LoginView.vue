@@ -194,24 +194,16 @@ async function handleLogin() {
             />
           </el-form-item>
 
-          <el-button
-            type="primary"
-            class="submit"
-            :loading="loading"
-            @click="handleLogin"
-          >
+          <el-button type="primary" class="submit" :loading="loading" @click="handleLogin">
             {{ t('登录') }}
           </el-button>
         </el-form>
 
         <template v-if="oidc.enabled">
-          <div class="sso-divider"><span>{{ t('或') }}</span></div>
-          <el-button
-            class="sso-btn"
-            size="large"
-            data-testid="oidc-login"
-            @click="handleOidcLogin"
-          >
+          <div class="sso-divider">
+            <span>{{ t('或') }}</span>
+          </div>
+          <el-button class="sso-btn" size="large" data-testid="oidc-login" @click="handleOidcLogin">
             {{ t('使用 {name} 登录', { name: oidc.display_name || 'SSO' }) }}
           </el-button>
         </template>
@@ -355,7 +347,10 @@ async function handleLogin() {
   font-weight: 600;
   cursor: pointer;
 }
-.panel-locale:hover { color: var(--dwz-ink); border-color: var(--dwz-petrol); }
+.panel-locale:hover {
+  color: var(--dwz-ink);
+  border-color: var(--dwz-petrol);
+}
 
 .panel-inner {
   width: 100%;
@@ -441,5 +436,4 @@ async function handleLogin() {
 .sso-btn {
   width: 100%;
 }
-
 </style>

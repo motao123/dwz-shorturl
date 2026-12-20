@@ -27,7 +27,9 @@ describe('reportPresets', () => {
   it('removes presets and rejects blank names / corrupt storage', () => {
     saveReportPreset({ name: '周报', granularity: 'day', date_from: '', date_to: '' })
     expect(removeReportPreset('周报')).toEqual([])
-    expect(() => saveReportPreset({ name: '  ', granularity: 'day', date_from: '', date_to: '' })).toThrow('请输入报表名称')
+    expect(() => saveReportPreset({ name: '  ', granularity: 'day', date_from: '', date_to: '' })).toThrow(
+      '请输入报表名称'
+    )
     store.set(REPORT_PRESET_KEY, '{bad json')
     expect(loadReportPresets()).toEqual([])
   })

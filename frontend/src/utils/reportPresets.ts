@@ -16,9 +16,12 @@ function readRaw(): ReportPreset[] {
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter((p): p is ReportPreset =>
-      Boolean(p) && typeof p.name === 'string' && p.name.trim() !== '' &&
-      ['hour', 'day', 'month'].includes(p.granularity)
+    return parsed.filter(
+      (p): p is ReportPreset =>
+        Boolean(p) &&
+        typeof p.name === 'string' &&
+        p.name.trim() !== '' &&
+        ['hour', 'day', 'month'].includes(p.granularity)
     )
   } catch {
     return []

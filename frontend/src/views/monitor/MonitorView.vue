@@ -12,6 +12,8 @@ import {
   getLinkHealthStatus,
   getWebhookQueueStatus,
   runTask,
+  getGeoIPCheck,
+  type GeoIPCheckResult,
   type MonitorStatus,
   type PartitionStatus,
   type UpdateCheckResult,
@@ -125,6 +127,30 @@ const isFirstLoad = computed(() => loading.value && !initialized.value)
  * 拉取监控数据。
  * @param silent 静默模式（轮询）：不显示骨架/遮罩，只在顶部显示 2px 进度条
  */
+/* ---------------- GeoIP 一键检测（v1.20） ---------------- */
+const geoIP = ref<GeoIPCheckResult | null>(null)
+const geoIPBusy = ref(false)
+const geoIPText = computed(() => {
+  const r = geoIP.value
+  if (!r) return ''
+  if (r.ready)
+    return `已就绪 · ${formatBytes(r.size_bytes)} · 样例 ${r.sample_ip} → ${r.sample_region || r.sample_country}`
+  return r.error || '未找到 GeoIP 数据库'
+})
+
+async function checkGeoIP() {
+  geoIPBusy.value = true
+  try {
+    geoIP.value = await getGeoIPCheck()
+    if (geoIP.value.ready) ElMessage.success('GeoIP 数据库可用')
+    else ElMessage.warning(geoIP.value.error || '未找到 GeoIP 数据库')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'GeoIP 检测失败')
+  } finally {
+    geoIPBusy.value = false
+  }
+}
+
 async function load(silent = false) {
   if (inFlight) return inFlight
 
@@ -330,7 +356,7 @@ async function handleEnsurePartitions() {
     await ElMessageBox.confirm(
       failures > 0
         ? `分区维护任务已连续失败 ${failures} 次。ALTER TABLE 在大表上存在 DDL 锁风险，` +
-          '建议先确认数据库负载与磁盘空间。将按目标月补齐缺失分区（幂等，已存在月份不会重复创建）。'
+            '建议先确认数据库负载与磁盘空间。将按目标月补齐缺失分区（幂等，已存在月份不会重复创建）。'
         : '将按目标月（当前月 + 2 个月）补齐缺失的 click_logs 月度分区，已存在的月份不会重复创建。',
       '补齐分区',
       { type: 'warning', confirmButtonText: '开始补齐', cancelButtonText: '取消' }
@@ -382,9 +408,7 @@ onBeforeUnmount(() => {
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          系统监控
-        </h1>
+        <h1 class="app-page__title">系统监控</h1>
         <p class="app-page__desc">数据库 · Redis · 点击队列 · 定时任务</p>
       </div>
       <el-button
@@ -404,7 +428,9 @@ onBeforeUnmount(() => {
       <section class="app-card app-card--content monitor-card"><CardSkeleton :lines="3" title-width="60px" /></section>
       <section class="app-card app-card--content monitor-card"><CardSkeleton :lines="1" title-width="60px" /></section>
       <section class="app-card app-card--content monitor-card"><CardSkeleton :lines="1" title-width="72px" /></section>
-      <section class="app-card app-card--content wide monitor-card"><CardSkeleton :lines="4" title-width="120px" /></section>
+      <section class="app-card app-card--content wide monitor-card">
+        <CardSkeleton :lines="4" title-width="120px" />
+      </section>
       <section class="app-card app-card--content wide">
         <TableSkeleton header :rows="8" :widths="cronSkeletonWidths" />
       </section>
@@ -421,11 +447,22 @@ onBeforeUnmount(() => {
 
       <!-- 系统信息 -->
       <section class="app-card app-card--content monitor-card">
-        <h3 class="card-title"><el-icon><Cpu /></el-icon>系统信息</h3>
+        <h3 class="card-title">
+          <el-icon><Cpu /></el-icon>系统信息
+        </h3>
         <dl class="kv">
-          <div><dt>运行时长</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.uptime }}</dd></div>
-          <div><dt>启动时间</dt><dd class="mono">{{ fmtTime(status.start_time) }}</dd></div>
-          <div><dt>Goroutine 数</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.goroutines }}</dd></div>
+          <div>
+            <dt>运行时长</dt>
+            <dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.uptime }}</dd>
+          </div>
+          <div>
+            <dt>启动时间</dt>
+            <dd class="mono">{{ fmtTime(status.start_time) }}</dd>
+          </div>
+          <div>
+            <dt>Goroutine 数</dt>
+            <dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.goroutines }}</dd>
+          </div>
         </dl>
       </section>
 
@@ -443,10 +480,24 @@ onBeforeUnmount(() => {
           </el-tag>
         </h3>
         <dl class="kv">
-          <div><dt>连接数</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.open_conns ?? 0 }}</dd></div>
-          <div><dt>使用中</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.in_use ?? 0 }}</dd></div>
-          <div><dt>空闲</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.idle ?? 0 }}</dd></div>
-          <div v-if="status.db?.error"><dt>错误</dt><dd>{{ status.db.error }}</dd></div>
+          <div>
+            <dt>连接数</dt>
+            <dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">
+              {{ status.db?.open_conns ?? 0 }}
+            </dd>
+          </div>
+          <div>
+            <dt>使用中</dt>
+            <dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.in_use ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>空闲</dt>
+            <dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.db?.idle ?? 0 }}</dd>
+          </div>
+          <div v-if="status.db?.error">
+            <dt>错误</dt>
+            <dd>{{ status.db.error }}</dd>
+          </div>
         </dl>
       </section>
 
@@ -464,8 +515,14 @@ onBeforeUnmount(() => {
           </el-tag>
         </h3>
         <dl class="kv">
-          <div v-if="status.redis?.error"><dt>错误</dt><dd>{{ status.redis.error }}</dd></div>
-          <div v-else><dt>状态</dt><dd>连接正常</dd></div>
+          <div v-if="status.redis?.error">
+            <dt>错误</dt>
+            <dd>{{ status.redis.error }}</dd>
+          </div>
+          <div v-else>
+            <dt>状态</dt>
+            <dd>连接正常</dd>
+          </div>
         </dl>
       </section>
 
@@ -475,7 +532,12 @@ onBeforeUnmount(() => {
           <el-icon><Odometer /></el-icon>点击队列
         </h3>
         <dl class="kv">
-          <div><dt>待处理</dt><dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ status.queue?.pending ?? 0 }}</dd></div>
+          <div>
+            <dt>待处理</dt>
+            <dd class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">
+              {{ status.queue?.pending ?? 0 }}
+            </dd>
+          </div>
         </dl>
       </section>
 
@@ -486,8 +548,14 @@ onBeforeUnmount(() => {
           <el-tag v-if="hasNewVersion" type="warning" size="small" round>可升级</el-tag>
         </h3>
         <dl class="kv">
-          <div><dt>当前版本</dt><dd class="mono">v{{ appVersion || '未知' }}</dd></div>
-          <div><dt>最新发布</dt><dd class="mono" data-testid="update-status">{{ updateText }}</dd></div>
+          <div>
+            <dt>当前版本</dt>
+            <dd class="mono">v{{ appVersion || '未知' }}</dd>
+          </div>
+          <div>
+            <dt>最新发布</dt>
+            <dd class="mono" data-testid="update-status">{{ updateText }}</dd>
+          </div>
           <div v-if="updateInfo?.release_url && !updateInfo?.error">
             <dt>发布页</dt>
             <dd><a :href="updateInfo.release_url" target="_blank" rel="noopener">查看更新说明</a></dd>
@@ -506,14 +574,18 @@ onBeforeUnmount(() => {
           <div class="update-cmd">
             <div class="update-cmd__head">
               <span class="update-cmd__label">Docker 镜像部署</span>
-              <el-button link type="primary" size="small" @click="copyUpdateCommand(dockerUpdateCommand)">复制</el-button>
+              <el-button link type="primary" size="small" @click="copyUpdateCommand(dockerUpdateCommand)"
+                >复制</el-button
+              >
             </div>
             <code data-testid="update-cmd-docker">{{ dockerUpdateCommand }}</code>
           </div>
           <div class="update-cmd">
             <div class="update-cmd__head">
               <span class="update-cmd__label">源码部署</span>
-              <el-button link type="primary" size="small" @click="copyUpdateCommand(sourceUpdateCommand)">复制</el-button>
+              <el-button link type="primary" size="small" @click="copyUpdateCommand(sourceUpdateCommand)"
+                >复制</el-button
+              >
             </div>
             <code data-testid="update-cmd-source">{{ sourceUpdateCommand }}</code>
           </div>
@@ -521,16 +593,11 @@ onBeforeUnmount(() => {
         <p class="update-hint">更新检查经后端缓存 6 小时请求 GitHub Releases；仅提示，不会自动升级。</p>
       </section>
 
-<!-- click_logs 分区覆盖率 -->
+      <!-- click_logs 分区覆盖率 -->
       <section class="app-card app-card--content wide">
         <h3 class="card-title">
           <el-icon><Files /></el-icon>点击日志分区
-          <el-tag
-            :type="partitionTagType"
-            size="small"
-            round
-            :aria-label="`点击日志分区状态：${partitionTagText}`"
-          >
+          <el-tag :type="partitionTagType" size="small" round :aria-label="`点击日志分区状态：${partitionTagText}`">
             {{ partitionTagText }}
           </el-tag>
           <el-button
@@ -579,9 +646,7 @@ onBeforeUnmount(() => {
             <dt>最近维护</dt>
             <dd class="mono">
               {{ fmtTime(partitions?.last_run_at) }}
-              <template v-if="partitions?.created_last_run">
-                （新建 {{ partitions?.created_last_run }} 个）
-              </template>
+              <template v-if="partitions?.created_last_run"> （新建 {{ partitions?.created_last_run }} 个） </template>
             </dd>
           </div>
           <div v-if="partitions?.last_error">
@@ -652,22 +717,28 @@ onBeforeUnmount(() => {
             <dt>最近恢复演练</dt>
             <dd data-testid="backup-drill">
               <el-tag :type="drillTagType(backup?.drill)" size="small" round>
-                {{ backup?.drill?.passed ? '通过' : backup?.drill ? (backup?.drill?.status === 'pass' ? '已过期' : '失败') : '无记录' }}
+                {{
+                  backup?.drill?.passed
+                    ? '通过'
+                    : backup?.drill
+                      ? backup?.drill?.status === 'pass'
+                        ? '已过期'
+                        : '失败'
+                      : '无记录'
+                }}
               </el-tag>
               <span class="backup-drill__text">{{ drillText(backup?.drill) }}</span>
             </dd>
           </div>
           <div v-if="backup?.drill">
             <dt>演练时间</dt>
-            <dd class="mono">
-              {{ fmtBackupTime(backup?.drill?.at) }}（{{ drillAgeText(backup?.drill) }}）
-            </dd>
+            <dd class="mono">{{ fmtBackupTime(backup?.drill?.at) }}（{{ drillAgeText(backup?.drill) }}）</dd>
           </div>
         </dl>
 
         <p v-if="backupHasAlert" class="backup-hint">
-          备份目录由部署配置约定（<code>backup.dir</code>），备份由 <code>deploy/backup.sh</code> 生成、
-          恢复演练由 <code>deploy/restore.sh --check</code> 执行。本页不展示绝对路径。
+          备份目录由部署配置约定（<code>backup.dir</code>），备份由 <code>deploy/backup.sh</code> 生成、 恢复演练由
+          <code>deploy/restore.sh --check</code> 执行。本页不展示绝对路径。
         </p>
       </section>
 
@@ -734,13 +805,15 @@ onBeforeUnmount(() => {
                 {{ b.uid }}
               </router-link>
               <span class="mono health-broken__url">{{ b.long_url }}</span>
-              <span class="health-broken__err">{{ b.health_error || (b.health_http_status ? `HTTP ${b.health_http_status}` : '请求失败') }}</span>
+              <span class="health-broken__err">{{
+                b.health_error || (b.health_http_status ? `HTTP ${b.health_http_status}` : '请求失败')
+              }}</span>
             </li>
           </ul>
         </div>
         <p class="backup-hint">
-          每 2 小时自动巡检一批启用中的短链（经 SSRF 防护客户端请求，超时与响应体均有上限）；连续失败 2 次或返回 404/410 判定为失效。
-          巡检只记录结果，不会自动停用短链，可在「短链管理」按目标状态筛选复核。
+          每 2 小时自动巡检一批启用中的短链（经 SSRF 防护客户端请求，超时与响应体均有上限）；连续失败 2 次或返回 404/410
+          判定为失效。 巡检只记录结果，不会自动停用短链，可在「短链管理」按目标状态筛选复核。
         </p>
       </section>
 
@@ -868,9 +941,33 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <!-- 定时任务：轮询时局部静默更新，不再整表遮罩闪烁 -->
+      <!-- GeoIP 数据库一键检测（v1.20） -->
+      <section class="app-card app-card--content wide" data-testid="geoip-card">
+        <h3 class="card-title">
+          <el-icon><Connection /></el-icon>GeoIP 数据库
+        </h3>
+        <p class="geoip-desc mono">
+          国家/地区统计与条件重定向的国家条件依赖 ip2region 数据库；点击检测确认当前部署是否可用（样例 IP 8.8.8.8）。
+        </p>
+        <div class="geoip-actions">
+          <el-button size="small" :loading="geoIPBusy" data-testid="geoip-check-btn" @click="checkGeoIP"
+            >一键检测</el-button
+          >
+          <span
+            v-if="geoIP"
+            data-testid="geoip-check-result"
+            :data-ready="geoIP.ready ? '1' : '0'"
+            class="geoip-result"
+          >
+            {{ geoIPText }}
+          </span>
+        </div>
+      </section>
+
       <section class="app-card app-card--content wide">
-        <h3 class="card-title"><el-icon><Timer /></el-icon>定时任务</h3>
+        <h3 class="card-title">
+          <el-icon><Timer /></el-icon>定时任务
+        </h3>
         <div class="dwz-silent">
           <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
           <el-table :data="status.cron ?? []" size="small" stripe>
@@ -881,7 +978,9 @@ onBeforeUnmount(() => {
             </el-table-column>
             <el-table-column label="上次运行" width="200">
               <template #default="{ row }">
-                <span class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{ fmtTime(row.last_run) }}</span>
+                <span class="mono dwz-silent-value" :class="{ 'is-refreshing': refreshing }">{{
+                  fmtTime(row.last_run)
+                }}</span>
               </template>
             </el-table-column>
           </el-table>
@@ -1174,5 +1273,22 @@ onBeforeUnmount(() => {
   .kv dt {
     font-size: 12px;
   }
+}
+
+.geoip-desc {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
+
+.geoip-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.geoip-result {
+  font-size: 12.5px;
 }
 </style>

@@ -33,5 +33,13 @@ export const useAppStore = defineStore('app', () => {
     breadcrumbs.value = items
   }
 
-  return { sidebarCollapsed, sidebarWidth, breadcrumbs, userCollapsed, toggleSidebar, setSidebarCollapsed, setBreadcrumbs }
+  return {
+    sidebarCollapsed,
+    sidebarWidth,
+    breadcrumbs,
+    userCollapsed,
+    toggleSidebar,
+    setSidebarCollapsed,
+    setBreadcrumbs
+  }
 })

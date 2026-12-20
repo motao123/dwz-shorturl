@@ -71,7 +71,11 @@ export const WEBHOOK_EVENTS = [
   { value: 'link.deleted', label: '短链删除 (link.deleted)' },
   { value: 'link.expired', label: '短链过期 (link.expired)' },
   { value: 'link.health_broken', label: '短链目标失效 (link.health_broken)' },
-  { value: 'workspace.member_changed', label: '工作区成员变更 (workspace.member_changed)' }
+  { value: 'workspace.member_changed', label: '工作区成员变更 (workspace.member_changed)' },
+  { value: 'member.registered', label: '会员注册 (member.registered)' },
+  { value: 'violation.reported', label: '违规举报提交 (violation.reported)' },
+  { value: 'system.partition_alert', label: '日志分区告警 (system.partition_alert)' },
+  { value: 'system.partition_ok', label: '日志分区恢复 (system.partition_ok)' }
 ]
 
 /** 轮换签名密钥：返回新的 secret（仅此一次） */

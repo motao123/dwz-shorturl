@@ -423,6 +423,11 @@ $redis_password = '{{REDIS_PASSWORD}}';
 // 留空时 PHP 侧不做国家解析，不影响默认跳转。
 $geoip_db_path = '{{GEOIP_DB_PATH}}';
 
+// 跳转层收敛（v1.20）：非空时 do.php 把跳转请求代理给 Go 后端 /r/:code，
+// 由统一实现求值规则、缓存、计数与 SSE 发布；Go 不可用时自动回落本地逻辑。
+// 置空即关闭代理，退回纯 PHP 求值。
+$redirect_delegate_url = '{{REDIRECT_DELEGATE_URL}}';
+
 $stats_enabled = false;
 $stats_token = '';
 PHPTPL;
@@ -445,6 +450,7 @@ $phpConfig = strtr($phpConfigTemplate, [
     '{{REDIS_PASSWORD}}'  => $phpEscape($redisPass),
     '{{TRUSTED_PROXIES_PHP}}' => $trustedProxiesPhp,
     '{{GEOIP_DB_PATH}}'   => $phpEscape($geoConfigPath),
+    '{{REDIRECT_DELEGATE_URL}}' => $phpEscape(rtrim((string) env('REDIRECT_DELEGATE_URL', 'http://backend:' . env('BACKEND_PORT', '8080')), '/')),
 ]);
 
 $phpConfigPath = $configDir . '/config.php';

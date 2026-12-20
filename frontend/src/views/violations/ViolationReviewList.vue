@@ -50,7 +50,19 @@ const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 const skeletonWidths = computed(() =>
   isNarrow.value
     ? ['44px', 'minmax(140px, 1fr)', '90px', '120px', '80px', 'minmax(96px, 1fr)', '136px', '114px']
-    : ['44px', 'minmax(140px, 1fr)', '90px', '76px', 'minmax(90px, 1fr)', '120px', '80px', 'minmax(96px, 1fr)', '70px', '136px', '114px']
+    : [
+        '44px',
+        'minmax(140px, 1fr)',
+        '90px',
+        '76px',
+        'minmax(90px, 1fr)',
+        '120px',
+        '80px',
+        'minmax(96px, 1fr)',
+        '70px',
+        '136px',
+        '114px'
+      ]
 )
 
 const showSkeleton = computed(() => loading.value && !initialized.value)
@@ -81,8 +93,12 @@ watch(
 /** SMTP 是否可用：不可用时在弹窗里明确说明「勾了也不会发」 */
 const notifyEnabled = ref(false)
 void getViolationNotificationStatus()
-  .then((r) => { notifyEnabled.value = Boolean(r?.enabled) })
-  .catch(() => { notifyEnabled.value = false })
+  .then((r) => {
+    notifyEnabled.value = Boolean(r?.enabled)
+  })
+  .catch(() => {
+    notifyEnabled.value = false
+  })
 
 const feedbackVisible = ref(false)
 const feedbackTarget = ref<ViolationReview | null>(null)
@@ -103,9 +119,7 @@ function openFeedback(row: ViolationReview) {
 }
 
 /** 举报人未留可用邮箱时，通知 checkbox 没有意义 */
-const canNotifyTarget = computed(() =>
-  notifyEnabled.value && isNotifiableEmail(feedbackTarget.value?.contact)
-)
+const canNotifyTarget = computed(() => notifyEnabled.value && isNotifiableEmail(feedbackTarget.value?.contact))
 
 async function submitFeedback() {
   const row = feedbackTarget.value
@@ -272,9 +286,7 @@ onMounted(() => loadData(false))
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          违规审核
-        </h1>
+        <h1 class="app-page__title">违规审核</h1>
         <p class="app-page__desc">共 {{ total }} 条记录</p>
       </div>
     </div>
@@ -287,8 +299,18 @@ onMounted(() => loadData(false))
           :prefix-icon="Search"
           clearable
           class="u-w-260"
-          @keyup.enter="() => { query.page = 1; loadData() }"
-          @clear="() => { query.page = 1; loadData() }"
+          @keyup.enter="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
+          @clear="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
         />
         <el-select
           v-model="query.reviewed"
@@ -296,19 +318,32 @@ onMounted(() => loadData(false))
           aria-label="按审核状态筛选"
           clearable
           class="u-w-130"
-          @change="() => { query.page = 1; loadData() }"
+          @change="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
         >
           <el-option label="待审核" :value="0" />
           <el-option label="已归档" :value="1" />
         </el-select>
-        <el-button type="primary" :icon="Search" @click="query.page = 1; loadData()">查询</el-button>
+        <el-button
+          type="primary"
+          :icon="Search"
+          @click="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
+          >查询</el-button
+        >
         <template v-if="selectedIds.length">
           <el-button type="primary" plain :icon="CircleCheck" @click="handleBatchReview">
             批量归档 ({{ selectedIds.length }})
           </el-button>
-          <el-button type="danger" plain :icon="Delete" @click="handleBatchRemove">
-            批量删除
-          </el-button>
+          <el-button type="danger" plain :icon="Delete" @click="handleBatchRemove"> 批量删除 </el-button>
         </template>
       </div>
 
@@ -398,7 +433,12 @@ onMounted(() => loadData(false))
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip content="标记已审" placement="top">
-                  <button class="mini-btn" aria-label="标记已处理" :disabled="row.reviewed === 1" @click="handleReview(row as ViolationReview)">
+                  <button
+                    class="mini-btn"
+                    aria-label="标记已处理"
+                    :disabled="row.reviewed === 1"
+                    @click="handleReview(row as ViolationReview)"
+                  >
                     <el-icon :size="13"><CircleCheck /></el-icon>
                   </button>
                 </el-tooltip>
@@ -408,7 +448,11 @@ onMounted(() => loadData(false))
                   </button>
                 </el-tooltip>
                 <el-tooltip content="删除" placement="top">
-                  <button class="mini-btn mini-btn--danger" aria-label="删除违规记录" @click="handleRemove(row as ViolationReview)">
+                  <button
+                    class="mini-btn mini-btn--danger"
+                    aria-label="删除违规记录"
+                    @click="handleRemove(row as ViolationReview)"
+                  >
                     <el-icon :size="13"><Delete /></el-icon>
                   </button>
                 </el-tooltip>
@@ -432,7 +476,12 @@ onMounted(() => loadData(false))
                 aria-label="选择违规记录"
                 @change="(v: string | number | boolean) => toggleCardSelect(row as ViolationReview, Boolean(v))"
               />
-              <el-tag size="small" effect="plain" round :type="row.source === 'batch' ? 'success' : row.source === 'report' ? 'warning' : 'info'">
+              <el-tag
+                size="small"
+                effect="plain"
+                round
+                :type="row.source === 'batch' ? 'success' : row.source === 'report' ? 'warning' : 'info'"
+              >
                 {{ row.source === 'report' ? '举报' : row.source }}
               </el-tag>
               <el-tag size="small" effect="plain" round>{{ row.reason || '—' }}</el-tag>
@@ -451,16 +500,35 @@ onMounted(() => loadData(false))
               <span v-if="row.note">备注：{{ row.note }}</span>
             </div>
             <div class="mobile-card__meta">
-              <el-tag v-if="row.feedback_result" size="small" effect="plain" round :type="feedbackTagType(row.feedback_result)">
+              <el-tag
+                v-if="row.feedback_result"
+                size="small"
+                effect="plain"
+                round
+                :type="feedbackTagType(row.feedback_result)"
+              >
                 {{ feedbackLabel(row.feedback_result) }}
               </el-tag>
               <span v-else class="row-sub">未回填处理结果</span>
-              <el-tag v-if="row.notify_status" size="small" effect="plain" round :type="notifyTagType(row.notify_status)">
+              <el-tag
+                v-if="row.notify_status"
+                size="small"
+                effect="plain"
+                round
+                :type="notifyTagType(row.notify_status)"
+              >
                 {{ notifyLabel(row.notify_status) }}
               </el-tag>
             </div>
             <div class="mobile-card__ops">
-              <el-button size="small" type="primary" plain :disabled="row.reviewed === 1" @click="handleReview(row as ViolationReview)">标记已审</el-button>
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                :disabled="row.reviewed === 1"
+                @click="handleReview(row as ViolationReview)"
+                >标记已审</el-button
+              >
               <el-button size="small" plain @click="openFeedback(row as ViolationReview)">处理结果</el-button>
               <el-button size="small" type="danger" plain @click="handleRemove(row as ViolationReview)">删除</el-button>
             </div>
@@ -479,7 +547,12 @@ onMounted(() => loadData(false))
           :disabled="isBusy"
           background
           @current-change="() => loadData()"
-          @size-change="() => { query.page = 1; loadData() }"
+          @size-change="
+            () => {
+              query.page = 1
+              loadData()
+            }
+          "
         />
       </div>
     </section>
@@ -513,7 +586,9 @@ onMounted(() => loadData(false))
             用邮件通知举报人本次处理结果
           </el-checkbox>
           <p class="feedback-hint">
-            <template v-if="!notifyEnabled">后台未配置 SMTP，邮件通知不可用（处理结果仍会保存，举报人可凭查询编号自查）。</template>
+            <template v-if="!notifyEnabled"
+              >后台未配置 SMTP，邮件通知不可用（处理结果仍会保存，举报人可凭查询编号自查）。</template
+            >
             <template v-else-if="!canNotifyTarget">举报人未留下可用的邮箱地址，无法邮件通知。</template>
             <template v-else>同一举报 24 小时内只通知一次；发送失败不影响审核结论。</template>
           </p>

@@ -224,6 +224,11 @@ type ShortUrl struct {
 	OGTitle       string `gorm:"column:og_title;size:120;not null;default:''" json:"og_title"`
 	OGDescription string `gorm:"column:og_description;size:255;not null;default:''" json:"og_description"`
 	OGImage       string `gorm:"column:og_image;size:2048;not null;default:''" json:"og_image"`
+	// IsDemo marks links created by the one-click demo data generator (v1.20).
+	// The cleanup endpoint only removes rows with is_demo=1 in the caller's
+	// workspace, so seeded examples can always be removed without touching real
+	// links.
+	IsDemo bool `gorm:"column:is_demo;not null;default:false" json:"is_demo"`
 	// PasswordHash is the bcrypt hash of the optional access password; never
 	// serialised. HasPassword is computed for the UI (lock indicator).
 	PasswordHash string `gorm:"size:255" json:"-"`
@@ -480,3 +485,60 @@ type LinkRule struct {
 }
 
 func (LinkRule) TableName() string { return "link_rules" }
+
+// ReportSchedule configures a recurring analytics email report (v1.20). The
+// cron task "send_report_schedules" picks due enabled rows, builds a summary
+// (overview + trend + top links) for the owning workspace and sends it through
+// the EmailService outbox, then advances next_run_at.
+type ReportSchedule struct {
+	ID          uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64 `gorm:"not null;default:1;index:idx_report_schedules_workspace" json:"workspace_id"`
+	Name        string `gorm:"size:64;not null" json:"name"`
+	Frequency   string `gorm:"size:16;not null;default:'weekly'" json:"frequency"`
+	// Recipients is a comma-separated list of email addresses (max 10).
+	Recipients string     `gorm:"size:1024;not null" json:"recipients"`
+	Enabled    bool       `gorm:"not null;default:true" json:"enabled"`
+	LastRunAt  *time.Time `json:"last_run_at"`
+	LastStatus string     `gorm:"size:255;not null;default:''" json:"last_status"`
+	NextRunAt  time.Time  `gorm:"not null;index:idx_report_schedules_due" json:"next_run_at"`
+	CreatedBy  *uint64    `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+func (ReportSchedule) TableName() string { return "report_schedules" }
+
+// UTMPreset is a workspace-scoped reusable UTM template (v1.20) that the admin
+// short-link form can apply to the UTM builder in one click.
+type UTMPreset struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64    `gorm:"not null;default:1" json:"workspace_id"`
+	Name        string    `gorm:"size:64;not null" json:"name"`
+	Source      string    `gorm:"size:128;not null;default:''" json:"source"`
+	Medium      string    `gorm:"size:128;not null;default:''" json:"medium"`
+	Campaign    string    `gorm:"size:128;not null;default:''" json:"campaign"`
+	Term        string    `gorm:"size:128;not null;default:''" json:"term"`
+	Content     string    `gorm:"size:128;not null;default:''" json:"content"`
+	CreatedBy   *uint64   `json:"created_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+func (UTMPreset) TableName() string { return "utm_presets" }
+
+// OGImage stores an uploaded Open Graph preview image (v1.20). Small images
+// (<= 512 KiB) are kept in the database so the feature works across multi-
+// instance deployments without a shared uploads volume; Token is the public,
+// unguessable lookup key served by GET /public/og-images/:token.
+type OGImage struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64    `gorm:"not null;default:1;index:idx_og_images_workspace" json:"workspace_id"`
+	Token       string    `gorm:"size:48;not null;uniqueIndex:uk_og_images_token" json:"token"`
+	Mime        string    `gorm:"size:32;not null" json:"mime"`
+	SizeBytes   uint32    `gorm:"not null;default:0" json:"size_bytes"`
+	Data        []byte    `gorm:"type:mediumblob;not null" json:"-"`
+	CreatedBy   *uint64   `json:"created_by"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func (OGImage) TableName() string { return "og_images" }

@@ -5,69 +5,69 @@
    ============================================================ */
 
 :root {
-  /* 品牌色板 */
-  --dwz-ink: #101828;          // 主文字
-  --dwz-ink-2: #1f2937;
-  --dwz-ink-bg: #0b1220;       // 深色块 / 代码块底
-  --dwz-petrol: #155eef;       // 主操作色（兼容旧命名）
-  --dwz-petrol-strong: #0b44c4;
-  --dwz-amber: #f0553d;        // 信号强调色（兼容旧命名）
-  --dwz-amber-deep: #c9331c;  // 信号色文字档：在 --dwz-coral-soft 上 4.8:1（#d13a23 只有 4.39）
-  --dwz-paper: #f6f7f9;        // 内容底
-  --dwz-surface: #ffffff;
-  --dwz-surface-2: #f8fafc;
-  --dwz-brand-soft: #eef4ff;
-  --dwz-coral-soft: #fff1ee;
-  --dwz-line: #e4e7ec;
-  --dwz-text: #101828;
-  --dwz-text-dim: #667085;
-  --dwz-text-dim-strong: #57606d;  // 压在浅底（#eef3f4）上仍需 ≥4.5:1 的小字号文字档（5.7:1）
-  --dwz-good: #12805c;
-  --dwz-warn: #b54708;
-  --dwz-bad: #d92d20;
+    /* 品牌色板 */
+    --dwz-ink: #101828; // 主文字
+    --dwz-ink-2: #1f2937;
+    --dwz-ink-bg: #0b1220; // 深色块 / 代码块底
+    --dwz-petrol: #155eef; // 主操作色（兼容旧命名）
+    --dwz-petrol-strong: #0b44c4;
+    --dwz-amber: #f0553d; // 信号强调色（兼容旧命名）
+    --dwz-amber-deep: #c9331c; // 信号色文字档：在 --dwz-coral-soft 上 4.8:1（#d13a23 只有 4.39）
+    --dwz-paper: #f6f7f9; // 内容底
+    --dwz-surface: #ffffff;
+    --dwz-surface-2: #f8fafc;
+    --dwz-brand-soft: #eef4ff;
+    --dwz-coral-soft: #fff1ee;
+    --dwz-line: #e4e7ec;
+    --dwz-text: #101828;
+    --dwz-text-dim: #667085;
+    --dwz-text-dim-strong: #57606d; // 压在浅底（#eef3f4）上仍需 ≥4.5:1 的小字号文字档（5.7:1）
+    --dwz-good: #12805c;
+    --dwz-warn: #b54708;
+    --dwz-bad: #d92d20;
 
-  /* 语义软底（状态标签/提示条底色）：与 --dwz-good/warn/bad 成对使用，
+    /* 语义软底（状态标签/提示条底色）：与 --dwz-good/warn/bad 成对使用，
      避免各页面各写一份浅色底值导致暗色模式下漂移 */
-  --dwz-good-soft: #ecfdf5;
-  --dwz-warn-soft: #fffaeb;
-  --dwz-warn-line: #f5d9a8;
-  --dwz-bad-soft: #fef3f2;
+    --dwz-good-soft: #ecfdf5;
+    --dwz-warn-soft: #fffaeb;
+    --dwz-warn-line: #f5d9a8;
+    --dwz-bad-soft: #fef3f2;
 
-  /* 深色块渐变（登录页 / 会员端页头）：与 --dwz-ink-bg 同族 */
-  --dwz-ink-block: #10363e;
-  --dwz-ink-block-2: #071a1e;
+    /* 深色块渐变（登录页 / 会员端页头）：与 --dwz-ink-bg 同族 */
+    --dwz-ink-block: #10363e;
+    --dwz-ink-block-2: #071a1e;
 
-  /* ECharts 图表 token（暗色模式在 html.dark 中覆写，图表据此重绘） */
-  --dwz-chart-axis: #667085;
-  --dwz-chart-grid: #e4e7ec;
-  --dwz-chart-label: #101828;
-  --dwz-chart-primary: #155eef;
-  --dwz-chart-primary-2: #6ea0ff;
-  --dwz-chart-accent: #f0553d;
-  --dwz-chart-tooltip-bg: rgba(11, 18, 32, 0.94);
-  --dwz-chart-tooltip-fg: #e6edf3;
+    /* ECharts 图表 token（暗色模式在 html.dark 中覆写，图表据此重绘） */
+    --dwz-chart-axis: #667085;
+    --dwz-chart-grid: #e4e7ec;
+    --dwz-chart-label: #101828;
+    --dwz-chart-primary: #155eef;
+    --dwz-chart-primary-2: #6ea0ff;
+    --dwz-chart-accent: #f0553d;
+    --dwz-chart-tooltip-bg: rgba(11, 18, 32, 0.94);
+    --dwz-chart-tooltip-fg: #e6edf3;
 
-  /* 骨架屏 token（亮色：浅灰；暗色在 html.dark 中覆写） */
-  --dwz-skeleton-bg: #e8ecf1;
-  --dwz-skeleton-bg-strong: #dde3ea;
-  --dwz-skeleton-shine: rgba(255, 255, 255, 0.7);
-  --dwz-skeleton-alt: #fbfcfd;
+    /* 骨架屏 token（亮色：浅灰；暗色在 html.dark 中覆写） */
+    --dwz-skeleton-bg: #e8ecf1;
+    --dwz-skeleton-bg-strong: #dde3ea;
+    --dwz-skeleton-shine: rgba(255, 255, 255, 0.7);
+    --dwz-skeleton-alt: #fbfcfd;
 
-  /* 圆角 / 间距基线（三端共用：管理台、会员中心、PHP 前台同名语义） */
-  --dwz-radius-sm: 8px;
-  --dwz-radius-md: 12px;
-  --dwz-radius-lg: 14px;
-  --dwz-gap-sm: 8px;
-  --dwz-gap-md: 16px;
+    /* 圆角 / 间距基线（三端共用：管理台、会员中心、PHP 前台同名语义） */
+    --dwz-radius-sm: 8px;
+    --dwz-radius-md: 12px;
+    --dwz-radius-lg: 14px;
+    --dwz-gap-sm: 8px;
+    --dwz-gap-md: 16px;
 
-  /* 字体栈 */
-  --dwz-font-body: 'MiSans', 'HarmonyOS Sans SC', 'Manrope', 'PingFang SC', 'Microsoft YaHei',
-    'Helvetica Neue', Arial, sans-serif;
-  --dwz-font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+    /* 字体栈 */
+    --dwz-font-body:
+        'MiSans', 'HarmonyOS Sans SC', 'Manrope', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+    --dwz-font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
 
-  /* Element Plus 主题覆盖：写在下方 html:root:not(.dark) 里，原因见那里的说明 */
-  --el-font-family: var(--dwz-font-body);
-  --el-border-radius-base: 8px;
+    /* Element Plus 主题覆盖：写在下方 html:root:not(.dark) 里，原因见那里的说明 */
+    --el-font-family: var(--dwz-font-body);
+    --el-border-radius-base: 8px;
 }
 
 /* ============================================================
@@ -83,113 +83,153 @@
    （其亮色系语义色在深底上对比度 5~7:1），避免把浅色值带进暗色模式。
    ============================================================ */
 html:root:not(.dark) {
-  --el-color-primary: var(--dwz-petrol);                  /* #ffffff on #155eef = 5.41 */
-  --el-color-primary-dark-2: var(--dwz-petrol-strong);
-  --el-color-primary-light-3: #5b8ef4;
-  --el-color-primary-light-5: #8aaef7;
-  --el-color-primary-light-7: #b9cffa;
-  --el-color-primary-light-8: #d0dffc;
-  --el-color-primary-light-9: #e8effd;
-  /* 语义色不用 Element Plus 的默认调色板：它的 #67c23a / #e6a23c / #f56c6c
+    --el-color-primary: var(--dwz-petrol); /* #ffffff on #155eef = 5.41 */
+    --el-color-primary-dark-2: var(--dwz-petrol-strong);
+    --el-color-primary-light-3: #5b8ef4;
+    --el-color-primary-light-5: #8aaef7;
+    --el-color-primary-light-7: #b9cffa;
+    --el-color-primary-light-8: #d0dffc;
+    --el-color-primary-light-9: #e8effd;
+    /* 语义色不用 Element Plus 的默认调色板：它的 #67c23a / #e6a23c / #f56c6c
      在浅底标签上只有 2.0~2.8:1，读不清；换成与 --dwz-good/warn/bad 同族、
      与自身浅底组合 ≥ 4.5:1 的值（浅底由 Element Plus 的 light-9 生成）。 */
-  --el-color-success: #0f6b4c;                            /* on #e7f0ed = 6.0 */
-  --el-color-success-light-3: #579782;
-  --el-color-success-light-5: #87b5a6;
-  --el-color-success-light-7: #b7d3c9;
-  --el-color-success-light-8: #cfe1db;
-  --el-color-success-light-9: #e7f0ed;
-  --el-color-warning: #b54708;                            /* on #f8ede6 = 4.7 */
-  --el-color-warning-light-3: #cb7e52;
-  --el-color-warning-light-5: #daa384;
-  --el-color-warning-light-7: #e9c8b5;
-  --el-color-warning-light-8: #f0dace;
-  --el-color-warning-light-9: #f8ede6;
-  --el-color-danger: #b42318;                             /* on #f8e9e8 = 5.6 */
-  --el-color-danger-light-3: #ca655d;
-  --el-color-danger-light-5: #da918c;
-  --el-color-danger-light-7: #e8bdba;
-  --el-color-danger-light-8: #f0d3d1;
-  --el-color-danger-light-9: #f8e9e8;
-  --el-color-error: #b42318;
-  --el-color-error-light-3: #ca655d;
-  --el-color-error-light-5: #da918c;
-  --el-color-error-light-7: #e8bdba;
-  --el-color-error-light-8: #f0d3d1;
-  --el-color-error-light-9: #f8e9e8;
-  --el-color-info: #5d6670;                               /* on #eff0f1 = 5.1 */
-  --el-color-info-light-3: #8e949b;
-  --el-color-info-light-5: #aeb2b8;
-  --el-color-info-light-7: #ced1d4;
-  --el-color-info-light-8: #dfe0e2;
-  --el-color-info-light-9: #eff0f1;
-  /* 占位符文字：Element Plus 默认 #a8abb2 在白底上只有 2.3:1（axe 判 serious），
+    --el-color-success: #0f6b4c; /* on #e7f0ed = 6.0 */
+    --el-color-success-light-3: #579782;
+    --el-color-success-light-5: #87b5a6;
+    --el-color-success-light-7: #b7d3c9;
+    --el-color-success-light-8: #cfe1db;
+    --el-color-success-light-9: #e7f0ed;
+    --el-color-warning: #b54708; /* on #f8ede6 = 4.7 */
+    --el-color-warning-light-3: #cb7e52;
+    --el-color-warning-light-5: #daa384;
+    --el-color-warning-light-7: #e9c8b5;
+    --el-color-warning-light-8: #f0dace;
+    --el-color-warning-light-9: #f8ede6;
+    --el-color-danger: #b42318; /* on #f8e9e8 = 5.6 */
+    --el-color-danger-light-3: #ca655d;
+    --el-color-danger-light-5: #da918c;
+    --el-color-danger-light-7: #e8bdba;
+    --el-color-danger-light-8: #f0d3d1;
+    --el-color-danger-light-9: #f8e9e8;
+    --el-color-error: #b42318;
+    --el-color-error-light-3: #ca655d;
+    --el-color-error-light-5: #da918c;
+    --el-color-error-light-7: #e8bdba;
+    --el-color-error-light-8: #f0d3d1;
+    --el-color-error-light-9: #f8e9e8;
+    --el-color-info: #5d6670; /* on #eff0f1 = 5.1 */
+    --el-color-info-light-3: #8e949b;
+    --el-color-info-light-5: #aeb2b8;
+    --el-color-info-light-7: #ced1d4;
+    --el-color-info-light-8: #dfe0e2;
+    --el-color-info-light-9: #eff0f1;
+    /* 占位符文字：Element Plus 默认 #a8abb2 在白底上只有 2.3:1（axe 判 serious），
      换成 #6b7280 —— 白底 4.8:1、纸面 #f6f7f9 4.5:1。 */
-  --el-text-color-placeholder: #6b7280;
+    --el-text-color-placeholder: #6b7280;
 }
 
 * {
-  box-sizing: border-box;
+    box-sizing: border-box;
 }
 
 html,
 body,
 #app {
-  height: 100%;
-  margin: 0;
-  padding: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0;
 }
 
 body {
-  font-family: var(--dwz-font-body);
-  color: var(--dwz-text);
-  background: var(--dwz-paper);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+    font-family: var(--dwz-font-body);
+    color: var(--dwz-text);
+    background: var(--dwz-paper);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
 }
 
 /* ---------- 通用工具类 ---------- */
 
 /* 尺寸 / 间距工具类：替代模板里的内联 style（P3-3 收紧 CSP 后 style 属性会被
    拦住，尺寸改由类名表达）。语义直白，避免为一次性宽度新建组件样式。 */
-.u-w-full { width: 100%; }
-.u-w-120 { width: 120px; }
-.u-w-130 { width: 130px; }
-.u-w-140 { width: 140px; }
-.u-w-160 { width: 160px; }
-.u-w-180 { width: 180px; }
-.u-w-200 { width: 200px; }
-.u-w-250 { width: 250px; }
-.u-w-260 { width: 260px; }
-.u-pt-16 { padding-top: 16px; }
-.u-mt-8 { margin-top: 8px; }
-.u-mt-10 { margin-top: 10px; }
-.u-mt-12 { margin-top: 12px; }
-.u-mt-14 { margin-top: 14px; }
-.u-ml-6 { margin-left: 6px; }
-.u-ml-8 { margin-left: 8px; }
-.u-mr-3 { margin-right: 3px; }
-.u-mr-4 { margin-right: 4px; }
-.u-fs-12 { font-size: 12px; }
-.u-dim { color: var(--el-text-color-secondary); }
+.u-w-full {
+    width: 100%;
+}
+.u-w-120 {
+    width: 120px;
+}
+.u-w-130 {
+    width: 130px;
+}
+.u-w-140 {
+    width: 140px;
+}
+.u-w-160 {
+    width: 160px;
+}
+.u-w-180 {
+    width: 180px;
+}
+.u-w-200 {
+    width: 200px;
+}
+.u-w-250 {
+    width: 250px;
+}
+.u-w-260 {
+    width: 260px;
+}
+.u-pt-16 {
+    padding-top: 16px;
+}
+.u-mt-8 {
+    margin-top: 8px;
+}
+.u-mt-10 {
+    margin-top: 10px;
+}
+.u-mt-12 {
+    margin-top: 12px;
+}
+.u-mt-14 {
+    margin-top: 14px;
+}
+.u-ml-6 {
+    margin-left: 6px;
+}
+.u-ml-8 {
+    margin-left: 8px;
+}
+.u-mr-3 {
+    margin-right: 3px;
+}
+.u-mr-4 {
+    margin-right: 4px;
+}
+.u-fs-12 {
+    font-size: 12px;
+}
+.u-dim {
+    color: var(--el-text-color-secondary);
+}
 
 @media (max-width: 640px) {
-  /* 工具类宽度在窄屏收敛为铺满，与 app-toolbar 的移动端单列策略一致 */
-  .u-w-120,
-  .u-w-130,
-  .u-w-140,
-  .u-w-160,
-  .u-w-180,
-  .u-w-200,
-  .u-w-250,
-  .u-w-260 {
-    width: 100%;
-  }
+    /* 工具类宽度在窄屏收敛为铺满，与 app-toolbar 的移动端单列策略一致 */
+    .u-w-120,
+    .u-w-130,
+    .u-w-140,
+    .u-w-160,
+    .u-w-180,
+    .u-w-200,
+    .u-w-250,
+    .u-w-260 {
+        width: 100%;
+    }
 }
 
 .mono {
-  font-family: var(--dwz-font-mono);
-  letter-spacing: -0.01em;
+    font-family: var(--dwz-font-mono);
+    letter-spacing: -0.01em;
 }
 
 /* 页面骨架：头部 + 内容卡片
@@ -197,53 +237,53 @@ body {
    Element Plus 的 .el-overlay 锁在内容高度内（弹窗打开时遮罩只盖住上半屏、
    页面底部露出未遮罩的空白），这也是各页弹窗位置异常的根因。 */
 .app-page {
-  /* 宽屏（1920/2560）限宽居中，避免表格行、图表与代码块被拉伸到 2000px+ 难读 */
-  max-width: 1680px;
-  margin-inline: auto;
-  padding: 22px 26px 30px;
-  animation: dwz-page-fade 0.24s ease both;
+    /* 宽屏（1920/2560）限宽居中，避免表格行、图表与代码块被拉伸到 2000px+ 难读 */
+    max-width: 1680px;
+    margin-inline: auto;
+    padding: 22px 26px 30px;
+    animation: dwz-page-fade 0.24s ease both;
 }
 
 .app-page__head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
 }
 
 .app-page__title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  color: var(--dwz-ink);
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    color: var(--dwz-ink);
 }
 
 .app-page__title small {
-  display: block;
-  margin-top: 6px;
-  font-family: var(--dwz-font-body);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--dwz-text-dim);
+    display: block;
+    margin-top: 6px;
+    font-family: var(--dwz-font-body);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--dwz-text-dim);
 }
 
 .app-page__desc {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--dwz-text-dim);
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--dwz-text-dim);
 }
 
 .app-card {
-  background: #ffffff;
-  border: 1px solid var(--dwz-line);
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    background: #ffffff;
+    border: 1px solid var(--dwz-line);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 
 /* 卡片契约（见 DESIGN.md）：
@@ -252,51 +292,51 @@ body {
    - 内容卡片必须加 .app-card--content（监控、API 文档等非列表页），统一内边距。
    新增内容页不要依赖 .app-card 自身 padding（基础类保持 0，避免列表页双重内边距）。 */
 .app-card--content {
-  padding: 20px 22px;
+    padding: 20px 22px;
 }
 
 /* 筛选工具条 */
 .app-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 16px 16px 4px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 16px 16px 4px;
 }
 
 .app-toolbar .el-input,
 .app-toolbar .el-select {
-  width: auto;
+    width: auto;
 }
 
 .app-toolbar__spacer {
-  flex: 1;
+    flex: 1;
 }
 
 .app-table-wrap {
-  padding: 8px 16px 6px;
+    padding: 8px 16px 6px;
 }
 
 .app-pager {
-  display: flex;
-  justify-content: flex-end;
-  padding: 12px 16px 16px;
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 16px 16px;
 }
 
 /* ---------- 表格质感 ---------- */
 
 .el-table {
-  --el-table-border-color: var(--dwz-line);
-  --el-table-header-bg-color: #f7fafb;
-  --el-table-row-hover-bg-color: #f0f7f7;
-  font-size: 13.5px;
+    --el-table-border-color: var(--dwz-line);
+    --el-table-header-bg-color: #f7fafb;
+    --el-table-row-hover-bg-color: #f0f7f7;
+    font-size: 13.5px;
 }
 
 .el-table th.el-table__cell {
-  font-weight: 700;
-  color: var(--dwz-ink);
-  font-size: 12.5px;
-  letter-spacing: 0.02em;
+    font-weight: 700;
+    color: var(--dwz-ink);
+    font-size: 12.5px;
+    letter-spacing: 0.02em;
 }
 
 /* 固定列（fixed="right"/"left"）用 box-shadow 伪造边框，未铺实底色时
@@ -304,129 +344,133 @@ body {
    补实底色，并覆盖 hover 态，保持滚动时视觉连续。 */
 .el-table .el-table-fixed-column--right,
 .el-table .el-table-fixed-column--left {
-  background: var(--el-table-tr-bg-color, #fff) !important;
+    background: var(--el-table-tr-bg-color, #fff) !important;
 }
 
 .el-table .el-table-fixed-column--right.el-table__cell,
 .el-table .el-table-fixed-column--left.el-table__cell {
-  background: var(--el-table-tr-bg-color, #fff) !important;
+    background: var(--el-table-tr-bg-color, #fff) !important;
 }
 
 .el-table__body tr:hover > td.el-table-fixed-column--right,
 .el-table__body tr:hover > td.el-table-fixed-column--left {
-  background: var(--el-table-row-hover-bg-color, #f0f7f7) !important;
+    background: var(--el-table-row-hover-bg-color, #f0f7f7) !important;
 }
 
 /* ---------- 按钮质感 ---------- */
 
 .el-button {
-  font-weight: 600;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease,
-    border-color 0.15s ease, color 0.15s ease;
+    font-weight: 600;
+    transition:
+        transform 0.15s ease,
+        box-shadow 0.15s ease,
+        background-color 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease;
 }
 
 .el-button:active {
-  transform: translateY(1px);
+    transform: translateY(1px);
 }
 
 .el-button--primary {
-  box-shadow: none;
+    box-shadow: none;
 }
 
 /* ---------- 卡片 ---------- */
 
 .el-card {
-  border: 1px solid var(--dwz-line);
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    border: 1px solid var(--dwz-line);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 
 /* ---------- 弹窗 ---------- */
 
 .el-overlay {
-  z-index: 2000;
+    z-index: 2000;
 }
 
 .el-overlay-dialog {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
 }
 
 .el-dialog {
-  border-radius: 14px;
-  margin-top: 8vh !important;
-  max-height: 84vh;
-  display: flex;
-  flex-direction: column;
+    border-radius: 14px;
+    margin-top: 8vh !important;
+    max-height: 84vh;
+    display: flex;
+    flex-direction: column;
 }
 
 .el-dialog__body {
-  overflow-y: auto;
-  flex: 1;
+    overflow-y: auto;
+    flex: 1;
 }
 
 .el-dialog__header {
-  border-bottom: 1px solid var(--dwz-line);
-  margin-right: 0;
-  padding: 16px 20px;
+    border-bottom: 1px solid var(--dwz-line);
+    margin-right: 0;
+    padding: 16px 20px;
 }
 
 .el-dialog__title {
-  font-weight: 800;
-  color: var(--dwz-ink);
+    font-weight: 800;
+    color: var(--dwz-ink);
 }
 
 .el-dialog__body {
-  padding: 22px 20px;
+    padding: 22px 20px;
 }
 
 .el-dialog__footer {
-  border-top: 1px solid var(--dwz-line);
-  padding: 12px 20px;
+    border-top: 1px solid var(--dwz-line);
+    padding: 12px 20px;
 }
 
 @media (max-width: 640px) {
-  .el-dialog {
-    width: calc(100% - 24px) !important;
-    margin-top: 12px !important;
-    max-height: calc(100vh - 24px);
-  }
+    .el-dialog {
+        width: calc(100% - 24px) !important;
+        margin-top: 12px !important;
+        max-height: calc(100vh - 24px);
+    }
 }
 
 /* ---------- NProgress 品牌化 ---------- */
 
 #nprogress .bar {
-  background: var(--dwz-petrol) !important;
-  height: 3px !important;
+    background: var(--dwz-petrol) !important;
+    height: 3px !important;
 }
 
 #nprogress .peg {
-  box-shadow: none !important;
+    box-shadow: none !important;
 }
 
 /* ---------- 滚动条 ---------- */
 
 ::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+    width: 9px;
+    height: 9px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c3d2d6;
-  border-radius: 8px;
-  border: 2px solid transparent;
-  background-clip: content-box;
+    background: #c3d2d6;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9fb6bc;
-  background-clip: content-box;
-  border: 2px solid transparent;
+    background: #9fb6bc;
+    background-clip: content-box;
+    border: 2px solid transparent;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+    background: transparent;
 }
 
 /* ---------- 加载态：骨架屏 ---------- */
@@ -434,28 +478,23 @@ body {
 /* 占位块统一实现：底色 + 单向微光扫过。
    微光对布局无影响（background-image 变换），故数据到达后不会产生位移。 */
 .sk-block {
-  background-color: var(--dwz-skeleton-bg);
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--dwz-skeleton-shine) 50%,
-    transparent 100%
-  );
-  background-repeat: no-repeat;
-  background-size: 180px 100%;
-  background-position: -180px 0;
-  animation: dwz-skeleton-shine 1.35s ease-in-out infinite;
-  border-radius: 4px;
+    background-color: var(--dwz-skeleton-bg);
+    background-image: linear-gradient(90deg, transparent 0%, var(--dwz-skeleton-shine) 50%, transparent 100%);
+    background-repeat: no-repeat;
+    background-size: 180px 100%;
+    background-position: -180px 0;
+    animation: dwz-skeleton-shine 1.35s ease-in-out infinite;
+    border-radius: 4px;
 }
 
 .sk-table__row--alt {
-  background: var(--dwz-skeleton-alt);
+    background: var(--dwz-skeleton-alt);
 }
 
 @keyframes dwz-skeleton-shine {
-  to {
-    background-position: calc(100% + 180px) 0;
-  }
+    to {
+        background-position: calc(100% + 180px) 0;
+    }
 }
 
 /* ---------- 加载态：轮询静默刷新 ---------- */
@@ -463,234 +502,236 @@ body {
 /* 局部静默更新指示：不遮罩内容、不阻塞交互，仅顶部细进度条 + 数值淡入。
    用于 30s 轮询 / 自动刷新类场景，消除整表周期性闪烁。 */
 .dwz-silent {
-  position: relative;
+    position: relative;
 }
 
 .dwz-silent__bar {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  overflow: hidden;
-  background: transparent;
-  border-radius: 2px;
-  pointer-events: none;
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 2px;
+    overflow: hidden;
+    background: transparent;
+    border-radius: 2px;
+    pointer-events: none;
 }
 
 .dwz-silent__bar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 40%;
-  background: linear-gradient(90deg, transparent, var(--dwz-petrol), transparent);
-  animation: dwz-silent-slide 1.1s ease-in-out infinite;
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, var(--dwz-petrol), transparent);
+    animation: dwz-silent-slide 1.1s ease-in-out infinite;
 }
 
 .dwz-silent__dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-left: 6px;
-  border-radius: 50%;
-  background: var(--dwz-petrol);
-  animation: dwz-silent-pulse 1.1s ease-in-out infinite;
-  vertical-align: middle;
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: var(--dwz-petrol);
+    animation: dwz-silent-pulse 1.1s ease-in-out infinite;
+    vertical-align: middle;
 }
 
 @keyframes dwz-silent-slide {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(250%);
-  }
+    0% {
+        transform: translateX(-100%);
+    }
+    100% {
+        transform: translateX(250%);
+    }
 }
 
 @keyframes dwz-silent-pulse {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 1;
-  }
+    0%,
+    100% {
+        opacity: 0.25;
+    }
+    50% {
+        opacity: 1;
+    }
 }
 
 /* 数值静默更新：仅在数字变化时淡入，不做整块重绘 */
 .dwz-silent-value {
-  transition: color 0.2s ease;
+    transition: color 0.2s ease;
 }
 
 .dwz-silent-value.is-refreshing {
-  animation: dwz-silent-fade 0.5s ease both;
+    animation: dwz-silent-fade 0.5s ease both;
 }
 
 @keyframes dwz-silent-fade {
-  from {
-    opacity: 0.45;
-  }
-  to {
-    opacity: 1;
-  }
+    from {
+        opacity: 0.45;
+    }
+    to {
+        opacity: 1;
+    }
 }
 
 /* 分页器在首屏加载阶段禁止交互，避免遮罩/半成品状态下误点 */
 .app-pager.is-loading,
 .app-table-wrap.is-loading .el-pagination {
-  pointer-events: none;
+    pointer-events: none;
 }
 
 /* ---------- 动效 ---------- */
 
 @keyframes dwz-page-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
 }
 
 .dwz-fade-enter-active,
 .dwz-fade-leave-active {
-  transition: opacity 0.22s ease, transform 0.22s ease;
+    transition:
+        opacity 0.22s ease,
+        transform 0.22s ease;
 }
 
 .dwz-fade-enter-from {
-  opacity: 0;
-  transform: translateY(6px);
+    opacity: 0;
+    transform: translateY(6px);
 }
 
 .dwz-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
+    opacity: 0;
+    transform: translateY(-4px);
 }
 
 /* ============================================================
    暗色模式（html.dark 时覆盖）
    ============================================================ */
 html.dark {
-  --dwz-skeleton-bg: #1b2430;
-  --dwz-skeleton-bg-strong: #243041;
-  --dwz-skeleton-shine: rgba(255, 255, 255, 0.07);
-  --dwz-skeleton-alt: #121922;
-  --dwz-chart-axis: #98a2b3;
-  --dwz-chart-grid: #223041;
-  --dwz-chart-label: #e6edf3;
-  --dwz-chart-primary: #6ea0ff;
-  --dwz-chart-primary-2: #9cbeff;
-  --dwz-chart-accent: #ff7a66;
-  --dwz-chart-tooltip-bg: rgba(11, 16, 23, 0.96);
-  --dwz-chart-tooltip-fg: #e6edf3;
+    --dwz-skeleton-bg: #1b2430;
+    --dwz-skeleton-bg-strong: #243041;
+    --dwz-skeleton-shine: rgba(255, 255, 255, 0.07);
+    --dwz-skeleton-alt: #121922;
+    --dwz-chart-axis: #98a2b3;
+    --dwz-chart-grid: #223041;
+    --dwz-chart-label: #e6edf3;
+    --dwz-chart-primary: #6ea0ff;
+    --dwz-chart-primary-2: #9cbeff;
+    --dwz-chart-accent: #ff7a66;
+    --dwz-chart-tooltip-bg: rgba(11, 16, 23, 0.96);
+    --dwz-chart-tooltip-fg: #e6edf3;
 
-  /* 语义色在暗底上换成高亮版本（与 assets/tokens.css 的暗色值完全一致，
+    /* 语义色在暗底上换成高亮版本（与 assets/tokens.css 的暗色值完全一致，
      三端同一语义色不再各自写 #3ccb97 / #f5a524 / #f97066） */
-  --dwz-good: #3ccb97;
-  --dwz-warn: #f5a524;
-  --dwz-bad: #f97066;
-  --dwz-good-soft: #10241c;
-  --dwz-warn-soft: #261b0c;
-  --dwz-warn-line: #5c4420;
-  --dwz-bad-soft: #2a1616;
-  --dwz-ink-block: #10363e;
-  --dwz-ink-block-2: #071a1e;
+    --dwz-good: #3ccb97;
+    --dwz-warn: #f5a524;
+    --dwz-bad: #f97066;
+    --dwz-good-soft: #10241c;
+    --dwz-warn-soft: #261b0c;
+    --dwz-warn-line: #5c4420;
+    --dwz-bad-soft: #2a1616;
+    --dwz-ink-block: #10363e;
+    --dwz-ink-block-2: #071a1e;
 
-  --dwz-paper: #0b1017;
-  --dwz-surface: #121922;
-  --dwz-surface-2: #0f151d;
-  --dwz-brand-soft: #172544;
-  --dwz-coral-soft: #2a1a17;
-  --dwz-line: #223041;
-  --dwz-text: #e6edf3;
-  --dwz-text-dim: #98a2b3;
-  --dwz-text-dim-strong: #b6c0cc;
-  --dwz-ink: #e6edf3;
-  --dwz-ink-2: #f4f8fb;
-  --dwz-ink-bg: #1b2430;
-  --dwz-petrol: #6ea0ff;
-  --dwz-petrol-strong: #9cbeff;
-  --dwz-amber: #ff7a66;
-  --dwz-amber-deep: #ff9a8a;
+    --dwz-paper: #0b1017;
+    --dwz-surface: #121922;
+    --dwz-surface-2: #0f151d;
+    --dwz-brand-soft: #172544;
+    --dwz-coral-soft: #2a1a17;
+    --dwz-line: #223041;
+    --dwz-text: #e6edf3;
+    --dwz-text-dim: #98a2b3;
+    --dwz-text-dim-strong: #b6c0cc;
+    --dwz-ink: #e6edf3;
+    --dwz-ink-2: #f4f8fb;
+    --dwz-ink-bg: #1b2430;
+    --dwz-petrol: #6ea0ff;
+    --dwz-petrol-strong: #9cbeff;
+    --dwz-amber: #ff7a66;
+    --dwz-amber-deep: #ff9a8a;
 
-  --el-color-primary: var(--dwz-petrol);
-  --el-color-primary-dark-2: var(--dwz-petrol-strong);
-  --el-color-primary-light-3: #3f6fc9;
-  --el-color-primary-light-5: #31599f;
-  --el-color-primary-light-7: #243f70;
-  --el-color-primary-light-8: #1d335b;
-  --el-color-primary-light-9: #172544;
+    --el-color-primary: var(--dwz-petrol);
+    --el-color-primary-dark-2: var(--dwz-petrol-strong);
+    --el-color-primary-light-3: #3f6fc9;
+    --el-color-primary-light-5: #31599f;
+    --el-color-primary-light-7: #243f70;
+    --el-color-primary-light-8: #1d335b;
+    --el-color-primary-light-9: #172544;
 
-  --el-bg-color: #121922;
-  --el-bg-color-overlay: #18212d;
-  --el-fill-color-blank: #121922;
-  --el-fill-color-light: #1a2430;
-  --el-fill-color-lighter: #202c3a;
-  --el-border-color: #223041;
-  --el-border-color-light: #223041;
-  --el-border-color-lighter: #223041;
-  --el-text-color-primary: #e6edf3;
-  --el-text-color-regular: #cbd5e1;
-  --el-text-color-secondary: #98a2b3;
-  --el-mask-color: rgba(0, 0, 0, 0.65);
+    --el-bg-color: #121922;
+    --el-bg-color-overlay: #18212d;
+    --el-fill-color-blank: #121922;
+    --el-fill-color-light: #1a2430;
+    --el-fill-color-lighter: #202c3a;
+    --el-border-color: #223041;
+    --el-border-color-light: #223041;
+    --el-border-color-lighter: #223041;
+    --el-text-color-primary: #e6edf3;
+    --el-text-color-regular: #cbd5e1;
+    --el-text-color-secondary: #98a2b3;
+    --el-mask-color: rgba(0, 0, 0, 0.65);
 
-  /* 暗色下主操作色是浅蓝 #6ea0ff，白字压在上面只有 2.58:1（axe serious）。
+    /* 暗色下主操作色是浅蓝 #6ea0ff，白字压在上面只有 2.58:1（axe serious）。
      暗底上的浅色按钮必须配深色前景，反过来才对：用页面底色 #0b1017 作前景，
      对比度 7.25:1。--el-color-white 被 el-button 用来写白字，这里一并覆盖。 */
-  --el-color-white: #0b1017;
-  --el-button-text-color: #0b1017;
+    --el-color-white: #0b1017;
+    --el-button-text-color: #0b1017;
 }
 
 html.dark body {
-  background: var(--dwz-paper);
-  color: var(--dwz-text);
+    background: var(--dwz-paper);
+    color: var(--dwz-text);
 }
 
 html.dark .app-card {
-  background: #121922;
-  border-color: var(--dwz-line);
+    background: #121922;
+    border-color: var(--dwz-line);
 }
 
 html.dark .app-page__title {
-  color: var(--dwz-text);
+    color: var(--dwz-text);
 }
 
 html.dark .el-table {
-  --el-table-bg-color: #121922;
-  --el-table-tr-bg-color: #121922;
-  --el-table-header-bg-color: #121922;
-  --el-table-border-color: var(--dwz-line);
-  --el-table-header-text-color: #c4d2d6;
-  --el-table-text-color: #d6e2e5;
+    --el-table-bg-color: #121922;
+    --el-table-tr-bg-color: #121922;
+    --el-table-header-bg-color: #121922;
+    --el-table-border-color: var(--dwz-line);
+    --el-table-header-text-color: #c4d2d6;
+    --el-table-text-color: #d6e2e5;
 }
 
 /* ─── 会员中心暗色覆盖 ─── */
 html.dark body {
-  background: #0b1017;
+    background: #0b1017;
 }
 
 html.dark .member-shell .topbar {
-  border-bottom-color: var(--dwz-line);
+    border-bottom-color: var(--dwz-line);
 }
 
 html.dark .member-shell .card {
-  background: #121922;
-  border-color: var(--dwz-line);
+    background: #121922;
+    border-color: var(--dwz-line);
 }
 
 html.dark .member-shell .card h2 {
-  color: var(--dwz-text);
+    color: var(--dwz-text);
 }
 
 html.dark .member-shell .user-name {
-  color: var(--dwz-text);
+    color: var(--dwz-text);
 }
 
 html.dark .member-login .login-card {
-  background: #121922;
-  border-color: var(--dwz-line);
+    background: #121922;
+    border-color: var(--dwz-line);
 }
 
 html.dark .member-login .login-card h1 {
-  color: var(--dwz-text);
+    color: var(--dwz-text);
 }
 
 html.dark .member-shell .stats-block-title,
@@ -700,75 +741,75 @@ html.dark .member-shell .stats-empty,
 html.dark .member-shell .stats-total-label,
 html.dark .member-shell .long,
 html.dark .member-shell .mono {
-  color: var(--dwz-text-dim);
+    color: var(--dwz-text-dim);
 }
 
 html.dark .member-shell .stats-total-num {
-  color: var(--dwz-petrol);
+    color: var(--dwz-petrol);
 }
 
 html.dark .member-shell .summary-card {
-  background: #121922;
-  border-color: var(--dwz-line);
+    background: #121922;
+    border-color: var(--dwz-line);
 }
 
 html.dark .member-shell .verify-banner {
-  background: #2a2417;
-  border-color: #5c4a1f;
-  color: #ffd591;
+    background: #2a2417;
+    border-color: #5c4a1f;
+    color: #ffd591;
 }
 
 html.dark .member-shell .summary-num {
-  color: var(--dwz-petrol);
+    color: var(--dwz-petrol);
 }
 
 html.dark .member-shell .summary-label {
-  color: var(--dwz-text-dim);
+    color: var(--dwz-text-dim);
 }
 
 html.dark .member-shell .title {
-  color: var(--dwz-text);
+    color: var(--dwz-text);
 }
 
 html.dark .member-shell .home-link {
-  color: var(--dwz-petrol);
+    color: var(--dwz-petrol);
 }
 
 /* ==================== 可访问性与响应式（全局） ==================== */
 
 /* 键盘焦点可见环：覆盖所有自定义按钮/链接（Element Plus 组件自带） */
 :focus-visible {
-  outline: 2px solid var(--dwz-petrol);
-  outline-offset: 2px;
+    outline: 2px solid var(--dwz-petrol);
+    outline-offset: 2px;
 }
 
 /* 分页器窄屏保护：即使布局已由 JS 收敛，仍兜底允许横向滚动，
    避免极端窄屏（<360px）下 el-pagination 溢出容器被裁切 */
 .app-pager {
-  overflow-x: auto;
+    overflow-x: auto;
 }
 
 @media (max-width: 640px) {
-  .app-pager {
-    justify-content: center;
-    padding: 10px 8px 14px;
-  }
+    .app-pager {
+        justify-content: center;
+        padding: 10px 8px 14px;
+    }
 }
 
 /* 窄屏表格横向滚动保护：宽表格在小屏上不再压缩列导致 fixed 列重叠 */
 @media (max-width: 992px) {
-  .el-table {
-    min-width: 720px;
-  }
-  .app-card,
-  .el-card,
-  .el-main {
-    overflow-x: auto;
-  }
-  .el-table__header-wrapper,
-  .el-table__body-wrapper {
-    overflow-x: auto;
-  }
+    .el-table {
+        min-width: 720px;
+    }
+    .app-card,
+    .el-card,
+    .el-main {
+        overflow-x: auto;
+    }
+    .el-table__header-wrapper,
+    .el-table__body-wrapper {
+        overflow-x: auto;
+    }
 }
 
 /* 暗色模式补全：各页面 scoped 样式已改用语义 token（--el-bg-color 等），
@@ -782,9 +823,9 @@ html.dark .app-toolbar,
 html.dark .head-actions,
 html.dark .user-cell,
 html.dark .empty-box {
-  background: #121922;
-  border-color: var(--dwz-line);
-  color: var(--dwz-text);
+    background: #121922;
+    border-color: var(--dwz-line);
+    color: var(--dwz-text);
 }
 
 html.dark .stat .stat__label,
@@ -793,82 +834,82 @@ html.dark .mini-btn,
 html.dark .stats-block-title,
 html.dark .stats-empty,
 html.dark .stats-total-label {
-  color: var(--dwz-text-dim);
+    color: var(--dwz-text-dim);
 }
 
 html.dark .stat .stat__num {
-  color: var(--dwz-petrol);
+    color: var(--dwz-petrol);
 }
 
 html.dark .mini-btn {
-  background: var(--el-bg-color);
-  border-color: var(--dwz-line);
+    background: var(--el-bg-color);
+    border-color: var(--dwz-line);
 }
 
 html.dark .mini-btn:hover:not(:disabled) {
-  background: var(--el-fill-color-light);
-  color: var(--dwz-petrol);
+    background: var(--el-fill-color-light);
+    color: var(--dwz-petrol);
 }
 
 /* 危险/告警状态按钮在暗色下保留语义色（优先级低于各页 :hover，不覆盖） */
 html.dark .mini-btn--danger:hover:not(:disabled) {
-  color: var(--dwz-bad);
-  border-color: var(--dwz-bad);
+    color: var(--dwz-bad);
+    border-color: var(--dwz-bad);
 }
 
 /* ---------- 分页器响应式（窄屏不再横向溢出/换行错乱） ---------- */
 
 .app-pager {
-  flex-wrap: wrap;
-  gap: 8px;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 .app-pager .el-pagination {
-  flex-wrap: wrap;
-  row-gap: 8px;
-  justify-content: flex-end;
+    flex-wrap: wrap;
+    row-gap: 8px;
+    justify-content: flex-end;
 }
 
 @media (max-width: 992px) {
-  .app-pager {
-    justify-content: center;
-  }
-  .app-pager .el-pagination {
-    justify-content: center;
-  }
+    .app-pager {
+        justify-content: center;
+    }
+    .app-pager .el-pagination {
+        justify-content: center;
+    }
 }
 
 /* 640px 以下：隐藏跳页与每页条数，保留「总数 + 上一页/下一页 + 页码」，
    并用横向滚动兜底，避免分页器把页面撑出横向滚动条。 */
 @media (max-width: 640px) {
-  .app-pager {
-    padding: 10px 8px 14px;
-    overflow-x: auto;
-  }
-  .app-pager .el-pagination__sizes,
-  .app-pager .el-pagination__jump {
-    display: none;
-  }
-  .app-pager .el-pagination__total {
-    margin-right: 8px;
-    font-size: 12px;
-  }
-  .app-pager .el-pagination button,
-  .app-pager .el-pager li {
-    min-width: 28px;
-  }
-  /* 页码过多时收窄可见范围由 Element 自动处理，这里只保证按钮不换行 */
-  .app-pager .el-pagination > * {
-    flex: none;
-  }
+    .app-pager {
+        padding: 10px 8px 14px;
+        overflow-x: auto;
+    }
+    .app-pager .el-pagination__sizes,
+    .app-pager .el-pagination__jump {
+        display: none;
+    }
+    .app-pager .el-pagination__total {
+        margin-right: 8px;
+        font-size: 12px;
+    }
+    .app-pager .el-pagination button,
+    .app-pager .el-pager li {
+        min-width: 28px;
+    }
+    /* 页码过多时收窄可见范围由 Element 自动处理，这里只保证按钮不换行 */
+    .app-pager .el-pagination > * {
+        flex: none;
+    }
 }
 
 /* 触屏（无 hover）不依赖悬停态反馈 */
 @media (hover: none) {
-  .mini-btn:hover {
-    transform: none;
-    box-shadow: none;
-  }
+    .mini-btn:hover {
+        transform: none;
+        box-shadow: none;
+    }
 }
 
 /* 动画降级：尊重系统的「减少动态效果」偏好。
@@ -876,212 +917,231 @@ html.dark .mini-btn--danger:hover:not(:disabled) {
    导致在该偏好下登录页淡入、卡片升起、按钮位移仍然播放。 */
 
 @media (prefers-reduced-motion: reduce) {
-  /* 骨架屏微光、静默刷新指示在同一动效降级策略内一并关闭，
+    /* 骨架屏微光、静默刷新指示在同一动效降级策略内一并关闭，
      保留静态占位块与不透明度差异，信息不丢失 */
-  .sk-block,
-  .dwz-silent__bar::after,
-  .dwz-silent__dot,
-  .dwz-silent-value.is-refreshing {
-    animation: none !important;
-  }
+    .sk-block,
+    .dwz-silent__bar::after,
+    .dwz-silent__dot,
+    .dwz-silent-value.is-refreshing {
+        animation: none !important;
+    }
 
-  .sk-block {
-    background-image: none;
-  }
+    .sk-block {
+        background-image: none;
+    }
 
-  .dwz-silent__bar::after {
-    width: 100%;
-    opacity: 0.5;
-    transform: none;
-  }
+    .dwz-silent__bar::after {
+        width: 100%;
+        opacity: 0.5;
+        transform: none;
+    }
 
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }
-
 
 /* ---------- 移动端（≤640px）：工具栏单列、表单与操作条不溢出 ---------- */
 @media (max-width: 640px) {
-  .app-toolbar {
-    padding: 12px 12px 4px;
-    gap: 8px;
-  }
-  .app-toolbar > .el-input,
-  .app-toolbar > .el-select,
-  .app-toolbar > .el-date-editor,
-  .app-toolbar > .el-date-editor.el-input__wrapper {
-    width: 100% !important;
-  }
-  .app-toolbar > .el-button {
-    flex: 1 1 auto;
-    margin-left: 0;
-  }
-  .app-table-wrap { padding: 6px 12px 4px; }
-  .app-card { border-radius: 10px; }
-  .app-card--content { padding: 14px 12px; }
-  .app-page__head { margin-bottom: 12px; }
-  .app-toolbar .el-date-editor .el-range-input { font-size: 12px; }
+    .app-toolbar {
+        padding: 12px 12px 4px;
+        gap: 8px;
+    }
+    .app-toolbar > .el-input,
+    .app-toolbar > .el-select,
+    .app-toolbar > .el-date-editor,
+    .app-toolbar > .el-date-editor.el-input__wrapper {
+        width: 100% !important;
+    }
+    .app-toolbar > .el-button {
+        flex: 1 1 auto;
+        margin-left: 0;
+    }
+    .app-table-wrap {
+        padding: 6px 12px 4px;
+    }
+    .app-card {
+        border-radius: 10px;
+    }
+    .app-card--content {
+        padding: 14px 12px;
+    }
+    .app-page__head {
+        margin-bottom: 12px;
+    }
+    .app-toolbar .el-date-editor .el-range-input {
+        font-size: 12px;
+    }
 }
 
 /* ---------- P3-1：管理台剩余页面移动端适配（≤640px） ----------
    工具栏筛选控件改用类名而非内联 width，桌面端保持原宽度，窄屏由容器单列化；
    `style-src` 收紧后这些宽度也不能再写成内联 style（见 P3-3）。 */
 .app-toolbar .toolbar-search {
-  width: 260px;
+    width: 260px;
 }
 .app-toolbar .toolbar-select {
-  width: 130px;
+    width: 130px;
 }
 
 @media (max-width: 640px) {
-  .app-toolbar .toolbar-search,
-  .app-toolbar .toolbar-select {
-    width: 100%;
-  }
+    .app-toolbar .toolbar-search,
+    .app-toolbar .toolbar-select {
+        width: 100%;
+    }
 
-  /* 头部操作区（批量按钮 / 主操作）换行铺满，避免按钮被挤到视口之外 */
-  .head-actions {
-    flex-wrap: wrap;
-    width: 100%;
-  }
-  .head-actions > .el-button {
-    flex: 1 1 auto;
-    margin-left: 0;
-  }
+    /* 头部操作区（批量按钮 / 主操作）换行铺满，避免按钮被挤到视口之外 */
+    .head-actions {
+        flex-wrap: wrap;
+        width: 100%;
+    }
+    .head-actions > .el-button {
+        flex: 1 1 auto;
+        margin-left: 0;
+    }
 
-  /* 卡片内的键值行：窄屏改为上下排布，长值可折行 */
-  .kv > div,
-  .mobile-card__meta {
-    flex-wrap: wrap;
-  }
-  .kv dt {
-    flex: none;
-  }
-  .kv dd {
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
+    /* 卡片内的键值行：窄屏改为上下排布，长值可折行 */
+    .kv > div,
+    .mobile-card__meta {
+        flex-wrap: wrap;
+    }
+    .kv dt {
+        flex: none;
+    }
+    .kv dd {
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
 
-  /* 图表固定高度在窄屏收窄，避免一屏只剩图表 */
-  .chart-box {
-    height: 260px;
-  }
-  .chart-box--bar {
-    height: 300px;
-  }
+    /* 图表固定高度在窄屏收窄，避免一屏只剩图表 */
+    .chart-box {
+        height: 260px;
+    }
+    .chart-box--bar {
+        height: 300px;
+    }
 }
 
 /* 通用移动端卡片列表（短链管理 / 违规审核等） */
 .mobile-cards {
-  display: grid;
-  gap: 10px;
-  padding: 10px 12px 6px;
+    display: grid;
+    gap: 10px;
+    padding: 10px 12px 6px;
 }
 .mobile-card {
-  border: 1px solid var(--dwz-line);
-  border-radius: 10px;
-  background: var(--el-bg-color);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+    border: 1px solid var(--dwz-line);
+    border-radius: 10px;
+    background: var(--el-bg-color);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 .mobile-card__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
 }
-.mobile-card__head .spacer { flex: 1; }
+.mobile-card__head .spacer {
+    flex: 1;
+}
 .mobile-card__title {
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--dwz-text);
-  overflow-wrap: anywhere;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--dwz-text);
+    overflow-wrap: anywhere;
 }
 .mobile-card__url {
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--dwz-text-dim);
-  word-break: break-all;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--dwz-text-dim);
+    word-break: break-all;
 }
 .mobile-card__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  font-size: 11.5px;
-  color: var(--dwz-text-dim);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    font-size: 11.5px;
+    color: var(--dwz-text-dim);
 }
 .mobile-card__ops {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 2px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 2px;
 }
-.mobile-card__ops .el-button { margin-left: 0; }
-.mobile-card__ops .el-button + .el-button { margin-left: 0; }
+.mobile-card__ops .el-button {
+    margin-left: 0;
+}
+.mobile-card__ops .el-button + .el-button {
+    margin-left: 0;
+}
 @media (max-width: 640px) {
-  .el-message-box { max-width: calc(100vw - 24px); }
-  .el-pagination { max-width: 100%; }
+    .el-message-box {
+        max-width: calc(100vw - 24px);
+    }
+    .el-pagination {
+        max-width: 100%;
+    }
 }
 
 /* ---------- 三端视觉统一基线（2026-12）：按钮/表单/弹窗/空态/加载态 ----------
    仅收敛到共用 token，不重写组件样式；静态页与会员端沿用同一组圆角/间距/焦点语义。 */
 .app-page .el-button {
-  border-radius: 8px;
-  font-weight: 600;
+    border-radius: 8px;
+    font-weight: 600;
 }
 .app-page .el-input__wrapper,
 .app-page .el-select__wrapper,
 .app-page .el-textarea__inner {
-  border-radius: 8px;
+    border-radius: 8px;
 }
 .app-page .el-dialog {
-  max-width: calc(100vw - 24px);
-  border-radius: 12px;
+    max-width: calc(100vw - 24px);
+    border-radius: 12px;
 }
 .app-page .el-empty {
-  padding: 22px 0;
+    padding: 22px 0;
 }
 .app-page .el-empty__description p {
-  font-size: 13px;
-  color: var(--dwz-text-dim);
+    font-size: 13px;
+    color: var(--dwz-text-dim);
 }
 
 /* 审计日志移动端详情折叠 */
 .audit-more {
-  border-top: 1px dashed var(--dwz-line);
-  padding-top: 8px;
+    border-top: 1px dashed var(--dwz-line);
+    padding-top: 8px;
 }
 .audit-more > summary {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--dwz-petrol);
-  list-style: none;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--dwz-petrol);
+    list-style: none;
 }
 .audit-more > summary::-webkit-details-marker {
-  display: none;
+    display: none;
 }
 .audit-more > summary:focus-visible {
-  outline: 2px solid var(--dwz-petrol);
-  outline-offset: 2px;
-  border-radius: 4px;
+    outline: 2px solid var(--dwz-petrol);
+    outline-offset: 2px;
+    border-radius: 4px;
 }
 .audit-more .detail__json {
-  background: var(--dwz-ink-bg);
-  color: #b9e4dd;
-  border-radius: 8px;
-  padding: 10px 12px;
-  margin: 8px 0 6px;
-  font-size: 11.5px;
-  line-height: 1.55;
-  overflow-x: auto;
-  max-height: 240px;
+    background: var(--dwz-ink-bg);
+    color: #b9e4dd;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin: 8px 0 6px;
+    font-size: 11.5px;
+    line-height: 1.55;
+    overflow-x: auto;
+    max-height: 240px;
 }

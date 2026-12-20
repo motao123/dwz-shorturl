@@ -1,0 +1,64 @@
+{
+  "name": "DWZ ShortURL - Create short link",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "url-field",
+              "name": "url",
+              "value": "https://example.com/very/long/path",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-url",
+      "name": "Set URL",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://s.example.com/public/api/v1/short-urls",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "X-API-Key", "value": "dwz_replace_me"},
+            {"name": "X-DWZ-API-Version", "value": "v1"}
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"url\": $json.url } }}",
+        "options": {}
+      },
+      "id": "http-create",
+      "name": "Create short URL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300],
+      "notes": "把 URL 替换为你的服务地址，X-API-Key 替换为你的 API 密钥；结果在 data.short_url"
+    }
+  ],
+  "connections": {
+    "Manual trigger": {"main": [[{"node": "Set URL", "type": "main", "index": 0}]]},
+    "Set URL": {"main": [[{"node": "Create short URL", "type": "main", "index": 0}]]}
+  },
+  "active": false,
+  "settings": {"executionOrder": "v1"},
+  "pinData": {},
+  "tags": []
+}

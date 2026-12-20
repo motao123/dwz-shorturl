@@ -26,6 +26,7 @@ import {
   batchUpdateShortUrls,
   exportShortUrlsCsv,
   importShortUrls,
+  importShortUrlsRemote,
   getShortUrlStats,
   checkShortUrl,
   restoreShortUrl,
@@ -36,12 +37,7 @@ import {
   type LinkStat
 } from '@/api/short-urls'
 import { listDomains, type Domain } from '@/api/domains'
-import {
-  SHORT_URL_STATUS,
-  URL_CATEGORIES,
-  categoryName,
-  shortUrlOf
-} from '@/utils/constants'
+import { SHORT_URL_STATUS, URL_CATEGORIES, categoryName, shortUrlOf } from '@/utils/constants'
 import { copyText } from '@/utils/clipboard'
 import { useListPage } from '@/composables/useListPage'
 import { useResponsive } from '@/composables/useResponsive'
@@ -135,8 +131,12 @@ const domainFilter = page.filterRef<number | ''>('domain_id')
 // 可发的字段，第 9 批新加的 idx_domain_created 索引因此在后台无人使用。
 const domainOptions = ref<Domain[]>([])
 void listDomains(1)
-  .then((rows) => { domainOptions.value = rows })
-  .catch(() => { ElMessage.warning('域名列表加载失败，域名筛选暂不可用') })
+  .then((rows) => {
+    domainOptions.value = rows
+  })
+  .catch(() => {
+    ElMessage.warning('域名列表加载失败，域名筛选暂不可用')
+  })
 const dateStart = page.filterRef<string>('date_start')
 const dateEnd = page.filterRef<string>('date_end')
 
@@ -150,9 +150,7 @@ const editingRow = ref<ShortUrl | null>(null)
 /** 日期范围：date_start/date_end ↔ el-date-picker 的 [start, end] */
 const dateRange = computed({
   get: (): [string, string] | null =>
-    dateStart.value && dateEnd.value
-      ? ([String(dateStart.value), String(dateEnd.value)] as [string, string])
-      : null,
+    dateStart.value && dateEnd.value ? ([String(dateStart.value), String(dateEnd.value)] as [string, string]) : null,
   set: (value: [string, string] | null) => {
     page.setFilters({ date_start: value?.[0] ?? '', date_end: value?.[1] ?? '' })
   }
@@ -302,11 +300,9 @@ async function handleStats(row: ShortUrl) {
 
 async function handleRemove(row: ShortUrl) {
   try {
-    await confirmDanger(
-      `确定删除短链「${row.uid}」吗？删除后该短码将立即失效，且此操作不可撤销。`,
-      '删除短链确认',
-      { confirmButtonText: '删除短链' }
-    )
+    await confirmDanger(`确定删除短链「${row.uid}」吗？删除后该短码将立即失效，且此操作不可撤销。`, '删除短链确认', {
+      confirmButtonText: '删除短链'
+    })
   } catch {
     return
   }
@@ -363,7 +359,10 @@ async function submitBatchEdit() {
   }
   batchUpdating.value = true
   try {
-    const r = await batchUpdateShortUrls(selected.value.map((s) => s.id), data)
+    const r = await batchUpdateShortUrls(
+      selected.value.map((s) => s.id),
+      data
+    )
     ElMessage.success(`已更新 ${r.updated} 条短链`)
     batchEditVisible.value = false
     void loadData()
@@ -384,7 +383,8 @@ async function handleBatchRemove() {
       confirmButtonText: '全部删除'
     },
     syncMessages: {
-      batch: '本地已删除，但部分公共库(wjoy_log)同步失败，这些短码可能仍可通过 PHP 路径访问，系统将在 30 分钟内自动补偿。'
+      batch:
+        '本地已删除，但部分公共库(wjoy_log)同步失败，这些短码可能仍可通过 PHP 路径访问，系统将在 30 分钟内自动补偿。'
     },
     errorMessage: '批量删除失败'
   })
@@ -409,6 +409,12 @@ function truncateUrl(url: string, len = 46): string {
 
 const importVisible = ref(false)
 const importing = ref(false)
+// 导入方式（v1.20）：file=上传/粘贴导出文件；remote=直连三方平台 REST API 拉取
+const importMode = ref<'file' | 'remote'>('file')
+const importRemoteSource = ref<'shlink' | 'kutt' | 'bitly'>('shlink')
+const importRemoteUrl = ref('')
+const importRemoteKey = ref('')
+const importRemoteMax = ref(500)
 const importFormat = ref<'csv' | 'json'>('csv')
 const importSource = ref<'generic' | 'bitly' | 'yourls' | 'kutt' | 'shlink'>('generic')
 const importContent = ref('')
@@ -417,11 +423,36 @@ const importErrorEl = ref<HTMLElement | null>(null)
 
 /** 导入来源（v1.18）：三方短链平台导出文件按表头/字段别名解析为统一导入行 */
 const IMPORT_SOURCES = [
-  { value: 'generic', label: '通用 CSV / JSON', hint: 'CSV 每行一条：url,title,custom,expire_days；或 JSON 数组 [{url,title,custom,expire_days}]', format: 'csv' },
-  { value: 'bitly', label: 'Bitly 导出', hint: '支持 Bitly 导出 CSV / JSON：long_url / Long URL / Link 作为目标，Title 作为标题，Back half 作为自定义短码（需为 6-8 位 a-z0-5，否则自动生成）', format: 'csv' },
-  { value: 'yourls', label: 'YOURLS 导出', hint: '支持 YOURLS CSV / JSON：keyword 作为自定义短码，url 作为目标，title 作为标题', format: 'csv' },
-  { value: 'kutt', label: 'Kutt 导出', hint: '支持 Kutt JSON / CSV：target 作为目标，customurl / slug 作为自定义短码，description 作为标题', format: 'json' },
-  { value: 'shlink', label: 'Shlink 导出', hint: '支持 Shlink API JSON（shortUrls.data 数组）或 CSV：longUrl 作为目标，shortCode 作为自定义短码，title 作为标题', format: 'json' }
+  {
+    value: 'generic',
+    label: '通用 CSV / JSON',
+    hint: 'CSV 每行一条：url,title,custom,expire_days；或 JSON 数组 [{url,title,custom,expire_days}]',
+    format: 'csv'
+  },
+  {
+    value: 'bitly',
+    label: 'Bitly 导出',
+    hint: '支持 Bitly 导出 CSV / JSON：long_url / Long URL / Link 作为目标，Title 作为标题，Back half 作为自定义短码（需为 6-8 位 a-z0-5，否则自动生成）',
+    format: 'csv'
+  },
+  {
+    value: 'yourls',
+    label: 'YOURLS 导出',
+    hint: '支持 YOURLS CSV / JSON：keyword 作为自定义短码，url 作为目标，title 作为标题',
+    format: 'csv'
+  },
+  {
+    value: 'kutt',
+    label: 'Kutt 导出',
+    hint: '支持 Kutt JSON / CSV：target 作为目标，customurl / slug 作为自定义短码，description 作为标题',
+    format: 'json'
+  },
+  {
+    value: 'shlink',
+    label: 'Shlink 导出',
+    hint: '支持 Shlink API JSON（shortUrls.data 数组）或 CSV：longUrl 作为目标，shortCode 作为自定义短码，title 作为标题',
+    format: 'json'
+  }
 ] as const
 
 const importSourceHint = computed(() => IMPORT_SOURCES.find((s) => s.value === importSource.value)?.hint ?? '')
@@ -448,22 +479,49 @@ function openImport() {
   importContent.value = ''
   importSource.value = 'generic'
   importFormat.value = 'csv'
+  importMode.value = 'file'
+  importRemoteSource.value = 'shlink'
+  importRemoteUrl.value = ''
+  importRemoteKey.value = ''
+  importRemoteMax.value = 500
   importVisible.value = true
 }
 
+const REMOTE_IMPORT_HINTS: Record<string, string> = {
+  shlink: '直连 Shlink REST API（GET /rest/v3/short-urls，X-Api-Key），自动分页拉取，最多 500 条。',
+  kutt: '直连 Kutt REST API（GET /api/v2/links，X-API-Key），自动分页拉取，最多 500 条。',
+  bitly: '直连 Bitly API（GET /v4/bitlinks，Bearer Token，服务地址默认 https://api-ssl.bitly.com），最多 500 条。'
+}
+
 async function handleImport() {
-  if (!importContent.value.trim()) {
-    ElMessage.warning('请输入要导入的内容')
-    return
-  }
   importing.value = true
   importResult.value = null
   try {
-    const res = await importShortUrls({
-      format: importFormat.value,
-      content: importContent.value,
-      source: importSource.value
-    })
+    let res
+    if (importMode.value === 'remote') {
+      if (!importRemoteUrl.value.trim() || !importRemoteKey.value.trim()) {
+        ElMessage.warning('请填写远端服务地址与 API 密钥')
+        importing.value = false
+        return
+      }
+      res = await importShortUrlsRemote({
+        source: importRemoteSource.value,
+        base_url: importRemoteUrl.value.trim(),
+        api_key: importRemoteKey.value.trim(),
+        max_items: Math.max(1, Math.min(500, Number(importRemoteMax.value) || 500))
+      })
+    } else {
+      if (!importContent.value.trim()) {
+        ElMessage.warning('请输入要导入的内容')
+        importing.value = false
+        return
+      }
+      res = await importShortUrls({
+        format: importFormat.value,
+        content: importContent.value,
+        source: importSource.value
+      })
+    }
     importResult.value = { ok: res.total, fail: res.errors.length, errors: res.errors }
     ElMessage.success(`导入完成：成功 ${res.total} 条，失败 ${res.errors.length} 条`)
     void loadData()
@@ -486,9 +544,7 @@ function formatExpire(row: ShortUrl): string {
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">
-          短链管理
-        </h1>
+        <h1 class="app-page__title">短链管理</h1>
         <p class="app-page__desc">共 {{ total.toLocaleString() }} 条短链记录</p>
       </div>
       <div class="head-actions">
@@ -502,29 +558,13 @@ function formatExpire(row: ShortUrl): string {
         >
           {{ showTrash ? '返回列表' : '回收站' }}
         </el-button>
-        <el-button
-          type="danger"
-          plain
-          :icon="Delete"
-          :disabled="!selected.length"
-          @click="handleBatchRemove"
-        >
+        <el-button type="danger" plain :icon="Delete" :disabled="!selected.length" @click="handleBatchRemove">
           批量删除<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
         </el-button>
-        <el-button
-          plain
-          :icon="EditPen"
-          :disabled="!selected.length"
-          @click="openBatchEdit"
-        >
+        <el-button plain :icon="EditPen" :disabled="!selected.length" @click="openBatchEdit">
           批量修改<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
         </el-button>
-        <el-button
-          plain
-          :icon="Download"
-          :disabled="!selected.length"
-          @click="openQRExport"
-        >
+        <el-button plain :icon="Download" :disabled="!selected.length" @click="openQRExport">
           二维码<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
         </el-button>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建</el-button>
@@ -638,7 +678,11 @@ function formatExpire(row: ShortUrl): string {
               <el-tooltip :content="row.long_url" placement="top" :show-after="400">
                 <span class="long-url mono">{{ truncateUrl(row.long_url) }}</span>
               </el-tooltip>
-              <div v-if="row.health_status && row.health_status !== 'unknown'" class="health-badge" :title="healthDetail(row as ShortUrl)">
+              <div
+                v-if="row.health_status && row.health_status !== 'unknown'"
+                class="health-badge"
+                :title="healthDetail(row as ShortUrl)"
+              >
                 <span class="health-dot" :class="`health-dot--${row.health_status}`" aria-hidden="true"></span>
                 <span class="health-text">{{ healthLabel(row as ShortUrl) }}</span>
                 <span v-if="row.health_http_status" class="health-code mono">{{ row.health_http_status }}</span>
@@ -649,7 +693,9 @@ function formatExpire(row: ShortUrl): string {
             <template #default="{ row }">
               <div class="clicks-cell">
                 <span class="clicks mono">{{ row.clicks.toLocaleString() }}</span>
-                <span v-if="row.max_visits" class="limit-sub mono">访问 {{ row.visit_count ?? 0 }}/{{ row.max_visits }}</span>
+                <span v-if="row.max_visits" class="limit-sub mono"
+                  >访问 {{ row.visit_count ?? 0 }}/{{ row.max_visits }}</span
+                >
               </div>
             </template>
           </el-table-column>
@@ -677,13 +723,7 @@ function formatExpire(row: ShortUrl): string {
               </span>
             </template>
           </el-table-column>
-          <el-table-column
-            v-if="!isNarrow"
-            prop="created_at"
-            label="创建时间"
-            width="138"
-            sortable="custom"
-          >
+          <el-table-column v-if="!isNarrow" prop="created_at" label="创建时间" width="138" sortable="custom">
             <template #default="{ row }">
               <span class="mono row-sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
@@ -722,7 +762,11 @@ function formatExpire(row: ShortUrl): string {
                   </button>
                 </el-tooltip>
                 <el-tooltip content="删除" placement="top">
-                  <button class="mini-btn mini-btn--danger" aria-label="删除短链" @click="handleRemove(row as ShortUrl)">
+                  <button
+                    class="mini-btn mini-btn--danger"
+                    aria-label="删除短链"
+                    @click="handleRemove(row as ShortUrl)"
+                  >
                     <el-icon :size="13"><Delete /></el-icon>
                   </button>
                 </el-tooltip>
@@ -754,7 +798,12 @@ function formatExpire(row: ShortUrl): string {
               <a :href="shortUrlOf(row)" target="_blank" rel="noopener" class="uid mono">{{ row.uid }}</a>
               <span v-if="row.has_password" class="lock-badge" aria-label="已设置访问密码">🔒</span>
               <span class="spacer"></span>
-              <el-tag :type="SHORT_URL_STATUS[row.status as 0 | 1 | 2]?.type ?? 'info'" size="small" effect="light" round>
+              <el-tag
+                :type="SHORT_URL_STATUS[row.status as 0 | 1 | 2]?.type ?? 'info'"
+                size="small"
+                effect="light"
+                round
+              >
                 {{ SHORT_URL_STATUS[row.status as 0 | 1 | 2]?.label ?? '未知' }}
               </el-tag>
             </div>
@@ -765,7 +814,9 @@ function formatExpire(row: ShortUrl): string {
               <span class="health-text">{{ healthDetail(row) }}</span>
             </div>
             <div class="mobile-card__meta">
-              <span>点击 <b class="clicks mono">{{ row.clicks.toLocaleString() }}</b></span>
+              <span
+                >点击 <b class="clicks mono">{{ row.clicks.toLocaleString() }}</b></span
+              >
               <span>分组 {{ row.category_name || categoryName(row.category_id) || '未分组' }}</span>
               <span class="mono">{{ formatExpire(row as ShortUrl) }}</span>
               <span v-if="row.max_visits" class="mono">访问 {{ row.visit_count ?? 0 }}/{{ row.max_visits }}</span>
@@ -776,7 +827,9 @@ function formatExpire(row: ShortUrl): string {
               <el-button size="small" @click="openRules(row as ShortUrl)">规则</el-button>
               <el-button size="small" @click="handleCheck(row as ShortUrl)">检查</el-button>
               <el-button size="small" @click="openEdit(row as ShortUrl)">编辑</el-button>
-              <el-button v-if="showTrash" size="small" type="primary" plain @click="handleRestore(row as ShortUrl)">恢复</el-button>
+              <el-button v-if="showTrash" size="small" type="primary" plain @click="handleRestore(row as ShortUrl)"
+                >恢复</el-button
+              >
               <el-button v-else size="small" type="danger" plain @click="handleRemove(row as ShortUrl)">删除</el-button>
             </div>
           </div>
@@ -805,35 +858,82 @@ function formatExpire(row: ShortUrl): string {
     <!-- 导入弹窗 -->
     <el-dialog v-model="importVisible" title="批量导入短链" width="580px" :close-on-click-modal="false">
       <el-form label-position="top">
-        <el-form-item label="导入来源">
-          <el-select
-            v-model="importSource"
-            data-testid="import-source"
-            class="import-source-select"
-            @change="handleImportSourceChange"
-          >
-            <el-option v-for="s in IMPORT_SOURCES" :key="s.value" :label="s.label" :value="s.value" />
-          </el-select>
-          <p class="import-source-hint">{{ importSourceHint }}</p>
-        </el-form-item>
-        <el-form-item label="格式">
-          <el-radio-group v-model="importFormat">
-            <el-radio value="csv">CSV</el-radio>
-            <el-radio value="json">JSON</el-radio>
+        <el-form-item label="导入方式">
+          <el-radio-group v-model="importMode" data-testid="import-mode">
+            <el-radio-button value="file">导出文件</el-radio-button>
+            <el-radio-button value="remote">远端 API 拉取</el-radio-button>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="内容">
-          <el-input
-            v-model="importContent"
-            type="textarea"
-            :rows="10"
-            placeholder="CSV 每行一条：url,title,custom,expire_days&#10;示例：https://example.com/a,标题A,,7&#10;&#10;JSON 数组：&#10;[{&quot;url&quot;:&quot;https://example.com/a&quot;,&quot;title&quot;:&quot;标题A&quot;,&quot;expire_days&quot;:7}]"
-          />
-        </el-form-item>
+        <template v-if="importMode === 'file'">
+          <el-form-item label="导入来源">
+            <el-select
+              v-model="importSource"
+              data-testid="import-source"
+              class="import-source-select"
+              @change="handleImportSourceChange"
+            >
+              <el-option v-for="s in IMPORT_SOURCES" :key="s.value" :label="s.label" :value="s.value" />
+            </el-select>
+            <p class="import-source-hint">{{ importSourceHint }}</p>
+          </el-form-item>
+          <el-form-item label="格式">
+            <el-radio-group v-model="importFormat">
+              <el-radio value="csv">CSV</el-radio>
+              <el-radio value="json">JSON</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="内容">
+            <el-input
+              v-model="importContent"
+              type="textarea"
+              :rows="10"
+              placeholder='CSV 每行一条：url,title,custom,expire_days&#10;示例：https://example.com/a,标题A,,7&#10;&#10;JSON 数组：&#10;[{"url":"https://example.com/a","title":"标题A","expire_days":7}]'
+            />
+          </el-form-item>
+        </template>
+        <template v-else>
+          <el-form-item label="远端平台">
+            <el-select v-model="importRemoteSource" data-testid="import-remote-source" class="import-source-select">
+              <el-option label="Shlink（REST API v3）" value="shlink" />
+              <el-option label="Kutt（REST API v2）" value="kutt" />
+              <el-option label="Bitly（REST API v4）" value="bitly" />
+            </el-select>
+            <p class="import-source-hint">{{ REMOTE_IMPORT_HINTS[importRemoteSource] }}</p>
+          </el-form-item>
+          <el-form-item label="服务地址（Base URL）">
+            <el-input
+              v-model="importRemoteUrl"
+              :placeholder="
+                importRemoteSource === 'bitly' ? 'https://api-ssl.bitly.com' : 'https://your-shlink.example.com'
+              "
+              data-testid="import-remote-url"
+            />
+          </el-form-item>
+          <el-form-item label="API 密钥 / Token">
+            <el-input
+              v-model="importRemoteKey"
+              type="password"
+              show-password
+              placeholder="仅本次请求发往服务端，不会保存"
+              data-testid="import-remote-key"
+            />
+          </el-form-item>
+          <el-form-item label="最多拉取条数（1–500）">
+            <el-input
+              v-model.number="importRemoteMax"
+              type="number"
+              min="1"
+              max="500"
+              data-testid="import-remote-max"
+            />
+          </el-form-item>
+        </template>
         <div v-if="importResult" class="import-result">
           <div class="import-result__head">
             <p>
-              成功 {{ importResult.ok }} 条，失败 {{ importResult.fail }} 条<template v-if="importResult.errors.length">（下方可滚动查看全部错误）</template>
+              成功 {{ importResult.ok }} 条，失败 {{ importResult.fail }} 条<template v-if="importResult.errors.length"
+                >（下方可滚动查看全部错误）</template
+              >
             </p>
             <el-button
               v-if="importResult.errors.length"
@@ -849,7 +949,8 @@ function formatExpire(row: ShortUrl): string {
           <!-- 完整错误列表（可滚动），不再截断为前 20 条，便于定位失败行 -->
           <ol v-if="importResult.errors.length" ref="importErrorEl" class="import-error-list mono">
             <li v-for="(e, i) in importResult.errors" :key="i">
-              <span class="idx">{{ i + 1 }}</span>{{ e }}
+              <span class="idx">{{ i + 1 }}</span
+              >{{ e }}
             </li>
           </ol>
         </div>
@@ -905,7 +1006,6 @@ function formatExpire(row: ShortUrl): string {
   gap: 10px;
 }
 
-
 .uid-cell {
   display: flex;
   align-items: center;
@@ -924,7 +1024,9 @@ function formatExpire(row: ShortUrl): string {
   color: var(--dwz-petrol);
   text-decoration: none;
   border-bottom: 1px dashed transparent;
-  transition: border-color 0.15s ease, color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .uid:hover {
@@ -1105,5 +1207,4 @@ function formatExpire(row: ShortUrl): string {
   line-height: 1.6;
   color: var(--el-text-color-secondary);
 }
-
 </style>

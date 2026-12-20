@@ -44,6 +44,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "method": self.command, "path": path, "query": query, "body": body,
             "key": self.headers.get("X-API-Key"), "version": self.headers.get("X-DWZ-API-Version"),
         })
+        if path == "/health":
+            return self._send(200, {"status": "ok", "service": "dwz-backend", "version": "1.20.0"})
         if self.headers.get("X-API-Key") != "dwz_test_key":
             return self._send(401, {"code": 40100, "msg": "invalid api key"})
         if path == "/public/api/v1/short-urls" and self.command == "POST":
@@ -75,6 +77,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, {"code": 0, "msg": "success", "data": [{"label": "CN", "clicks": 7}]})
         if path == "/public/api/v1/analytics/referrer-types":
             return self._send(200, {"code": 0, "msg": "success", "data": [{"label": "直接访问", "clicks": 5}]})
+        if path == "/public/api/v1/analytics/clicks":
+            return self._send(200, {"code": 0, "msg": "success", "data": {
+                "list": [{"id": 1, "short_url_id": 11, "uid": "abc123", "short_url": "https://s.example/abc123",
+                          "clicked_at": "2026-12-20T12:00:00Z", "ip": "203.0.113.0", "user_agent": "Chrome",
+                          "referer": "", "country": "CN"}],
+                "total": 1, "page": 1, "per_page": 20}})
         if path == "/public/api/v1/analytics/links/11":
             return self._send(200, {"code": 0, "msg": "success", "data": {"uid": "abc123", "total": 9}})
         if path == "/public/api/v1/short-urls/broken":
@@ -148,6 +156,14 @@ class SdkTestCase(unittest.TestCase):
         self.assertEqual(client.analytics_referrer_types(limit=8)[0]["label"], "直接访问")
         self.assertEqual(client.analytics_link(11)["total"], 9)
         self.assertEqual(CALLS[-1]["path"], "/public/api/v1/analytics/links/11")
+        clicks = client.analytics_clicks(uid="abc123", date_from="2026-12-01", date_to="2026-12-20", page=1, per_page=20)
+        self.assertEqual(clicks["total"], 1)
+        self.assertEqual(clicks["list"][0]["uid"], "abc123")
+        self.assertEqual(CALLS[-1]["query"], "uid=abc123&date_from=2026-12-01&date_to=2026-12-20&page=1&per_page=20")
+        # /health works without an API key
+        health = DwzShortUrlClient(self.base, "unused").health()
+        self.assertEqual(health["status"], "ok")
+        self.assertIsNone(CALLS[-1]["key"])
 
     def test_client_error_and_validation(self):
         with self.assertRaises(ValueError):
@@ -170,9 +186,15 @@ class SdkTestCase(unittest.TestCase):
 
 
 class CliTestCase(SdkTestCase):
+    def setUp(self):
+        super().setUp()
+        import tempfile
+        self._tmp = tempfile.mkdtemp(prefix="dwz-cli-test-")
+        self._cfg = os.path.join(self._tmp, "config.json")
+
     def _run(self, *args, env=None):
         merged = dict(os.environ)
-        merged.update({"DWZ_BASE_URL": self.base, "DWZ_API_KEY": "dwz_test_key"})
+        merged.update({"DWZ_BASE_URL": self.base, "DWZ_API_KEY": "dwz_test_key", "DWZ_CONFIG_PATH": self._cfg})
         if env:
             merged.update(env)
         return subprocess.run(
@@ -207,6 +229,60 @@ class CliTestCase(SdkTestCase):
         res = self._run("delete", "abc123")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(CALLS[-1]["method"], "DELETE")
+
+    def test_cli_new_commands(self):
+        # clicks subcommand maps filters onto the query string
+        res = self._run("--json", "analytics", "clicks", "--uid", "abc123", "--page", "1", "--per-page", "20")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["list"][0]["uid"], "abc123")
+        self.assertEqual(CALLS[-1]["query"], "uid=abc123&page=1&per_page=20")
+
+        # health requires no API key
+        res = self._run("--json", "health", env={"DWZ_API_KEY": ""})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["status"], "ok")
+
+        # export JSON to a file + stdout CSV
+        out_json = os.path.join(self._tmp, "links.json")
+        res = self._run("--json", "export", "--format", "json", "--output", out_json)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["exported"], 1)
+        with open(out_json, encoding="utf-8") as fh:
+            rows = json.load(fh)
+        self.assertEqual(rows[0]["uid"], "abc123")
+        res = self._run("export", "--format", "csv")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("uid,short_url,long_url", res.stdout)
+        self.assertIn("abc123", res.stdout)
+
+        # import CSV -> batch endpoint (chunked)
+        csv_path = os.path.join(self._tmp, "import.csv")
+        with open(csv_path, "w", encoding="utf-8") as fh:
+            fh.write("url,title\nhttps://example.com/imp1,A\nhttps://example.com/imp2,B\n")
+        res = self._run("--json", "import", csv_path)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["total"], 1)
+        self.assertEqual(CALLS[-1]["path"], "/public/api/v1/short-urls/batch")
+        self.assertEqual(CALLS[-1]["body"]["urls"], ["https://example.com/imp1", "https://example.com/imp2"])
+
+        # config set/get/list/unset with an isolated config file and no env overrides
+        clean_env = {"DWZ_BASE_URL": "", "DWZ_API_KEY": ""}
+        res = self._run("config", "set", "base_url", "https://s.example.com", env=clean_env)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(open(self._cfg, encoding="utf-8").read())["base_url"], "https://s.example.com")
+        res = self._run("--json", "config", "get", "base_url", env=clean_env)
+        self.assertEqual(json.loads(res.stdout)["value"], "https://s.example.com")
+        res = self._run("config", "set", "api_key", "dwz_abcdef123456", env=clean_env)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        res = self._run("--json", "config", "list", env=clean_env)
+        listed = json.loads(res.stdout)
+        self.assertEqual(listed["effective"]["base_url"], "https://s.example.com")
+        self.assertNotIn("dwz_abcdef123456", listed["file"]["api_key"])
+        self.assertIn("api_key", listed["file"])
+        res = self._run("config", "unset", "api_key", env=clean_env)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn("api_key", json.loads(open(self._cfg, encoding="utf-8").read()))
 
     def test_cli_errors_and_missing_key(self):
         res = self._run("get", "missing")

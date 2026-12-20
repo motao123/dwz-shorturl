@@ -85,7 +85,10 @@ describe('useListData', () => {
 
   it('onLoaded 只在有效响应上执行', async () => {
     const onLoaded = vi.fn()
-    const data = useListData({ fetcher: async () => ({ list: [{ id: 1 }], total: 1, page: 1, per_page: 20 }), onLoaded })
+    const data = useListData({
+      fetcher: async () => ({ list: [{ id: 1 }], total: 1, page: 1, per_page: 20 }),
+      onLoaded
+    })
     await data.load()
     expect(onLoaded).toHaveBeenCalledWith([{ id: 1 }], 1)
   })

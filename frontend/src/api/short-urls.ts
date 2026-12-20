@@ -155,7 +155,10 @@ export function restoreShortUrl(id: number): Promise<ShortUrl> {
 }
 
 /** 批量更新（状态/有效期） */
-export function batchUpdateShortUrls(ids: number[], data: { status?: number; expire_days?: number }): Promise<{ updated: number }> {
+export function batchUpdateShortUrls(
+  ids: number[],
+  data: { status?: number; expire_days?: number }
+): Promise<{ updated: number }> {
   return request.post<{ updated: number }>('/short-urls/batch-update', { ids, ...data })
 }
 
@@ -307,4 +310,81 @@ export function listShortUrlRules(id: number): Promise<LinkRuleResult> {
 /** 全量保存短链的条件重定向规则（空数组表示清空全部规则） */
 export function saveShortUrlRules(id: number, rules: LinkRule[]): Promise<LinkRuleResult> {
   return request.put<LinkRuleResult>(`/short-urls/${id}/rules`, { rules })
+}
+
+/* ---------------- 收尾增强（v1.20）：远端导入 / UTM 预设 / OG 上传 / 示例数据 ---------------- */
+
+/** 从三方平台 REST API 直接拉取短链并导入（仅支持 shlink / kutt / bitly） */
+export interface RemoteImportPayload {
+  source: 'shlink' | 'kutt' | 'bitly'
+  base_url: string
+  api_key: string
+  max_items?: number
+  domain_id?: number | null
+}
+
+export function importShortUrlsRemote(data: RemoteImportPayload): Promise<ImportResult> {
+  return request.post<ImportResult>('/short-urls/import-remote', data)
+}
+
+/** 工作区级 UTM 预设模板 */
+export interface UTMPreset {
+  id: number
+  workspace_id: number
+  name: string
+  source: string
+  medium: string
+  campaign: string
+  term: string
+  content: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface UTMPresetPayload {
+  name: string
+  source?: string
+  medium?: string
+  campaign?: string
+  term?: string
+  content?: string
+}
+
+export function listUTMPresets(): Promise<UTMPreset[]> {
+  return request.get<UTMPreset[]>('/utm-presets')
+}
+
+export function createUTMPreset(data: UTMPresetPayload): Promise<UTMPreset> {
+  return request.post<UTMPreset>('/utm-presets', data)
+}
+
+export function deleteUTMPreset(id: number): Promise<{ deleted: boolean }> {
+  return request.delete<{ deleted: boolean }>(`/utm-presets/${id}`)
+}
+
+/** Open Graph 预览图片本地上传结果 */
+export interface OGImageUploadResult {
+  token: string
+  url: string
+  mime: string
+  size_bytes: number
+}
+
+export function uploadOGImage(dataUrl: string): Promise<OGImageUploadResult> {
+  return request.post<OGImageUploadResult>('/og-images', { data: dataUrl })
+}
+
+/** 新装示例数据（is_demo=1，可在仪表盘一键清理） */
+export interface DemoSeedResult {
+  created: number
+  existing: number
+  links: { id: number; uid: string; short_url: string; title: string }[]
+}
+
+export function seedDemoData(): Promise<DemoSeedResult> {
+  return request.post<DemoSeedResult>('/demo/seed')
+}
+
+export function cleanupDemoData(): Promise<{ deleted: number }> {
+  return request.delete<{ deleted: number }>('/demo/cleanup')
 }

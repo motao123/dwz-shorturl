@@ -186,7 +186,11 @@ export function useListQuery(options: UseListQueryOptions = {}) {
   }
 
   /** 变更单个筛选条件并回到第 1 页 */
-  function setFilter<K extends string>(key: K, raw: QueryScalar | Ref<QueryScalar>, opts: { resetPage?: boolean } = {}): void {
+  function setFilter<K extends string>(
+    key: K,
+    raw: QueryScalar | Ref<QueryScalar>,
+    opts: { resetPage?: boolean } = {}
+  ): void {
     filterState.value = { ...filterState.value, [key]: resolve(raw) }
     if (opts.resetPage !== false) page.value = 1
     syncToUrl()

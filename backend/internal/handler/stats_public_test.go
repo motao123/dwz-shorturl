@@ -56,6 +56,10 @@ func (f *fakePublicStats) ReferrerTypes(limit int) ([]service.TrendPoint, error)
 	f.lastLimit = limit
 	return []service.TrendPoint{{Label: "direct", Clicks: 3}}, nil
 }
+func (f *fakePublicStats) Clicks(filter service.ClickFilter) ([]service.ClickRecord, int64, error) {
+	f.lastLimit = filter.PerPage
+	return []service.ClickRecord{{ID: 1, ShortURLID: 7, UID: "abc123", IP: "203.0.113.0", Country: "CN", ClickedAt: time.Unix(1700000000, 0)}}, 1, nil
+}
 
 func publicStatsRouter(ws uint64) *gin.Engine {
 	gin.SetMode(gin.TestMode)
