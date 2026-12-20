@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "DWZ ShortURL",
+  "version": "1.0.0",
+  "description": "一键把当前标签页生成短链（DWZ ShortURL 公开 API v1）",
+  "action": {
+    "default_title": "DWZ ShortURL",
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["http://*/*", "https://*/*"]
+}

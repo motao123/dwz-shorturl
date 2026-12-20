@@ -217,6 +217,13 @@ type ShortUrl struct {
 	// VisitCount is incremented atomically on each successful redirect.
 	MaxVisits  *uint32 `json:"max_visits"`
 	VisitCount uint32  `gorm:"default:0;not null" json:"visit_count"`
+	// ForwardQuery appends the visitor's query string to the redirect target
+	// (parameters already on the target win). v1.19.
+	ForwardQuery bool `gorm:"column:forward_query;not null;default:false" json:"forward_query"`
+	// Per-link Open Graph overrides served to link-preview crawlers (v1.19).
+	OGTitle       string `gorm:"column:og_title;size:120;not null;default:''" json:"og_title"`
+	OGDescription string `gorm:"column:og_description;size:255;not null;default:''" json:"og_description"`
+	OGImage       string `gorm:"column:og_image;size:2048;not null;default:''" json:"og_image"`
 	// PasswordHash is the bcrypt hash of the optional access password; never
 	// serialised. HasPassword is computed for the UI (lock indicator).
 	PasswordHash string `gorm:"size:255" json:"-"`

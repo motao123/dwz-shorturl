@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>DWZ ShortURL · 设置</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head"><strong>DWZ ShortURL · 设置</strong></header>
+  <main>
+    <label class="field">
+      <span>服务地址（例：https://s.example.com）</span>
+      <input id="base-url" type="url" placeholder="https://s.example.com">
+    </label>
+    <label class="field">
+      <span>API 密钥（X-API-Key，需包含 short_urls.create 权限）</span>
+      <input id="api-key" type="password" placeholder="dwz_xxxxxxxxxxxxxxxx" autocomplete="off">
+    </label>
+    <button id="save" type="button" class="primary">保存设置</button>
+    <p id="status" class="status" role="status"></p>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

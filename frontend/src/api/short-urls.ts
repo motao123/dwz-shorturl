@@ -20,6 +20,12 @@ export interface ShortUrl {
   max_visits?: number | null
   /** 已消耗访问次数（达到 max_visits 后双路径返回 410） */
   visit_count?: number
+  /** 查询参数透传（v1.19）：访客查询串合并到跳转目标 */
+  forward_query?: boolean
+  /** 自定义 Open Graph 链接预览（v1.19） */
+  og_title?: string
+  og_description?: string
+  og_image?: string
   created_by: number | null
   creator_name?: string
   source: string
@@ -76,6 +82,12 @@ export interface ShortUrlPayload {
   domain_id?: number | null
   /** 访问密码；编辑时省略=不修改，空串=清除 */
   password?: string
+  /** 查询参数透传（v1.19） */
+  forward_query?: boolean
+  /** Open Graph 链接预览（v1.19，空串清除） */
+  og_title?: string
+  og_description?: string
+  og_image?: string
 }
 
 /** 分页列表 */

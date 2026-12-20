@@ -159,6 +159,12 @@ reset_rate_limits
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
   python3 tests/integration/link_rules_test.py
 
+# 增长体验（v1.19）：查询参数透传 + Open Graph 自定义预览（Go/PHP 双栈一致）。
+echo "== E2E: 重置隔离栈限流额度（增长体验套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/experience_test.py
+
 # 实时分析 SSE（v1.17）：未登录 401、管理员收到 ready、Go/PHP 双路径点击推送、机器人不推送。
 echo "== E2E: 重置隔离栈限流额度（实时分析流套件） =="
 reset_rate_limits

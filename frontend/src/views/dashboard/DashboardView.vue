@@ -184,7 +184,42 @@ const statCards: StatCard[] = [
   { key: 'rate', label: t('活跃率'), icon: PieChart, tone: 'steel', suffix: '%' }
 ]
 
-onMounted(reload)
+/* ---------------- 新装引导（v1.19） ---------------- */
+const ONBOARDING_KEY = 'dwz_onboarding_dismissed'
+const onboardingVisible = ref(false)
+const onboardingSteps = [
+  { key: 'link', title: '创建第一条短链', desc: '在短链管理生成短链，复制链接或下载二维码即可分享', to: '/short-urls', action: '去创建' },
+  { key: 'domain', title: '绑定自定义域名', desc: '使用自己的品牌域名提升信任度（支持 CNAME 校验与批量检测）', to: '/domains', action: '配置域名' },
+  { key: 'security', title: '开启管理员两步验证', desc: '右上角账号菜单 → 两步验证，绑定动态口令保护账号安全', to: '', action: '查看入口' },
+  { key: 'smtp', title: '配置邮件与通知', desc: '在系统配置填写 SMTP，启用注册验证、密码找回与告警通知', to: '/configs', action: '去配置' },
+  { key: 'apikey', title: '接入 API / SDK / CLI', desc: '创建 API 密钥，通过开放 API、Python / Go SDK 或命令行批量管理短链', to: '/api-keys', action: '创建密钥' }
+]
+
+function dismissOnboarding() {
+  try {
+    localStorage.setItem(ONBOARDING_KEY, '1')
+  } catch {
+    /* 隐私模式下忽略持久化失败 */
+  }
+  onboardingVisible.value = false
+}
+
+function goOnboardingStep(to: string) {
+  if (to) {
+    router.push(to)
+    return
+  }
+  ElMessage.info('在右上角账号菜单中打开「两步验证」即可绑定动态口令')
+}
+
+onMounted(() => {
+  reload()
+  try {
+    onboardingVisible.value = localStorage.getItem(ONBOARDING_KEY) !== '1'
+  } catch {
+    onboardingVisible.value = true
+  }
+})
 </script>
 
 <template>
@@ -197,6 +232,33 @@ onMounted(reload)
       </div>
       <el-button :icon="Refresh" circle :aria-label="t('刷新数据')" @click="reload" :title="t('刷新数据')" />
     </div>
+
+    <!-- 新装引导（v1.19）：首次使用展示初始化清单，可一键不再提示 -->
+    <section v-if="onboardingVisible" class="onboarding-card app-card" data-testid="onboarding-card">
+      <header class="onboarding-head">
+        <div>
+          <h3 class="chart-card__title">快速上手</h3>
+          <p class="chart-card__sub">按下面几步完成初始化配置，让短链服务更安全、更顺手</p>
+        </div>
+        <el-button link type="primary" data-testid="onboarding-dismiss" @click="dismissOnboarding">不再提示</el-button>
+      </header>
+      <div class="onboarding-steps">
+        <button
+          v-for="(step, i) in onboardingSteps"
+          :key="step.key"
+          type="button"
+          class="onboarding-step"
+          @click="goOnboardingStep(step.to)"
+        >
+          <span class="onboarding-num">{{ i + 1 }}</span>
+          <span class="onboarding-body">
+            <strong>{{ step.title }}</strong>
+            <span>{{ step.desc }}</span>
+          </span>
+          <span class="onboarding-action">{{ step.action }} →</span>
+        </button>
+      </div>
+    </section>
 
     <!-- 指标卡 -->
     <div class="stats-grid">
@@ -454,4 +516,83 @@ onMounted(reload)
 @media (max-width: 1100px) {
   .dash-grid { grid-template-columns: 1fr; }
 }
+
+.onboarding-card {
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+
+.onboarding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.onboarding-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.onboarding-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--dwz-line, #e2e8f0);
+  border-radius: 10px;
+  background: var(--el-bg-color, #fff);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  font: inherit;
+  color: inherit;
+}
+
+.onboarding-step:hover {
+  border-color: var(--dwz-petrol, #155ef0);
+  box-shadow: 0 4px 12px rgba(21, 94, 239, 0.12);
+}
+
+.onboarding-num {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--dwz-petrol, #155ef0);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.onboarding-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.onboarding-body strong {
+  font-size: 13px;
+}
+
+.onboarding-body span {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--dwz-text-dim, #64748b);
+}
+
+.onboarding-action {
+  font-size: 12px;
+  color: var(--dwz-petrol, #155ef0);
+  white-space: nowrap;
+  align-self: center;
+}
+
 </style>

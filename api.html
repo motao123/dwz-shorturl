@@ -689,6 +689,12 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
   -H "Content-Type: application/json" \
   -d '{"source":"bitly","format":"csv","content":"Long URL,Title,Back half\nhttps://example.com/a,着陆页,abc123"}'</code></pre>
 
+  <h2>增长体验：查询参数透传与 Open Graph 自定义预览（v1.19）</h2>
+  <p>创建/更新短链（管理端 <code>POST /admin/api/short-urls</code>、<code>PUT /admin/api/short-urls/:id</code> 与公开 API <code>POST /public/api/v1/short-urls</code>）新增以下可选字段：<code>forward_query</code>（布尔，默认 false）开启后访客访问短链时携带的查询串会合并到最终跳转目标（目标 URL 已有同名参数时保留目标值；PHP <code>do.php</code> 路径自动排除路由参数 <code>uid</code>）；<code>og_title</code>（≤120 字）、<code>og_description</code>（≤255 字）、<code>og_image</code>（≤2048 字符，经与建链相同的 SSRF 校验，仅允许可访问的 http/https 地址）。配置了任意 <code>og_*</code> 字段后，链接预览爬虫（Telegram / 微信 / WhatsApp / Slack / Googlebot / 各类 <code>Bot</code> UA 等）访问 Go <code>/r/:code</code> 或 PHP <code>do.php</code> 会收到 200 HTML 预览页，包含 <code>og:title</code> / <code>og:description</code> / <code>og:image</code> / <code>og:url</code> 与 Twitter Card 元数据（所有插值 HTML 转义，不输出外链图片标签），普通浏览器仍 302 跳转，预览抓取不计点击、不消耗访问次数上限。管理端「编辑短链」弹窗提供对应的透传开关与 OG 字段，并在目标 URL 下内置 <strong>UTM 构建器</strong>（<code>utm_source/medium/campaign/term/content</code> 一键写入目标地址）。</p>
+
+  <h2>客户端集成：ShareX 与浏览器扩展（v1.19）</h2>
+  <p>仓库新增 <code>integrations/sharex/dwz-shorturl.sxcu</code>（ShareX 自定义上传器预设，填入服务地址与 API 密钥后截图/上传自动生成短链）与 <code>integrations/browser-extension/</code>（Chrome / Edge Manifest V3 扩展：设置页保存服务地址与 API 密钥，弹窗自动带入当前标签页地址，一键生成并复制短链），两者均调用公开 API v1 <code>POST /public/api/v1/short-urls</code>，仅需 <code>short_urls.create</code> 权限的 API 密钥；使用说明见 <code>integrations/README.md</code>。</p>
+
   <div class="footer">
     <p>© 2020–2026 <a href="https://github.com/motao123/dwz-shorturl">DWZ ShortURL</a></p>
   </div>
