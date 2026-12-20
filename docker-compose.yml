@@ -152,6 +152,8 @@ services:
         condition: service_completed_successfully
     volumes:
       - app_config:/app/configs:ro
+      # GeoIP 数据库（v1.16 条件重定向 country 条件使用；与 backend 共用只读卷）
+      - geoip_data:/app/data:ro
     tmpfs:
       - /run/nginx
     ports:

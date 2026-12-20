@@ -36,6 +36,7 @@ type Handlers struct {
 	Search         *handler.SearchHandler
 	Notification   *handler.NotificationHandler
 	Workspace      *handler.WorkspaceHandler
+	LinkRule       *handler.LinkRuleHandler
 }
 
 func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig, workspaceResolver middleware.WorkspaceResolver) {
@@ -313,6 +314,9 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				shortUrls.PUT("/:id", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.Update)
 				shortUrls.DELETE("/:id", middleware.RequirePermission("short_urls", "delete"), stepUp, h.ShortUrl.Delete)
 				shortUrls.POST("/:id/restore", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.Restore)
+				// 条件重定向规则（v1.16）：读取需 short_urls.read，保存需 short_urls.update。
+				shortUrls.GET("/:id/rules", middleware.RequirePermission("short_urls", "read"), h.LinkRule.List)
+				shortUrls.PUT("/:id/rules", middleware.RequirePermission("short_urls", "update"), h.LinkRule.Replace)
 			}
 
 			// Domains

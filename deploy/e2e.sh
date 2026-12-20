@@ -153,6 +153,12 @@ reset_rate_limits
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
   python3 tests/integration/open_platform_test.py
 
+# 条件重定向规则（v1.16）：设备/语言/国家/查询参数条件 + A/B 权重分流，Go/PHP 双栈一致。
+echo "== E2E: 重置隔离栈限流额度（条件重定向规则套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/link_rules_test.py
+
 # P3-4：真实后端栈的浏览器端到端测试（Playwright）。
 # 跑在真实 nginx + PHP + Go + MySQL + Redis 上：管理台登录建链并跟一次 302、
 # 会员注册登录建链看概览、举报提交与查询、以及收紧后的 CSP 下零控制台错误。

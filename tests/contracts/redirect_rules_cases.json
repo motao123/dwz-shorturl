@@ -1,0 +1,2339 @@
+{
+  "version": 1,
+  "description": "Dual-stack conditional redirect rule contract (Go pkg.EvaluateLinkRules <-> PHP link_rule_evaluate). Both implementations must satisfy every case verbatim.",
+  "cases": [
+    {
+      "name": "no-rules-falls-back-to-default",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [],
+      "expect": {
+        "target": "",
+        "rule_id": 0,
+        "matched": false
+      }
+    },
+    {
+      "name": "iphone-matches-mobile-rule",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "devices": [
+              "mobile"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/m",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/m",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "ipad-matches-tablet-rule-not-mobile",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "devices": [
+              "mobile"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/m",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {
+            "devices": [
+              "tablet"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/t",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/t",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "android-without-mobile-token-is-tablet",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Linux; Android 14; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "devices": [
+              "tablet"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/at",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/at",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "android-phone-matches-mobile",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "devices": [
+              "mobile",
+              "tablet"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/mt",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/mt",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "desktop-ua-no-mobile-match-falls-to-catch-all",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "devices": [
+              "mobile"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/m",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 100,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/any",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/any",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "empty-ua-is-desktop",
+      "context": {
+        "uid": "abc123",
+        "ua": "",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "devices": [
+              "desktop"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/d",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/d",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "lower-priority-number-wins-even-when-listed-last",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 50,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/late",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 5,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/early",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/early",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "same-priority-lower-id-wins",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 9,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-9",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/nine",
+          "targets": []
+        },
+        {
+          "id": 4,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-4",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/four",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/four",
+        "rule_id": 4,
+        "matched": true
+      }
+    },
+    {
+      "name": "disabled-rule-is-skipped",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": false,
+          "name": "rule-1",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/off",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/on",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/on",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "unknown-action-rule-skipped",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {},
+          "action": "bogus",
+          "target_url": "https://example.com/bogus",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/ok",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/ok",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "empty-target-redirect-skipped",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "  ",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/ok",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/ok",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "language-zh-prefix-matches-zh-cn",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "zh-CN,zh;q=0.9,en;q=0.8",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "languages": [
+              "zh"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/zh",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {
+            "languages": [
+              "en"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/en",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/zh",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "language-en-matches-en-us",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "en-US,en;q=0.9,fr;q=0.8",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "languages": [
+              "zh"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/zh",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {
+            "languages": [
+              "en"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/en",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/en",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "language-q-zero-is-not-acceptable",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "zh-CN;q=0, en;q=0.8",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "languages": [
+              "zh"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/zh",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {
+            "languages": [
+              "en"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/en",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/en",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "language-mixed-case-and-spaces",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "  ZH-cn ;q=0.8 , EN;q=0.2 ",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "languages": [
+              "zh"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/zh",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/zh",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "language-region-code-exact-prefix",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "zh-Hans-CN,en;q=0.5",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "languages": [
+              "zh-cn"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/zhcn",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {
+            "languages": [
+              "zh"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/zh",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/zh",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "language-missing-header-no-match",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "languages": [
+              "zh"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/zh",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 30,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/default-rule",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/default-rule",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "language-underscore-normalized",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "zh_CN",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "languages": [
+              "zh"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/zh",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/zh",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "country-cn-matches",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "CN",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "countries": [
+              "CN"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/cn",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {
+            "countries": [
+              "US"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/us",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/cn",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "country-lowercase-ctx-normalized",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": " us ",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "countries": [
+              "US"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/us",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/us",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "country-empty-does-not-match-country-rule",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "countries": [
+              "CN"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/cn",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/fb",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/fb",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "country-mismatch-falls-through",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "JP",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "countries": [
+              "CN",
+              "US"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/cn",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {
+            "countries": [
+              "JP"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/jp",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/jp",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "ip-exact-v4",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "198.51.100.7",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "ips": [
+              "198.51.100.7"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/exact",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/exact",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "ip-cidr-v4-hit",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "ips": [
+              "203.0.113.0/24"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/cidr",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/cidr",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "ip-cidr-v4-miss",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.114.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "ips": [
+              "203.0.113.0/24"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/cidr",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/fb",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/fb",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "ip-v6-cidr-hit",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "2001:db8:abcd:1234::9",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "ips": [
+              "2001:db8:abcd::/48"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/v6",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/v6",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "ip-v6-exact",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "2001:db8::1",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "ips": [
+              "2001:db8::1"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/v6e",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/v6e",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "ip-v4-mapped-v6-matches-v4-cidr",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "::ffff:203.0.113.9",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "ips": [
+              "203.0.113.0/24"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/mapped",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/mapped",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "ip-invalid-ctx-no-match",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "not-an-ip",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "ips": [
+              "0.0.0.0/0"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/all",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/fb",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/fb",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-eq-hit",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {
+          "utm_source": [
+            "wechat"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "utm_source",
+                "op": "eq",
+                "value": "wechat"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/wx",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/wx",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-eq-miss",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {
+          "utm_source": [
+            "weibo"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "utm_source",
+                "op": "eq",
+                "value": "wechat"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/wx",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/fb",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/fb",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-ne-hit",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {
+          "ref": [
+            "blog"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "ref",
+                "op": "ne",
+                "value": "ad"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/noad",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/noad",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-ne-requires-present",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "ref",
+                "op": "ne",
+                "value": "ad"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/noad",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/fb",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/fb",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-contains-hit",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {
+          "utm_campaign": [
+            "spring-2026-sale"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "utm_campaign",
+                "op": "contains",
+                "value": "spring"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/spring",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/spring",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-present-empty-value",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {
+          "preview": [
+            ""
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "preview",
+                "op": "present"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/preview",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/preview",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-absent-hit",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {
+          "a": [
+            "1"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "preview",
+                "op": "absent"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/prod",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/prod",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-absent-miss",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {
+          "preview": [
+            "1"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "preview",
+                "op": "absent"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/prod",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/fb",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/fb",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-multiple-predicates-are-and",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {
+          "utm_source": [
+            "wechat"
+          ],
+          "utm_medium": [
+            "cpc"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "utm_source",
+                "op": "eq",
+                "value": "wechat"
+              },
+              {
+                "key": "utm_medium",
+                "op": "eq",
+                "value": "cpc"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/and",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/and",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-multiple-values-any-eq-match",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {
+          "tag": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "tag",
+                "op": "eq",
+                "value": "b"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/tagb",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/tagb",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "query-ne-fails-when-any-value-equals",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {
+          "tag": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "query": [
+              {
+                "key": "tag",
+                "op": "ne",
+                "value": "a"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/ne",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "redirect",
+          "target_url": "https://example.com/fb",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/fb",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "combined-conditions-all-match",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+        "accept_language": "zh-CN,zh;q=0.9",
+        "ip": "203.0.113.45",
+        "country": "CN",
+        "query": {
+          "utm_source": [
+            "wechat"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "devices": [
+              "mobile"
+            ],
+            "languages": [
+              "zh"
+            ],
+            "countries": [
+              "CN"
+            ],
+            "ips": [
+              "203.0.113.0/24"
+            ],
+            "query": [
+              {
+                "key": "utm_source",
+                "op": "eq",
+                "value": "wechat"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/combo",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/combo",
+        "rule_id": 1,
+        "matched": true
+      }
+    },
+    {
+      "name": "combined-conditions-one-mismatch",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "zh-CN,zh;q=0.9",
+        "ip": "203.0.113.45",
+        "country": "CN",
+        "query": {
+          "utm_source": [
+            "wechat"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "devices": [
+              "mobile"
+            ],
+            "languages": [
+              "zh"
+            ],
+            "countries": [
+              "CN"
+            ],
+            "ips": [
+              "203.0.113.0/24"
+            ],
+            "query": [
+              {
+                "key": "utm_source",
+                "op": "eq",
+                "value": "wechat"
+              }
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/combo",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {
+            "languages": [
+              "zh"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/zh",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/zh",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-50-50-abc123-203.0.113.45",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 7,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-7",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/a",
+              "weight": 50
+            },
+            {
+              "url": "https://example.com/b",
+              "weight": 50
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/a",
+        "rule_id": 7,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-50-50-zzz999-198.51.100.200",
+      "context": {
+        "uid": "zzz999",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "198.51.100.200",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 7,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-7",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/a",
+              "weight": 50
+            },
+            {
+              "url": "https://example.com/b",
+              "weight": 50
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/b",
+        "rule_id": 7,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-50-50-hello1-2001:db8::7",
+      "context": {
+        "uid": "hello1",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "2001:db8::7",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 7,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-7",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/a",
+              "weight": 50
+            },
+            {
+              "url": "https://example.com/b",
+              "weight": 50
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/a",
+        "rule_id": 7,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-10-90-user001",
+      "context": {
+        "uid": "user001",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.1",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 8,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-8",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/small",
+              "weight": 10
+            },
+            {
+              "url": "https://example.com/large",
+              "weight": 90
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/large",
+        "rule_id": 8,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-10-90-user002",
+      "context": {
+        "uid": "user002",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.2",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 8,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-8",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/small",
+              "weight": 10
+            },
+            {
+              "url": "https://example.com/large",
+              "weight": 90
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/large",
+        "rule_id": 8,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-10-90-user003",
+      "context": {
+        "uid": "user003",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.3",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 8,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-8",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/small",
+              "weight": 10
+            },
+            {
+              "url": "https://example.com/large",
+              "weight": 90
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/large",
+        "rule_id": 8,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-10-90-user004",
+      "context": {
+        "uid": "user004",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.4",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 8,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-8",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/small",
+              "weight": 10
+            },
+            {
+              "url": "https://example.com/large",
+              "weight": 90
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/large",
+        "rule_id": 8,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-skips-zero-weight-targets",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 9,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-9",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/zero",
+              "weight": 0
+            },
+            {
+              "url": "https://example.com/hundred",
+              "weight": 100
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/hundred",
+        "rule_id": 9,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-three-targets-t1",
+      "context": {
+        "uid": "t1",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "1.1.1.1",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 10,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-10",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/x",
+              "weight": 20
+            },
+            {
+              "url": "https://example.com/y",
+              "weight": 30
+            },
+            {
+              "url": "https://example.com/z",
+              "weight": 50
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/z",
+        "rule_id": 10,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-three-targets-t2",
+      "context": {
+        "uid": "t2",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "2.2.2.2",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 10,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-10",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/x",
+              "weight": 20
+            },
+            {
+              "url": "https://example.com/y",
+              "weight": 30
+            },
+            {
+              "url": "https://example.com/z",
+              "weight": 50
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/z",
+        "rule_id": 10,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-three-targets-t3",
+      "context": {
+        "uid": "t3",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "3.3.3.3",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 10,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-10",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/x",
+              "weight": 20
+            },
+            {
+              "url": "https://example.com/y",
+              "weight": 30
+            },
+            {
+              "url": "https://example.com/z",
+              "weight": 50
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/z",
+        "rule_id": 10,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-three-targets-t4",
+      "context": {
+        "uid": "t4",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "4.4.4.4",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 10,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-10",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/x",
+              "weight": 20
+            },
+            {
+              "url": "https://example.com/y",
+              "weight": 30
+            },
+            {
+              "url": "https://example.com/z",
+              "weight": 50
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/y",
+        "rule_id": 10,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-three-targets-t5",
+      "context": {
+        "uid": "t5",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "5.5.5.5",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 10,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-10",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/x",
+              "weight": 20
+            },
+            {
+              "url": "https://example.com/y",
+              "weight": 30
+            },
+            {
+              "url": "https://example.com/z",
+              "weight": 50
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/z",
+        "rule_id": 10,
+        "matched": true
+      }
+    },
+    {
+      "name": "ab-rule-after-unmatched-condition",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "devices": [
+              "mobile"
+            ]
+          },
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/a",
+              "weight": 50
+            },
+            {
+              "url": "https://example.com/b",
+              "weight": 50
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {},
+          "action": "ab",
+          "target_url": "",
+          "targets": [
+            {
+              "url": "https://example.com/small",
+              "weight": 10
+            },
+            {
+              "url": "https://example.com/large",
+              "weight": 90
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "target": "https://example.com/small",
+        "rule_id": 2,
+        "matched": true
+      }
+    },
+    {
+      "name": "no-rule-matches-returns-unmatched",
+      "context": {
+        "uid": "abc123",
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "accept_language": "",
+        "ip": "203.0.113.45",
+        "country": "JP",
+        "query": {}
+      },
+      "rules": [
+        {
+          "id": 1,
+          "priority": 10,
+          "enabled": true,
+          "name": "rule-1",
+          "conditions": {
+            "devices": [
+              "mobile"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/m",
+          "targets": []
+        },
+        {
+          "id": 2,
+          "priority": 20,
+          "enabled": true,
+          "name": "rule-2",
+          "conditions": {
+            "countries": [
+              "CN"
+            ]
+          },
+          "action": "redirect",
+          "target_url": "https://example.com/cn",
+          "targets": []
+        }
+      ],
+      "expect": {
+        "target": "",
+        "rule_id": 0,
+        "matched": false
+      }
+    }
+  ]
+}

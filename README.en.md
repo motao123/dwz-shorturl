@@ -17,6 +17,7 @@ DWZ ShortURL is a self-hosted short link platform with a modern admin console, a
 - **Trustworthy analytics** — clicks trend/top links/countries/referrers/devices/browsers/recent visits and per-link analytics. **Bot filtering is on by default** (crawlers, link previewers, uptime probes, headless browsers and scripted HTTP clients are recorded with `is_bot=1` but never counted or allowed to burn visit caps). **Visitor IP storage is privacy-first**: default `truncate` (IPv4 /24, IPv6 /48), with `full` / `hash` / `none` options. GeoIP country data is downloaded automatically on first boot.
 - **Admin & accounts security** — TOTP two-factor auth, high-risk operation step-up verification, login-device sessions, RBAC roles, audit log, encrypted backups with restore drills.
 - **Team workspaces** — isolate short links, domains, API keys, webhooks, audit logs and analytics per team/workspace; role-based membership (`owner` / `admin` / `member`); default workspace preserves pre-upgrade data.
+- **Conditional redirects & A/B splits** — per-link rules matching device (mobile/tablet/desktop), language (`Accept-Language` prefix), country (ISO alpha-2 via the bundled GeoIP database), visitor IP/CIDR and query parameters (`eq`/`ne`/`contains`/`present`/`absent`), evaluated in priority order (AND across conditions) with either a single target or a sticky weighted A/B split (`crc32(uid|client IP)`). Identical semantics on the Go `/r/:code` and PHP `do.php` redirect paths, pinned by the shared contract suite `tests/contracts/redirect_rules_cases.json`; managed via `GET/PUT /admin/api/short-urls/:id/rules`.
 - **Open platform** — versioned public API `/public/api/v1/*` with scoped API keys (permissions, IP allow-lists, rate limits), OpenAPI 3 document (`openapi.json`) + JS SDK (`sdk/dwz-shorturl.mjs`) + Python/Go client artifacts, and a persistent webhook queue (lease + retry + backoff + metrics + alerts).
 - **Bilingual console** — 简体中文 / English switch (login, shell, account dialogs, dashboard and workspace pages are translated; remaining views fall back to Chinese and can be extended incrementally in `frontend/src/i18n/index.ts`).
 - **Operations ready** — Docker Compose one-liner, Helm chart (`deploy/helm/dwz-shorturl`), multi-arch images (`linux/amd64` + `linux/arm64`), Prometheus metrics + alert rules + Grafana dashboard, k6 baseline, encrypted backup/restore drill, anchored migration runner with self-check and drill.
@@ -50,7 +51,7 @@ See [media/architecture.svg](media/architecture.svg) for the full diagram. In sh
 ```bash
 # In any empty directory (Docker Engine + Compose v2 only)
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.15.0
+  --url=https://s.example.com --tag=v1.16.0
 ```
 
 The script downloads `docker-compose.deploy.yml` and a `.env` template, generates random DB/Redis/admin passwords and a stable `APP_SECRET_KEY`, pulls the `ghcr.io` images and starts the stack, then prints the admin credentials and URL.

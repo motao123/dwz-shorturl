@@ -15,7 +15,8 @@ import {
   TrendCharts,
   CircleCheck,
   DeleteFilled,
-  RefreshLeft
+  RefreshLeft,
+  Guide
 } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
@@ -49,6 +50,7 @@ import { useExportCsv } from '@/composables/useExportCsv'
 import ShortUrlForm from './ShortUrlForm.vue'
 import QRCodeBatchDialog, { type QRBatchPayload } from '@/components/QRCodeBatchDialog.vue'
 import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDialog.vue'
+import LinkRulesDialog from '@/components/LinkRulesDialog.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
 const tableRef = ref<TableInstance>()
@@ -93,8 +95,8 @@ const skeletonRows = computed(() => Math.min(perPage.value || 20, 20))
 /** 骨架列宽与真实列（选择 / 短码 / 目标 URL / 点击数 / 状态 / 分组 / 操作）对齐 */
 const skeletonWidths = computed(() =>
   isNarrow.value
-    ? ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '104px', '212px']
-    : ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '88px', '104px', '138px', '212px']
+    ? ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '104px', '244px']
+    : ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '88px', '104px', '138px', '244px']
 )
 
 // 批量删除复用 useBatchAction 的确认/结果契约（含公共库同步失败提示）
@@ -274,6 +276,15 @@ async function handleCheck(row: ShortUrl) {
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '检查失败')
   }
+}
+
+/* ---------------- 条件跳转规则（v1.16） ---------------- */
+const rulesVisible = ref(false)
+const rulesLink = ref<ShortUrl | null>(null)
+
+function openRules(row: ShortUrl) {
+  rulesLink.value = row
+  rulesVisible.value = true
 }
 
 async function handleStats(row: ShortUrl) {
@@ -654,7 +665,7 @@ function formatExpire(row: ShortUrl): string {
               <span class="mono row-sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="212" fixed="right" align="center">
+          <el-table-column label="操作" width="244" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip content="访问短链" placement="top">
@@ -665,6 +676,16 @@ function formatExpire(row: ShortUrl): string {
                 <el-tooltip content="统计" placement="top">
                   <button class="mini-btn" aria-label="查看统计" @click="handleStats(row as ShortUrl)">
                     <el-icon :size="13"><TrendCharts /></el-icon>
+                  </button>
+                </el-tooltip>
+                <el-tooltip content="条件跳转规则" placement="top">
+                  <button
+                    class="mini-btn"
+                    aria-label="配置条件跳转规则"
+                    :data-testid="`short-url-rules-${row.id}`"
+                    @click="openRules(row as ShortUrl)"
+                  >
+                    <el-icon :size="13"><Guide /></el-icon>
                   </button>
                 </el-tooltip>
                 <el-tooltip content="检查目标" placement="top">
@@ -729,6 +750,7 @@ function formatExpire(row: ShortUrl): string {
             <div class="mobile-card__ops">
               <el-button size="small" @click="handleCopy(row as ShortUrl)">复制</el-button>
               <el-button size="small" @click="handleStats(row as ShortUrl)">统计</el-button>
+              <el-button size="small" @click="openRules(row as ShortUrl)">规则</el-button>
               <el-button size="small" @click="handleCheck(row as ShortUrl)">检查</el-button>
               <el-button size="small" @click="openEdit(row as ShortUrl)">编辑</el-button>
               <el-button v-if="showTrash" size="small" type="primary" plain @click="handleRestore(row as ShortUrl)">恢复</el-button>
@@ -837,6 +859,9 @@ function formatExpire(row: ShortUrl): string {
 
     <!-- 单链统计弹窗（共享组件） -->
     <LinkStatsDialog v-model="statsVisible" :loading="statsLoading" :stats="normalizedStats" />
+
+    <!-- 条件跳转规则弹窗（v1.16） -->
+    <LinkRulesDialog v-model="rulesVisible" :link="rulesLink" />
   </div>
 </template>
 

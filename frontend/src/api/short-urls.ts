@@ -240,3 +240,56 @@ export interface BatchQRCodePayload extends QRCodeStylePayload {
 export function exportShortUrlQRCodes(data: BatchQRCodePayload): Promise<Blob> {
   return request.post<Blob>('/short-urls/qrcodes', data, { responseType: 'blob' })
 }
+
+/* ---------------- 条件重定向规则（v1.16） ----------------
+ * 每条短链可配置 0..20 条规则，按 priority 升序（同级按保存顺序）求值，
+ * 首条命中即生效；动作支持单一跳转（redirect）与 A/B 权重分流（ab）。
+ * 规则语义在 Go /r/:code 与 PHP do.php 两条跳转路径完全一致。
+ */
+export type LinkRuleQueryOp = 'eq' | 'ne' | 'contains' | 'present' | 'absent'
+
+export interface LinkRuleQueryCond {
+  key: string
+  op: LinkRuleQueryOp
+  value?: string
+}
+
+export interface LinkRuleConditions {
+  devices?: string[]
+  languages?: string[]
+  countries?: string[]
+  ips?: string[]
+  query?: LinkRuleQueryCond[]
+}
+
+export interface LinkRuleTarget {
+  url: string
+  weight: number
+}
+
+export interface LinkRule {
+  id?: number
+  name?: string
+  priority: number
+  enabled: boolean
+  conditions: LinkRuleConditions
+  action: 'redirect' | 'ab'
+  target_url: string
+  targets?: LinkRuleTarget[]
+}
+
+export interface LinkRuleResult {
+  short_url_id: number
+  uid: string
+  rules: LinkRule[]
+}
+
+/** 读取短链的条件重定向规则 */
+export function listShortUrlRules(id: number): Promise<LinkRuleResult> {
+  return request.get<LinkRuleResult>(`/short-urls/${id}/rules`)
+}
+
+/** 全量保存短链的条件重定向规则（空数组表示清空全部规则） */
+export function saveShortUrlRules(id: number, rules: LinkRule[]): Promise<LinkRuleResult> {
+  return request.put<LinkRuleResult>(`/short-urls/${id}/rules`, { rules })
+}

@@ -418,6 +418,11 @@ $redis_host = '{{REDIS_HOST}}';
 $redis_port = {{REDIS_PORT}};
 $redis_password = '{{REDIS_PASSWORD}}';
 
+// GeoIP 数据库（ip2region v1）：条件重定向 country 条件与 PHP 跳转路径使用；
+// 与 backend 共用 geoip_data 卷（web 容器只读挂载到 /app/data）。下载失败或
+// 留空时 PHP 侧不做国家解析，不影响默认跳转。
+$geoip_db_path = '{{GEOIP_DB_PATH}}';
+
 $stats_enabled = false;
 $stats_token = '';
 PHPTPL;
@@ -439,6 +444,7 @@ $phpConfig = strtr($phpConfigTemplate, [
     '{{REDIS_PORT}}'      => (string) $redisPort,
     '{{REDIS_PASSWORD}}'  => $phpEscape($redisPass),
     '{{TRUSTED_PROXIES_PHP}}' => $trustedProxiesPhp,
+    '{{GEOIP_DB_PATH}}'   => $phpEscape($geoConfigPath),
 ]);
 
 $phpConfigPath = $configDir . '/config.php';

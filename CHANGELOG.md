@@ -3,6 +3,17 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.16.0 — 2026-12-20
+
+**条件重定向规则与 A/B 分流（Go + PHP 双栈一致 + 共享契约矩阵）**
+
+- **规则模型与存储**：新增迁移 `add_link_rules.sql`（`link_rules` 表：`short_url_id/workspace_id/name/priority/enabled/conditions/action/target_url/targets`，按 (priority, id) 求值，随 `add_analytics_trust.sql` 之后执行）；每条短链 0–20 条规则，条件为 AND 组合——设备（`mobile/tablet/desktop`，User-Agent 识别）、语言（`Accept-Language` 前缀匹配并识别 `q=0` 显式拒绝）、国家/地区（ISO 3166-1 alpha-2，读取 GeoIP 数据库；GeoIP 未启用时不命中）、访客 IP（精确地址或 IPv4/IPv6 CIDR，IPv4-mapped IPv6 归一）、查询参数（`eq/ne/contains/present/absent`）；动作支持单一跳转（`redirect`）与 **A/B 权重分流**（`ab`，按 `crc32(uid + "|" + 访客IP) mod 权重和` 确定性粘滞，无状态、跨实例一致）。
+- **Go 侧**：新增 `pkg/link_rules.go`（纯函数求值引擎 `EvaluateLinkRules` + 结构校验/归一化 `ValidateLinkRules`，含上限、语言/国家/IP/查询条件校验）与 `handler/link_rule.go`（`LinkRuleStore`：Redis `linkrules:<uid>` 缓存 5 分钟 + 保存后立即失效、事务化全量替换；`LinkRuleHandler` 暴露 `GET/PUT /admin/api/short-urls/:id/rules`，按工作区隔离、读取需 `short_urls.read`、保存需 `short_urls.update`，全部目标 URL 经 `service.ValidateURL` SSRF 校验，写审计日志 `link_rule_update`）；`RedirectHandler` 在密码校验与访问次数原子扣减之后、入队点击事件之前求值覆盖目标（国家通过点击队列同一 GeoIP 解析器获取）；`main.go`/`router.go` 完成装配与路由注册。
+- **PHP 侧**：新增 `includes/link_rules.php`（与 Go 完全一致的求值实现、规则行读取与 `do.php` 入口 `link_rule_target_for_request`，升级窗口表不存在时自动回落默认跳转）与 `includes/geoip_region.php`（纯 PHP ip2region v1 读取器 + 与 Go 相同的 114 条中文国名→ISO 映射）；`do.php` 读取 `short_urls.id` 并在跳转前按规则覆盖目标（查询条件排除路由参数 `uid`，最终目标再做一次不解析 DNS 的合法性复核）；`api.inc.php` 新增 `$geoip_db_path` 默认值，`deploy/docker/init.php` 生成 `config.php` 时写入该路径，`docker-compose.yml` / `docker-compose.deploy.yml` 的 web 容器只读挂载 `geoip_data:/app/data`。
+- **双栈契约测试矩阵**：新增 `tests/contracts/redirect_rules_cases.json`（58 条用例：设备/语言/国家/IP/CIDR 含 IPv6 与 v4-mapped/查询参数全部操作符/多条件 AND/优先级与同优先级排序/禁用与未知动作跳过/兜底规则/A/B 50-50、10-90、三目标、零权重跳过与粘滞校验），Go 单测 `TestRedirectRulesContract` 与 PHP 单测（`tests/php/function_test.php`）加载同一份用例逐条断言目标、规则 ID 与是否命中；PHP 单测同时覆盖 GeoIP 映射与未配置数据库回落。
+- **管理台 UI**：新增 `components/LinkRulesDialog.vue`（规则卡片：名称、优先级、启用开关、设备多选、语言/国家/地区/IP 标签输入、查询参数条件行、跳转地址 / A/B 目标与权重行、校验提示与规则计数）；`ShortUrlList.vue` 操作列新增「条件跳转规则」图标与移动端「规则」按钮，保存后关闭并提示；新增 API 类型与 `listShortUrlRules` / `saveShortUrlRules`。
+- **测试与文档**：新增 `tests/integration/link_rules_test.py`（真实栈：Go `/r/:code` 与 PHP `/do.php?uid=` 对设备/语言/查询参数/兜底规则逐条一致性、A/B 双栈命中同一目标且符合 crc32 公式、规则更新即时生效与清空回落默认长链、非法协议/设备/结构 400、跨工作区 404、结束时清理短链与临时工作区）并接入 `deploy/e2e.sh`；浏览器回归新增 7 项（弹窗空态、添加规则、设备与参数条件、A/B 分流、保存载荷、回显、校验拦截与清空）203 → 210；自检 21/21 迁移 + `link_rules` 表断言，迁移演练基线 34 条并覆盖删表恢复；`api.html` 新增条件重定向规则章节，中英文 README、SECURITY 与 CHANGELOG 更新；版本号同步为 1.16.0。
+
 ## v1.15.0 — 2026-12-20
 
 **开放平台：只读统计 API（analytics.read）与 Webhook 生命周期事件扩展**
