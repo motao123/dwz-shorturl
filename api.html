@@ -628,6 +628,27 @@ Referrer-Policy: no-referrer</code></pre>
   </table>
   </div>
 
+  <h2>条件重定向规则（v1.16）</h2>
+  <p>每条短链可配置 0–20 条规则，按 <code>priority</code> 升序（同级按保存顺序）求值，首条条件全部满足的启用规则生效，动作支持单一跳转（<code>redirect</code>）或 A/B 权重分流（<code>ab</code>）；全部未命中时跳转默认长链。条件为 AND 组合：<code>devices</code>（<code>mobile/tablet/desktop</code>，按 User-Agent 识别）、<code>languages</code>（Accept-Language 前缀匹配，<code>zh</code> 命中 <code>zh-CN</code>）、<code>countries</code>（ISO 3166-1 alpha-2，需 GeoIP 国家库；Docker 一键部署自动启用）、<code>ips</code>（精确 IP 或 CIDR，支持 IPv4/IPv6）、<code>query</code>（查询参数 <code>eq/ne/contains/present/absent</code>）。A/B 分流按 <code>crc32(uid + "|" + 访客IP) mod 权重和</code> 确定性粘滞分配。规则语义在 Go <code>/r/:code</code> 与 PHP <code>do.php</code> 两条跳转路径完全一致，并由共享契约用例 <code>tests/contracts/redirect_rules_cases.json</code> 双向锁定。</p>
+  <div class="table-wrap">
+<table>
+    <thead><tr><th>接口</th><th>所需权限</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /admin/api/short-urls/:id/rules</code></td><td><code>short_urls.read</code></td><td>读取短链当前规则列表（按求值顺序，<code>conditions</code> / <code>targets</code> 为结构化对象）；跨工作区返回 404</td></tr>
+      <tr><td><code>PUT /admin/api/short-urls/:id/rules</code></td><td><code>short_urls.update</code></td><td>全量替换规则集（<code>{"rules":[…]} </code>，空数组即清空）；所有目标地址经过与创建短链相同的 SSRF 安全校验；保存后立即使跳转缓存失效；写审计日志 <code>link_rule_update</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <pre><code>curl -X PUT https://your-domain.com/admin/api/short-urls/123/rules \
+  -H "Authorization: Bearer &lt;admin_token&gt;" \
+  -H "Content-Type: application/json" \
+  -d '{"rules":[
+    {"name":"移动端","priority":10,"enabled":true,"conditions":{"devices":["mobile"]},"action":"redirect","target_url":"https://m.example.com/"},
+    {"name":"微信渠道","priority":20,"enabled":true,"conditions":{"query":[{"key":"utm_source","op":"eq","value":"wechat"}]},"action":"redirect","target_url":"https://example.com/wechat"},
+    {"name":"默认分流","priority":100,"enabled":true,"conditions":{},"action":"ab","target_url":"","targets":[{"url":"https://example.com/a","weight":50},{"url":"https://example.com/b","weight":50}]}
+  ]}'</code></pre>
+  <p>校验规则：名称 ≤ 100 字符；优先级 0–1000；设备仅支持 <code>mobile/tablet/desktop</code>；语言如 <code>zh</code> / <code>zh-cn</code>；国家为两位代码；IP 支持精确地址或 CIDR；查询条件 ≤ 10 个（参数名 ≤ 64 字符，值 ≤ 512 字符）；跳转目标 ≤ 2048 字符且必须为可访问的 http/https 地址；A/B 目标 1–10 个、权重 1–1000；条件均为空表示匹配全部访客。管理台入口在「短链管理」每行的「条件跳转规则」图标。</p>
+
   <div class="footer">
     <p>© 2020–2026 <a href="https://github.com/motao123/dwz-shorturl">DWZ ShortURL</a></p>
   </div>

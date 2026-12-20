@@ -56,6 +56,11 @@ if (!isset($member_secret) || !is_string($member_secret)) $member_secret = '';
 if (!isset($redis_host) || !is_string($redis_host)) $redis_host = '';
 if (!isset($redis_port)) $redis_port = 6379;
 if (!isset($redis_password) || !is_string($redis_password)) $redis_password = '';
+// GeoIP 数据库（ip2region v1，可选）：用于点击国家解析与条件重定向的 country 条件。
+// Docker 一键部署由 init.php 写入 $geoip_db_path=/app/data/ip2region.db（geoip_data
+// 卷只读挂载到 web 容器）；裸机部署可在此填写绝对路径，留空表示不做国家解析
+// （country 条件不命中，不影响默认跳转）。
+if (!isset($geoip_db_path) || !is_string($geoip_db_path)) $geoip_db_path = '';
 // 启动自检：member_secret 缺失时密码保护短链与会员鉴权会静默失效。
 // 设置 DWZ_ALLOW_EMPTY_SECRET=1 可显式跳过（仅限不含密码短链的纯跳转部署）。
 if ($member_secret === '' && getenv('DWZ_ALLOW_EMPTY_SECRET') !== '1') {

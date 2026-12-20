@@ -1,4 +1,7 @@
 <?php
+// 条件重定向规则求值（v1.16）：与 Go 跳转路径共享同一套语义与契约用例。
+require_once __DIR__ . '/link_rules.php';
+
 function trusted_proxy_match($ip, $trusted_proxies) {
 	if (!filter_var($ip, FILTER_VALIDATE_IP) || !is_array($trusted_proxies)) return false;
 	foreach ($trusted_proxies as $proxy) {

@@ -30,16 +30,17 @@ if (!empty($expire_at)) {
 // 生效时间 / 访问次数上限（short_urls 为权威策略表；wjoy_log 无这些列）。
 // 在密码校验前检查生效时间，避免未生效链接先暴露密码页；次数扣减放在
 // 密码解锁与目标校验之后，密码页浏览不消耗额度。
+$limitId = null;
 $limitStartAt = null;
 $limitMaxVisits = null;
 $adminDb = isset($GLOBALS['ADMIN_DB']) ? $GLOBALS['ADMIN_DB'] : null;
 if ($adminDb && !empty($adminDb->link)) {
-    $limitStmt = $adminDb->prepare('SELECT start_at, max_visits FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
+    $limitStmt = $adminDb->prepare('SELECT id, start_at, max_visits FROM short_urls WHERE uid=? AND deleted_at IS NULL LIMIT 1');
     if ($limitStmt) {
         mysqli_stmt_bind_param($limitStmt, 's', $uid);
         if (mysqli_stmt_execute($limitStmt)) {
-            mysqli_stmt_bind_result($limitStmt, $limitStartAt, $limitMaxVisits);
-            if (!mysqli_stmt_fetch($limitStmt)) { $limitStartAt = null; $limitMaxVisits = null; }
+            mysqli_stmt_bind_result($limitStmt, $limitId, $limitStartAt, $limitMaxVisits);
+            if (!mysqli_stmt_fetch($limitStmt)) { $limitId = null; $limitStartAt = null; $limitMaxVisits = null; }
         }
         mysqli_stmt_close($limitStmt);
     }
@@ -106,6 +107,20 @@ if ($limitMaxVisits !== null && !$isBotClick) {
     if (!$capOk) redirect_error(410, '短链访问次数已达上限');
 }
 
+// 条件重定向规则（v1.16）：与 Go /r/:code 同一套求值语义（见 includes/link_rules.php
+// 与共享契约用例 tests/contracts/redirect_rules_cases.json）；未配置规则、全部未命中
+// 或规则表尚未迁移时保持默认长链，不影响普通跳转。目标地址在保存规则时已过
+// SSRF 校验，这里再按短链目标同一规则复核一次（不解析 DNS）。
+$redirectTarget = $t_url;
+if (!empty($limitId)) {
+    $ruleTarget = link_rule_target_for_request($adminDb, $limitId, $uid);
+    if ($ruleTarget !== '') {
+        $ruleValidation = validate_long_url($ruleTarget, true);
+        if (!$ruleValidation[0]) redirect_error(410, '短链目标无效');
+        $redirectTarget = $ruleTarget;
+    }
+}
+
 // Send the redirect header first, then flush the response so the client gets
 // the 302 immediately. Click analytics and webhooks run afterwards in the
 // fastcgi background, so they never block the redirect hot path.
@@ -116,7 +131,7 @@ header('Expires: 0');
 header('Referrer-Policy: no-referrer');
 // 短码是 302 跳板而非落地页，不应被搜索引擎索引（sitemap 也已移除短码）
 header('X-Robots-Tag: noindex, nofollow');
-header('Location: ' . $t_url, true, 302);
+header('Location: ' . $redirectTarget, true, 302);
 
 if (function_exists('fastcgi_finish_request')) {
     fastcgi_finish_request();

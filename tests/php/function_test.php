@@ -305,5 +305,56 @@ $h1 = analytics_mask_ip('203.0.113.45', 'hash');
 $h2 = analytics_mask_ip('203.0.113.45', 'hash');
 check('analytics: hash 模式输出稳定伪匿名且不泄露 IP', strlen($h1) === 34 && strpos($h1, 'h:') === 0 && $h1 === $h2 && strpos($h1, '203') === false, $h1);
 
+// ---- 条件重定向规则（v1.16）：双栈契约矩阵 + GeoIP 映射 ----
+// 与 Go 侧 TestRedirectRulesContract 共用 tests/contracts/redirect_rules_cases.json：
+// 两边任何一方语义漂移都会在这里或 Go 单测里立即失败。
+$contractFile = dirname(__DIR__, 2) . '/tests/contracts/redirect_rules_cases.json';
+$contractRaw = @file_get_contents($contractFile);
+$contract = $contractRaw !== false ? json_decode($contractRaw, true) : null;
+check('redirect-rules: 契约用例文件可读', is_array($contract) && isset($contract['cases']) && count($contract['cases']) >= 40, $contractFile);
+if (is_array($contract) && isset($contract['cases'])) {
+    foreach ($contract['cases'] as $case) {
+        $cc = $case['context'];
+        $res = link_rule_evaluate($case['rules'], array(
+            'uid' => $cc['uid'],
+            'ua' => $cc['ua'],
+            'accept_language' => $cc['accept_language'],
+            'ip' => $cc['ip'],
+            'country' => $cc['country'],
+            'query' => $cc['query'],
+        ));
+        $exp = $case['expect'];
+        $matched = $res['target'] !== '';
+        check('redirect-rules: ' . $case['name'],
+            $res['target'] === $exp['target'] && $res['rule_id'] === $exp['rule_id'] && $matched === $exp['matched'],
+            json_encode($res, JSON_UNESCAPED_UNICODE) . ' want ' . json_encode($exp, JSON_UNESCAPED_UNICODE));
+    }
+}
+// 数据库行形态：conditions / targets 以 JSON 字符串传入时同样能解码求值。
+$dbStyle = link_rule_evaluate(array(array(
+    'id' => 21, 'priority' => 10, 'enabled' => true,
+    'conditions' => '{"devices":["mobile"]}',
+    'action' => 'ab', 'target_url' => '',
+    'targets' => '[{"url":"https://example.com/a","weight":100}]',
+)), array('uid' => 'abc123', 'ua' => 'Mozilla/5.0 (iPhone) Mobile Safari', 'accept_language' => '', 'ip' => '203.0.113.1', 'country' => '', 'query' => array()));
+check('redirect-rules: JSON 字符串列可直接解码求值', $dbStyle['target'] === 'https://example.com/a' && $dbStyle['rule_id'] === 21, json_encode($dbStyle));
+check('redirect-rules: 空规则集返回未命中', link_rule_evaluate(array(), array()) === array('target' => '', 'rule_id' => 0));
+check('redirect-rules: 未知动作/空规则项不崩溃', link_rule_evaluate(array('bad', array('id' => 1, 'enabled' => true, 'conditions' => '{}', 'action' => 'proxy')), array())['target'] === '');
+
+// GeoIP：中文国名 → ISO 代码映射与 ip2region 读取（未配置数据库时返回空串）。
+check('geoip: 中国 → CN', geoip_country_code_from_region('中国|0|广东省|深圳市|电信') === 'CN');
+check('geoip: 美国 → US', geoip_country_code_from_region('美国|0|0|0|0') === 'US');
+check('geoip: 中国台湾 → TW', geoip_country_code_from_region('中国台湾|0|0|0') === 'TW');
+check('geoip: 未知或空区域返回空串', geoip_country_code_from_region('') === '' && geoip_country_code_from_region('0|0|0|0') === '');
+check('geoip: 英文双字母代码兜底大写', geoip_country_code_from_region('us|0|0|0') === 'US');
+check('geoip: 未配置数据库时返回空串', geoip_country_code('8.8.8.8') === '');
+
+// 批量轻量一致性：设备识别与语言前缀
+check('redirect-rules: iPad 先判平板再判移动', link_rule_detect_device('Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) Mobile/15E148 Safari/604.1') === 'tablet');
+check('redirect-rules: Android 无 Mobile 判平板', link_rule_detect_device('Mozilla/5.0 (Linux; Android 14; Pixel Tablet) Chrome/131.0') === 'tablet');
+check('redirect-rules: 空 UA 判桌面', link_rule_detect_device('') === 'desktop');
+check('redirect-rules: 语言 q=0 不可接受', link_rule_match_language('zh-CN;q=0, en;q=0.8', array('zh')) === false);
+check('redirect-rules: 语言前缀命中 zh-CN', link_rule_match_language('zh-CN,zh;q=0.9', array('zh')) === true);
+
 echo "\nSUMMARY passed=$passed failed=$failed\n";
 exit($failed > 0 ? 1 : 0);

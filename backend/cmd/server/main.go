@@ -281,6 +281,10 @@ func main() {
 	// Initialize handlers
 	redirectHandler := handler.NewRedirectHandler(shortUrlSvc, rdb, db, zapLogger, clickQueue)
 	redirectHandler.SetAnalyticsPolicy(runtimeCfg)
+	// Conditional redirect rules (v1.16): shared store feeds both the admin API
+	// and the redirect hot path (Redis-cached per link uid).
+	linkRuleStore := handler.NewLinkRuleStore(db, rdb, zapLogger)
+	redirectHandler.SetLinkRules(linkRuleStore)
 
 	handlers := &router.Handlers{
 		Auth: handler.NewAuthHandler(authSvc, revocation).
@@ -318,6 +322,7 @@ func main() {
 		Search:       handler.NewSearchHandler(service.NewSearchService(db)),
 		Notification: handler.NewNotificationHandler(todoSvc),
 		Workspace:    handler.NewWorkspaceHandler(workspaceSvc, auditSvc).WithWebhooks(webhookSvc),
+		LinkRule:     handler.NewLinkRuleHandler(linkRuleStore, shortUrlSvc, auditSvc),
 	}
 
 	// Permission loader function for RBAC middleware

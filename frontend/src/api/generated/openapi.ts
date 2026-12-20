@@ -90,6 +90,8 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "DELETE", path: "/admin/api/short-urls/{id}", tag: "short-urls", summary: "DELETE /admin/api/short-urls/{id}", deprecated: false, auth: "adminCookie", permission: "short_urls.delete" },
   { method: "GET", path: "/admin/api/short-urls/{id}/check", tag: "short-urls", summary: "GET /admin/api/short-urls/{id}/check", deprecated: false, auth: "adminCookie", permission: "short_urls.read" },
   { method: "POST", path: "/admin/api/short-urls/{id}/restore", tag: "short-urls", summary: "POST /admin/api/short-urls/{id}/restore", deprecated: false, auth: "adminCookie", permission: "short_urls.update" },
+  { method: "GET", path: "/admin/api/short-urls/{id}/rules", tag: "short-urls", summary: "GET /admin/api/short-urls/{id}/rules", deprecated: false, auth: "adminCookie", permission: "short_urls.read" },
+  { method: "PUT", path: "/admin/api/short-urls/{id}/rules", tag: "short-urls", summary: "PUT /admin/api/short-urls/{id}/rules", deprecated: false, auth: "adminCookie", permission: "short_urls.update" },
   { method: "GET", path: "/admin/api/stats/countries", tag: "stats", summary: "GET /admin/api/stats/countries", deprecated: false, auth: "adminCookie", permission: "stats.read" },
   { method: "GET", path: "/admin/api/stats/export", tag: "stats", summary: "GET /admin/api/stats/export", deprecated: false, auth: "adminCookie", permission: "stats.export" },
   { method: "GET", path: "/admin/api/stats/link/{id}", tag: "stats", summary: "GET /admin/api/stats/link/{id}", deprecated: false, auth: "adminCookie", permission: "stats.read" },
@@ -202,7 +204,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/report.php", tag: "public", summary: "违法信息举报（写入违规审核队列）", deprecated: false, auth: "public", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 185
+export const API_OPERATION_COUNT = 187
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {

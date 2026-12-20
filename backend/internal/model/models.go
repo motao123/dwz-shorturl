@@ -447,3 +447,25 @@ type WorkspaceMember struct {
 }
 
 func (WorkspaceMember) TableName() string { return "workspace_members" }
+
+// LinkRule is one conditional redirect rule attached to a short URL (v1.16).
+// Rules are evaluated in (priority ASC, id ASC) order; the first enabled rule
+// whose conditions all match overrides the destination. Conditions/Targets are
+// JSON documents stored as text so the schema stays portable; the evaluator
+// lives in pkg (pkg.EvaluateLinkRules) and is mirrored by PHP do.php.
+type LinkRule struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	ShortURLID  uint64    `gorm:"not null;index:idx_link_rules_short" json:"short_url_id"`
+	WorkspaceID uint64    `gorm:"not null;default:1;index:idx_link_rules_workspace" json:"workspace_id"`
+	Name        string    `gorm:"size:100;not null;default:''" json:"name"`
+	Priority    int       `gorm:"not null;default:100" json:"priority"`
+	Enabled     bool      `gorm:"not null;default:true" json:"enabled"`
+	Conditions  string    `gorm:"type:text;not null" json:"conditions"`
+	Action      string    `gorm:"size:16;not null;default:'redirect'" json:"action"`
+	TargetURL   string    `gorm:"size:2048;not null;default:''" json:"target_url"`
+	Targets     string    `gorm:"type:text;not null" json:"targets"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+func (LinkRule) TableName() string { return "link_rules" }

@@ -363,6 +363,9 @@ type RedirectHandler struct {
 	// 复用限流器实现（Redis 计数），Redis 不可用时退化为不限流（保证跳转可用）。
 	pwLimiter *pkg.RateLimiter
 	policy    AnalyticsPolicy
+	// linkRules evaluates conditional redirect rules (v1.16); nil disables the
+	// feature (every request keeps the link's default long URL).
+	linkRules *LinkRuleStore
 }
 
 // passwordAttemptMax / passwordAttemptWindow：每个 IP + 短码 60 秒内最多 5 次。
@@ -407,6 +410,47 @@ func (h *RedirectHandler) isBotRequest(ua string) bool {
 		filterBots = h.policy.FilterBots()
 	}
 	return filterBots && pkg.IsBotUserAgent(ua)
+}
+
+// SetLinkRules wires the conditional redirect rule store (v1.16). Safe to
+// call before the server starts; nil keeps plain single-destination redirects.
+func (h *RedirectHandler) SetLinkRules(store *LinkRuleStore) {
+	h.linkRules = store
+}
+
+// countryFor resolves the visitor's ISO country code through the click queue's
+// geo resolver (same cached lookup the click pipeline uses). Returns "" when
+// GeoIP is not configured.
+func (h *RedirectHandler) countryFor(ip string) string {
+	if h.clickQueue == nil || ip == "" {
+		return ""
+	}
+	return h.clickQueue.countryFor(ip)
+}
+
+// resolveRedirectTarget applies conditional redirect rules (device / language
+// / country / IP / query, plus weighted A/B) for the visitor. Returns the
+// link's default long URL when no rule matches or no rule store is wired.
+func (h *RedirectHandler) resolveRedirectTarget(c *gin.Context, record *model.ShortUrl, code string) string {
+	if record == nil {
+		return ""
+	}
+	target := record.LongURL
+	if h.linkRules == nil {
+		return target
+	}
+	ip := c.ClientIP()
+	if override, _ := h.linkRules.Evaluate(code, pkg.RedirectContext{
+		UID:            code,
+		UserAgent:      c.Request.UserAgent(),
+		AcceptLanguage: c.GetHeader("Accept-Language"),
+		IP:             ip,
+		Country:        h.countryFor(ip),
+		Query:          c.Request.URL.Query(),
+	}); override != "" {
+		target = override
+	}
+	return target
 }
 
 // passwordAttemptAllowed consumes one attempt for (client IP, short code).
@@ -520,6 +564,12 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 		}
 	}
 
+	// Conditional redirect rules (v1.16): the first matching enabled rule may
+	// override the destination (device / language / country / IP / query, and
+	// weighted A/B). Evaluated after the password gate and the atomic visit-cap
+	// consume so one-time links keep their single-use semantics.
+	target := h.resolveRedirectTarget(c, record, code)
+
 	// Enqueue click event (non-blocking)
 	h.clickQueue.Enqueue(ClickEvent{
 		ShortUrlID:  record.ID,
@@ -530,7 +580,7 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 		Referer:     c.GetHeader("Referer"),
 	})
 
-	c.Redirect(http.StatusFound, record.LongURL)
+	c.Redirect(http.StatusFound, target)
 }
 
 // consumeVisit atomically consumes one visit for a capped link. It returns

@@ -172,6 +172,8 @@ admin_sess_tbl=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE
 [ "$admin_sess_tbl" = "1" ] || { echo "admin_sessions 表缺失：add_admin_sessions.sql 未生效"; fail=1; }
 ws_tbls=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('workspaces','workspace_members','webhook_jobs')")
 [ "$ws_tbls" = "3" ] || { echo "工作区/Webhook 队列表缺失（$ws_tbls/3）：add_workspaces.sql / add_webhook_jobs.sql 未生效"; fail=1; }
+rules_tbl=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='link_rules'")
+[ "$rules_tbl" = "1" ] || { echo "link_rules 表缺失：add_link_rules.sql 未生效"; fail=1; }
 for tbl in short_urls domains api_keys webhooks audit_logs; do
   assert_col "$tbl" workspace_id
 done
@@ -208,7 +210,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 33 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 34 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -237,6 +239,7 @@ $MYSQL -e "
   DELETE FROM permissions WHERE resource IN ('api_keys','webhooks') AND action = 'update';
   ALTER TABLE short_urls DROP INDEX idx_short_urls_health, DROP COLUMN health_status, DROP COLUMN health_http_status, DROP COLUMN health_error, DROP COLUMN health_final_url, DROP COLUMN health_fail_count, DROP COLUMN health_checked_at;
   DROP TABLE admin_sessions;
+  DROP TABLE IF EXISTS link_rules;
   DROP TABLE IF EXISTS webhook_jobs;
   DROP TABLE IF EXISTS workspace_members;
   DROP TABLE IF EXISTS workspaces;
@@ -262,7 +265,8 @@ $MYSQL -e "
     'add_admin_sessions.sql',
     'add_workspaces.sql',
     'add_webhook_jobs.sql',
-    'add_analytics_trust.sql'
+    'add_analytics_trust.sql',
+    'add_link_rules.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {
@@ -286,6 +290,8 @@ ws_tbls=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_
 assert_col click_logs is_bot
 trust_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key IN ('analytics.filter_bots','analytics.ip_storage_mode')")
 [ "$trust_cfg" = "2" ] || { echo "修复迁移后统计可信/隐私配置未恢复（$trust_cfg/2）"; fail=1; }
+rules_tbl=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='link_rules'")
+[ "$rules_tbl" = "1" ] || { echo "修复迁移后 link_rules 表未恢复"; fail=1; }
 ws_default=$($MYSQL -e "SELECT COUNT(*) FROM workspaces WHERE id=1 AND status=1")
 [ "$ws_default" = "1" ] || { echo "修复迁移后默认工作区未恢复"; fail=1; }
 ws_missing=$($MYSQL -e "SELECT COUNT(*) FROM users u LEFT JOIN workspace_members wm ON wm.user_id=u.id AND wm.workspace_id=1 WHERE u.deleted_at IS NULL AND wm.id IS NULL")

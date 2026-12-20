@@ -130,7 +130,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.15.0',
+    'update_tag': 'v1.16.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -147,7 +147,7 @@ state = {
     'mail_test_called': False,
     'run_task': '',
     'short_urls_queries': [],
-    # v1.15.0 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
+    # v1.16.0 账号安全：登录设备 / 自助两步验证 / 高风险操作二次验证
     'totp_enabled': False,
     'require_step_up': False,
     'step_up_428': 0,
@@ -197,7 +197,7 @@ ANOMALIES = [
     {'key': 'off_hours', 'label': '非工作时间敏感操作', 'description': '凌晨敏感操作', 'count': 1, 'window': '近 7 天 00:00–06:00', 'severity': 'bad'},
     {'key': 'bulk_import', 'label': '批量导入', 'description': '批量导入', 'count': 0, 'window': '近 24 小时', 'severity': 'ok'},
 ]
-# v1.15.0：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
+# v1.16.0：当前管理员登录设备（用于账号菜单「登录设备」弹窗）
 ADMIN_SESSIONS = [
     {'id': 1, 'ip': '127.0.0.1', 'user_agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', 'device': 'Chrome',
      'created_at': '2026-12-19T09:00:00Z', 'last_active_at': '2026-12-19T10:00:00Z', 'expires_at': '2026-12-26T09:00:00Z', 'current': True},
@@ -210,7 +210,7 @@ USER_SESSIONS = [
     {'id': 11, 'ip': '198.51.100.7', 'user_agent': 'Mozilla/5.0 (Macintosh) Chrome/120', 'device': 'Chrome',
      'created_at': '2026-12-19T08:00:00Z', 'last_active_at': '2026-12-19T09:30:00Z', 'expires_at': '2026-12-26T08:00:00Z', 'current': False},
 ]
-# v1.15.0：团队工作区、Webhook 持久化投递队列
+# v1.16.0：团队工作区、Webhook 持久化投递队列
 WORKSPACES = [
     {'id': 1, 'name': '默认工作区', 'description': '系统默认工作区', 'owner_id': 1, 'status': 1,
      'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-01T10:00:00Z', 'my_role': 'owner', 'member_count': 2},
@@ -413,7 +413,7 @@ def admin_route(route):
     method = route.request.method
     if path.endswith('/admin/api/auth/me'):
         return json_resp(route, ADMIN_ME)
-    # v1.15.0：工作区管理
+    # v1.16.0：工作区管理
     if path.endswith('/admin/api/workspaces') and method == 'GET':
         return json_resp(route, state['workspaces'])
     if path.endswith('/admin/api/workspaces') and method == 'POST':
@@ -495,7 +495,7 @@ def admin_route(route):
                 state['retried_job'] = jid
                 return json_resp(route, j)
         return json_resp(route, None)
-    # v1.15.0：登录设备 / 自助两步验证 / 高风险操作二次验证
+    # v1.16.0：登录设备 / 自助两步验证 / 高风险操作二次验证
     if path.endswith('/admin/api/auth/sessions') and method == 'GET':
         return json_resp(route, {'sessions': state['admin_sessions']})
     if path.endswith('/admin/api/auth/sessions/revoke-others') and method == 'POST':
@@ -599,6 +599,20 @@ def admin_route(route):
     if path.endswith('/admin/api/short-urls') and method == 'GET':
         state['short_urls_queries'].append(urlparse(url).query)
         return paginated(route, SHORT_URLS)
+    if '/admin/api/short-urls/' in path and path.endswith('/rules'):
+        sid = int(path.split('/short-urls/')[1].split('/')[0])
+        uid = next((u['uid'] for u in SHORT_URLS if u['id'] == sid), 'abc123')
+        if method == 'PUT':
+            payload = json.loads(route.request.post_data or '{}')
+            saved = []
+            for i, r in enumerate(payload.get('rules', [])):
+                rr = dict(r)
+                rr['id'] = 100 + i
+                saved.append(rr)
+            state.setdefault('link_rules', {})[sid] = saved
+            state['link_rules_saved'] = saved
+        rules = state.setdefault('link_rules', {}).get(sid, [])
+        return json_resp(route, {'short_url_id': sid, 'uid': uid, 'rules': rules})
     if '/admin/api/short-urls/' in path and method == 'DELETE':
         return json_resp(route, None)
     if path.endswith('/admin/api/api-keys') and method == 'GET':
@@ -1037,7 +1051,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.15.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.16.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1057,7 +1071,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.15.0'
+    state['update_tag'] = 'v1.16.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1117,6 +1131,94 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/short-urls?health=broken&keyword=abc', wait_until='networkidle')
     page.wait_for_timeout(700)
     check('管理台-短链管理: 地址栏还原健康状态与关键词筛选', any('health=broken' in q and 'keyword=abc' in q for q in state['short_urls_queries'] if 'health=' in q) or any('health=broken' in q for q in state['short_urls_queries']), str(state['short_urls_queries'][-2:]))
+    # ============================================================
+    # v1.16.0：条件重定向规则（设备 + 查询参数 + A/B 权重分流）
+    # ============================================================
+    page.goto(BASE + '/admin/short-urls', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    page.locator('[data-testid="short-url-rules-1"]').first.click()
+    rdialog = page.locator('.el-dialog:visible', has_text='条件跳转规则')
+    rdialog.wait_for(state='visible')
+    page.wait_for_timeout(400)
+    check('管理台-条件规则: 打开弹窗显示空状态与添加入口',
+          rdialog.locator('[data-testid="rule-add"]').count() == 1 and '暂无规则' in rdialog.inner_text()
+          and 'abc123' in rdialog.inner_text(), rdialog.inner_text()[:120])
+
+    rdialog.locator('[data-testid="rule-add"]').click()
+    page.wait_for_timeout(200)
+    rule_card = rdialog.locator('[data-testid="rule-card-0"]')
+    check('管理台-条件规则: 添加规则出现规则卡片', rule_card.count() == 1)
+    rdialog.locator('[data-testid="rule-name-0"]').fill('移动端微信')
+    rdialog.locator('[data-testid="rule-devices-0"]').click()
+    page.wait_for_timeout(350)
+    dev_opt = page.locator('.el-select-dropdown:visible .el-select-dropdown__item', has_text='手机')
+    if dev_opt.count() == 0:
+        dev_opt = page.locator('.el-select-dropdown__item:visible', has_text='手机')
+    dev_opt.first.click()
+    page.wait_for_timeout(200)
+    page.keyboard.press('Escape')
+    rdialog.locator('[data-testid="rule-add-query-0"]').click()
+    rdialog.locator('[data-testid="rule-query-key-0-0"]').fill('utm_source')
+    rdialog.locator('[data-testid="rule-query-value-0-0"]').fill('wechat')
+    rdialog.locator('[data-testid="rule-target-0"]').fill('https://example.com/mobile-wechat')
+
+    rdialog.locator('[data-testid="rule-add"]').click()
+    page.wait_for_timeout(200)
+    rdialog.locator('[data-testid="rule-name-1"]').fill('默认 A/B 分流')
+    rdialog.locator('[data-testid="rule-action-1"]').get_by_text('A/B 权重分流').click()
+    page.wait_for_timeout(200)
+    rdialog.locator('[data-testid="rule-add-target-1"]').click()
+    rdialog.locator('[data-testid="rule-add-target-1"]').click()
+    page.wait_for_timeout(150)
+    rdialog.locator('[data-testid="rule-ab-url-1-0"]').fill('https://example.com/ab-a')
+    rdialog.locator('[data-testid="rule-ab-url-1-1"]').fill('https://example.com/ab-b')
+    check('管理台-条件规则: 页脚显示规则数量', '共 2 / 20 条规则' in rdialog.inner_text(), rdialog.inner_text()[-80:])
+
+    rdialog.locator('[data-testid="rules-save"]').click()
+    page.wait_for_timeout(600)
+    saved = state.get('link_rules_saved') or []
+    check('管理台-条件规则: 保存后关闭并提交完整载荷',
+          rdialog.count() == 0 and len(saved) == 2
+          and saved[0].get('name') == '移动端微信'
+          and saved[0].get('action') == 'redirect'
+          and saved[0].get('target_url') == 'https://example.com/mobile-wechat'
+          and saved[0].get('conditions', {}).get('devices') == ['mobile']
+          and saved[0].get('conditions', {}).get('query', [{}])[0] == {'key': 'utm_source', 'op': 'eq', 'value': 'wechat'}
+          and saved[1].get('action') == 'ab'
+          and [t.get('url') for t in saved[1].get('targets', [])] == ['https://example.com/ab-a', 'https://example.com/ab-b'],
+          json.dumps(saved, ensure_ascii=False)[:260])
+
+    page.locator('[data-testid="short-url-rules-1"]').first.click()
+    rdialog = page.locator('.el-dialog:visible', has_text='条件跳转规则')
+    rdialog.wait_for(state='visible')
+    page.wait_for_timeout(500)
+    check('管理台-条件规则: 重新打开回显已保存的 2 条规则',
+          rdialog.locator('[data-testid="rule-card-0"]').count() == 1
+          and rdialog.locator('[data-testid="rule-card-1"]').count() == 1
+          and rdialog.locator('[data-testid="rule-name-0"]').input_value() == '移动端微信'
+          and rdialog.locator('[data-testid="rule-target-0"]').input_value() == 'https://example.com/mobile-wechat')
+
+    # 保存校验：目标为空时前端拦截并提示
+    rdialog.locator('[data-testid="rule-add"]').click()
+    page.wait_for_timeout(150)
+    rdialog.locator('[data-testid="rules-save"]').click()
+    page.wait_for_timeout(400)
+    check('管理台-条件规则: 空目标地址保存被拦截并提示',
+          rdialog.count() == 1 and page.locator('.el-message', has_text='跳转目标地址').count() >= 1,
+          str(page.locator('.el-message').all_inner_texts()[-2:]))
+    rdialog.locator('[data-testid="rule-remove-2"]').click()
+    page.wait_for_timeout(150)
+
+    # 清空全部规则并保存（清理测试状态）
+    rdialog.locator('[data-testid="rule-remove-1"]').click()
+    page.wait_for_timeout(150)
+    rdialog.locator('[data-testid="rule-remove-0"]').click()
+    page.wait_for_timeout(150)
+    rdialog.locator('[data-testid="rules-save"]').click()
+    page.wait_for_timeout(500)
+    check('管理台-条件规则: 清空规则并保存',
+          state.get('link_rules_saved') == [] and rdialog.count() == 0,
+          str(state.get('link_rules_saved'))[:120])
     page.goto(BASE + '/admin/api-docs', wait_until='networkidle')
     page.wait_for_timeout(700)
     doc_pad = page.locator('.docs-grid .app-card').first.evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
@@ -1135,7 +1237,7 @@ with sync_playwright() as p:
     }""")
     check('管理台-API 文档(1440): 两列说明卡等宽占满第一行（不再留空列）', doc1440['cols'] == 2 and doc1440['equal'] and doc1440['fill'] and doc1440['wide'], str(doc1440))
     # ============================================================
-    # v1.15.0：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
+    # v1.16.0：管理端账号安全（登录设备 / 自助两步验证 / 高风险操作二次验证）
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(500)
@@ -1257,7 +1359,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(350)
 
     # ============================================================
-    # v1.15.0：团队工作区（切换/创建/成员）、Webhook 投递队列、中英文切换
+    # v1.16.0：团队工作区（切换/创建/成员）、Webhook 投递队列、中英文切换
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(650)
