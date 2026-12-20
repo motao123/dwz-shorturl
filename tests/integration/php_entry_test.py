@@ -45,6 +45,10 @@ import urllib.request
 BASE = os.environ.get("BASE_URL", "http://localhost:18088").rstrip("/")
 ADMIN_PASS = os.environ.get("ADMIN_PASSWORD", "")
 SUFFIX = str(int(time.time()))[-6:]
+# v1.13 起默认过滤机器人访问：集成测试请求未显式指定 UA 时统一带浏览器 UA，
+# 使 do.php 点击计数与访问上限断言与真实访客一致。
+BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 PASS = 0
 FAIL = 0
 SKIP = 0
@@ -97,6 +101,7 @@ def req(method, path, json_body=None, form=None, token=None, extra=None, op=None
     url = path if path.startswith("http") else BASE + path
     data = None
     headers = dict(extra or {})
+    headers.setdefault("User-Agent", BROWSER_UA)
     if json_body is not None:
         data = json.dumps(json_body).encode("utf-8")
         headers["Content-Type"] = "application/json"
