@@ -218,6 +218,8 @@ $homeTpl = '<title>x</title>'
     . '<meta name="twitter:card" content="old"><meta name="twitter:image" content="old"><meta name="twitter:title" content="old"><meta name="twitter:description" content="old">'
     . '<meta name="baidu-site-verification" content="old">'
     . '<script type="application/ld+json">{}</script>'
+    . '<script src="./assets/app.min.js"></script>'
+    . '<script src="./assets/public-i18n.js" defer></script>'
     . '<!-- 百度统计 --><script>PLACEHOLDER_BAIDU_TONGJI_ID</script>'
     . '<!-- Google Analytics --><script>G-PLACEHOLDER</script></body>'
     . '<p id="seo-copyright">old</p><p id="seo-filing">old</p>';
@@ -237,6 +239,9 @@ check('home_render: og:image 相对路径升级为绝对地址', strpos($rendere
 check('home_render: keywords/description/robots 替换', strpos($rendered, 'content="短网址,短链"') !== false && strpos($rendered, 'content="描述内容"') !== false && strpos($rendered, 'name="robots" content="index, follow, max-image-preview:large"') !== false);
 check('home_render: 站长验证 meta 按配置输出（空则移除）', strpos($rendered, 'baidu-site-verification" content="codeva-XYZ"') !== false && strpos($rendered, 'msvalidate.01') === false);
 check('home_render: 未配置统计 ID 时移除整段脚本', strpos($rendered, '百度统计') === false && strpos($rendered, 'Google Analytics') === false && strpos($rendered, 'PLACEHOLDER') === false);
+// 回归（v1.20.1）：语言切换脚本位于统计注释之前，移除统计脚本块后仍必须保留；
+// 若误放在 Google Analytics 注释之后会被「注释 → </body>」正则一并吞掉（预览验证发现）。
+check('home_render: 未配置统计 ID 时仍保留 public-i18n.js 语言脚本', strpos($rendered, 'assets/public-i18n.js') !== false && strpos($rendered, 'app.min.js') !== false);
 check('home_render: 页脚输出版权/备案/联系邮箱并转义', strpos($rendered, 'seo-filing') !== false && strpos($rendered, '陕ICP备00000000号') !== false && strpos($rendered, 'mailto:hi@example.com') !== false);
 check('home_render: JSON-LD 含站点名与配置域名', strpos($rendered, '测试站点') !== false && strpos($rendered, 'https://links.example.com/') !== false && strpos($rendered, '"@type":"WebApplication"') !== false);
 

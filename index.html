@@ -464,6 +464,9 @@ curl -X POST <span class="c-str">'https://your-domain/public/api/short-urls'</sp
 
   <script src="./assets/qrcode.min.js?v=2.6.0"></script>
   <script src="./assets/app.min.js?v=ed7e755c"></script>
+  <!-- 公开前台语言切换运行时（v1.20）：必须在统计脚本块之前，index.php 在未配置
+       统计 ID 时会删除「百度统计/Google Analytics 注释 → </body>」整段，放在后面会被一并移除。 -->
+  <script src="./assets/public-i18n.js" defer></script>
 
   <!-- 百度统计 -->
   <script>
@@ -485,6 +488,5 @@ curl -X POST <span class="c-str">'https://your-domain/public/api/short-urls'</sp
   gtag('js', new Date());
   gtag('config', 'G-PLACEHOLDER');
   </script>
-  <script src="./assets/public-i18n.js" defer></script>
 </body>
 </html>

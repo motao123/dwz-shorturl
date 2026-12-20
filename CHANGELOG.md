@@ -3,7 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
-## v1.20.0 — 2026-12-20
+## v1.20.1 — 2026-12-20
+
+**修复：PHP 渲染首页时语言切换脚本被统计清理正则误删（v1.20.0 已废弃，请使用 v1.20.1）**
+
+- **现象**：v1.20.0 在 CNB 预览实测发现 PHP 渲染的首页（`index.php` → `home_render_html`）在未配置百度统计 / Google Analytics 时输出缺少 `<script src="./assets/public-i18n.js" defer>`，首页右下角语言切换按钮不出现；直接静态输出的 404 / report / privacy / terms / api / site 页与会员中心 SPA 不受影响。
+- **原因**：`home_render_html` 在统计 ID 为空时用正则 `<!-- Google Analytics -->.*?</body>` 删除统计脚本段，而 v1.20.0 把 `public-i18n.js` 标签放在 GA 注释之后，被同一正则一并吞掉。
+- **修复**：将 `public-i18n.js` 移到 `assets/app.min.js` 之后、百度统计注释之前（同时保留对统计脚本块的清理）；`tests/php/function_test.php` 新增回归断言「未配置统计 ID 时仍保留 `app.min.js` 与 `assets/public-i18n.js`」（PHP 单测 213 → 214）。其余功能与 v1.20.0 完全一致，版本号同步 1.20.1。
+
+## v1.20.0 — 2026-12-20（已废弃，请使用 v1.20.1）
 
 **收尾增强：国际化收尾 / 开放能力补齐 / 报表与体验增强 / 双栈契约收敛**
 
