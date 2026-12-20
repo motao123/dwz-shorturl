@@ -17,15 +17,15 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 | 仪表盘 | 短链管理 |
 |---|---|
-| ![仪表盘](docs/screenshots/dashboard.png) | ![短链管理](docs/screenshots/short-urls.png) |
+| ![仪表盘](media/screenshots/dashboard.png) | ![短链管理](media/screenshots/short-urls.png) |
 | **工作区成员** | **统计可信设置（Bot 过滤 / IP 脱敏）** |
-| ![工作区成员](docs/screenshots/workspace-members.png) | ![统计可信设置](docs/screenshots/config-analytics.png) |
+| ![工作区成员](media/screenshots/workspace-members.png) | ![统计可信设置](media/screenshots/config-analytics.png) |
 | **统计分析** | **Webhook 投递队列** |
-| ![统计分析](docs/screenshots/stats.png) | ![Webhook 投递队列](docs/screenshots/webhook-jobs.png) |
+| ![统计分析](media/screenshots/stats.png) | ![Webhook 投递队列](media/screenshots/webhook-jobs.png) |
 
 ## 🏗️ 架构总览
 
-![架构总览](docs/architecture.svg)
+![架构总览](media/architecture.svg)
 
 - **Go 后端（Gin 单二进制）**：管理 API、会员 API、公开 API v1、跳转网关 `/r/<code>`、点击队列、Webhook worker、定时任务、`/metrics` 与 `/health`。
 - **Web 容器（Nginx + PHP-FPM）**：托管预构建的 Vue 管理台/会员中心资源、公开 PHP 页面（`index.php`、`do.php`、`api.php`、`batch.php`、`member.php`）、API 文档，并把 `/admin/api`、`/member/api`、`/public/api`、`/health`、`/metrics` 反代到 Go 后端。
@@ -252,4 +252,4 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 
 ## 🧩 相关页面
 
-📜 [用户协议](terms.html) · 🛡️ [隐私政策](privacy.html) · 🚨 [违法信息举报](report.html) · 🧾 [变更记录](CHANGELOG.md) · 🛠️ [开发与运维指南](CONTRIBUTING.md) · 🌏 [English](README.en.md) · 🏗️ [架构图](docs/architecture.svg) · ☸️ [Helm Chart](deploy/helm/dwz-shorturl/README.md) · 📈 [Grafana 面板](deploy/grafana/README.md)
+📜 [用户协议](terms.html) · 🛡️ [隐私政策](privacy.html) · 🚨 [违法信息举报](report.html) · 🧾 [变更记录](CHANGELOG.md) · 🛠️ [开发与运维指南](CONTRIBUTING.md) · 🌏 [English](README.en.md) · 🏗️ [架构图](media/architecture.svg) · ☸️ [Helm Chart](deploy/helm/dwz-shorturl/README.md) · 📈 [Grafana 面板](deploy/grafana/README.md)

@@ -32,11 +32,7 @@ backups/
 # 刻意不带裸关键词：后台有"操作审计日志"功能，只按关键词会把
 # audit.go / AuditLogList.vue 这类源码一起忽略掉（上一版踩过这个坑）。
 # ============================================================
-# 产品文档（架构图与 README 截图）；内部草稿仍被忽略
-docs/*
-!docs/architecture.svg
-!docs/screenshots/
-!docs/screenshots/*.png
+docs/
 
 # docs/ 之外的同类文档（改名换目录也拦得住；仅限文档后缀）
 *[Aa][Uu][Dd][Ii][Tt]*.md
