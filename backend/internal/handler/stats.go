@@ -204,3 +204,112 @@ func (h *StatsHandler) Export(c *gin.Context) {
 func csvCell(s string) string {
 	return `"` + pkg.CSVSafeCell(s) + `"`
 }
+
+// --- Public read-only analytics API (API-key authenticated) ---
+//
+// These endpoints expose the same tenant-scoped aggregations as the admin
+// console to API keys holding the analytics.read scope. The workspace always
+// comes from the authenticated key (api_key_workspace), never from a request
+// parameter, so a key can only ever read its own workspace's data.
+
+func (h *StatsHandler) publicScoped(c *gin.Context) service.StatsService {
+	return h.svc.WithWorkspace(apiKeyWorkspace(c))
+}
+
+func (h *StatsHandler) PublicOverview(c *gin.Context) {
+	result, err := h.publicScoped(c).Overview()
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get overview")
+		return
+	}
+	pkg.Success(c, result)
+}
+
+func (h *StatsHandler) PublicTrend(c *gin.Context) {
+	granularity := c.DefaultQuery("granularity", "day")
+	dateFrom, dateTo := queryDateRange(c)
+	if dateFrom == nil && dateTo == nil {
+		if raw := c.Query("days"); raw != "" {
+			if d, err := strconv.Atoi(raw); err == nil && d > 0 && d <= 3650 {
+				from := time.Now().AddDate(0, 0, -d)
+				dateFrom = &from
+			}
+		}
+	}
+	result, err := h.publicScoped(c).Trend(granularity, dateFrom, dateTo)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get trend")
+		return
+	}
+	pkg.Success(c, result)
+}
+
+// publicTopRow is the sanitised projection returned by the public API: unlike
+// the admin console it omits internal fields (owner ids, password state,
+// workspace plumbing, mirror sync metadata).
+type publicTopRow struct {
+	ID        uint64     `json:"id"`
+	UID       string     `json:"uid"`
+	ShortURL  string     `json:"short_url"`
+	LongURL   string     `json:"long_url"`
+	Title     string     `json:"title"`
+	Clicks    uint32     `json:"clicks"`
+	Status    int8       `json:"status"`
+	ExpireAt  *time.Time `json:"expire_at"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+func (h *StatsHandler) PublicTopN(c *gin.Context) {
+	n := queryLimit(c, 10)
+	dateFrom, dateTo := queryDateRange(c)
+	rows, err := h.publicScoped(c).TopN(n, dateFrom, dateTo)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get top urls")
+		return
+	}
+	out := make([]publicTopRow, 0, len(rows))
+	for _, u := range rows {
+		out = append(out, publicTopRow{
+			ID: u.ID, UID: u.UID, ShortURL: u.ShortURL, LongURL: u.LongURL,
+			Title: u.Title, Clicks: u.Clicks, Status: u.Status,
+			ExpireAt: u.ExpireAt, CreatedAt: u.CreatedAt,
+		})
+	}
+	pkg.Success(c, out)
+}
+
+func (h *StatsHandler) PublicCountries(c *gin.Context) {
+	limit := queryLimit(c, 12)
+	result, err := h.publicScoped(c).Countries(limit)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get country distribution")
+		return
+	}
+	pkg.Success(c, result)
+}
+
+func (h *StatsHandler) PublicReferrerTypes(c *gin.Context) {
+	limit := queryLimit(c, 8)
+	result, err := h.publicScoped(c).ReferrerTypes(limit)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get referrer types")
+		return
+	}
+	pkg.Success(c, result)
+}
+
+func (h *StatsHandler) PublicLinkStats(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
+		return
+	}
+	result, err := h.publicScoped(c).LinkStats(id)
+	if err != nil {
+		// Includes links owned by another workspace: scoped lookup returns
+		// not-found rather than leaking their existence.
+		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
+		return
+	}
+	pkg.Success(c, result)
+}

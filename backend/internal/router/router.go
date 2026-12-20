@@ -94,6 +94,31 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
 			middleware.ScopeApiKey(middleware.ScopeShortURLsDelete),
 			h.ShortUrl.DeletePublic)
+		// Read-only analytics scoped to the API key's workspace (analytics.read).
+		public.GET("/analytics/overview",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicOverview)
+		public.GET("/analytics/trend",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicTrend)
+		public.GET("/analytics/top",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicTopN)
+		public.GET("/analytics/countries",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicCountries)
+		public.GET("/analytics/referrer-types",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicReferrerTypes)
+		public.GET("/analytics/links/:id",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicLinkStats)
 	}
 
 	publicV1 := engine.Group("/public/api/v1", middleware.APIVersion("v1", false, ""))
@@ -122,6 +147,31 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
 			middleware.ScopeApiKey(middleware.ScopeShortURLsDelete),
 			h.ShortUrl.DeletePublic)
+		// Read-only analytics scoped to the API key's workspace (analytics.read).
+		publicV1.GET("/analytics/overview",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicOverview)
+		publicV1.GET("/analytics/trend",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicTrend)
+		publicV1.GET("/analytics/top",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicTopN)
+		publicV1.GET("/analytics/countries",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicCountries)
+		publicV1.GET("/analytics/referrer-types",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicReferrerTypes)
+		publicV1.GET("/analytics/links/:id",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicLinkStats)
 	}
 
 	// Reporter-facing report status lookup (P2-2). Unauthenticated by design: the

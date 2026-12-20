@@ -3,6 +3,14 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.15.0 — 2026-12-20
+
+**开放平台：只读统计 API（analytics.read）与 Webhook 生命周期事件扩展**
+
+- **公开只读统计 API**：新增 `/public/api/v1/analytics/*`（旧 `/public/api/*` 别名保留并带弃用响应头）：`overview`（短链数/累计点击/今日新增/今日点击/活跃率）、`trend`（`granularity=hour|day|month`，`days` 或 `date_from/date_to`）、`top`（Top N 脱敏投影：id/uid/short_url/long_url/title/clicks/status/expire_at/created_at）、`countries`、`referrer-types`、`links/:id`（单链统计；跨工作区返回 404）。全部需要 API Key 持有新 scope **`analytics.read`**（独立范围，不被 short_urls.* 隐含、也不隐含 short_urls 权限），数据始终按密钥所属工作区隔离；管理台「API 密钥」权限选项同步新增「读取统计数据」。公开创建短链响应新增 `id` 字段便于直接查询单链统计；`api.html` 增补只读统计接口章节与示例。
+- **Webhook 生命周期事件扩展**：订阅事件从 2 种扩展到 7 种——新增 `link.updated`（管理端编辑短链后）、`link.deleted`（管理端/公开 API 删除短链后）、`link.expired`（整点 `mark_expired` 任务标记过期后逐条派发，载荷含 expire_at）、`link.health_broken`（健康巡检首次由非失效转为失效时派发，载荷含 http_status/error/final_url）、`workspace.member_changed`（工作区成员添加/改角色/移除，载荷含 action/user_id/role）。全部走现有持久化队列（租约/退避/重试/告警），按链接或工作区归属路由到对应工作区订阅者；`CronService` 新增 `SetWebhookDispatchHook` 由 `main.go` 接线；前端订阅事件选项与投递记录/队列标签同步。
+- **测试与文档**：新增 `tests/integration/open_platform_test.py`（分析接口返回与工作区隔离/脱敏、缺 scope 403、无 Key 401、旧别名弃用头、创建响应 id、`link.updated`/`link.deleted` 入队及载荷 uid、清理测试 API Key/Webhook/短链）接入 `deploy/e2e.sh`；Go 新增 analytics scope 独立性与 cron webhook 钩子单测；OpenAPI/前端生成产物与 JS SDK 同步重新生成；README（中英）、`api.html` 与 CHANGELOG 更新；版本号同步 1.15.0。
+
 ## v1.14.0 — 2026-12-20
 
 **国际化文档与部署形态升级：英文 README / 界面截图 / 架构图 + 多架构镜像 / Helm Chart / Grafana 面板**

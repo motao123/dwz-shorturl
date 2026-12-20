@@ -234,6 +234,30 @@ func (h *ShortUrlHandler) dispatchCreated(record *model.ShortUrl) {
 	})
 }
 
+// dispatchLinkEvent fires a lifecycle webhook event (link.updated /
+// link.deleted) for record inside the given/its own workspace. The payload
+// mirrors link.created so subscribers can reuse one parser.
+func (h *ShortUrlHandler) dispatchLinkEvent(workspaceID uint64, event string, record *model.ShortUrl) {
+	if h.webhookSvc == nil || record == nil {
+		return
+	}
+	ws := workspaceID
+	if ws == 0 {
+		ws = record.WorkspaceID
+	}
+	if ws == 0 {
+		ws = service.DefaultWorkspaceID
+	}
+	h.webhookSvc.Dispatch(ws, event, map[string]interface{}{
+		"id":        record.ID,
+		"uid":       record.UID,
+		"title":     record.Title,
+		"long_url":  record.LongURL,
+		"short_url": record.ShortURL,
+		"status":    record.Status,
+	})
+}
+
 // CreatePublic creates a short URL through the API-key-authenticated public
 // endpoint. The caller is not a logged-in admin user, so created_by is nil and
 // source is "api".
@@ -257,6 +281,7 @@ func (h *ShortUrlHandler) CreatePublic(c *gin.Context) {
 
 	h.dispatchCreated(record)
 	pkg.Success(c, gin.H{
+		"id":         record.ID,
 		"uid":        record.UID,
 		"short_url":  record.ShortURL,
 		"long_url":   record.LongURL,
@@ -541,6 +566,7 @@ func (h *ShortUrlHandler) Update(c *gin.Context) {
 	}
 
 	auditLog(c, h.auditSvc, "short_url", "short_url_update", id, `{"uid":`+strconv.Quote(record.UID)+`}`)
+	h.dispatchLinkEvent(record.WorkspaceID, "link.updated", record)
 	pkg.Success(c, record)
 }
 
@@ -551,6 +577,11 @@ func (h *ShortUrlHandler) Delete(c *gin.Context) {
 		return
 	}
 
+	// Fetch before deleting so the link.deleted event can carry uid/urls.
+	var deletedRecord *model.ShortUrl
+	if rec, getErr := h.scoped(c).GetByID(id); getErr == nil {
+		deletedRecord = rec
+	}
 	if err := h.scoped(c).Delete(id); err != nil {
 		// A PublicSyncError means the admin-side delete succeeded but the public
 		// wjoy_log mirror did not. Report it as a partial success so the operator
@@ -559,6 +590,7 @@ func (h *ShortUrlHandler) Delete(c *gin.Context) {
 		var syncErr *service.PublicSyncError
 		if errors.As(err, &syncErr) {
 			auditLog(c, h.auditSvc, "short_url", "short_url_delete", id, `{"public_sync_failed":true}`)
+			h.dispatchLinkEvent(workspaceID(c), "link.deleted", deletedRecord)
 			pkg.Success(c, gin.H{
 				"deleted":            true,
 				"public_sync_failed": true,
@@ -572,6 +604,7 @@ func (h *ShortUrlHandler) Delete(c *gin.Context) {
 	}
 
 	auditLog(c, h.auditSvc, "short_url", "short_url_delete", id, "")
+	h.dispatchLinkEvent(workspaceID(c), "link.deleted", deletedRecord)
 	pkg.Success(c, gin.H{"deleted": true, "public_sync": true})
 }
 
@@ -777,6 +810,10 @@ func (h *ShortUrlHandler) RenewPublic(c *gin.Context) {
 
 // DeletePublic soft-deletes a link owned by the calling API key.
 func (h *ShortUrlHandler) DeletePublic(c *gin.Context) {
+	var deletedRecord *model.ShortUrl
+	if rec, getErr := h.scopedPublic(c).GetPublicAPI(c.GetUint64("api_key_id"), c.Param("uid")); getErr == nil {
+		deletedRecord = rec
+	}
 	if err := h.scopedPublic(c).DeletePublicAPI(c.GetUint64("api_key_id"), c.Param("uid")); err != nil {
 		if errors.Is(err, service.ErrPublicAPINotFound) {
 			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
@@ -785,5 +822,6 @@ func (h *ShortUrlHandler) DeletePublic(c *gin.Context) {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "delete failed")
 		return
 	}
+	h.dispatchLinkEvent(apiKeyWorkspace(c), "link.deleted", deletedRecord)
 	pkg.Success(c, gin.H{"deleted": true})
 }

@@ -88,8 +88,8 @@ writeFileSync(resolve(root, 'openapi.json'), generated)
 const chartPath = resolve(root, 'deploy/helm/dwz-shorturl/Chart.yaml')
 if (existsSync(chartPath)) {
   let chart = readFileSync(chartPath, 'utf8')
-  chart = chart.replace(/^version://s*.*$/m, `version: ${next}`)
-  chart = chart.replace(/^appVersion://s*.*$/m, `appVersion: "${next}"`)
+  chart = chart.replace(new RegExp('^version:.*$', 'm'), `version: ${next}`)
+  chart = chart.replace(new RegExp('^appVersion:.*$', 'm'), `appVersion: "${next}"`)
   writeFileSync(chartPath, chart)
 }
 

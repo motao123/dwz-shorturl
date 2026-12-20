@@ -296,6 +296,25 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
   -H "Content-Type: application/json" \
   -d '{"expire_days":30}'</code></pre>
 
+  <h3>只读统计接口（需勾选 <code>analytics.read</code>）</h3>
+  <p>聚合数据始终按 <strong>API 密钥所属工作区</strong> 隔离（无法通过参数读取其他工作区的数据）；Top 结果只返回脱敏字段（id / uid / short_url / long_url / title / clicks / status / expire_at / created_at）。未携带密钥返回 401，缺少 <code>analytics.read</code> 返回 403。</p>
+  <div class="table-wrap">
+<table>
+    <thead><tr><th>接口</th><th>所需范围</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /public/api/v1/analytics/overview</code></td><td><code>analytics.read</code></td><td>工作区统计概览：短链总数、累计点击、今日新增、今日点击、活跃率</td></tr>
+      <tr><td><code>GET /public/api/v1/analytics/trend?granularity=day&amp;days=7</code></td><td><code>analytics.read</code></td><td>点击趋势；granularity 取 hour / day / month，时间窗用 days 或 date_from/date_to</td></tr>
+      <tr><td><code>GET /public/api/v1/analytics/top?limit=10</code></td><td><code>analytics.read</code></td><td>点击 Top N 短链（脱敏字段）</td></tr>
+      <tr><td><code>GET /public/api/v1/analytics/countries?limit=12</code></td><td><code>analytics.read</code></td><td>近 30 天国家/地区点击分布</td></tr>
+      <tr><td><code>GET /public/api/v1/analytics/referrer-types?limit=8</code></td><td><code>analytics.read</code></td><td>近 30 天来源类型分布（搜索 / 社交 / 直接访问 / 其他）</td></tr>
+      <tr><td><code>GET /public/api/v1/analytics/links/{id}</code></td><td><code>analytics.read</code></td><td>单条短链统计（id 取自短链列表或创建响应）；非本工作区短链返回 404</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <pre><code>curl https://your-domain.com/public/api/v1/analytics/overview \
+  -H "X-API-Key: dwz_xxxxxxxxxxxxxxxx"</code></pre>
+  <p>旧前缀 <code>/public/api/analytics/*</code> 保持兼容并返回弃用响应头；公开创建接口响应现在同时返回短链 <code>id</code> 与 <code>uid</code>。Webhook 订阅事件扩展为 <code>link.created</code> / <code>link.clicked</code> / <code>link.updated</code> / <code>link.deleted</code> / <code>link.expired</code> / <code>link.health_broken</code> / <code>workspace.member_changed</code>。</p>
+
   <h3>错误码对照</h3>
   <div class="table-wrap">
 <table>

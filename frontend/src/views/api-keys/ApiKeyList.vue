@@ -55,6 +55,7 @@ const scopeOptions = [
   { value: 'short_urls.read', label: '查询短链', hint: 'GET /public/api/short-urls 与 /:uid' },
   { value: 'short_urls.update', label: '续期短链', hint: 'POST /public/api/short-urls/:uid/renew' },
   { value: 'short_urls.delete', label: '删除短链', hint: 'DELETE /public/api/short-urls/:uid' },
+  { value: 'analytics.read', label: '读取统计数据', hint: 'GET /public/api/v1/analytics/*' },
   { value: '*', label: '全部权限', hint: '通配：等价于勾选所有当前与将来的范围' }
 ]
 

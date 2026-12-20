@@ -171,6 +171,12 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/member/api/security/totp/recovery-codes", tag: "member/api", summary: "POST /member/api/security/totp/recovery-codes", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "GET", path: "/member/api/summary", tag: "member/api", summary: "GET /member/api/summary", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "GET", path: "/metrics", tag: "public", summary: "GET /metrics", deprecated: false, auth: "public", permission: "" },
+  { method: "GET", path: "/public/api/analytics/countries", tag: "public/api", summary: "GET /public/api/analytics/countries", deprecated: true, auth: "apiKey", permission: "" },
+  { method: "GET", path: "/public/api/analytics/links/{id}", tag: "public/api", summary: "GET /public/api/analytics/links/{id}", deprecated: true, auth: "apiKey", permission: "" },
+  { method: "GET", path: "/public/api/analytics/overview", tag: "public/api", summary: "GET /public/api/analytics/overview", deprecated: true, auth: "apiKey", permission: "" },
+  { method: "GET", path: "/public/api/analytics/referrer-types", tag: "public/api", summary: "GET /public/api/analytics/referrer-types", deprecated: true, auth: "apiKey", permission: "" },
+  { method: "GET", path: "/public/api/analytics/top", tag: "public/api", summary: "GET /public/api/analytics/top", deprecated: true, auth: "apiKey", permission: "" },
+  { method: "GET", path: "/public/api/analytics/trend", tag: "public/api", summary: "GET /public/api/analytics/trend", deprecated: true, auth: "apiKey", permission: "" },
   { method: "GET", path: "/public/api/report-status", tag: "public", summary: "GET /public/api/report-status", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/public/api/short-urls", tag: "public/api", summary: "GET /public/api/short-urls", deprecated: true, auth: "apiKey", permission: "short_urls.read" },
   { method: "POST", path: "/public/api/short-urls", tag: "public/api", summary: "POST /public/api/short-urls", deprecated: true, auth: "apiKey", permission: "short_urls.create" },
@@ -178,6 +184,12 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "GET", path: "/public/api/short-urls/{uid}", tag: "public/api", summary: "GET /public/api/short-urls/{uid}", deprecated: true, auth: "apiKey", permission: "short_urls.read" },
   { method: "DELETE", path: "/public/api/short-urls/{uid}", tag: "public/api", summary: "DELETE /public/api/short-urls/{uid}", deprecated: true, auth: "apiKey", permission: "short_urls.delete" },
   { method: "POST", path: "/public/api/short-urls/{uid}/renew", tag: "public/api", summary: "POST /public/api/short-urls/{uid}/renew", deprecated: true, auth: "apiKey", permission: "short_urls.update" },
+  { method: "GET", path: "/public/api/v1/analytics/countries", tag: "public/api", summary: "GET /public/api/v1/analytics/countries", deprecated: false, auth: "apiKey", permission: "" },
+  { method: "GET", path: "/public/api/v1/analytics/links/{id}", tag: "public/api", summary: "GET /public/api/v1/analytics/links/{id}", deprecated: false, auth: "apiKey", permission: "" },
+  { method: "GET", path: "/public/api/v1/analytics/overview", tag: "public/api", summary: "GET /public/api/v1/analytics/overview", deprecated: false, auth: "apiKey", permission: "" },
+  { method: "GET", path: "/public/api/v1/analytics/referrer-types", tag: "public/api", summary: "GET /public/api/v1/analytics/referrer-types", deprecated: false, auth: "apiKey", permission: "" },
+  { method: "GET", path: "/public/api/v1/analytics/top", tag: "public/api", summary: "GET /public/api/v1/analytics/top", deprecated: false, auth: "apiKey", permission: "" },
+  { method: "GET", path: "/public/api/v1/analytics/trend", tag: "public/api", summary: "GET /public/api/v1/analytics/trend", deprecated: false, auth: "apiKey", permission: "" },
   { method: "GET", path: "/public/api/v1/short-urls", tag: "public/api", summary: "GET /public/api/v1/short-urls", deprecated: false, auth: "apiKey", permission: "short_urls.read" },
   { method: "POST", path: "/public/api/v1/short-urls", tag: "public/api", summary: "POST /public/api/v1/short-urls", deprecated: false, auth: "apiKey", permission: "short_urls.create" },
   { method: "POST", path: "/public/api/v1/short-urls/batch", tag: "public/api", summary: "POST /public/api/v1/short-urls/batch", deprecated: false, auth: "apiKey", permission: "short_urls.batch" },
@@ -190,7 +202,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/report.php", tag: "public", summary: "违法信息举报（写入违规审核队列）", deprecated: false, auth: "public", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 173
+export const API_OPERATION_COUNT = 185
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {

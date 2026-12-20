@@ -147,6 +147,12 @@ reset_rate_limits
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
   python3 tests/integration/analytics_trust_test.py
 
+# 开放平台（v1.15）：只读统计 API（analytics.read 范围/工作区隔离）与 Webhook 生命周期事件。
+echo "== E2E: 重置隔离栈限流额度（开放平台套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/open_platform_test.py
+
 # P3-4：真实后端栈的浏览器端到端测试（Playwright）。
 # 跑在真实 nginx + PHP + Go + MySQL + Redis 上：管理台登录建链并跟一次 302、
 # 会员注册登录建链看概览、举报提交与查询、以及收紧后的 CSP 下零控制台错误。
