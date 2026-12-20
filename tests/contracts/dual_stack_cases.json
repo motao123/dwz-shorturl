@@ -44,7 +44,7 @@
       "create": {"url": "https://example.com/ds-once-{suffix}-{stack}", "max_visits": 1},
       "actions": [
         {"expect_status": 302, "expect_location": "{url}"},
-        {"expect_status": 410, "expect_no_location": true, "expect_body_contains": ["访问次数已达上限"]}
+        {"expect_status": 410, "expect_no_location": true, "expect_body_contains": ["已达到访问次数上限"]}
       ],
       "expect_clicks": 1
     },
@@ -55,7 +55,7 @@
       "actions": [
         {"ua": "bot", "expect_status": 302, "expect_location": "{url}"},
         {"expect_status": 302, "expect_location": "{url}"},
-        {"expect_status": 410, "expect_no_location": true, "expect_body_contains": ["访问次数已达上限"]}
+        {"expect_status": 410, "expect_no_location": true, "expect_body_contains": ["已达到访问次数上限"]}
       ],
       "expect_clicks": 1
     },
