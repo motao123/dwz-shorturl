@@ -254,6 +254,47 @@ func TestLinkRuleURLs(t *testing.T) {
 	}
 }
 
+// TestPickABTargetDeterministic pins the crc32(uid|ip) bucket formula.
+// The HTTP integration suite only asserts "hits a configured A/B target and is
+// sticky" because nginx overwrites X-Forwarded-For with the proxy-observed peer
+// address (anti-spoofing); the exact deterministic mapping stays locked here.
+func TestPickABTargetDeterministic(t *testing.T) {
+	targets := []LinkRuleTarget{
+		{URL: "https://example.com/a", Weight: 50},
+		{URL: "https://example.com/b", Weight: 50},
+	}
+	cases := []struct {
+		uid, ip, want string
+	}{
+		{"abc123", "203.0.113.5", "https://example.com/a"},      // bucket 14
+		{"abtest0001", "203.0.113.45", "https://example.com/b"}, // bucket 71
+		{"case0", "203.0.113.5", "https://example.com/b"},       // bucket 96
+		{"case1", "203.0.113.5", "https://example.com/a"},       // bucket 9
+	}
+	for _, tc := range cases {
+		got, ok := PickABTarget(targets, tc.uid, tc.ip)
+		if !ok || got != tc.want {
+			t.Errorf("PickABTarget(%q, %q) = (%q, %v), want (%q, true)", tc.uid, tc.ip, got, ok, tc.want)
+		}
+	}
+	// Sticky: the same visitor always lands on the same target.
+	if again, ok := PickABTarget(targets, "abc123", "203.0.113.5"); !ok || again != "https://example.com/a" {
+		t.Errorf("PickABTarget not sticky: (%q, %v)", again, ok)
+	}
+	// Weighted: empty URLs and zero weights are skipped; weights shift buckets.
+	weighted := []LinkRuleTarget{
+		{URL: "", Weight: 100},
+		{URL: "https://example.com/x", Weight: 30},
+		{URL: "https://example.com/y", Weight: 70},
+	}
+	if got, ok := PickABTarget(weighted, "abc123", "203.0.113.5"); !ok || got != "https://example.com/x" {
+		t.Errorf("weighted PickABTarget = (%q, %v), want x", got, ok)
+	}
+	if got, ok := PickABTarget(weighted, "case0", "203.0.113.5"); !ok || got != "https://example.com/y" {
+		t.Errorf("weighted PickABTarget(case0) = (%q, %v), want y", got, ok)
+	}
+}
+
 func TestPickABTargetDegenerate(t *testing.T) {
 	if _, ok := PickABTarget(nil, "u", "1.1.1.1"); ok {
 		t.Error("nil targets must not match")
