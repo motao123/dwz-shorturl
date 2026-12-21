@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -108,6 +107,9 @@ type MemberApiService interface {
 	RenewExpiring(memberID uint64, expireDays int) (int64, *PublicSyncError, error)
 	FetchTitle(url string) (string, error)
 	ImportLinks(memberID uint64, content string, ip string) (*MemberImportResult, error)
+	// PreviewImportLinks validates the same CSV payload as ImportLinks without
+	// writing anything (v1.25 member import wizard step 2).
+	PreviewImportLinks(memberID uint64, content string, ip string) (*MemberImportPreviewResult, error)
 	RequestPasswordReset(email string) error
 	ResetPassword(token, password string) error
 	SendVerification(email string) error
@@ -995,6 +997,8 @@ func (s *memberApiService) VerifyEmail(token string) error {
 
 // ImportLinks imports links from CSV text. Each line: url,title,custom,expire_days
 // (expire_days and the rest optional). Mirrors the admin CSV import columns.
+// Row parsing and the content cap are shared with PreviewImportLinks so the
+// wizard preview always describes what the real import will do.
 func (s *memberApiService) ImportLinks(memberID uint64, content string, ip string) (*MemberImportResult, error) {
 	// #8: the same "邮箱已验证" gate as BatchCreateLinks. Import used to call
 	// CreateLink directly and skipped the check, so an unverified registration
@@ -1004,49 +1008,21 @@ func (s *memberApiService) ImportLinks(memberID uint64, content string, ip strin
 	if err := s.requireVerified(memberID); err != nil {
 		return nil, err
 	}
-	results := make([]MemberBatchResult, 0, 16)
-	if len(content) > 210000 {
+	if len(content) > memberImportMaxContentBytes {
 		return nil, errors.New("import content too large")
 	}
-	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
-	// 先统计有效行数（跳过空行/注释/缺少 url 的行），用于判断是否会发生截断。
-	totalRows := 0
-	for _, raw := range lines {
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if strings.TrimSpace(strings.Split(line, ",")[0]) == "" {
-			continue
-		}
-		totalRows++
+	rows := parseMemberImportRows(content)
+	if len(rows) == 0 {
+		return nil, errors.New("no valid rows")
 	}
-	validTotal := totalRows
-	truncated := false
-	for _, raw := range lines {
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		parts := strings.Split(line, ",")
-		url := strings.TrimSpace(parts[0])
-		if url == "" {
-			continue
-		}
-		title := ""
-		if len(parts) > 1 {
-			title = strings.Trim(strings.TrimSpace(parts[1]), `"`)
-		}
-		custom := ""
-		if len(parts) > 2 {
-			custom = strings.Trim(strings.TrimSpace(parts[2]), `"`)
-		}
-		expireDays := 0
-		if len(parts) > 3 {
-			expireDays, _ = strconv.Atoi(strings.TrimSpace(parts[3]))
-		}
-		row := MemberBatchResult{URL: url}
-		record, err := s.CreateLink(memberID, url, title, custom, expireDays, ip, "", nil)
+	maxRows := s.BatchMaxURLs()
+	if maxRows <= 0 {
+		maxRows = DefaultBatchMaxURLs()
+	}
+	results := make([]MemberBatchResult, 0, 16)
+	for _, r := range rows {
+		row := MemberBatchResult{URL: r.URL}
+		record, err := s.CreateLink(memberID, r.URL, r.Title, r.Custom, r.ExpireDays, ip, "", nil)
 		if err != nil {
 			row.Error = err.Error()
 		} else {
@@ -1054,20 +1030,15 @@ func (s *memberApiService) ImportLinks(memberID uint64, content string, ip strin
 			row.ShortURL = record.ShortURL
 		}
 		results = append(results, row)
-		if len(results) >= s.BatchMaxURLs() {
-			// 还有剩余有效行未处理：标记截断，让调用方明确提示用户。
-			truncated = validTotal > len(results)
+		if len(results) >= maxRows {
 			break
 		}
 	}
-	if len(results) == 0 {
-		return nil, errors.New("no valid rows")
-	}
 	return &MemberImportResult{
 		Items:     results,
-		TotalRows: validTotal,
+		TotalRows: len(rows),
 		Processed: len(results),
-		Truncated: truncated,
+		Truncated: len(rows) > len(results),
 	}, nil
 }
 

@@ -12,7 +12,9 @@ import { Link, Refresh, Delete, CopyDocument, Sunny, Moon, ArrowDown } from '@el
 import dayjs from 'dayjs'
 import { useThemeStore } from '@/stores/theme'
 import { copyText } from '@/utils/clipboard'
+import { buildImportErrorCsv } from '@/utils/importErrors'
 import { useListPage } from '@/composables/useListPage'
+import type { ConversionEvent, ConversionSummaryResult } from '@/api/conversions'
 import {
   fetchSession,
   getMyLinks,
@@ -39,12 +41,16 @@ import {
   uploadMemberOGImage,
   listMemberLinkRules,
   saveMemberLinkRules,
+  previewMemberImport,
+  listMemberConversions,
+  getMemberConversionSummary,
   sendVerification,
   buildShortUrl,
   listActiveDomains,
   type ActiveDomain,
   type MemberLink,
   type MemberLinkUpdate,
+  type MemberImportPreviewResult,
   type LinkStat,
   type MemberBatchResult,
   type MemberSummary,
@@ -52,7 +58,7 @@ import {
 } from '../api'
 
 const themeStore = useThemeStore()
-const activeTab = ref<'overview' | 'links' | 'data' | 'account'>('overview')
+const activeTab = ref<'overview' | 'links' | 'data' | 'conversions' | 'account'>('overview')
 
 const overview = ref<MemberOverview | null>(null)
 const overviewLoading = ref(false)
@@ -311,16 +317,42 @@ const importVisible = ref(false)
 const importText = ref('')
 const importing = ref(false)
 const importResults = ref<MemberBatchResult[]>([])
+// v1.25 导入三步向导：0 填写内容 → 1 预览校验 → 2 导入结果
+const importStep = ref<0 | 1 | 2>(0)
+const importPreview = ref<MemberImportPreviewResult | null>(null)
+const previewing = ref(false)
 
 function openImport() {
   importText.value = ''
   importResults.value = []
+  importPreview.value = null
+  importStep.value = 0
   importVisible.value = true
 }
 
+/** 第 1 步 → 第 2 步：调用预览接口校验（不落库，与正式导入同解析/同行上限） */
+async function handlePreviewImport() {
+  if (!importText.value.trim()) {
+    ElMessage.warning('请输入 CSV 内容')
+    return
+  }
+  previewing.value = true
+  importPreview.value = null
+  try {
+    importPreview.value = await previewMemberImport(importText.value)
+    importStep.value = 1
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '预览校验失败')
+  } finally {
+    previewing.value = false
+  }
+}
+
+/** 第 2 步 → 第 3 步：确认后执行真正的导入 */
 async function submitImport() {
   if (!importText.value.trim()) {
     ElMessage.warning('请输入 CSV 内容')
+    importStep.value = 0
     return
   }
   importing.value = true
@@ -328,6 +360,7 @@ async function submitImport() {
   try {
     const res = await importLinks(importText.value)
     importResults.value = res.items
+    importStep.value = 2
     const okCount = res.items.filter((r) => !r.error).length
     const failCount = res.items.length - okCount
     ElMessage.success(`导入成功 ${okCount} 条，失败 ${failCount} 条`)
@@ -345,6 +378,32 @@ async function submitImport() {
   } finally {
     importing.value = false
   }
+}
+
+/** 结果页：返回修改（保留原始内容，需重新预览校验） */
+function resetImportToEdit() {
+  importStep.value = 0
+  importResults.value = []
+  importPreview.value = null
+}
+
+/** 结果页：下载失败明细 CSV（客户端生成，带 BOM，可直接用 Excel 打开） */
+function downloadImportErrors() {
+  const errs: string[] = []
+  importResults.value.forEach((r, i) => {
+    if (r.error) errs.push(`${i}: ${r.error}`)
+  })
+  if (!errs.length) return
+  const csv = buildImportErrorCsv(errs, importPreview.value?.rows ?? [])
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `import-errors-${dayjs().format('YYYYMMDD-HHmmss')}.csv`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
 }
 
 async function handleFetchTitle() {
@@ -1118,7 +1177,105 @@ function retryFailedImport() {
   }
   importText.value = failed.map((r) => r.url).join('\n')
   importResults.value = []
+  importPreview.value = null
+  importStep.value = 0
   ElMessage.info(`已填入 ${failed.length} 条失败网址，可修改后重新导入`)
+}
+
+/* ---------------- v1.25 转化追踪数据（仅本人短链） ---------------- */
+const convLoading = ref(false)
+const convRows = ref<ConversionEvent[]>([])
+const convTotal = ref(0)
+const convPage = ref(1)
+const convPerPage = ref(20)
+const convSummary = ref<ConversionSummaryResult>({
+  total_events: 0,
+  total_value: 0,
+  by_event: [],
+  by_link: []
+})
+const convFilters = reactive({ event: '', uid: '', keyword: '' })
+const convDateRange = ref<[string, string] | null>(null)
+
+const convDateParams = computed(() => {
+  if (!convDateRange.value || convDateRange.value.length !== 2) return {}
+  return { date_from: convDateRange.value[0], date_to: convDateRange.value[1] }
+})
+
+function formatConvValue(v: number): string {
+  const n = Number(v || 0)
+  return n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+}
+
+function convMetadataText(raw: string): string {
+  const s = (raw || '').trim()
+  if (!s) return '—'
+  return s.length > 120 ? s.slice(0, 120) + '…' : s
+}
+
+async function loadConversionSummary() {
+  try {
+    const res = await getMemberConversionSummary(convDateParams.value)
+    if (res) {
+      convSummary.value = {
+        total_events: res.total_events ?? 0,
+        total_value: res.total_value ?? 0,
+        by_event: Array.isArray(res.by_event) ? res.by_event : [],
+        by_link: Array.isArray(res.by_link) ? res.by_link : []
+      }
+    }
+  } catch {
+    /* 汇总失败不阻塞明细展示 */
+  }
+}
+
+async function loadConversionList() {
+  convLoading.value = true
+  try {
+    const res = await listMemberConversions({
+      event: convFilters.event.trim() || undefined,
+      uid: convFilters.uid.trim() || undefined,
+      keyword: convFilters.keyword.trim() || undefined,
+      ...convDateParams.value,
+      page: convPage.value,
+      per_page: convPerPage.value
+    })
+    convRows.value = Array.isArray(res?.list) ? res.list : []
+    convTotal.value = res?.total ?? 0
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '加载转化数据失败')
+  } finally {
+    convLoading.value = false
+  }
+}
+
+async function reloadConversions(resetPage = true) {
+  if (resetPage) convPage.value = 1
+  await Promise.all([loadConversionSummary(), loadConversionList()])
+}
+
+function openConversionsTab() {
+  activeTab.value = 'conversions'
+  void reloadConversions(true)
+}
+
+function resetConversionFilters() {
+  convFilters.event = ''
+  convFilters.uid = ''
+  convFilters.keyword = ''
+  convDateRange.value = null
+  void reloadConversions(true)
+}
+
+function handleConvPage(p: number) {
+  convPage.value = p
+  void loadConversionList()
+}
+
+function handleConvSize(s: number) {
+  convPerPage.value = s
+  convPage.value = 1
+  void loadConversionList()
 }
 
 // 会员端登录态是在挂载后异步确认的：登录态就绪前不发列表请求，
@@ -1166,6 +1323,15 @@ onMounted(async () => {
           "
         >
           数据中心
+        </button>
+        <button
+          type="button"
+          class="member-tab"
+          :class="{ on: activeTab === 'conversions' }"
+          data-testid="member-tab-conversions"
+          @click="openConversionsTab"
+        >
+          转化
         </button>
         <button
           type="button"
@@ -1660,6 +1826,143 @@ onMounted(async () => {
         </template>
       </section>
 
+      <!-- 转化追踪（v1.25：仅本人短链的归因事件） -->
+      <section v-if="activeTab === 'conversions'" class="card data-card" data-testid="member-conversions">
+        <div class="card-head">
+          <div>
+            <h2>转化追踪</h2>
+            <p class="card-desc">开启「转化追踪」的本人短链带来的目标事件（注册、下单等）</p>
+          </div>
+          <el-button size="small" :loading="convLoading" @click="reloadConversions(false)">刷新</el-button>
+        </div>
+        <div class="data-kpis">
+          <div class="data-kpi">
+            <b class="mono">{{ formatConvValue(convSummary.total_events) }}</b
+            ><span>转化事件总数</span>
+          </div>
+          <div class="data-kpi">
+            <b class="mono">{{ formatConvValue(convSummary.total_value) }}</b
+            ><span>转化价值合计</span>
+          </div>
+          <div class="data-kpi">
+            <b class="mono">{{ convSummary.by_link.length }}</b
+            ><span>归因短链数</span>
+          </div>
+        </div>
+        <div class="conv-filters">
+          <el-input
+            v-model="convFilters.event"
+            placeholder="事件名，如 signup"
+            clearable
+            aria-label="按事件名筛选"
+            @keyup.enter="reloadConversions(true)"
+          />
+          <el-input
+            v-model="convFilters.uid"
+            placeholder="短码，如 abc123"
+            clearable
+            aria-label="按短码筛选"
+            @keyup.enter="reloadConversions(true)"
+          />
+          <el-input
+            v-model="convFilters.keyword"
+            placeholder="关键词（短码 / 事件 / 页面地址）"
+            clearable
+            aria-label="按关键词筛选"
+            class="conv-keyword"
+            @keyup.enter="reloadConversions(true)"
+          />
+          <el-date-picker
+            v-model="convDateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            class="conv-date"
+            @change="reloadConversions(true)"
+          />
+          <el-button type="primary" @click="reloadConversions(true)">查询</el-button>
+          <el-button @click="resetConversionFilters">重置</el-button>
+        </div>
+        <div class="conv-grid">
+          <div class="data-block">
+            <h3>按事件汇总</h3>
+            <el-table
+              :data="convSummary.by_event"
+              size="small"
+              data-testid="member-conv-by-event"
+              empty-text="暂无转化数据"
+            >
+              <el-table-column prop="event_name" label="事件名" min-width="120" />
+              <el-table-column prop="count" label="次数" width="80" />
+              <el-table-column label="价值合计" width="110">
+                <template #default="{ row }">{{ formatConvValue(row.total_value) }}</template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="data-block">
+            <h3>按短链汇总</h3>
+            <el-table
+              :data="convSummary.by_link"
+              size="small"
+              data-testid="member-conv-by-link"
+              empty-text="暂无转化数据"
+            >
+              <el-table-column prop="uid" label="短码" min-width="110" />
+              <el-table-column prop="count" label="次数" width="80" />
+              <el-table-column label="价值合计" width="110">
+                <template #default="{ row }">{{ formatConvValue(row.total_value) }}</template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </div>
+        <div class="data-block">
+          <h3>转化事件明细</h3>
+          <el-table
+            v-loading="convLoading"
+            :data="convRows"
+            size="small"
+            data-testid="member-conv-table"
+            empty-text="暂无转化事件"
+          >
+            <el-table-column label="时间" width="150">
+              <template #default="{ row }">{{
+                row.created_at ? dayjs(row.created_at).format('YYYY-MM-DD HH:mm') : '—'
+              }}</template>
+            </el-table-column>
+            <el-table-column prop="event_name" label="事件名" width="110" />
+            <el-table-column prop="uid" label="短码" width="100" />
+            <el-table-column label="价值" width="100">
+              <template #default="{ row }">
+                {{ formatConvValue(row.value) }}<span v-if="row.currency"> {{ row.currency }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="页面地址" min-width="170" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.url || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="附加数据" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">{{ convMetadataText(row.metadata) }}</template>
+            </el-table-column>
+          </el-table>
+          <div v-if="convTotal > convPerPage" class="conv-pager">
+            <el-pagination
+              :current-page="convPage"
+              :page-size="convPerPage"
+              :total="convTotal"
+              :page-sizes="[20, 50, 100]"
+              :layout="pagerLayoutFull"
+              background
+              @current-change="handleConvPage"
+              @size-change="handleConvSize"
+            />
+          </div>
+        </div>
+        <p class="growth-hint">
+          在短链编辑弹窗开启「转化追踪」后，落地页引入 /conv.js 并调用 dwzTrack('事件名', { value, currency })
+          即可把注册、下单等目标事件归因回你的短链。
+        </p>
+      </section>
+
       <!-- 账户设置 -->
       <section v-if="activeTab === 'account'" class="card account-card">
         <div class="card-head">
@@ -1929,55 +2232,154 @@ onMounted(async () => {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="importVisible" title="导入短链 (CSV)" width="560px" :close-on-click-modal="false">
-      <p class="field-meta">每行一条：<code class="mono">url,标题,自定义短码,有效期天数</code></p>
-      <div
-        class="import-drop"
-        :class="{ 'is-dragging': importDragging }"
-        role="button"
-        tabindex="0"
-        @click="importFileInput?.click()"
-        @keyup.enter="importFileInput?.click()"
-        @dragover.prevent="importDragging = true"
-        @dragleave.prevent="importDragging = false"
-        @drop.prevent="handleImportDrop"
+    <el-dialog v-model="importVisible" title="导入短链 (CSV)" width="640px" :close-on-click-modal="false">
+      <el-steps
+        :active="importStep"
+        align-center
+        finish-status="success"
+        class="import-steps"
+        data-testid="member-import-steps"
       >
-        <span>拖拽 CSV / TXT 文件到这里，或点击选择文件</span>
-        <input
-          ref="importFileInput"
-          type="file"
-          accept=".csv,.txt,text/csv,text/plain"
-          hidden
-          @change="handleImportFileChange"
-        />
-      </div>
-      <div class="import-tools">
-        <el-button size="small" text @click="downloadImportTemplate">下载 CSV 模板</el-button>
-        <span class="import-tools__hint">UTF-8 编码，最多按后台批量上限处理</span>
-      </div>
-      <el-input
-        v-model="importText"
-        type="textarea"
-        :rows="8"
-        placeholder="https://example.com/a,标题A,,7&#10;https://example.com/b,,,0"
-      />
-      <div v-if="importResults.length" class="batch-results">
-        <div v-for="(r, i) in importResults" :key="i" class="batch-row">
-          <el-tag v-if="r.error" type="danger" size="small" effect="plain">失败</el-tag>
-          <el-tag v-else type="success" size="small" effect="plain">成功</el-tag>
-          <span class="mono batch-url">{{ r.url }}</span>
-          <a v-if="r.short_url" :href="r.short_url" target="_blank" rel="noopener" class="mono batch-out">{{
-            r.short_url
-          }}</a>
-          <span v-else class="batch-err">{{ r.error }}</span>
-        </div>
-      </div>
-      <template #footer>
-        <el-button @click="importVisible = false">关闭</el-button>
-        <el-button v-if="importResults.some((r) => r.error)" :disabled="importing" @click="retryFailedImport"
-          >仅重试失败行</el-button
+        <el-step title="填写内容" />
+        <el-step title="预览校验" />
+        <el-step title="导入结果" />
+      </el-steps>
+      <template v-if="importStep === 0">
+        <p class="field-meta">每行一条：<code class="mono">url,标题,自定义短码,有效期天数</code></p>
+        <div
+          class="import-drop"
+          :class="{ 'is-dragging': importDragging }"
+          role="button"
+          tabindex="0"
+          @click="importFileInput?.click()"
+          @keyup.enter="importFileInput?.click()"
+          @dragover.prevent="importDragging = true"
+          @dragleave.prevent="importDragging = false"
+          @drop.prevent="handleImportDrop"
         >
-        <el-button type="primary" :loading="importing" @click="submitImport">开始导入</el-button>
+          <span>拖拽 CSV / TXT 文件到这里，或点击选择文件</span>
+          <input
+            ref="importFileInput"
+            type="file"
+            accept=".csv,.txt,text/csv,text/plain"
+            hidden
+            @change="handleImportFileChange"
+          />
+        </div>
+        <div class="import-tools">
+          <el-button size="small" text @click="downloadImportTemplate">下载 CSV 模板</el-button>
+          <span class="import-tools__hint">UTF-8 编码，最多按后台批量上限处理</span>
+        </div>
+        <el-input
+          v-model="importText"
+          type="textarea"
+          :rows="8"
+          placeholder="https://example.com/a,标题A,,7&#10;https://example.com/b,,,0"
+        />
+      </template>
+      <template v-else-if="importStep === 1 && importPreview">
+        <div class="import-preview" data-testid="member-import-preview">
+          <div class="import-preview__summary">
+            <el-tag type="info" effect="plain">共 {{ importPreview.total }} 条</el-tag>
+            <el-tag type="success" effect="plain">可导入 {{ importPreview.valid }} 条</el-tag>
+            <el-tag v-if="importPreview.duplicate" type="warning" effect="plain"
+              >复用已有 {{ importPreview.duplicate }} 条</el-tag
+            >
+            <el-tag v-if="importPreview.invalid" type="danger" effect="plain"
+              >失败 {{ importPreview.invalid }} 条</el-tag
+            >
+          </div>
+          <el-alert
+            v-if="importPreview.truncated"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="import-preview__warn"
+            :title="`共 ${importPreview.total_rows} 行有效内容，单次最多处理 ${importPreview.processed} 条，将只导入前 ${importPreview.processed} 条，请分批提交`"
+          />
+          <el-table :data="importPreview.rows" size="small" max-height="300" class="import-preview__table">
+            <el-table-column type="index" label="#" width="46" />
+            <el-table-column label="状态" width="82">
+              <template #default="{ row }">
+                <el-tag
+                  size="small"
+                  :type="row.status === 'ok' ? 'success' : row.status === 'duplicate' ? 'warning' : 'danger'"
+                >
+                  {{ row.status === 'ok' ? '可导入' : row.status === 'duplicate' ? '已存在' : '失败' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="url" label="目标网址" min-width="180" show-overflow-tooltip />
+            <el-table-column label="短码" width="112">
+              <template #default="{ row }">{{
+                row.existing_uid ? '→ ' + row.existing_uid : row.custom || '自动生成'
+              }}</template>
+            </el-table-column>
+            <el-table-column label="校验说明" min-width="150" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span :class="row.status === 'error' ? 'import-preview__err' : ''">{{
+                  row.message || row.warning || '—'
+                }}</span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <p class="import-preview__tip">预览不会写入数据；点击「确认导入」后才会真正创建短链。</p>
+        </div>
+      </template>
+      <template v-else-if="importStep === 2 && importResults.length">
+        <div class="import-result-summary">
+          <p>
+            成功 {{ importResults.filter((r) => !r.error).length }} 条，失败
+            {{ importResults.filter((r) => r.error).length }} 条
+          </p>
+        </div>
+        <div class="batch-results" data-testid="member-import-result">
+          <div v-for="(r, i) in importResults" :key="i" class="batch-row">
+            <el-tag v-if="r.error" type="danger" size="small" effect="plain">失败</el-tag>
+            <el-tag v-else type="success" size="small" effect="plain">成功</el-tag>
+            <span class="mono batch-url">{{ r.url }}</span>
+            <a v-if="r.short_url" :href="r.short_url" target="_blank" rel="noopener" class="mono batch-out">{{
+              r.short_url
+            }}</a>
+            <span v-else class="batch-err">{{ r.error }}</span>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <template v-if="importStep === 0">
+          <el-button @click="importVisible = false">关闭</el-button>
+          <el-button
+            type="primary"
+            :loading="previewing"
+            data-testid="member-import-preview-btn"
+            @click="handlePreviewImport"
+            >下一步：预览校验</el-button
+          >
+        </template>
+        <template v-else-if="importStep === 1">
+          <el-button @click="importStep = 0">上一步</el-button>
+          <el-button
+            type="primary"
+            :loading="importing"
+            :disabled="!importPreview || importPreview.valid === 0"
+            data-testid="member-import-confirm-btn"
+            @click="submitImport"
+            >确认导入 {{ importPreview?.valid ?? 0 }} 条</el-button
+          >
+        </template>
+        <template v-else>
+          <el-button @click="resetImportToEdit">返回修改</el-button>
+          <el-button v-if="importResults.some((r) => r.error)" :disabled="importing" @click="retryFailedImport"
+            >仅重试失败行</el-button
+          >
+          <el-button
+            v-if="importResults.some((r) => r.error)"
+            data-testid="member-import-errors-download"
+            @click="downloadImportErrors"
+            >下载失败明细 CSV</el-button
+          >
+          <el-button type="primary" data-testid="member-import-done-btn" @click="importVisible = false">完成</el-button>
+        </template>
       </template>
     </el-dialog>
 
@@ -2915,5 +3317,86 @@ html.dark .brand-mark {
   font-size: 12px;
   line-height: 1.6;
   color: var(--el-text-color-secondary);
+}
+
+/* ---------------- v1.25 会员导入向导与转化数据 ---------------- */
+.import-steps {
+  margin: 2px 0 16px;
+}
+
+.import-preview__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.import-preview__warn {
+  margin-bottom: 10px;
+}
+
+.import-preview__table {
+  width: 100%;
+}
+
+.import-preview__err {
+  color: var(--el-color-danger);
+}
+
+.import-preview__tip {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.import-result-summary p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.conv-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 16px 0 4px;
+}
+
+.conv-filters .el-input {
+  width: 170px;
+}
+
+.conv-filters .conv-keyword {
+  width: 220px;
+}
+
+.conv-filters .conv-date {
+  width: 260px;
+}
+
+.conv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.conv-pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+  .conv-grid {
+    grid-template-columns: 1fr;
+  }
+  .conv-filters .el-input,
+  .conv-filters .conv-keyword,
+  .conv-filters .conv-date {
+    width: 100%;
+  }
 }
 </style>

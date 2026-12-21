@@ -722,6 +722,13 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>集成模板</strong>：新增 iOS 快捷指令配置指南、Alfred Workflow（<code>integrations/alfred</code>）、n8n 可导入 Workflow（<code>integrations/n8n/dwz-shorturl-create.json</code>）与 Zapier 模板说明。</li>
   </ul>
 
+  <h2>会员中心收尾：导入预览与转化数据（v1.25）</h2>
+  <p>会员中心补齐两项收尾能力：CSV 导入升级为「填写内容 → 预览校验 → 导入结果」三步向导，并可查看本人短链的转化归因数据。</p>
+  <ul>
+    <li><strong>导入预览</strong>：<code>POST /member/api/links/import/preview</code> 接收与 <code>POST /member/api/links/import</code> 完全相同的 <code>{"content":"…"}</code> 请求体，共用 CSV 解析（<code>url,title,custom,expire_days</code>；跳过模板表头 <code>url,title</code>、空行与 <code>#</code> 注释）、210000 字节内容上限与批量行数上限（<code>batch.max_urls</code>），<b>不写入任何数据</b>。响应 <code>data</code> 为 <code>{total,valid,invalid,duplicate,rows,total_rows,processed,truncated}</code>，每行 <code>{index,url,title,custom,expire_days,status,message,warning,existing_uid}</code>：<code>ok</code> 可导入；<code>duplicate</code> 复用本人已有短链或批内更早的首条可导入行（短码已知时附 <code>existing_uid</code>；首行为自动生成短码时导入前无法预知短码，此处为空）；<code>error</code> 的原因与正式导入一致（URL/SSRF 校验、违规词库拦截、短码策略与格式、已有短链但自定义短码不同、批内自定义短码重复、自定义短码被占用等）；<code>warning</code> 提示命中人工复核规则；<code>truncated</code> 为真时 <code>total_rows &gt; processed</code>，仅前 <code>processed</code> 行会被实际导入。会员中心导入弹窗据此展示逐行状态，确认导入后可下载失败明细 CSV 并「仅重试失败行」。</li>
+    <li><strong>转化数据（仅本人短链）</strong>：<code>GET /member/api/conversions</code> 与 <code>GET /member/api/conversions/summary</code> 返回归因到当前会员名下短链的转化事件与聚合（<code>total_events</code> / <code>total_value</code> / <code>by_event</code> / <code>by_link</code>），支持与管理端相同的 <code>event</code>、<code>uid</code>、<code>keyword</code>、<code>date_from</code>/<code>date_to</code>、<code>page</code>/<code>per_page</code> 筛选；按 <code>short_urls.member_id</code> 隔离（他人短链的转化不可见），且响应不包含访客 <code>ip</code> / <code>user_agent</code>。会员中心新增「转化」页签展示事件总数、价值合计、归因短链数、按事件 / 按短链汇总与可筛选分页的明细。</li>
+  </ul>
+
   <h2>会员中心增长能力（v1.24）</h2>
   <p>会员中心与管理台 / 公开 API 对齐：会员（仅能操作本人名下短链）可设置查询参数透传、Open Graph 预览与转化追踪，配置条件跳转规则并上传预览图片。</p>
   <ul>

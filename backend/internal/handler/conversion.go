@@ -277,8 +277,30 @@ func escapeLike(s string) string {
 	return r.Replace(s)
 }
 
-// List returns paginated conversion events for the current workspace.
-func (h *ConversionHandler) List(c *gin.Context) {
+// conversionBase builds the scoped conversions query shared by the list and
+// summary endpoints. memberID == 0 is the admin workspace scope (workspace_id);
+// memberID > 0 restricts rows to short links owned by that member (v1.25).
+// Ownership uses short_urls.member_id instead of workspace_id so members only
+// ever see conversions attributed to their own links.
+func (h *ConversionHandler) conversionBase(c *gin.Context, memberID uint64, rangeR conversionDateRange) *gorm.DB {
+	q := h.db.Model(&model.Conversion{})
+	if memberID > 0 {
+		q = q.Where("short_url_id IN (SELECT id FROM short_urls WHERE member_id = ?)", memberID)
+	} else {
+		q = q.Where("workspace_id = ?", workspaceID(c))
+	}
+	if rangeR.from != nil {
+		q = q.Where("created_at >= ?", *rangeR.from)
+	}
+	if rangeR.to != nil {
+		q = q.Where("created_at < ?", *rangeR.to)
+	}
+	return q
+}
+
+// listConversions serves both GET /admin/api/conversions (memberID == 0) and
+// GET /member/api/conversions (memberID > 0).
+func (h *ConversionHandler) listConversions(c *gin.Context, memberID uint64) {
 	rangeR, err := parseConversionDateRange(c)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, err.Error())
@@ -295,52 +317,63 @@ func (h *ConversionHandler) List(c *gin.Context) {
 	if perPage > 100 {
 		perPage = 100
 	}
-	q := h.db.Model(&model.Conversion{}).Where("workspace_id = ?", workspaceID(c))
-	if ev := strings.ToLower(strings.TrimSpace(c.Query("event"))); ev != "" {
-		q = q.Where("event_name = ?", ev)
-	}
-	if uid := strings.TrimSpace(c.Query("uid")); uid != "" {
-		q = q.Where("uid = ?", uid)
-	}
-	if kw := strings.TrimSpace(c.Query("keyword")); kw != "" {
-		like := "%" + escapeLike(kw) + "%"
-		q = q.Where("uid LIKE ? OR url LIKE ? OR event_name LIKE ?", like, like, like)
-	}
-	if rangeR.from != nil {
-		q = q.Where("created_at >= ?", *rangeR.from)
-	}
-	if rangeR.to != nil {
-		q = q.Where("created_at < ?", *rangeR.to)
+	filters := func() *gorm.DB {
+		q := h.conversionBase(c, memberID, rangeR)
+		if ev := strings.ToLower(strings.TrimSpace(c.Query("event"))); ev != "" {
+			q = q.Where("event_name = ?", ev)
+		}
+		if uid := strings.TrimSpace(c.Query("uid")); uid != "" {
+			q = q.Where("uid = ?", uid)
+		}
+		if kw := strings.TrimSpace(c.Query("keyword")); kw != "" {
+			like := "%" + escapeLike(kw) + "%"
+			q = q.Where("uid LIKE ? OR url LIKE ? OR event_name LIKE ?", like, like, like)
+		}
+		return q
 	}
 	var total int64
-	if err := q.Count(&total).Error; err != nil {
+	if err := filters().Count(&total).Error; err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to count conversions")
 		return
 	}
 	list := make([]model.Conversion, 0)
-	if err := q.Order("id DESC").Offset((page - 1) * perPage).Limit(perPage).Find(&list).Error; err != nil {
+	lq := filters()
+	if memberID > 0 {
+		// Member responses omit visitor network identifiers (IP / User-Agent):
+		// members only need attribution facts for their own links.
+		lq = lq.Select("id, workspace_id, short_url_id, uid, click_id, event_name, value, currency, url, referrer, metadata, created_at")
+	}
+	if err := lq.Order("id DESC").Offset((page - 1) * perPage).Limit(perPage).Find(&list).Error; err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to list conversions")
 		return
 	}
 	pkg.Success(c, gin.H{"list": list, "total": total, "page": page, "per_page": perPage})
 }
 
-// Summary aggregates conversions by event name and by short link.
-func (h *ConversionHandler) Summary(c *gin.Context) {
+// List returns paginated conversion events for the current workspace.
+func (h *ConversionHandler) List(c *gin.Context) { h.listConversions(c, 0) }
+
+// MemberList returns paginated conversion events for the signed-in member's
+// own short links (v1.25).
+func (h *ConversionHandler) MemberList(c *gin.Context) {
+	memberID := c.GetUint64("member_id")
+	if memberID == 0 {
+		pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "member login required")
+		return
+	}
+	h.listConversions(c, memberID)
+}
+
+// summaryConversions serves both GET /admin/api/conversions/summary
+// (memberID == 0) and GET /member/api/conversions/summary (memberID > 0).
+func (h *ConversionHandler) summaryConversions(c *gin.Context, memberID uint64) {
 	rangeR, err := parseConversionDateRange(c)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, err.Error())
 		return
 	}
 	base := func() *gorm.DB {
-		q := h.db.Table("conversions").Where("workspace_id = ?", workspaceID(c))
-		if rangeR.from != nil {
-			q = q.Where("created_at >= ?", *rangeR.from)
-		}
-		if rangeR.to != nil {
-			q = q.Where("created_at < ?", *rangeR.to)
-		}
-		return q
+		return h.conversionBase(c, memberID, rangeR)
 	}
 	var totals struct {
 		TotalEvents int64
@@ -378,4 +411,19 @@ func (h *ConversionHandler) Summary(c *gin.Context) {
 		"by_event":     byEvent,
 		"by_link":      byLink,
 	})
+}
+
+// Summary aggregates conversions by event name and by short link for the
+// current workspace.
+func (h *ConversionHandler) Summary(c *gin.Context) { h.summaryConversions(c, 0) }
+
+// MemberSummary aggregates conversions for the signed-in member's own short
+// links (v1.25).
+func (h *ConversionHandler) MemberSummary(c *gin.Context) {
+	memberID := c.GetUint64("member_id")
+	if memberID == 0 {
+		pkg.Fail(c, http.StatusUnauthorized, pkg.CodeUnauthorized, "member login required")
+		return
+	}
+	h.summaryConversions(c, memberID)
 }
