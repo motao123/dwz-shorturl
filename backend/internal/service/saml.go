@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/pem"
 	"encoding/xml"
@@ -32,10 +33,12 @@ import (
 
 // SAML 2.0 SSO admin sign-in (v1.21).
 //
-// Flow (HTTP-Redirect AuthnRequest, HTTP-POST Response):
+// Flow (HTTP-Redirect or HTTP-POST AuthnRequest, HTTP-POST Response):
 //   1. GET /admin/api/auth/saml/login    → an AuthnRequest is generated (its ID
-//      plus RelayState and post-login redirect are sealed into an HttpOnly cookie)
-//      and the browser is redirected to the IdP SSO endpoint.
+//      plus RelayState and post-login redirect are sealed into an HttpOnly cookie).
+//      With the HTTP-Redirect binding the browser is 302-redirected to the IdP
+//      SSO endpoint; when the IdP metadata only advertises HTTP-POST the handler
+//      serves a nonce-protected auto-submitting form page instead.
 //   2. POST /admin/api/auth/saml/acs     → RelayState is checked against the
 //      cookie, the signed assertion is verified by crewjam/saml (IdP certificate
 //      from metadata, audience, time conditions, InResponseTo), and the external
@@ -70,10 +73,20 @@ type SAMLIdentity struct {
 	Name    string
 }
 
-// SAMLAuthRequest is the result of building an AuthnRequest for redeirection.
+// SAMLAuthRequest is the result of building an AuthnRequest.
+//
+// Exactly one delivery mode is populated:
+//   - HTTP-Redirect binding (preferred): RedirectURL carries the signed
+//     AuthnRequest as query parameters and the browser is 302-redirected;
+//   - HTTP-POST binding (fallback for IdPs whose metadata only advertises a
+//     POST SingleSignOnService): PostFormURL + SAMLRequest + RelayState are
+//     rendered by the handler as an auto-submitting HTML form.
 type SAMLAuthRequest struct {
 	RequestID   string
 	RedirectURL string
+	PostFormURL string
+	SAMLRequest string
+	RelayState  string
 }
 
 // SAMLService is the protocol + account-mapping layer used by the SAML handler.
@@ -367,10 +380,11 @@ func (s *samlService) serviceProvider(ctx context.Context, baseURL string, needI
 	return sp, nil
 }
 
-// BuildAuthRequest produces the IdP redirect URL. It uses the HTTP-Redirect
-// binding exposed by the IdP metadata (the only binding supported by the login
-// page flow; POST binding with an auto-submitting form would violate the strict
-// CSP on the admin console).
+// BuildAuthRequest produces the IdP login request. HTTP-Redirect binding is
+// preferred (it works under the strict CSP of the admin console); when the IdP
+// metadata only advertises the HTTP-POST SingleSignOnService the request is
+// returned as form fields instead, and the handler renders a nonce-protected
+// auto-submitting form page.
 func (s *samlService) BuildAuthRequest(ctx context.Context, baseURL, relayState string) (*SAMLAuthRequest, error) {
 	if !s.Settings().Enabled {
 		return nil, errors.New("SAML 单点登录未启用")
@@ -379,19 +393,38 @@ func (s *samlService) BuildAuthRequest(ctx context.Context, baseURL, relayState 
 	if err != nil {
 		return nil, err
 	}
-	sso := sp.GetSSOBindingLocation(saml.HTTPRedirectBinding)
-	if sso == "" {
-		return nil, errors.New("SAML IdP 元数据未提供 HTTP-Redirect 单点登录端点")
+	if sso := sp.GetSSOBindingLocation(saml.HTTPRedirectBinding); sso != "" {
+		authReq, err := sp.MakeAuthenticationRequest(sso, saml.HTTPRedirectBinding, saml.HTTPPostBinding)
+		if err != nil {
+			return nil, err
+		}
+		redirectURL, err := authReq.Redirect(relayState, sp)
+		if err != nil {
+			return nil, err
+		}
+		return &SAMLAuthRequest{RequestID: authReq.ID, RedirectURL: redirectURL.String()}, nil
 	}
-	authReq, err := sp.MakeAuthenticationRequest(sso, saml.HTTPRedirectBinding, saml.HTTPPostBinding)
+	postSSO := strings.TrimSpace(sp.GetSSOBindingLocation(saml.HTTPPostBinding))
+	if postSSO == "" {
+		return nil, errors.New("SAML IdP 元数据未提供 HTTP-Redirect 或 HTTP-POST 单点登录端点")
+	}
+	if u, perr := url.Parse(postSSO); perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, errors.New("SAML IdP 元数据中的 HTTP-POST 单点登录端点不是合法的 http(s) URL")
+	}
+	authReq, err := sp.MakeAuthenticationRequest(postSSO, saml.HTTPPostBinding, saml.HTTPPostBinding)
 	if err != nil {
 		return nil, err
 	}
-	redirectURL, err := authReq.Redirect(relayState, sp)
+	raw, err := xml.Marshal(authReq)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("序列化 SAML AuthnRequest 失败：%w", err)
 	}
-	return &SAMLAuthRequest{RequestID: authReq.ID, RedirectURL: redirectURL.String()}, nil
+	return &SAMLAuthRequest{
+		RequestID:   authReq.ID,
+		PostFormURL: postSSO,
+		SAMLRequest: base64.StdEncoding.EncodeToString(raw),
+		RelayState:  relayState,
+	}, nil
 }
 
 // ParseResponse validates the SAMLResponse POST-back and extracts identity data.

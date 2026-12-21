@@ -7,6 +7,9 @@
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="description" content="短网址开放接口文档：单条与批量生成、API 密钥认证、跳转与统计接口的参数、示例与错误码。">
   <link rel="canonical" href="/api.html">
+  <link rel="alternate" hreflang="zh-CN" href="/api.html">
+  <link rel="alternate" hreflang="en" href="/api.en.html">
+  <link rel="alternate" hreflang="x-default" href="/api.html">
   <meta property="og:title" content="API 文档 - 短网址">
   <meta property="og:description" content="短网址服务 RESTful 接口：单条/批量生成、API 密钥调用、跳转与统计。">
   <meta property="og:type" content="website">
@@ -25,6 +28,7 @@
   <div class="topbar">
     <a href="./">← 返回首页</a>
     <span class="badge">API Reference</span>
+    <a href="./api.en.html" hreflang="en" lang="en">English</a>
   </div>
 
   <h1>API 文档</h1>
@@ -684,7 +688,7 @@ link, err := client.CreateShortURL(ctx, dwz.CreateShortURLRequest{URL: "https://
 stats, err := client.AnalyticsOverview(ctx)</code></pre>
 
   <h2>三方短链导入器（v1.18）</h2>
-  <p><code>POST /admin/api/short-urls/import</code> 新增可选字段 <code>source</code>（<code>generic</code> 默认 / <code>bitly</code> / <code>yourls</code> / <code>kutt</code> / <code>shlink</code>）。非通用来源时后端按对应平台导出文件的表头或 JSON 字段别名解析为统一导入行（URL、标题、自定义短码），逐行复用既有的 SSRF 校验、短码规则、同批去重、限流与错误报告；`format` 可省略，按内容自动识别 JSON（<code>[</code> / <code>{</code> 开头）或 CSV。字段别名：Bitly（<code>long_url / Long URL / Link</code>、<code>Title</code>、<code>Back half</code>）；YOURLS（<code>keyword</code>、<code>url</code>、<code>title</code>）；Kutt（<code>target</code>、<code>customurl / slug</code>、<code>description</code>）；Shlink（<code>longUrl</code>、<code>shortCode</code>、<code>title</code>，JSON 支持 <code>shortUrls.data</code> 嵌套结构，CSV 支持从 <code>Short URL</code> 末段推导短码）。不合法或冲突的自定义短码会回退为自动生成，不会中断整批导入。管理台「短链管理 → 导入」弹窗新增「导入来源」下拉并自动切换默认格式。</p>
+  <p><code>POST /admin/api/short-urls/import</code> 新增可选字段 <code>source</code>（<code>generic</code> 默认 / <code>bitly</code> / <code>yourls</code> / <code>kutt</code> / <code>shlink</code>）。非通用来源时后端按对应平台导出文件的表头或 JSON 字段别名解析为统一导入行（URL、标题、自定义短码），逐行复用既有的 SSRF 校验、短码规则、同批去重、限流与错误报告；`format` 可省略，按内容自动识别 JSON（<code>[</code> / <code>{</code> 开头）、SQL（SQL 语句关键字开头且 <code>source=yourls</code>）或 CSV。字段别名：Bitly（<code>long_url / Long URL / Link</code>、<code>Title</code>、<code>Back half</code>）；YOURLS（<code>keyword</code>、<code>url</code>、<code>title</code>，并支持 <code>format:"sql"</code> 的 <code>yourls_url</code> 表 mysqldump / phpMyAdmin 导出文件）；Kutt（<code>target</code>、<code>customurl / slug</code>、<code>description</code>）；Shlink（<code>longUrl</code>、<code>shortCode</code>、<code>title</code>，JSON 支持 <code>shortUrls.data</code> 嵌套结构，CSV 支持从 <code>Short URL</code> 末段推导短码）。不合法或冲突的自定义短码会回退为自动生成，不会中断整批导入。管理台「短链管理 → 导入」弹窗新增「导入来源」下拉并自动切换默认格式。</p>
   <pre><code>curl -X POST https://your-domain.com/admin/api/short-urls/import \
   -H "Authorization: Bearer &lt;admin_token&gt;" \
   -H "Content-Type: application/json" \
@@ -696,7 +700,7 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
   <h2>企业身份与增长闭环（v1.21）</h2>
   <p>本版本实现路线图中观察项与剩余缺口：SAML 2.0 单点登录、SCIM 2.0 用户/组自动供应、Link-in-bio 聚合主页与转化归因/目标事件。</p>
   <ul>
-    <li><strong>SAML 2.0 单点登录</strong>：系统配置新增 <code>security.saml_enabled</code>、<code>security.saml_idp_metadata_url</code> / <code>security.saml_idp_metadata_xml</code>（二选一）、<code>security.saml_sp_entity_id</code>、<code>security.saml_display_name</code>、<code>security.saml_auto_create</code>、<code>security.saml_default_role</code>、<code>security.saml_allowed_domains</code>、<code>security.saml_attr_email</code>、<code>security.saml_attr_name</code>。公开端点：<code>GET /admin/api/auth/saml/status</code>（登录页 BM/按钮状态）、<code>GET /admin/api/auth/saml/metadata</code>（SP EntityDescriptor，含 ACS 地址与自动生成并跨实例持久化的自签证书）、<code>GET /admin/api/auth/saml/login</code>（HTTP-Redirect AuthnRequest）、<code>POST /admin/api/auth/saml/acs</code>（校验 IdP 签名断言、Audience、时间条件与 InResponseTo 后映射/自动建号并发会话 Cookie）。ACS 回调为跨站 POST，不受管理台同源中间件限制；登录后跳转仅允许 <code>/admin</code> 站内路径；所有错误统一跳回 <code>/admin/login?sso_error=...</code>。审计事件 <code>admin_saml_login</code>。</li>
+    <li><strong>SAML 2.0 单点登录</strong>：系统配置新增 <code>security.saml_enabled</code>、<code>security.saml_idp_metadata_url</code> / <code>security.saml_idp_metadata_xml</code>（二选一）、<code>security.saml_sp_entity_id</code>、<code>security.saml_display_name</code>、<code>security.saml_auto_create</code>、<code>security.saml_default_role</code>、<code>security.saml_allowed_domains</code>、<code>security.saml_attr_email</code>、<code>security.saml_attr_name</code>。公开端点：<code>GET /admin/api/auth/saml/status</code>（登录页按钮状态）、<code>GET /admin/api/auth/saml/metadata</code>（SP EntityDescriptor，含 ACS 地址与自动生成并跨实例持久化的自签证书）、<code>GET /admin/api/auth/saml/login</code>（AuthnRequest：优先 HTTP-Redirect，IdP 元数据仅提供 HTTP-POST 时输出带 nonce CSP 的自动提交表单）、<code>POST /admin/api/auth/saml/acs</code>（校验 IdP 签名断言、Audience、时间条件与 InResponseTo 后映射/自动建号并发会话 Cookie；HTTPS 下状态 Cookie 为 SameSite=None; Secure 以支持跨站 POST 回调）。ACS 回调为跨站 POST，不受管理台同源中间件限制；登录后跳转仅允许 <code>/admin</code> 站内路径；所有错误统一跳回 <code>/admin/login?sso_error=...</code>。审计事件 <code>admin_saml_login</code>。</li>
     <li><strong>SCIM 2.0 自动供应</strong>：配置 <code>security.scim_enabled</code>、<code>security.scim_token</code>（至少 16 位静态 Bearer Token，保存后掩码）与 <code>security.scim_default_role</code>；请求头携带 <code>Authorization: Bearer &lt;token&gt;</code>。端点前缀 <code>/scim/v2</code>：<code>GET /scim/v2/ServiceProviderConfig</code>、<code>GET /scim/v2/Schemas</code>、<code>GET /scim/v2/ResourceTypes</code>、<code>GET /scim/v2/Users</code>（支持 <code>filter</code> 的 <code>eq</code>/<code>co</code>、<code>startIndex</code>/<code>count</code> 分页）、<code>POST /scim/v2/Users</code>、<code>GET /scim/v2/Users/{id}</code>、<code>PUT /scim/v2/Users/{id}</code>、<code>PATCH /scim/v2/Users/{id}</code>、<code>DELETE /scim/v2/Users/{id}</code>，以及对应的 <code>/scim/v2/Groups</code> 与 <code>/scim/v2/Groups/{id}</code> 集合/单项端点。Users 映射管理员账号（默认加入默认工作区并授予默认角色，随机密码不可走密码登录）；Groups 映射角色（新建 <code>scim_&lt;slug&gt;</code> 自定义角色、默认无权限，成员写入 <code>user_roles</code>；系统内置角色不可删除）。</li>
     <li><strong>Link-in-bio 聚合主页</strong>：管理端 <code>GET /admin/api/bio-pages</code>、<code>POST /admin/api/bio-pages</code>、<code>GET /admin/api/bio-pages/{id}</code>、<code>PUT /admin/api/bio-pages/{id}</code>、<code>DELETE /admin/api/bio-pages/{id}</code> 维护工作区级个人主页（slug、标题、简介、头像、主题 <code>light|dark|auto</code>、发布状态、最多 50 个链接；链接目标经 SSRF 校验、头像仅允许本地上传的 <code>/public/og-images/:token</code>）。公网 <code>GET /bio/{slug}</code> 输出服务端渲染 HTML（全转义、og 标签、外置 <code>/assets/bio.css</code>、未发布返回 404）；<code>GET /bio/{slug}/go/{id}</code> 统计点击并 302 跳转。</li>
     <li><strong>转化归因与目标事件</strong>：短链新增 <code>conv_track</code>（管理端创建/更新与公开 API <code>POST /public/api/v1/short-urls</code> 可选），开启后人类访客跳转目标会附带 <code>dwz_cid=&lt;24 位十六进制&gt;</code> 并写入 <code>click_logs.click_id</code>（机器人不生成标识、不计数）。落地页引入 <code>GET /conv.js</code> 后调用 <code>dwzTrack(event, { value, currency, url, metadata })</code>，脚本使用 <code>sendBeacon</code>/<code>fetch</code> 向 <code>POST /public/api/v1/conversions</code> 上报（JSON 字段 <code>click_id</code>、<code>event</code>、<code>value</code>、<code>currency</code>、<code>url</code>、<code>referrer</code>、<code>metadata</code>；CORS 允许跨站预检；事件名小写归一化；仅接受人类点击记录，未知/机器人点击返回 404；按 IP 限流 120 次/分钟，访客 IP 遵循 <code>analytics.ip_storage_mode</code>）。管理端 <code>GET /admin/api/conversions</code>（事件明细，支持 <code>event</code>、<code>uid</code>、<code>keyword</code>、<code>date_from</code>、<code>date_to</code>、分页）与 <code>GET /admin/api/conversions/summary</code>（总事件/总价值、按事件、按短链聚合）按工作区隔离。</li>
@@ -706,7 +710,7 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
   <p>本版本补齐国际化、开放能力与运维体验的剩余项：</p>
   <ul>
     <li><strong>点击明细 API</strong>：<code>GET /public/api/v1/analytics/clicks</code> 分页返回本工作区的人类点击明细（Bot 已排除），可按 <code>uid</code> / <code>link_id</code> / 日期过滤，响应字段为公开投影（<code>id, short_url_id, uid, short_url, clicked_at, ip, user_agent, referer, country</code>），IP 已按 <code>analytics.ip_storage_mode</code> 处理。</li>
-    <li><strong>远端 API 导入</strong>：<code>POST /admin/api/short-urls/import-remote</code> 支持 <code>source=shlink|kutt|bitly</code>、<code>base_url</code>、<code>api_key</code>、可选 <code>max_items</code>（≤500），服务端经 SSRF 防护客户端自动分页拉取并复用批内去重 / 逐行错误报告；YOURLS 官方核心 API 不支持列举全部链接，继续使用导出文件导入。</li>
+    <li><strong>远端 API 导入</strong>：<code>POST /admin/api/short-urls/import-remote</code> 支持 <code>source=shlink|kutt|bitly</code>、<code>base_url</code>、<code>api_key</code>、可选 <code>max_items</code>（≤500），服务端经 SSRF 防护客户端自动分页拉取并复用批内去重 / 逐行错误报告；YOURLS 官方核心 API 不支持列举全部链接，使用导出文件导入（CSV / JSON / SQL 数据库导出）。</li>
     <li><strong>UTM 预设</strong>：<code>GET /admin/api/utm-presets</code>、<code>POST /admin/api/utm-presets</code>、<code>PUT /admin/api/utm-presets/{id}</code>、<code>DELETE /admin/api/utm-presets/{id}</code> 管理工作区级命名预设（name/source/medium/campaign/term/content），短链表单 UTM 构建器可一键套用或保存。</li>
     <li><strong>OG 预览图片上传</strong>：<code>POST /admin/api/og-images</code> 接受 ≤512 KB 的 PNG / JPEG / WebP / GIF data URL（校验魔数与尺寸，拒绝 SVG），存储于 <code>og_images</code> 表并返回公网地址 <code>GET /public/og-images/{token}</code>（不可变缓存 + ETag）；未被任何短链引用且超过 24 小时的图片由每日清理任务删除。</li>
     <li><strong>示例数据</strong>：<code>POST /admin/api/demo/seed</code> 生成 4 条带「示例」标记的演示短链（幂等），<code>DELETE /admin/api/demo/cleanup</code> 只删除当前工作区 <code>is_demo=1</code> 的行。</li>
@@ -716,6 +720,13 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>跳转层收敛</strong>：配置 <code>$redirect_delegate_url</code>（Docker 初始化默认 <code>http://backend:8080</code>）后，<code>do.php</code> 将跳转请求代理至 Go <code>/r/:code</code> 统一处理（保留 uid 之外的查询串与 POST 密码表单）；Go 不可用或超时自动回落本地 PHP 逻辑。双栈行为由 <code>tests/contracts/dual_stack_cases.json</code> 共享契约逐条验证。</li>
     <li><strong>CLI 增强</strong>：<code>dwz.py</code> 新增 <code>export</code>（全量分页导出 CSV/JSON）、<code>import</code>（CSV/JSON 文件按 100 条分批）、<code>health</code>（无需密钥）、<code>analytics clicks</code> 与 <code>config get/set/unset/list</code>（本机 CLI 配置，密钥脱敏；优先级 参数 &gt; 环境变量 &gt; 配置文件）。</li>
     <li><strong>集成模板</strong>：新增 iOS 快捷指令配置指南、Alfred Workflow（<code>integrations/alfred</code>）、n8n 可导入 Workflow（<code>integrations/n8n/dwz-shorturl-create.json</code>）与 Zapier 模板说明。</li>
+  </ul>
+
+  <h2>收尾完善（v1.22）</h2>
+  <ul>
+    <li><strong>SAML HTTP-POST 绑定回退</strong>：当 IdP 元数据仅提供 HTTP-POST 的 <code>SingleSignOnService</code> 时，<code>GET /admin/api/auth/saml/login</code> 不再报错，而是返回一个自动提交的 HTML 表单页（SAMLRequest + RelayState，严格 CSP：逐响应脚本 nonce，<code>form-action</code> 限定为 IdP 源）。HTTPS 下 SAML 状态 Cookie 使用 <code>SameSite=None; Secure</code>，确保 IdP 跨站 POST 回调到 <code>/acs</code> 时能携带该 Cookie。</li>
+    <li><strong>YOURLS SQL 导出文件导入</strong>：<code>POST /admin/api/short-urls/import</code> 支持 <code>{"source":"yourls","format":"sql","content":"…"}</code>，解析 mysqldump / phpMyAdmin 导出的 <code>yourls_url</code> 表（支持显式列清单或标准列顺序 keyword、url、title、timestamp、ip、clicks；支持反斜杠 / 双写引号转义、<code>NULL</code>，并安全跳过其它表与语句）。省略 <code>format</code> 时自动识别；管理台导入弹窗新增「SQL 导出文件」格式与本地文件选择（文件仅在浏览器本地读取，不上传到第三方）。</li>
+    <li><strong>英文 API 参考</strong>：新增 <a href="./api.en.html"><code>api.en.html</code></a>，与中文版章节和端点一一对应，双向 <code>hreflang</code> 与顶栏互链；右下角语言切换在两个页面之间直接跳转。</li>
   </ul>
 
   <h2>客户端集成：ShareX 与浏览器扩展（v1.19）</h2>

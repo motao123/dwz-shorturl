@@ -39,9 +39,10 @@ func NormalizeForeignSource(source string) (string, error) {
 	return "", fmt.Errorf("不支持的导入来源：%s（可选 generic / bitly / yourls / kutt / shlink）", source)
 }
 
-// ParseForeignImport converts a third-party export (CSV or JSON) into generic
-// import items. format may be empty, in which case it is inferred from the
-// content (leading '[' or '{' → JSON, otherwise CSV).
+// ParseForeignImport converts a third-party export (CSV, JSON, or — for YOURLS
+// — a mysqldump/phpMyAdmin SQL dump) into generic import items. format may be
+// empty, in which case it is inferred from the content (leading '[' or '{' →
+// JSON, SQL statement keywords → SQL for YOURLS, otherwise CSV).
 func ParseForeignImport(source, format, content string) ([]ImportItem, error) {
 	src, err := NormalizeForeignSource(source)
 	if err != nil {
@@ -56,9 +57,12 @@ func ParseForeignImport(source, format, content string) ([]ImportItem, error) {
 	}
 	format = strings.ToLower(strings.TrimSpace(format))
 	if format == "" {
-		if strings.HasPrefix(content, "[") || strings.HasPrefix(content, "{") {
+		switch {
+		case strings.HasPrefix(content, "[") || strings.HasPrefix(content, "{"):
 			format = "json"
-		} else {
+		case src == "yourls" && looksLikeSQLDump(content):
+			format = "sql"
+		default:
 			format = "csv"
 		}
 	}
@@ -67,8 +71,20 @@ func ParseForeignImport(source, format, content string) ([]ImportItem, error) {
 		return parseForeignJSON(src, content)
 	case "csv":
 		return parseForeignCSV(src, content)
+	case "sql":
+		if src != "yourls" {
+			return nil, errors.New("sql 格式仅支持 YOURLS 导出文件（source=yourls）")
+		}
+		items, err := parseYourlsSQLDump(content)
+		if err != nil {
+			return nil, err
+		}
+		if len(items) == 0 {
+			return nil, errors.New("YOURLS SQL 导出文件中没有可导入的链接行")
+		}
+		return items, nil
 	default:
-		return nil, fmt.Errorf("不支持的导入格式：%s（可选 csv / json）", format)
+		return nil, fmt.Errorf("不支持的导入格式：%s（可选 csv / json，YOURLS 另支持 sql）", format)
 	}
 }
 

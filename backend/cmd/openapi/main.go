@@ -393,7 +393,7 @@ func specFromRouterSource(root, src, version string) (map[string]any, error) {
 				"plus the PHP front-end endpoints. Public API-key endpoints are versioned under " +
 				"/public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases " +
 				"are deprecated (Deprecation: true + Link rel=successor-version). " +
-				"Field-level guide: api.html; machine-readable spec: openapi.json.",
+				"Field-level guide: api.html (Chinese) / api.en.html (English); machine-readable spec: openapi.json.",
 		},
 		"servers": []map[string]any{{"url": "/"}},
 		"paths":   ordered,

@@ -415,9 +415,11 @@ const importRemoteSource = ref<'shlink' | 'kutt' | 'bitly'>('shlink')
 const importRemoteUrl = ref('')
 const importRemoteKey = ref('')
 const importRemoteMax = ref(500)
-const importFormat = ref<'csv' | 'json'>('csv')
+const importFormat = ref<'csv' | 'json' | 'sql'>('csv')
 const importSource = ref<'generic' | 'bitly' | 'yourls' | 'kutt' | 'shlink'>('generic')
 const importContent = ref('')
+const importFileName = ref('')
+const importFileInput = ref<HTMLInputElement | null>(null)
 const importResult = ref<{ ok: number; fail: number; errors: string[] } | null>(null)
 const importErrorEl = ref<HTMLElement | null>(null)
 
@@ -438,8 +440,8 @@ const IMPORT_SOURCES = [
   {
     value: 'yourls',
     label: 'YOURLS 导出',
-    hint: '支持 YOURLS CSV / JSON：keyword 作为自定义短码，url 作为目标，title 作为标题',
-    format: 'csv'
+    hint: '支持 YOURLS 数据库导出文件（mysqldump / phpMyAdmin 的 .sql，自动读取 yourls_url 表）及 CSV / JSON：keyword 作为自定义短码（需为 6-8 位 a-z0-5，否则自动生成），url 作为目标，title 作为标题',
+    format: 'sql'
   },
   {
     value: 'kutt',
@@ -462,6 +464,32 @@ function handleImportSourceChange() {
   if (preset) importFormat.value = preset.format
 }
 
+/** 选择本地导出文件读入文本框（仅在本机读取，不上传到第三方） */
+function triggerImportFile() {
+  importFileInput.value?.click()
+}
+
+function handleImportFileChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (file.size > 3 * 1024 * 1024) {
+    ElMessage.warning('文件不能超过 3 MB（单次最多导入 500 条）')
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    importContent.value = String(reader.result ?? '')
+    importFileName.value = file.name
+    importResult.value = null
+    if (importSource.value === 'yourls' && /\.sql$/i.test(file.name)) importFormat.value = 'sql'
+    ElMessage.success(`已读取文件：${file.name}`)
+  }
+  reader.onerror = () => ElMessage.error('读取文件失败')
+  reader.readAsText(file)
+}
+
 /** 复制全部导入错误，便于批量排查/回填 */
 async function copyImportErrors() {
   const errs = importResult.value?.errors ?? []
@@ -477,6 +505,7 @@ async function copyImportErrors() {
 function openImport() {
   importResult.value = null
   importContent.value = ''
+  importFileName.value = ''
   importSource.value = 'generic'
   importFormat.value = 'csv'
   importMode.value = 'file'
@@ -877,18 +906,35 @@ function formatExpire(row: ShortUrl): string {
             <p class="import-source-hint">{{ importSourceHint }}</p>
           </el-form-item>
           <el-form-item label="格式">
-            <el-radio-group v-model="importFormat">
+            <el-radio-group v-model="importFormat" data-testid="import-format">
               <el-radio value="csv">CSV</el-radio>
               <el-radio value="json">JSON</el-radio>
+              <el-radio v-if="importSource === 'yourls'" value="sql">SQL 导出文件</el-radio>
             </el-radio-group>
           </el-form-item>
           <el-form-item label="内容">
-            <el-input
-              v-model="importContent"
-              type="textarea"
-              :rows="10"
-              placeholder='CSV 每行一条：url,title,custom,expire_days&#10;示例：https://example.com/a,标题A,,7&#10;&#10;JSON 数组：&#10;[{"url":"https://example.com/a","title":"标题A","expire_days":7}]'
-            />
+            <div class="import-content-wrap">
+              <div class="import-file-row">
+                <el-button size="small" data-testid="import-file-btn" @click="triggerImportFile"
+                  >选择本地文件</el-button
+                >
+                <span v-if="importFileName" class="import-file-name">{{ importFileName }}</span>
+                <input
+                  ref="importFileInput"
+                  type="file"
+                  accept=".csv,.json,.sql,.txt"
+                  class="import-file-input"
+                  data-testid="import-file-input"
+                  @change="handleImportFileChange"
+                />
+              </div>
+              <el-input
+                v-model="importContent"
+                type="textarea"
+                :rows="10"
+                placeholder='CSV 每行一条：url,title,custom,expire_days&#10;示例：https://example.com/a,标题A,,7&#10;&#10;JSON 数组：&#10;[{"url":"https://example.com/a","title":"标题A","expire_days":7}]&#10;&#10;YOURLS 导出可直接粘贴 .sql 数据库导出的 INSERT 语句，或点击上方选择本地文件'
+              />
+            </div>
           </el-form-item>
         </template>
         <template v-else>
@@ -1206,5 +1252,28 @@ function formatExpire(row: ShortUrl): string {
   font-size: 12px;
   line-height: 1.6;
   color: var(--el-text-color-secondary);
+}
+
+.import-content-wrap {
+  width: 100%;
+}
+
+.import-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.import-file-name {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-file-input {
+  display: none;
 }
 </style>

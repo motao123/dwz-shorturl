@@ -2,7 +2,7 @@
 /**
  * 动态生成 sitemap.xml
  *
- * 只收录「有真实内容的落地页」：首页、API 文档页。
+ * 只收录「有真实内容的落地页」：首页、API 文档页（中文 api.html 与英文 api.en.html，带 hreflang 互链）。
  *
  * 为什么不收录短码（历史行为）：
  *   1) 短码是 302 跳板，不是落地页，搜索引擎不会把它当作有效内容；
@@ -45,7 +45,7 @@ $base_xml = htmlspecialchars($base, ENT_QUOTES | ENT_XML1, 'UTF-8');
 $today = date('Y-m-d');
 
 echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
-echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' . "\n";
 
 // 首页
 echo "  <url>\n";
@@ -65,6 +65,31 @@ echo "    <lastmod>{$today}</lastmod>
 echo "    <changefreq>weekly</changefreq>
 ";
 echo "    <priority>0.8</priority>
+";
+echo "    <xhtml:link rel=\"alternate\" hreflang=\"zh-CN\" href=\"{$base_xml}/api.html\"/>
+";
+echo "    <xhtml:link rel=\"alternate\" hreflang=\"en\" href=\"{$base_xml}/api.en.html\"/>
+";
+echo "    <xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"{$base_xml}/api.html\"/>
+";
+echo "  </url>
+";
+
+echo "  <url>
+";
+echo "    <loc>{$base_xml}/api.en.html</loc>
+";
+echo "    <lastmod>{$today}</lastmod>
+";
+echo "    <changefreq>weekly</changefreq>
+";
+echo "    <priority>0.7</priority>
+";
+echo "    <xhtml:link rel=\"alternate\" hreflang=\"zh-CN\" href=\"{$base_xml}/api.html\"/>
+";
+echo "    <xhtml:link rel=\"alternate\" hreflang=\"en\" href=\"{$base_xml}/api.en.html\"/>
+";
+echo "    <xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"{$base_xml}/api.html\"/>
 ";
 echo "  </url>
 ";

@@ -179,12 +179,39 @@ func TestSAMLServiceMetadataAndAuthRequest(t *testing.T) {
 		t.Error("empty base URL must fail")
 	}
 
-	// IdP without HTTP-Redirect SSO endpoint.
+	// IdP that only advertises HTTP-POST SSO falls back to a POST form request.
 	postOnly := NewSAMLService(func() SAMLSettings {
 		return SAMLSettings{Enabled: true, IDPMetadataXML: samlTestMetadataXML("https://idp.example.com", "https://idp.example.com/sso", false)}
 	}, users, newSAMLFakeStore(users), &samlFakeKeyStore{})
-	if _, err := postOnly.BuildAuthRequest(ctx, "https://s.example.com", "r"); err == nil || !strings.Contains(err.Error(), "HTTP-Redirect") {
-		t.Errorf("POST-only IdP should be rejected, got %v", err)
+	postReq, err := postOnly.BuildAuthRequest(ctx, "https://s.example.com", "relay-post")
+	if err != nil {
+		t.Fatalf("POST-only IdP should fall back to HTTP-POST binding, got %v", err)
+	}
+	if postReq.RedirectURL != "" || postReq.PostFormURL != "https://idp.example.com/sso" || postReq.SAMLRequest == "" || postReq.RelayState != "relay-post" {
+		t.Fatalf("unexpected POST auth request: %+v", postReq)
+	}
+	decoded, derr := base64.StdEncoding.DecodeString(postReq.SAMLRequest)
+	if derr != nil || !strings.Contains(string(decoded), "AuthnRequest") || !strings.Contains(string(decoded), postReq.RequestID) ||
+		!strings.Contains(string(decoded), "https://s.example.com/admin/api/auth/saml/acs") {
+		t.Errorf("decoded POST SAMLRequest invalid: err=%v xml=%s", derr, string(decoded))
+	}
+	// Metadata without any usable SSO binding is rejected.
+	noSSO := NewSAMLService(func() SAMLSettings {
+		return SAMLSettings{Enabled: true, IDPMetadataXML: `<?xml version="1.0"?>
+<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://idp.example.com">
+  <IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"></IDPSSODescriptor>
+</EntityDescriptor>`}
+	}, users, newSAMLFakeStore(users), &samlFakeKeyStore{})
+	if _, err := noSSO.BuildAuthRequest(ctx, "https://s.example.com", "r"); err == nil || !strings.Contains(err.Error(), "单点登录端点") {
+		t.Errorf("metadata without SSO binding should be rejected, got %v", err)
+	}
+	// Non-http(s) POST binding location is rejected.
+	badPost := NewSAMLService(func() SAMLSettings {
+		return SAMLSettings{Enabled: true, IDPMetadataXML: strings.Replace(
+			samlTestMetadataXML("https://idp.example.com", "javascript:alert(1)", false), "HTTP-Redirect", "HTTP-None", 1)}
+	}, users, newSAMLFakeStore(users), &samlFakeKeyStore{})
+	if _, err := badPost.BuildAuthRequest(ctx, "https://s.example.com", "r"); err == nil {
+		t.Error("non-http POST binding location must be rejected")
 	}
 
 	// Key store error propagates.

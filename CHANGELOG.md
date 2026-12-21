@@ -3,6 +3,18 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.22.0 — 2026-12-21
+
+**收尾完善：SAML HTTP-POST 绑定回退与跨站 Cookie 修复 / YOURLS SQL 导出文件导入 / 完整英文 API 参考**
+
+- **SAML HTTP-POST 绑定回退**：`GET /admin/api/auth/saml/login` 在 IdP 元数据仅提供 HTTP-POST 单点登录端点时不再报错，改为返回自动提交的 HTML 表单页（`SAMLRequest` + `RelayState`）；响应头 `Content-Security-Policy: default-src 'none'; script-src 'nonce-<每响应随机>'; form-action <IdP 源>; base-uri 'none'; frame-ancestors 'none'`，`Referrer-Policy: no-referrer`、`Cache-Control: no-store`，所有表单值经 HTML 转义；同时提供 HTTP-Redirect 时仍优先原 302 路径。服务层 `SAMLAuthRequest` 增加 `PostFormURL` / `SAMLRequest` / `RelayState` 字段并校验端点必须是 http(s) URL。
+- **SAML 状态 Cookie 跨站修复**：真实 IdP 的 HTTP-POST 断言回调是跨站 POST，`SameSite=Lax` Cookie 不会被携带；现在 HTTPS 下 `dwz_saml_state` 使用 `SameSite=None; Secure`（纯 HTTP 本地环境保留 `Lax`），设置与清除属性一致。此前仅在测试 IdP 同站回跳时可完整登录的问题由此修复。
+- **YOURLS SQL 导出文件导入**：`POST /admin/api/short-urls/import` 支持 `{"source":"yourls","format":"sql","content":"…"}`，纯文本解析（不执行 SQL）mysqldump / phpMyAdmin 导出的 `<prefix>yourls_url` 表 `INSERT ... VALUES`：支持显式列清单或标准列顺序（keyword、url、title、timestamp、ip、clicks）、单/双引号字符串、反斜杠与双写引号转义、字符集前缀（`_binary` 等）、`NULL` 与多行 VALUES；安全跳过注释、DDL、LOCK/SET 及其它表（如 `yourls_options`）的 INSERT。`format` 省略时对 `source=yourls` 自动识别 SQL；非法自定义短码（不符合 6-8 位 `[a-z0-5]`）回退自动生成；`sql` 格式用于非 YOURLS 来源返回 400。管理台导入弹窗新增「SQL 导出文件」格式、更新 YOURLS 提示文案，并新增「选择本地文件」按钮（浏览器本地读取 `.csv/.json/.sql/.txt`，≤3 MB，不向第三方上传）。
+- **完整英文 API 参考**：新增根目录 `api.en.html`（与 `api.html` 全部章节、表格、示例一一对应的完整英文翻译，正文无中文残留），两页声明 `hreflang` 双向替代关系并在顶栏互链；`sitemap.php` 收录 `api.en.html` 并以 `xhtml:link` 标注语言替代页；`api.html` 同步新增「收尾完善（v1.22）」章节并更新导入 / SAML 说明与 `openapi.json` 简介指向双语参考。公开 i18n 运行时（`ops/public_i18n_runtime.js` → `assets/public-i18n.js`）升级：按 `<html lang>` 识别页面语言，无存储偏好时不再误翻译英文页；存在 `link[rel=alternate][hreflang]` 时语言切换与已存偏好直接跳转到对应语言页面（普通页面保持词典翻译 + 刷新原逻辑）。
+- **门禁**：`ops/check_api_docs.mjs` 扩展为同时校验 `api.html` 与 `api.en.html`——方法/路径引用均存在于 OpenAPI、公开路由两份文档全覆盖、中英文端点集合逐条一致、英文正文除顶栏「中文」链接外不得出现中文字符；`api.en.html` 加入 `deploy/manifest.txt` 与 `deploy/docker/Dockerfile.web`（部署清单 19 个文件）。
+- **测试**：Go 新增 `service/yourls_sql_import_test.go`（标准列顺序、列清单、转义、字符集前缀、注解/其他表跳过、格式自动识别与 10+ 错误分支）并扩充 `service/saml_test.go`（POST-only IdP 回退、SAMLRequest 解码、无 SSO 绑定/非 http 端点拒绝）、`handler/saml_test.go`（POST 表单页内容/CSP nonce/form-action/HTML 转义/状态 Cookie、HTTPS 下 `SameSite=None; Secure`、半成品请求拒绝）；集成测试新增 `tests/integration/v122_test.py`（24 项断言：英文 API 页与双语互链、YOURLS SQL 导入与错误、SAML POST 回退与 Redirect 优先）并接入 `deploy/e2e.sh`；浏览器回归 227→228（版本断言 1.22.0，导入弹窗选择 YOURLS 后校验 SQL 格式与本地文件按钮）；OpenAPI 191 路径 / 238 操作并重新生成产物；版本号 1.22.0（`frontend/package.json`、`openapi.json`、Helm Chart）。
+- **升级备注**：无新增数据库迁移；按常规更新 `init` / `backend` / `web` 镜像到 `v1.22.0` 即可。自定义 Nginx 静态站点需确认上传新增的 `api.en.html`（仓库默认 `nginx.example.conf` / 镜像已包含）。路线图明确不跟进的转化支付/分销、多数据库引擎、Mercure/RabbitMQ 与 AI 能力仍保持不排期，PHP 彻底单栈化仍为长期立项。
+
 ## v1.21.0 — 2026-12-20
 
 **企业身份与增长闭环：SAML 2.0 SSO / SCIM 2.0 供应 / Link-in-bio 聚合主页 / 转化归因与目标事件**

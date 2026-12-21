@@ -16,7 +16,7 @@
   var ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
   var META_SELECTOR = 'meta[name="description"], meta[property="og:title"], meta[property="og:description"], meta[property="og:image:alt"], meta[name="twitter:title"], meta[name="twitter:description"]';
 
-  function readLocale() {
+  function readStoredLocale() {
     try {
       var v = localStorage.getItem(KEY);
       if (v === 'en-US' || v === 'zh-CN') return v;
@@ -24,15 +24,33 @@
     var m = null;
     try { m = String(document.cookie || '').match(/(?:^|;\s*)dwz_locale=(en-US|zh-CN)/); } catch (e) { m = null; }
     if (m) return m[1];
-    return 'zh-CN';
+    return null;
+  }
+
+  // Pages declare their natural language via <html lang>. Without a stored
+  // preference the page language wins (so api.en.html stays English instead of
+  // being "translated" by a zh -> en dictionary).
+  var pageLang = String((document.documentElement && document.documentElement.lang) || '').toLowerCase().indexOf('en') === 0 ? 'en-US' : 'zh-CN';
+  var stored = readStoredLocale();
+  var locale = stored || pageLang;
+
+  // Fully translated companion pages (api.html <-> api.en.html) declare each
+  // other with <link rel="alternate" hreflang>. When switching language, go to
+  // the companion page instead of dictionary-translating DOM text nodes.
+  function alternateFor(target) {
+    var links = document.querySelectorAll('link[rel="alternate"][hreflang]');
+    for (var i = 0; i < links.length; i++) {
+      var hl = String(links[i].getAttribute('hreflang') || '').toLowerCase();
+      var hit = target === 'en-US' ? (hl === 'en' || hl.indexOf('en-') === 0) : (hl === 'zh' || hl.indexOf('zh-') === 0);
+      if (hit) return links[i].getAttribute('href');
+    }
+    return null;
   }
 
   function storeLocale(next) {
     try { localStorage.setItem(KEY, next); } catch (e) { /* ignore */ }
     try { document.cookie = KEY + '=' + next + ';path=/;max-age=31536000;SameSite=Lax'; } catch (e) { /* ignore */ }
   }
-
-  var locale = readLocale();
 
   function lookup(raw) {
     if (!raw) return null;
@@ -96,7 +114,7 @@
   }
 
   function translateNow() {
-    if (locale !== 'en-US' || !document.body) return;
+    if (locale !== 'en-US' || pageLang === 'en-US' || !document.body) return;
     document.documentElement.lang = 'en';
     translateHead();
     translateNode(document.body);
@@ -150,7 +168,13 @@
     b.style.cursor = 'pointer';
     b.style.boxShadow = '0 6px 20px rgba(15, 23, 42, 0.14)';
     b.addEventListener('click', function () {
-      storeLocale(locale === 'en-US' ? 'zh-CN' : 'en-US');
+      var next = locale === 'en-US' ? 'zh-CN' : 'en-US';
+      storeLocale(next);
+      var alt = next !== pageLang ? alternateFor(next) : null;
+      if (alt) {
+        window.location.href = alt;
+        return;
+      }
       window.location.reload();
     });
     document.body.appendChild(b);
@@ -158,12 +182,22 @@
   }
 
   function boot() {
+    // A stored preference for a different language redirects to the fully
+    // translated companion page when the current page declares one.
+    if (stored && stored !== pageLang) {
+      var companion = alternateFor(stored);
+      if (companion && companion !== window.location.pathname) {
+        window.location.replace(companion);
+        return;
+      }
+    }
     translateNow();
     createSwitch();
   }
 
   window.DwzPublicI18n = {
     locale: locale,
+    pageLang: pageLang,
     lookup: lookup,
     translateNode: translateNode,
     translateNow: translateNow,
