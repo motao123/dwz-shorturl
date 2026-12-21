@@ -13,13 +13,14 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.22.0 更新摘要
+## 🆕 v1.22.1 更新摘要
 
+- **修复：SAML HTTP-POST 回退页在 Web Nginx 下被 server 级 CSP 拦截**：`deploy/docker/web/nginx.conf` 为 `/admin/api/auth/saml/login` 增加精确匹配 location，断开 server 级 `add_header` 继承，由 Go 输出逐响应 CSP（nonce 脚本 + `form-action` 限定 IdP 源）；旧版已废弃，请使用 v1.22.1。
 - **SAML HTTP-POST 绑定回退与跨站 Cookie 修复**：IdP 元数据只提供 HTTP-POST 单点登录端点时，登录接口改为返回带逐响应 nonce CSP 的自动提交表单页（`form-action` 限定 IdP 源），不再报错；HTTPS 下状态 Cookie 改为 `SameSite=None; Secure`，真实 IdP 的跨站 POST 回调能正常携带，修复此前仅同站/测试 IdP 才能完成登录的问题。
 - **YOURLS SQL 导出文件导入**：「短链管理 → 导入」选择 YOURLS 来源后新增「SQL 导出文件」格式与本地文件选择，直接解析 mysqldump / phpMyAdmin 导出的 `yourls_url` 表（兼容显式列清单与标准列顺序、转义与 `NULL`，自动跳过其他表）；`POST /admin/api/short-urls/import` 支持 `source=yourls` + `format=sql`，省略 `format` 时自动识别。
 - **完整英文 API 参考**：新增 `api.en.html`，与 `api.html` 章节和端点一一对应（门禁校验中英文端点集合一致且英文正文无中文残留），双向 `hreflang` 与顶栏互链，右下角语言切换在两页之间直接跳转；`sitemap.xml` 同步收录并标注语言替代页。
-- **文档与门禁**：`api.html` 新增 v1.22 章节；新增 `tests/integration/v122_test.py` 并接入全栈 E2E；浏览器回归新增 YOURLS SQL 格式与文件选择断言；版本号 1.22.0，无新增数据库迁移。
-- **部署备注**：按常规更新 `init` / `backend` / `web` 镜像到 `v1.22.0` 即可（无需新迁移）；`api.en.html` 已加入部署清单与 Web 镜像，裸机或自定义部署请确认已上传。
+- **文档与门禁**：`api.html` 新增 v1.22 章节；新增 `tests/integration/v122_test.py` 并接入全栈 E2E；浏览器回归新增 YOURLS SQL 格式与文件选择断言；版本号 1.22.1，无新增数据库迁移。
+- **部署备注**：按常规更新 `init` / `backend` / `web` 镜像到 `v1.22.1` 即可（无需新迁移）；`api.en.html` 已加入部署清单与 Web 镜像，裸机或自定义部署请确认已上传。
 
 ## 📸 界面预览
 
@@ -111,7 +112,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.22.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.22.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -128,10 +129,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.22.0
+  --url=https://s.example.com --tag=v1.22.1
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.22.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.22.1`。
 
 **等价手动步骤：**
 
