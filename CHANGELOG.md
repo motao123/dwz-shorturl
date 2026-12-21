@@ -3,6 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.23.1 — 2026-12-21
+
+**修复：v1.23.0 集成测试脚本 Cookie 处理器引用错误导致标签 E2E 失败（v1.23.0 已废弃，请使用 v1.23.1）**
+
+- **现象**：v1.23.0 标签全栈 E2E 新增的 `tests/integration/v123_test.py` 因 `urllib.cookiejar.HTTPCookieProcessor` 引用错误（标准库必须经 `urllib.request` 访问）在登录前抛出 `AttributeError`，导致 E2E 失败；产品代码与其余套件不受影响。
+- **修复**：改为 `urllib.request.HTTPCookieProcessor(jar)`（与 v122 等既有套件一致）。版本号同步 1.23.1（`frontend/package.json` / `package-lock.json` / `openapi.json` / Helm Chart / 浏览器回归断言），无功能与迁移变化。
+- **验证**：标签全栈 E2E（含 v123 11/11）、GHCR 多架构镜像、CNB 构建与预览全部重跑。
+
+## v1.23.0 — 2026-12-21（已废弃，请使用 v1.23.1）
 ## v1.23.0 — 2026-12-21
 
 **导入向导（预览校验 → 确认导入 → 失败明细 CSV）与 Webhook 官方食谱**

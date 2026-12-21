@@ -13,12 +13,13 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.23.0 更新摘要
+## 🆕 v1.23.1 更新摘要
 
+- **修复：v1.23.1 集成测试脚本 Cookie 处理器引用错误**：`tests/integration/v123_test.py` 改用 `urllib.request.HTTPCookieProcessor`，产品功能与上一版本完全一致；旧版已废弃，请使用 v1.23.1。
 - **导入向导弹窗（预览校验 → 确认导入 → 失败明细下载）**：管理台「短链管理 → 导入」文件导入升级为三步向导。新增 `POST /admin/api/short-urls/import/preview` 在与正式导入完全相同的解析/500 行上限下逐行校验（不写库），返回 `ok` / `duplicate`（已有短链或批内复用，附 `existing_uid`）/ `error`（URL/SSRF、短码策略与占用、违规词库等，口径与正式导入一致）；确认导入后展示成功/失败汇总，并可一键下载失败明细 CSV（UTF-8 BOM，含序号、目标网址、标题、自定义短码、错误信息）。
 - **Webhook 官方食谱与零依赖转发器**：新增 `integrations/webhooks/`（事件信封与 `X-Webhook-Signature` 校验示例、`relay.mjs` 将事件转发到 Slack / Discord / 飞书 / 钉钉 / 企业微信 / ntfy，先响应再异步转发，附 Node 单测）。
-- **测试与门禁**：Go 新增 `service/import_preview_test.go`；集成测试新增 `tests/integration/v123_test.py`（11 项）接入全栈 E2E；浏览器回归 228→231（预览汇总、确认结果、失败 CSV 下载）；vitest 123→125（`importErrors`）；OpenAPI 192 路径 / 239 操作；Webhook 转发器单测 4 项接入双 CI；版本号 1.23.0，无新增数据库迁移。
-- **部署备注**：按常规更新 `init` / `backend` / `web` 镜像到 `v1.23.0` 即可（无新迁移）。
+- **测试与门禁**：Go 新增 `service/import_preview_test.go`；集成测试新增 `tests/integration/v123_test.py`（11 项）接入全栈 E2E；浏览器回归 228→231（预览汇总、确认结果、失败 CSV 下载）；vitest 123→125（`importErrors`）；OpenAPI 192 路径 / 239 操作；Webhook 转发器单测 4 项接入双 CI；版本号 1.23.1，无新增数据库迁移。
+- **部署备注**：按常规更新 `init` / `backend` / `web` 镜像到 `v1.23.1` 即可（无新迁移）。
 
 ## 📸 界面预览
 
@@ -110,7 +111,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.23.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.23.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -127,10 +128,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.23.0
+  --url=https://s.example.com --tag=v1.23.1
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.23.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.23.1`。
 
 **等价手动步骤：**
 
