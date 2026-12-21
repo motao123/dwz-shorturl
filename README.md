@@ -13,13 +13,14 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.26.0 更新摘要
+## 🆕 v1.26.1 更新摘要
 
+- **修复：真实后端 E2E 脚本中的过期 KPI 卡数量断言**：`tests/e2e/real_backend_e2e.py` 中「会员端: 数据中心渲染 KPI 卡」仍断言 3 张卡片，而 v1.26 数据中心已新增「环比变化」卡片（实际 4 张，页面正常、空数据不崩）；v1.26.1 仅将该断言更新为 4 并同步版本号，产品功能与上一版本完全一致；旧版已废弃，请使用 v1.26.1。
 - **会员个人主页（Link-in-bio）**：会员中心新增「个人主页」页签，可创建自己的 `/bio/:slug` 公网主页（标题、简介、头像上传、主题、发布开关与最多 50 条链接）；新增 `GET/POST /member/api/bio-pages`、`GET/PUT/DELETE /member/api/bio-pages/{id}`，仅能管理本人创建的主页（他人主页/不存在统一 404），管理台只管理工作区主页，短路径全站唯一，链接目标经 SSRF 校验，公网访问与点击计数与管理台共用同一套 `/bio/:slug` 路由。
 - **会员级 UTM 预设与构建器**：创建短链时新增可折叠 UTM 构建器（来源 / 渠道 / 活动 / 关键词 / 内容），支持把参数写入目标网址、保存 / 套用 / 删除个人预设（上限 100、仅本人可见，不同会员与管理台可同名）；新增 `GET/POST /member/api/utm-presets`、`PUT/DELETE /member/api/utm-presets/{id}`，管理台预设池与会员预设互不可见，跨作用域修改 / 删除统一 404。
 - **数据中心增强与 CSV 导出**：`GET /member/api/overview` 新增 `days=90` 与自定义闭区间 `from`/`to`（最长 366 天、非法区间 400），返回 `from`/`to`/`previous_clicks`/`change_percent` 并按所选区间逐日聚合、展示浏览器分布；新增 `GET /member/api/stats/export` 导出当前区间的统计 CSV（UTF-8 BOM、公式注入转义、仅本人短链）。会员中心数据中心新增近 90 天、日期范围选择、环比 KPI、浏览器分布与「导出统计 CSV」。
 - **测试与门禁**：Go 覆盖率 49.7% → 50.8%（棘轮基线同步提升至 50.8%）；新增 `tests/integration/v126_test.py` 接入全栈 E2E；浏览器回归 243→253；公开英文词典 595→697 条并重建 `assets/public-i18n.js`；OpenAPI 202 路径 / 255 操作；关键迁移 26→27。
-- **部署备注**：应用迁移 `backend/migrations/add_v126_member_extras.sql`（`bio_pages.member_id`、`utm_presets.member_id` 及新的作用域唯一索引）；无新增配置项与 Nginx 变更；按常规更新 `init` / `backend` / `web` 镜像到 `v1.26.0` 并重启即可。
+- **部署备注**：应用迁移 `backend/migrations/add_v126_member_extras.sql`（`bio_pages.member_id`、`utm_presets.member_id` 及新的作用域唯一索引）；无新增配置项与 Nginx 变更；按常规更新 `init` / `backend` / `web` 镜像到 `v1.26.1` 并重启即可。
 
 ## 📸 界面预览
 
@@ -111,7 +112,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.26.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.26.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -128,10 +129,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.26.0
+  --url=https://s.example.com --tag=v1.26.1
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.26.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.26.1`。
 
 **等价手动步骤：**
 
