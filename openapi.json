@@ -156,7 +156,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html (Chinese) / api.en.html (English); machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.23.1"
+    "version": "1.24.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -19074,6 +19074,9 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "conv_track": {
+                    "type": "boolean"
+                  },
                   "custom": {
                     "description": "自定义短码（6-8 位 a-z 与 0-5）",
                     "type": "string"
@@ -19087,6 +19090,10 @@
                     "description": "有效期天数（0 = 永久有效）",
                     "type": "integer"
                   },
+                  "forward_query": {
+                    "description": "v1.24 增长能力（与管理台 / 公开 API 对齐）：查询参数透传、Open Graph 链接预览与转化追踪。",
+                    "type": "boolean"
+                  },
                   "group_name": {
                     "description": "会员端分组名",
                     "type": "string"
@@ -19095,6 +19102,15 @@
                     "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
                     "nullable": true,
                     "type": "integer"
+                  },
+                  "og_description": {
+                    "type": "string"
+                  },
+                  "og_image": {
+                    "type": "string"
+                  },
+                  "og_title": {
+                    "type": "string"
                   },
                   "password": {
                     "description": "访问密码（可选）",
@@ -20428,13 +20444,34 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "conv_track": {
+                    "nullable": true,
+                    "type": "boolean"
+                  },
                   "expire_days": {
                     "description": "有效期天数（0 = 永久有效）",
                     "nullable": true,
                     "type": "integer"
                   },
+                  "forward_query": {
+                    "description": "v1.24 增长能力（三态：nil=不修改；空串/false 之外的显式值才修改）。",
+                    "nullable": true,
+                    "type": "boolean"
+                  },
                   "long_url": {
                     "description": "目标长网址",
+                    "type": "string"
+                  },
+                  "og_description": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "og_image": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "og_title": {
+                    "nullable": true,
                     "type": "string"
                   },
                   "password": {
@@ -20725,12 +20762,296 @@
         ]
       }
     },
-    "/member/api/links/{uid}/stats": {
+    "/member/api/links/{id}/rules": {
       "get": {
         "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
         "parameters": [
           {
-            "name": "uid",
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "email": {
+                          "description": "邮箱地址",
+                          "type": "string"
+                        },
+                        "email_verified": {
+                          "type": "integer"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "last_login_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_login_ip": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "token_version": {
+                          "type": "integer"
+                        },
+                        "totp_enabled": {
+                          "type": "integer"
+                        },
+                        "totp_enabled_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "username": {
+                          "description": "用户名",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "GET /member/api/links/{id}/rules",
+        "tags": [
+          "member/api"
+        ]
+      },
+      "put": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。 请求体：ReplaceLinkRulesRequest。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "rules": {
+                    "items": {
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "email": {
+                          "description": "邮箱地址",
+                          "type": "string"
+                        },
+                        "email_verified": {
+                          "type": "integer"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "last_login_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_login_ip": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "token_version": {
+                          "type": "integer"
+                        },
+                        "totp_enabled": {
+                          "type": "integer"
+                        },
+                        "totp_enabled_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "username": {
+                          "description": "用户名",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "PUT /member/api/links/{id}/rules",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/{id}/stats": {
+      "get": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "parameters": [
+          {
+            "name": "id",
             "in": "path",
             "required": true,
             "schema": {
@@ -20853,7 +21174,7 @@
             "memberJWT": []
           }
         ],
-        "summary": "GET /member/api/links/{uid}/stats",
+        "summary": "GET /member/api/links/{id}/stats",
         "tags": [
           "member/api"
         ]
@@ -20968,6 +21289,86 @@
           }
         ],
         "summary": "GET /member/api/me",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/og-images": {
+      "post": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。 请求体：uploadOGImageRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "data": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "data"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "POST /member/api/og-images",
         "tags": [
           "member/api"
         ]

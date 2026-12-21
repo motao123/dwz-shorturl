@@ -536,5 +536,18 @@
   "（部署时替换为自有邮箱）": " (replace with your own address when deploying)",
   "，并提升账号安全。": ", and improve account security.",
   "，或邮箱 （部署时替换为自有邮箱）。我们将在": "or email (replace with your own address when deploying). We will respond",
-  "；目标网站的内容、安全与合法性由其运营者负责。": "; destination content, safety and legality are the responsibility of its operator."
+  "；目标网站的内容、安全与合法性由其运营者负责。": "; destination content, safety and legality are the responsibility of its operator.",
+  "查询参数透传": "Forward query params",
+  "转化追踪": "Conversion tracking",
+  "收起链接预览": "Hide link preview",
+  "链接预览（可选）": "Link preview (optional)",
+  "上传图片": "Upload image",
+  "增长选项": "Growth options",
+  "链接预览（Open Graph，可选）": "Link preview (Open Graph, optional)",
+  "条件跳转规则": "Conditional redirect rules",
+  "规则": "Rules",
+  "配置后，聊天软件 / 搜索引擎的链接预览爬虫会抓取这些 Open Graph 信息；普通访客仍直接 302 跳转；可上传 ≤512 KB 的 PNG / JPEG / WebP / GIF 图片": "When configured, chat apps and search engine preview crawlers read this Open Graph data; regular visitors are still redirected with 302. You can upload PNG / JPEG / WebP / GIF images up to 512 KB.",
+  "预览标题，如：春季新品发布会（≤120 字）": "Preview title, e.g. Spring launch event (≤120 chars)",
+  "预览描述（≤255 字）": "Preview description (≤255 chars)",
+  "预览图片地址 https://…（≤2048 字符）或点击右侧上传": "Preview image URL https://… (≤2048 chars) or upload on the right"
 }

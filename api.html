@@ -722,6 +722,14 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>集成模板</strong>：新增 iOS 快捷指令配置指南、Alfred Workflow（<code>integrations/alfred</code>）、n8n 可导入 Workflow（<code>integrations/n8n/dwz-shorturl-create.json</code>）与 Zapier 模板说明。</li>
   </ul>
 
+  <h2>会员中心增长能力（v1.24）</h2>
+  <p>会员中心与管理台 / 公开 API 对齐：会员（仅能操作本人名下短链）可设置查询参数透传、Open Graph 预览与转化追踪，配置条件跳转规则并上传预览图片。</p>
+  <ul>
+    <li><strong>创建 / 编辑字段</strong>：<code>POST /member/api/links</code> 新增 <code>forward_query</code>、<code>og_title</code>、<code>og_description</code>、<code>og_image</code>、<code>conv_track</code>；<code>PUT /member/api/links/{id}</code> 按三态语义接收同名字段（省略=不修改，空串 / <code>false</code> 显式提交才清空或关闭），并复用管理端同款校验（OG 标题 ≤120 字、描述 ≤255 字、图片地址 ≤2048 字符且经 SSRF 校验；本部署 <code>/public/og-images/</code> 自托管上传地址在主机与 <code>PUBLIC_BASE_URL</code> 一致时按同源放行）。校验规则与跳转效果与 Go / PHP 双栈一致：开启 <code>forward_query</code> 时访客查询串追加到默认目标，开启 <code>conv_track</code> 时附带 24 位十六进制 <code>dwz_cid</code>，设置 <code>og_*</code> 时预览爬虫返回自定义 OG 标签的 HTML 预览页。</li>
+    <li><strong>条件跳转规则</strong>：<code>GET /member/api/links/{id}/rules</code> 读取、<code>PUT /member/api/links/{id}/rules</code> 全量替换本人短链的规则（0–20 条，设备 / 语言 / 国家 / 查询参数 / IP 条件与 A/B 权重分流，目标地址经 SSRF 校验）；非本人或不存在的短链统一返回 <code>404</code>（不泄露存在性）；保存后立即失效跳转缓存。</li>
+    <li><strong>预览图片上传</strong>：<code>POST /member/api/og-images</code> 接收 ≤512 KB 的 PNG / JPEG / WebP / GIF data URL（与管理端 <code>POST /admin/api/og-images</code> 同校验，拒绝 SVG），按会员单独计配额（上限 50 张，不占用管理员工作区 200 张额度）；图片经 <code>GET /public/og-images/{token}</code> 公网只读提供，未被引用且超过 24 小时的图片由定时任务清理。会员路由 <code>GET /member/api/links/{id}/stats</code> 的路径参数名统一为 <code>{id}</code>（URL 形态与行为不变）。</li>
+  </ul>
+
   <h2>导入向导与预览校验（v1.23）</h2>
   <p>管理台「短链管理 → 导入」的文件导入升级为三步向导：填写内容 → 预览校验 → 导入结果；结果页可一键下载失败明细 CSV（UTF-8 BOM，包含序号、目标网址、标题、自定义短码、错误信息，由浏览器本地生成）。</p>
   <ul>

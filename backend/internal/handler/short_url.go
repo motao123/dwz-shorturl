@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -177,7 +178,7 @@ func validateOGFields(title, description, image string) (string, string, string,
 	if len(image) > 2048 {
 		return "", "", "", errors.New("预览图片地址不能超过 2048 个字符")
 	}
-	if image != "" {
+	if image != "" && !isOwnOGImageURL(image) {
 		if err := service.ValidateURL(image); err != nil {
 			return "", "", "", errors.New("预览图片地址不可用：" + err.Error())
 		}
@@ -185,59 +186,126 @@ func validateOGFields(title, description, image string) (string, string, string,
 	return title, description, image, nil
 }
 
-func applyCreateGrowthOptions(opt *service.LinkOptions, req CreateShortUrlRequest) error {
-	title, desc, img, err := validateOGFields(req.OGTitle, req.OGDescription, req.OGImage)
+// isOwnOGImageURL reports whether raw is an image URL produced by this
+// deployment's own /public/og-images/<token> upload endpoint. Those URLs skip
+// the generic SSRF host check: in local / intranet deployments the configured
+// public base URL is a loopback or private address, and the URL the admin or
+// member console just received from the upload API would otherwise be rejected
+// when saved on a link. The token shape is validated and the host must match
+// the configured public base exactly (never another internal host).
+func isOwnOGImageURL(raw string) bool {
+	baseURL := ""
+	if cfg := config.Get(); cfg != nil {
+		baseURL = cfg.Public.BaseURL
+	}
+	return isOwnOGImageURLFor(raw, baseURL)
+}
+
+// isOwnOGImageURLFor is the pure form of isOwnOGImageURL (explicit base URL)
+// so the matching rules can be unit-tested without a loaded config.
+func isOwnOGImageURLFor(raw, baseURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return false
+	}
+	const prefix = "/public/og-images/"
+	if !strings.HasPrefix(u.Path, prefix) || !service.IsOGImageToken(strings.TrimPrefix(u.Path, prefix)) {
+		return false
+	}
+	base, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || base.Host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Host, base.Host)
+}
+
+// growthFields carries the v1.19/v1.21 link growth options shared by the admin
+// console, the public API and the member console.
+type growthFields struct {
+	ForwardQuery  bool
+	OGTitle       string
+	OGDescription string
+	OGImage       string
+	ConvTrack     bool
+}
+
+// applyGrowthCreate validates and copies growth options onto creation options.
+func applyGrowthCreate(opt *service.LinkOptions, in growthFields) error {
+	title, desc, img, err := validateOGFields(in.OGTitle, in.OGDescription, in.OGImage)
 	if err != nil {
 		return err
 	}
-	opt.ForwardQuery = req.ForwardQuery
+	opt.ForwardQuery = in.ForwardQuery
 	opt.OGTitle, opt.OGDescription, opt.OGImage = title, desc, img
-	opt.ConvTrack = req.ConvTrack
+	opt.ConvTrack = in.ConvTrack
 	return nil
 }
 
-func applyUpdateGrowthOptions(opts []service.LinkUpdateOptions, req UpdateShortUrlRequest) ([]service.LinkUpdateOptions, error) {
-	hasGrowth := req.ForwardQuery != nil || req.OGTitle != nil || req.OGDescription != nil || req.OGImage != nil || req.ConvTrack != nil
-	if !hasGrowth {
-		return opts, nil
+func applyCreateGrowthOptions(opt *service.LinkOptions, req CreateShortUrlRequest) error {
+	return applyGrowthCreate(opt, growthFields{
+		ForwardQuery:  req.ForwardQuery,
+		OGTitle:       req.OGTitle,
+		OGDescription: req.OGDescription,
+		OGImage:       req.OGImage,
+		ConvTrack:     req.ConvTrack,
+	})
+}
+
+// mergeGrowthUpdate merges optional growth fields into o using the shared
+// three-state semantics (nil = unchanged, "" = clear). It reports whether any
+// growth field was supplied so callers can keep an empty option slice intact.
+func mergeGrowthUpdate(o *service.LinkUpdateOptions, forwardQuery *bool, ogTitle, ogDescription, ogImage *string, convTrack *bool) (bool, error) {
+	if forwardQuery == nil && ogTitle == nil && ogDescription == nil && ogImage == nil && convTrack == nil {
+		return false, nil
 	}
+	if forwardQuery != nil {
+		o.ForwardQuerySet = true
+		o.ForwardQuery = *forwardQuery
+	}
+	if convTrack != nil {
+		o.ConvTrackSet = true
+		o.ConvTrack = *convTrack
+	}
+	title, desc, img := "", "", ""
+	if ogTitle != nil {
+		title = *ogTitle
+	}
+	if ogDescription != nil {
+		desc = *ogDescription
+	}
+	if ogImage != nil {
+		img = *ogImage
+	}
+	title, desc, img, err := validateOGFields(title, desc, img)
+	if err != nil {
+		return false, err
+	}
+	if ogTitle != nil {
+		o.OGTitleSet = true
+		o.OGTitle = title
+	}
+	if ogDescription != nil {
+		o.OGDescriptionSet = true
+		o.OGDescription = desc
+	}
+	if ogImage != nil {
+		o.OGImageSet = true
+		o.OGImage = img
+	}
+	return true, nil
+}
+
+func applyUpdateGrowthOptions(opts []service.LinkUpdateOptions, req UpdateShortUrlRequest) ([]service.LinkUpdateOptions, error) {
 	var o service.LinkUpdateOptions
 	if len(opts) > 0 {
 		o = opts[0]
 	}
-	if req.ForwardQuery != nil {
-		o.ForwardQuerySet = true
-		o.ForwardQuery = *req.ForwardQuery
-	}
-	if req.ConvTrack != nil {
-		o.ConvTrackSet = true
-		o.ConvTrack = *req.ConvTrack
-	}
-	title, desc, img := "", "", ""
-	if req.OGTitle != nil {
-		title = *req.OGTitle
-	}
-	if req.OGDescription != nil {
-		desc = *req.OGDescription
-	}
-	if req.OGImage != nil {
-		img = *req.OGImage
-	}
-	title, desc, img, err := validateOGFields(title, desc, img)
+	changed, err := mergeGrowthUpdate(&o, req.ForwardQuery, req.OGTitle, req.OGDescription, req.OGImage, req.ConvTrack)
 	if err != nil {
 		return nil, err
 	}
-	if req.OGTitle != nil {
-		o.OGTitleSet = true
-		o.OGTitle = title
-	}
-	if req.OGDescription != nil {
-		o.OGDescriptionSet = true
-		o.OGDescription = desc
-	}
-	if req.OGImage != nil {
-		o.OGImageSet = true
-		o.OGImage = img
+	if !changed {
+		return opts, nil
 	}
 	return []service.LinkUpdateOptions{o}, nil
 }

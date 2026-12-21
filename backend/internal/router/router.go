@@ -292,7 +292,13 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		member.PUT("/links/:id", h.MemberApi.UpdateLink)
 		member.DELETE("/links/:id", h.MemberApi.DeleteLink)
 		member.PUT("/links/:id/expiry", h.MemberApi.UpdateLinkExpiry)
-		member.GET("/links/:uid/stats", h.MemberApi.GetLinkStats)
+		// Route params under /links share the :id wildcard name: gin's tree
+		// rejects mixing :uid and :id at the same prefix (v1.24).
+		member.GET("/links/:id/stats", h.MemberApi.GetLinkStats)
+		// v1.24 会员增长能力对齐：本人短链的条件跳转规则与预览图片本地上传
+		member.GET("/links/:id/rules", h.LinkRule.MemberList)
+		member.PUT("/links/:id/rules", h.LinkRule.MemberReplace)
+		member.POST("/og-images", h.OGImage.MemberUpload)
 
 		// Member 2FA (TOTP) and login device/session management.
 		member.GET("/security/totp", h.MemberSecurity.TotpStatus)

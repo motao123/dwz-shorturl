@@ -551,14 +551,18 @@ func (UTMPreset) TableName() string { return "utm_presets" }
 // instance deployments without a shared uploads volume; Token is the public,
 // unguessable lookup key served by GET /public/og-images/:token.
 type OGImage struct {
-	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
-	WorkspaceID uint64    `gorm:"not null;default:1;index:idx_og_images_workspace" json:"workspace_id"`
-	Token       string    `gorm:"size:48;not null;uniqueIndex:uk_og_images_token" json:"token"`
-	Mime        string    `gorm:"size:32;not null" json:"mime"`
-	SizeBytes   uint32    `gorm:"not null;default:0" json:"size_bytes"`
-	Data        []byte    `gorm:"type:mediumblob;not null" json:"-"`
-	CreatedBy   *uint64   `json:"created_by"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          uint64  `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64  `gorm:"not null;default:1;index:idx_og_images_workspace" json:"workspace_id"`
+	Token       string  `gorm:"size:48;not null;uniqueIndex:uk_og_images_token" json:"token"`
+	Mime        string  `gorm:"size:32;not null" json:"mime"`
+	SizeBytes   uint32  `gorm:"not null;default:0" json:"size_bytes"`
+	Data        []byte  `gorm:"type:mediumblob;not null" json:"-"`
+	CreatedBy   *uint64 `json:"created_by"`
+	// MemberID marks images uploaded from the member console (v1.24) so they
+	// are counted against the member's own quota instead of the admin
+	// workspace quota. Admin uploads leave it NULL.
+	MemberID  *uint64   `gorm:"index:idx_og_images_member" json:"member_id,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 func (OGImage) TableName() string { return "og_images" }

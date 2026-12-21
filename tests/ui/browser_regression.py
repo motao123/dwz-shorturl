@@ -143,7 +143,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.23.1',
+    'update_tag': 'v1.24.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -154,6 +154,11 @@ state = {
     'last_batch_body': None,
     'last_overview_days': None,
     'last_import_body': None,
+    # v1.24.0 会员中心增长能力
+    'last_member_update': None,
+    'member_link_rules': [],
+    'member_rules_loaded': False,
+    'member_og_uploaded': False,
     'tokens': ['dwz_old_key_plaintext_123456'],
     'rotated': False,
     'rollback_called': False,
@@ -766,10 +771,38 @@ def member_route(route):
     if path.endswith('/member/api/links') and method == 'POST':
         payload = json.loads(route.request.post_data or '{}')
         state['last_create_body'] = payload
-        new = {'id': 99, 'uid': 'abc129', 'long_url': payload.get('url'), 'title': payload.get('title'), 'group_name': payload.get('group_name'), 'clicks': 0, 'expire_at': None, 'created_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc129', 'has_password': bool(payload.get('password'))}
+        new = {'id': 99, 'uid': 'abc129', 'long_url': payload.get('url'), 'title': payload.get('title'), 'group_name': payload.get('group_name'), 'clicks': 0, 'expire_at': None, 'created_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc129', 'has_password': bool(payload.get('password')),
+               'forward_query': bool(payload.get('forward_query')), 'conv_track': bool(payload.get('conv_track')),
+               'og_title': payload.get('og_title') or '', 'og_description': payload.get('og_description') or '', 'og_image': payload.get('og_image') or ''}
         state['member_links'].insert(0, new)
         return json_resp(route, {'id': 99, 'uid': 'abc129', 'short_url': new['short_url'], 'long_url': new['long_url'], 'title': new['title']})
+    m_mrules = re.match(r'/member/api/links/(\d+)/rules$', path)
+    if m_mrules:
+        sid = int(m_mrules.group(1))
+        if method == 'PUT':
+            payload = json.loads(route.request.post_data or '{}')
+            saved = []
+            for i, r in enumerate(payload.get('rules', [])):
+                rr = dict(r)
+                rr['id'] = 200 + i
+                saved.append(rr)
+            state['member_link_rules'] = saved
+            return json_resp(route, {'short_url_id': sid, 'uid': 'abc123', 'rules': saved})
+        rules = state.setdefault('member_link_rules', [])
+        if not rules and not state.get('member_rules_loaded'):
+            state['member_rules_loaded'] = True
+            rules = [{'id': 201, 'name': '移动端', 'priority': 10, 'enabled': True,
+                      'conditions': {'devices': ['mobile'], 'languages': [], 'countries': [], 'ips': [], 'query': []},
+                      'action': 'redirect', 'target_url': 'https://example.com/mobile', 'targets': []}]
+            state['member_link_rules'] = rules
+        return json_resp(route, {'short_url_id': sid, 'uid': 'abc123', 'rules': rules})
+    if path.endswith('/member/api/og-images') and method == 'POST':
+        state['member_og_uploaded'] = True
+        tok = 'b' * 48
+        return json_resp(route, {'token': tok, 'url': f'{BASE}/public/og-images/{tok}', 'mime': 'image/png', 'size_bytes': 70})
     if '/member/api/links/' in path and path.endswith('/batch-action') is False and method == 'PUT':
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_member_update'] = payload
         return json_resp(route, {'id': 1})
     if path.endswith('/member/api/links/batch-action'):
         payload = json.loads(route.request.post_data or '{}')
@@ -1148,7 +1181,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.23.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.24.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1168,7 +1201,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.23.1'
+    state['update_tag'] = 'v1.24.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1928,10 +1961,24 @@ with sync_playwright() as p:
     mp.locator('.create-row input[placeholder="标题（可选）"]').fill('回归测试链接')
     mp.locator('.create-row input[placeholder="分组（可选）"]').fill('活动')
     mp.locator('.create-row input[placeholder="访问密码（可选）"]').fill('pass1234')
+    # v1.24.0：会员端增长选项（透传 / 转化追踪 / OG 预览面板）
+    mp.locator('[data-testid="member-forward-query"]').click()
+    mp.locator('[data-testid="member-conv-track"]').click()
+    mp.locator('[data-testid="member-og-toggle"]').click()
+    og_panel = mp.locator('[data-testid="member-og-panel"]')
+    og_panel.wait_for(state='visible')
+    og_panel.locator('input').nth(0).fill('会员预览标题')
+    og_panel.locator('input').nth(1).fill('会员预览描述')
+    og_panel.locator('input').nth(2).fill('https://example.com/member-og.png')
+    check('会员端-创建: OG 预览面板含上传按钮', og_panel.locator('[data-testid="member-og-upload"]').count() == 1)
     mp.locator('.create-row button.el-button--primary', has_text='创建').click()
     mp.wait_for_timeout(900)
     body = state['last_create_body'] or {}
     check('会员端-创建: 请求携带分组与密码', body.get('group_name') == '活动' and body.get('password') == 'pass1234', str(body))
+    check('会员端-创建: 请求携带透传/转化/OG 字段',
+          body.get('forward_query') is True and body.get('conv_track') is True
+          and body.get('og_title') == '会员预览标题' and body.get('og_description') == '会员预览描述'
+          and body.get('og_image') == 'https://example.com/member-og.png', str(body)[:260])
     check('会员端-创建: 成功弹窗展示短链', mp.locator('.create-result').count() == 1 and '/abc129' in mp.locator('.create-result').inner_text())
     mp.locator('.el-dialog__footer button', has_text='关闭').last.click()
     mp.wait_for_timeout(300)
@@ -1940,6 +1987,28 @@ with sync_playwright() as p:
     mp.locator('.member-tab', has_text='我的短链').click()
     mp.wait_for_timeout(800)
     check('会员端-短链: 表格渲染并展示分组标签', mp.locator('.desktop-table .el-table__row').count() >= 3 and '活动' in mp.locator('.desktop-table').inner_text())
+
+    # v1.24.0：会员端条件跳转规则（更多菜单 → 条件跳转规则，复用共享弹窗与会员接口）
+    mp.locator('.desktop-table .el-table__row').first.locator('button', has_text='更多').click()
+    mp.wait_for_timeout(300)
+    mp.locator('.el-dropdown-menu__item:visible', has_text='条件跳转规则').first.click()
+    m_rdialog = mp.locator('.el-dialog:visible', has_text='条件跳转规则')
+    m_rdialog.wait_for(state='visible')
+    mp.wait_for_timeout(400)
+    check('会员端-规则: 打开条件跳转规则弹窗并回显已有规则',
+          m_rdialog.locator('[data-testid="rule-card-0"]').count() == 1
+          and m_rdialog.locator('[data-testid="rule-name-0"]').input_value() == '移动端'
+          and m_rdialog.locator('[data-testid="rule-target-0"]').input_value() == 'https://example.com/mobile',
+          m_rdialog.inner_text()[:160])
+    m_rdialog.locator('[data-testid="rules-save"]').click()
+    mp.wait_for_timeout(600)
+    saved_m = state.get('member_link_rules') or []
+    check('会员端-规则: 保存规则经会员接口提交完整载荷',
+          m_rdialog.count() == 0 and len(saved_m) == 1
+          and saved_m[0].get('name') == '移动端'
+          and saved_m[0].get('target_url') == 'https://example.com/mobile'
+          and saved_m[0].get('conditions', {}).get('devices') == ['mobile'],
+          str(saved_m)[:220])
 
     # group filter
     mp.locator('.group-filter-input input').fill('活动')
@@ -1984,10 +2053,21 @@ with sync_playwright() as p:
     mp.locator('.el-dropdown-menu__item:visible', has_text='编辑').first.click()
     mp.wait_for_timeout(500)
     check('会员端-编辑: 弹窗包含分组字段', mp.locator('.el-dialog__title', has_text='编辑短链').count() == 1 and mp.locator('.el-dialog input[placeholder*="活动"]').count() == 1)
+    check('会员端-编辑: 弹窗回显增长开关与 OG 字段',
+          mp.locator('.el-dialog input[placeholder^="预览标题"]').count() == 1
+          and mp.locator('.el-dialog input[placeholder^="预览标题"]').input_value() == '会员预览标题'
+          and mp.locator('.el-dialog input[placeholder*="预览图片地址"]').input_value() == 'https://example.com/member-og.png'
+          and mp.locator('.el-dialog [data-testid="edit-forward-query"]').count() == 1
+          and mp.locator('.el-dialog [data-testid="edit-conv-track"]').count() == 1)
     mp.locator('.el-dialog input[placeholder*="活动"]').fill('活动')
-    mp.locator('.el-dialog__footer button', has_text='保存').click()
+    mp.locator('.el-dialog:visible .el-dialog__footer button').filter(has_text=re.compile(r'^保存$')).click()
     mp.wait_for_timeout(800)
     check('会员端-编辑: 保存后同步分组', (state['last_batch_body'] or {}).get('action') == 'group' and (state['last_batch_body'] or {}).get('group_name') == '活动', str(state['last_batch_body']))
+    mupd = state.get('last_member_update') or {}
+    check('会员端-编辑: 更新请求携带增长字段',
+          mupd.get('forward_query') is True and mupd.get('conv_track') is True
+          and mupd.get('og_title') == '会员预览标题' and mupd.get('og_image') == 'https://example.com/member-og.png',
+          str(mupd)[:240])
 
     # import dialog: file drop + template + retry failed
     mp.locator('.card-actions button', has_text='导入').click()

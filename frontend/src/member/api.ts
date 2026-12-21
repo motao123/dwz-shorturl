@@ -4,6 +4,8 @@
 // /member.php and /member/api/* requests. JS never reads or stores the token.
 // Data: Go /member/api/* endpoints (cookie-authenticated).
 
+import type { LinkRule, LinkRuleResult } from '@/api/short-urls'
+
 const CSRF_KEY = 'dwz_member_csrf'
 
 // CSRF token is not a credential: it only has to survive page reloads until the
@@ -200,6 +202,12 @@ export interface MemberLink {
   short_url?: string
   has_password?: boolean
   group_name?: string | null
+  /** v1.24 增长能力：查询参数透传 / Open Graph 预览 / 转化追踪 */
+  forward_query?: boolean
+  og_title?: string
+  og_description?: string
+  og_image?: string
+  conv_track?: boolean
 }
 
 export function buildShortUrl(uid: string): string {
@@ -316,6 +324,17 @@ export async function fetchTitle(url: string): Promise<string> {
   return r.title as string
 }
 
+/** 会员创建短链的可选限制与增长选项（v1.24 与管理台 / 公开 API 对齐） */
+export interface MemberLinkCreateLimits {
+  startAt?: string
+  maxVisits?: number
+  forwardQuery?: boolean
+  ogTitle?: string
+  ogDescription?: string
+  ogImage?: string
+  convTrack?: boolean
+}
+
 export async function createLink(
   url: string,
   custom = '',
@@ -324,7 +343,7 @@ export async function createLink(
   domainId?: number | null,
   password = '',
   groupName = '',
-  limits: { startAt?: string; maxVisits?: number } = {}
+  limits: MemberLinkCreateLimits = {}
 ): Promise<MemberLink> {
   return go('/member/api/links', {
     method: 'POST',
@@ -337,7 +356,12 @@ export async function createLink(
       domain_id: domainId ?? null,
       password,
       start_at: limits.startAt || '',
-      ...(limits.maxVisits ? { max_visits: limits.maxVisits } : {})
+      ...(limits.maxVisits ? { max_visits: limits.maxVisits } : {}),
+      forward_query: Boolean(limits.forwardQuery),
+      og_title: limits.ogTitle || '',
+      og_description: limits.ogDescription || '',
+      og_image: limits.ogImage || '',
+      conv_track: Boolean(limits.convTrack)
     })
   })
 }
@@ -438,13 +462,46 @@ export async function updateLinkExpiry(
   })
 }
 
-export async function updateLink(
-  id: number,
-  data: { long_url?: string; title?: string; expire_days?: number; password?: string }
-): Promise<MemberLink> {
+export interface MemberLinkUpdate {
+  long_url?: string
+  title?: string
+  expire_days?: number
+  password?: string
+  /** v1.24 增长字段（三态：省略=不修改，空串/false 之外显式值才修改） */
+  forward_query?: boolean
+  og_title?: string
+  og_description?: string
+  og_image?: string
+  conv_track?: boolean
+}
+
+export async function updateLink(id: number, data: MemberLinkUpdate): Promise<MemberLink> {
   return go(`/member/api/links/${id}`, {
     method: 'PUT',
     body: JSON.stringify(data)
+  })
+}
+
+/** 上传会员自己的 Open Graph 预览图片（≤512 KB 的 PNG / JPEG / WebP / GIF data URL，v1.24） */
+export async function uploadMemberOGImage(
+  dataUrl: string
+): Promise<{ token: string; url: string; mime: string; size_bytes: number }> {
+  return go('/member/api/og-images', {
+    method: 'POST',
+    body: JSON.stringify({ data: dataUrl })
+  })
+}
+
+/** 读取本人短链的条件跳转规则（v1.24） */
+export function listMemberLinkRules(id: number): Promise<LinkRuleResult> {
+  return go(`/member/api/links/${id}/rules`)
+}
+
+/** 全量保存本人短链的条件跳转规则（空数组清空，v1.24） */
+export function saveMemberLinkRules(id: number, rules: LinkRule[]): Promise<LinkRuleResult> {
+  return go(`/member/api/links/${id}/rules`, {
+    method: 'PUT',
+    body: JSON.stringify({ rules })
   })
 }
 

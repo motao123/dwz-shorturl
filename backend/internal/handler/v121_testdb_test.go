@@ -35,6 +35,7 @@ func newV121TestDB(t *testing.T) *gorm.DB {
 		&model.User{}, &model.Role{}, &model.WorkspaceMember{},
 		&model.ShortUrl{}, &model.ClickLog{}, &model.Conversion{},
 		&model.BioPage{}, &model.BioLink{},
+		&model.LinkRule{}, &model.OGImage{},
 	}
 	if err := db.AutoMigrate(models...); err != nil {
 		t.Fatalf("automigrate: %v", err)

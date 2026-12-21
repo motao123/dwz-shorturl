@@ -342,7 +342,7 @@ func main() {
 		Search:       handler.NewSearchHandler(service.NewSearchService(db)),
 		Notification: handler.NewNotificationHandler(todoSvc),
 		Workspace:    handler.NewWorkspaceHandler(workspaceSvc, auditSvc).WithWebhooks(webhookSvc),
-		LinkRule:     handler.NewLinkRuleHandler(linkRuleStore, shortUrlSvc, auditSvc),
+		LinkRule:     handler.NewLinkRuleHandler(linkRuleStore, shortUrlSvc, auditSvc).WithMemberService(memberApiSvc),
 		OIDC: handler.NewOIDCHandler(
 			service.NewOIDCService(runtimeCfg.OIDCSettings, userRepo, repository.NewOIDCUserStore(db)),
 			adminSessions, auditSvc).

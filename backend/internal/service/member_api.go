@@ -93,7 +93,13 @@ type MemberApiService interface {
 	Me(memberID uint64) (*model.Member, error)
 	GetLinkStats(memberID uint64, uid string) (*MemberLinkStat, error)
 	UpdateLinkExpiry(memberID, linkID uint64, expireDays int) (*model.ShortUrl, error)
-	UpdateLink(memberID, linkID uint64, longURL string, title *string, expireDays *int, password *string) (*model.ShortUrl, error)
+	// UpdateLink edits the member's own link. The optional LinkUpdateOptions
+	// carries the v1.19/v1.21 growth fields (forward_query / Open Graph /
+	// conv_track) with three-state Set flags, mirroring the admin edit path.
+	UpdateLink(memberID, linkID uint64, longURL string, title *string, expireDays *int, password *string, opts ...LinkUpdateOptions) (*model.ShortUrl, error)
+	// GetOwnedLink returns a link only when it belongs to the member (used by
+	// the member-scoped conditional redirect rule endpoints, v1.24).
+	GetOwnedLink(memberID, linkID uint64) (*model.ShortUrl, error)
 	Summary(memberID uint64) (*MemberSummary, error)
 	Overview(memberID uint64, days int) (*MemberOverview, error)
 	ExportLinks(memberID uint64) ([]byte, error)
@@ -357,20 +363,25 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 			uid = pkg.ShortURL(url + urlScopeSeparator + urlScopeKey(&memberID, nil) + salt)
 		}
 		record := model.ShortUrl{
-			UID:          uid,
-			LongURL:      url,
-			Title:        strings.TrimSpace(title),
-			GroupName:    groupName,
-			URLHash:      hash,
-			MemberID:     &memberID,
-			DomainID:     domainID,
-			Status:       1,
-			ExpireAt:     expireAt,
-			StartAt:      options.StartAt,
-			MaxVisits:    options.MaxVisits,
-			PasswordHash: passwordHash,
-			Source:       "member",
-			IP:           ip,
+			UID:           uid,
+			LongURL:       url,
+			Title:         strings.TrimSpace(title),
+			GroupName:     groupName,
+			URLHash:       hash,
+			MemberID:      &memberID,
+			DomainID:      domainID,
+			Status:        1,
+			ExpireAt:      expireAt,
+			StartAt:       options.StartAt,
+			MaxVisits:     options.MaxVisits,
+			ForwardQuery:  options.ForwardQuery,
+			OGTitle:       options.OGTitle,
+			OGDescription: options.OGDescription,
+			OGImage:       options.OGImage,
+			ConvTrack:     options.ConvTrack,
+			PasswordHash:  passwordHash,
+			Source:        "member",
+			IP:            ip,
 		}
 		if err := s.shortUrlRepo.CreateWithDomainCount(&record); err == nil {
 			if s.wjoyLog != nil {
@@ -705,7 +716,7 @@ func (s *memberApiService) RenewExpiring(memberID uint64, expireDays int) (int64
 // UpdateLink edits one of the member's own short links (target URL, title and
 // optionally expiry). Ownership is enforced and the public wjoy_log row is kept
 // in sync so the primary PHP path serves the updated target.
-func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, title *string, expireDays *int, password *string) (*model.ShortUrl, error) {
+func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, title *string, expireDays *int, password *string, opts ...LinkUpdateOptions) (*model.ShortUrl, error) {
 	record, err := s.shortUrlRepo.FindByID(linkID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -787,6 +798,31 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 		updates["status"] = record.Status
 		updates["reminder_sent_at"] = record.ReminderSentAt
 	}
+	// v1.24: growth options share the admin three-state update semantics
+	// (Set flags distinguish "leave unchanged" from "clear").
+	if len(opts) > 0 {
+		upd := opts[0]
+		if upd.ForwardQuerySet {
+			record.ForwardQuery = upd.ForwardQuery
+			updates["forward_query"] = upd.ForwardQuery
+		}
+		if upd.OGTitleSet {
+			record.OGTitle = upd.OGTitle
+			updates["og_title"] = upd.OGTitle
+		}
+		if upd.OGDescriptionSet {
+			record.OGDescription = upd.OGDescription
+			updates["og_description"] = upd.OGDescription
+		}
+		if upd.OGImageSet {
+			record.OGImage = upd.OGImage
+			updates["og_image"] = upd.OGImage
+		}
+		if upd.ConvTrackSet {
+			record.ConvTrack = upd.ConvTrack
+			updates["conv_track"] = upd.ConvTrack
+		}
+	}
 	if err := s.shortUrlRepo.UpdatesByID(record.ID, updates); err != nil {
 		return nil, err
 	}
@@ -809,6 +845,23 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 				return record, &PublicSyncError{Op: "member_update", UIDs: []string{record.UID}, Err: err}
 			}
 		}
+	}
+	return record, nil
+}
+
+// GetOwnedLink returns a link only when it belongs to the given member. It is
+// used by the member-scoped conditional redirect rule endpoints (v1.24) so a
+// member can never read or write another member's rules.
+func (s *memberApiService) GetOwnedLink(memberID, linkID uint64) (*model.ShortUrl, error) {
+	record, err := s.shortUrlRepo.FindByID(linkID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrMemberLinkNotFound
+		}
+		return nil, err
+	}
+	if record.MemberID == nil || *record.MemberID != memberID {
+		return nil, ErrMemberLinkNotFound
 	}
 	return record, nil
 }
