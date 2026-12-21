@@ -58,10 +58,11 @@ func TestResolveWithForwardPath(t *testing.T) {
 	}{
 		{"abc123", "abc123", "", false},
 		{"abc123/docs/guide", "abc123", "/docs/guide", false},
-		{"promo/2026", "promo/2026", "", false},       // exact code wins
-		{"promo/2026/07", "promo", "/2026/07", false}, // exact missing -> prefix forwarding
-		{"plain123/docs", "", "", true},               // prefix exists but forward_path is off
-		{"zzz999/docs", "", "", true},                 // nothing matches
+		{"abc123/docs/guide.html", "abc123", "/docs/guide.html", false}, // dots allowed in the extra path
+		{"promo/2026", "promo/2026", "", false},                         // exact code wins
+		{"promo/2026/07", "promo", "/2026/07", false},                   // exact missing -> prefix forwarding
+		{"plain123/docs", "", "", true},                                 // prefix exists but forward_path is off
+		{"zzz999/docs", "", "", true},                                   // nothing matches
 	}
 	for _, tc := range cases {
 		rec, extra, err := h.resolveWithForwardPath(tc.code)
@@ -128,6 +129,21 @@ func TestRedirectMultiSegmentExact(t *testing.T) {
 	}
 	if got := w.Header().Get("Location"); got != "https://example.com/promo" {
 		t.Fatalf("Location = %q", got)
+	}
+}
+
+func TestIsPlausibleCodePath(t *testing.T) {
+	ok := []string{"abc123", "promo/2026", "abc123/docs/guide.html", "abc123/file.name?x=1"}
+	for _, code := range ok {
+		if !pkg.IsPlausibleCodePath(code) {
+			t.Errorf("IsPlausibleCodePath(%q) = false, want true", code)
+		}
+	}
+	bad := []string{"", "ab", "AB/def", "abcdefghijklmnopq/2026", "-abc/x", "a b/c", "/abc/def"}
+	for _, code := range bad {
+		if pkg.IsPlausibleCodePath(code) {
+			t.Errorf("IsPlausibleCodePath(%q) = true, want false", code)
+		}
 	}
 }
 
