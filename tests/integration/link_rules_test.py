@@ -2,12 +2,12 @@
 # -*- coding: utf-8 -*-
 """条件重定向规则 集成测试（真实栈，deploy/e2e.sh 调用，v1.16）。
 
-在真实 nginx + Go + PHP-FPM + MySQL 栈上验证：
+在真实 nginx + Go + MySQL 栈上验证：
   - GET/PUT /admin/api/short-urls/:id/rules 的读写契约与规则回显
-  - Go 跳转路径 /r/:code 与 PHP 跳转路径 /do.php?uid=:code 对同一套规则
+  - Go 跳转路径 /r/:code 与历史兼容入口 /do.php?uid=:code 对同一套规则
     （设备 / 语言 / 国家 / 查询参数 / A/B 权重分流 / 兜底规则）的判定完全一致
-  - A/B 分流按 crc32(uid|ip) 确定性粘滞，双栈命中同一目标
-  - 查询参数条件在 PHP 路径排除路由参数 uid；Go 路径正常读取查询串
+  - A/B 分流按 crc32(uid|ip) 确定性粘滞，两条路径命中同一目标
+  - 查询参数条件在 /do.php 路径排除路由参数 uid；/r/:code 路径正常读取查询串
   - 规则保存后立即生效（跳转缓存失效），清空规则后回到默认长链
   - 非法规则（不支持协议 / 非法设备 / 结构错误）返回 400；跨工作区访问返回 404
   - 结束时清理测试短链、规则与临时工作区
@@ -23,7 +23,6 @@ import sys
 import time
 import urllib.error
 import urllib.request
-import zlib
 
 BASE = os.environ.get("BASE_URL", "http://localhost:18088").rstrip("/")
 ADMIN_USER = os.environ.get("ADMIN_USERNAME", "admin")
@@ -108,6 +107,8 @@ def visit_go(uid, ua=CHROME_UA, accept_language="zh-CN,zh;q=0.9", query="", ip=V
 
 
 def visit_php(uid, ua=CHROME_UA, accept_language="zh-CN,zh;q=0.9", query="", ip=VISITOR_IP):
+    # /do.php 是历史兼容入口（v1.29 起由 Go 承接），与 /r/:code 共用同一跳转管线；
+    # 保留原名字与 "PHP:" 断言前缀，便于沿用既有测试报告。
     headers = {"User-Agent": ua, "Accept-Language": accept_language, "X-Forwarded-For": ip}
     path = f"/do.php?uid={uid}" + (("&" + query) if query else "")
     return request("GET", path, headers=headers)
@@ -115,17 +116,6 @@ def visit_php(uid, ua=CHROME_UA, accept_language="zh-CN,zh;q=0.9", query="", ip=
 
 def location(r):
     return r.header("Location")
-
-
-def ab_expected(uid, ip, targets):
-    total = sum(t["weight"] for t in targets)
-    bucket = zlib.crc32((uid + "|" + ip).encode("utf-8")) % total
-    acc = 0
-    for t in targets:
-        acc += t["weight"]
-        if bucket < acc:
-            return t["url"]
-    return ""
 
 
 print("== Link rules (conditional redirect + A/B) integration tests: %s ==" % BASE)
@@ -235,10 +225,11 @@ try:
 
         # A/B: deterministic, sticky, valid weighted target.
         # 注意：Docker 的 nginx 按 deploy/docker/snippets/dwz-proxy.conf 把
-        # X-Forwarded-For 覆写为 $remote_addr，Go 路径始终看到代理观测到的客户端 IP，
-        # 因此这里不能假设 Go 的函数入参是测试伪造的 XFF（精确的 crc32(uid|ip) 公式
-        # 由共享契约矩阵与 Go/PHP 单测逐条锁定）。这里验证：命中 A/B 规则、重复请求
-        # 稳定粘滞、目标属于配置集合。
+        # X-Forwarded-For 覆写为 $remote_addr（防伪造 IP 绕过限流），两条跳转路径
+        # 始终看到代理观测到的客户端 IP，因此这里不能假设函数入参是测试伪造的
+        # XFF；精确的 crc32(uid|ip) 分桶公式由 Go 单测
+        # TestPickABTargetDeterministic 锁定。这里验证：命中 A/B 规则、重复请求
+        # 稳定粘滞、目标属于配置集合，且两条路径结果一致。
         ab_urls = [t["url"] for t in AB_TARGETS]
         r1 = visit_go(uid, ua=IPAD_UA)
         r2 = visit_go(uid, ua=IPAD_UA)
@@ -262,16 +253,18 @@ try:
         check("PHP: Accept-Language en → 英文访客规则", r.status == 302 and location(r) == E_URL, f"{r.status} {location(r)}")
         r = visit_php(uid, query="preview=1")
         check("PHP: preview 参数存在 → 预览参数规则", r.status == 302 and location(r) == P_URL, f"{r.status} {location(r)}")
-        # PHP 跳转路径由 real_ip() 根据 X-Forwarded-For 还原访客 IP（php-fpm 的
-        # REMOTE_ADDR 为受信 127.0.0.1），因此可精确断言 crc32(uid|访客IP) 分流公式；
-        # 该公式与 Go 侧 PickABTarget 共享同一组契约用例，确保双栈算法一致。
-        exp_php_ab = ab_expected(uid, VISITOR_IP, AB_TARGETS)
+        # /do.php 历史入口自 v1.29 起由 Go 直接处理，不再经过旧 PHP 的
+        # real_ip()；nginx 统一用 $remote_addr 覆盖 X-Forwarded-For，两条跳转路径
+        # 看到的访客 IP 相同，因此 A/B 分流结果必须与 Go 路径完全一致且粘滞。
+        go_ab = location(r1)
         r = visit_php(uid, ua=IPAD_UA)
-        check("PHP: iPad UA 命中 A/B 规则且符合 crc32(uid|访客IP) 确定性分流",
-              r.status == 302 and location(r) == exp_php_ab, f"{r.status} {location(r)} want {exp_php_ab}")
+        check("PHP: iPad UA 命中 A/B 规则且与 Go 路径分流一致",
+              r.status == 302 and location(r) in ab_urls and location(r) == go_ab,
+              f"{r.status} {location(r)} go={go_ab}")
         r_again = visit_php(uid, ua=IPAD_UA)
         check("PHP: 同一访客重复请求 A/B 目标稳定（粘滞）",
-              r_again.status == 302 and location(r_again) == exp_php_ab, f"{r_again.status} {location(r_again)}")
+              r_again.status == 302 and location(r_again) == location(r),
+              f"{r_again.status} {location(r_again)} first={location(r)}")
 
         # ---- update is live immediately (cache invalidation) ----
         r = request("PUT", f"/admin/api/short-urls/{link_id}/rules", jar=jar,

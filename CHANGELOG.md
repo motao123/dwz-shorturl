@@ -3,6 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.29.1 — 2026-12-21
+
+**修复：v1.29.0 单栈化后 link_rules 集成测试仍按旧 PHP `real_ip()` 断言 `/do.php` 的精确访客 IP 分流**
+
+- **现象**：v1.29.0 发布后在 CNB 预览环境运行 `tests/integration/link_rules_test.py` 稳定 35 passed / 2 failed：「PHP: iPad UA 命中 A/B 规则且符合 crc32(uid|访客IP) 确定性分流」与「PHP: 同一访客重复请求 A/B 目标稳定（粘滞）」。两条断言期望 `crc32(uid|203.0.113.5)` 对应的目标，而实际写入 `click_logs.ip` 的访客地址为代理观测地址（如 `172.19.0.0`），落在另一个权重桶。产品行为正确：`/do.php` 自 v1.29.0 起由 Go 统一处理，与 `/r/:code` 共用同一跳转管线。
+- **根因**：旧 PHP 时代 `do.php` 通过 `real_ip()` 读取客户端自带的 `X-Forwarded-For`，测试可伪造 `203.0.113.5` 精确断言分桶；单栈后 nginx 按 `deploy/docker/snippets/dwz-proxy.conf` 统一以 `$remote_addr` 覆盖 `X-Forwarded-For`（防止伪造 IP 绕过限流），两条路径只能看到代理观测到的对端地址。原断言是旧实现的副作用而非产品回归（标签 E2E 中恰好落入同一 50% 权重桶而偶发通过）。
+- **修复**：`tests/integration/link_rules_test.py` 的 `/do.php` A/B 断言改为「命中 A/B 规则、重复请求粘滞、属于配置目标、与 Go `/r/:code` 路径结果一致」，同步更新文件头与 `visit_php` 注释；删除不再使用的 `ab_expected()` 与 `zlib` 导入。精确的 `crc32(uid|ip)` 分桶公式改由 `backend/internal/pkg/link_rules_test.go` 新增的 `TestPickABTargetDeterministic` 锁定（50/50 与含空目标/零权重的 30/70 加权样例、粘滞性）。版本号同步 1.29.1（package / lock / OpenAPI / Helm Chart / 浏览器回归断言 / README），无生产代码与数据库迁移变化。
+- **验证**：本地 Go 全量单测（含新增 A/B 确定性断言）与门禁、PR 六项检查、标签全栈 E2E（`link_rules_test.py` 37/37、`dual_stack_contract_test.py` 13/13 及其他套件全部通过）、GHCR 多架构镜像、CNB verify/master 构建、CNB 预览环境全套集成测试重跑。
+
 ## v1.29.0 — 2026-12-21
 
 **Go 彻底单栈化：移除 PHP 运行时，历史 `.php` 公网入口全部由 Go 承接**
