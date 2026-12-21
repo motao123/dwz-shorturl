@@ -3,7 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
-## v1.22.0 — 2026-12-21
+## v1.22.1 — 2026-12-21
+
+**修复：SAML HTTP-POST 回退页在 Web Nginx 下被 server 级 CSP 拦截（v1.22.0 已废弃，请使用 v1.22.1）**
+
+- **现象**：v1.22.0 标签全栈 E2E 实测发现，经 `deploy/docker/web/nginx.conf` 反代访问 `GET /admin/api/auth/saml/login`（IdP 仅提供 HTTP-POST）时，响应同时带上 server 级 CSP（`script-src 'self'` / `form-action 'self'`）与 Nginx 的 `Referrer-Policy`；浏览器会同时拦截自动提交脚本与发往 IdP 的表单提交，导致 HTTP-POST 绑定回退在生产 Web 入口实际不可用。直接访问 Go 后端与单元测试不受影响。
+- **修复**：`deploy/docker/web/nginx.conf` 在 `/admin/api/` 之前新增精确匹配 `location = /admin/api/auth/saml/login`，通过在本层声明 `add_header`（X-Content-Type-Options / X-Frame-Options / HSTS）断开 server 级 `add_header` 继承，由 Go 处理器输出逐响应 CSP（`script-src 'nonce-…'` + `form-action <IdP 源>`）、`Referrer-Policy: no-referrer` 与 `Cache-Control: no-store`。其余 API 与静态路径的 CSP 保持不变。
+- **验证**：`tests/integration/v122_test.py`（经 Nginx 断言 CSP / nonce / 响应头）24/24 通过；标签全栈 E2E、GHCR 三镜像（amd64 + arm64）、CNB 构建与预览全部重跑。版本号同步 1.22.1（`frontend/package.json` / `package-lock.json` / `openapi.json` / Helm Chart），无新增迁移。
+
+## v1.22.0 — 2026-12-21（已废弃，请使用 v1.22.1）
 
 **收尾完善：SAML HTTP-POST 绑定回退与跨站 Cookie 修复 / YOURLS SQL 导出文件导入 / 完整英文 API 参考**
 
