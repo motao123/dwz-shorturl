@@ -14,7 +14,9 @@ export interface BioLink {
 /** Link-in-bio 公网个人主页 /bio/:slug（v1.21） */
 export interface BioPage {
   id: number
-  workspace_id: number
+  workspace_id?: number
+  /** 0/缺省 = 管理台工作区主页；>0 = 会员中心个人主页（v1.26） */
+  member_id?: number
   slug: string
   title: string
   bio: string

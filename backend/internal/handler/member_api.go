@@ -73,22 +73,87 @@ func (h *MemberApiHandler) Summary(c *gin.Context) {
 	pkg.Success(c, summary)
 }
 
-// Overview returns the member's data center analytics (trend, top links,
-// referrer/device/country breakdowns) scoped to their own links.
-func (h *MemberApiHandler) Overview(c *gin.Context) {
-	memberID := c.GetUint64("member_id")
+// memberOverviewDays normalises the legacy days parameter (7 / 30 / 90; any
+// other value keeps the historical fallback of 7 days).
+func memberOverviewDays(c *gin.Context) int {
 	days := 7
 	if raw := c.Query("days"); raw != "" {
-		if v, err := strconv.Atoi(raw); err == nil && v == 30 {
-			days = 30
+		if v, err := strconv.Atoi(raw); err == nil && (v == 30 || v == 90) {
+			days = v
 		}
 	}
-	overview, err := h.svc.Overview(memberID, days)
+	return days
+}
+
+// Overview returns the member's data center analytics (trend, previous-period
+// comparison, top links, referrer/device/browser/country breakdowns) scoped to
+// their own links. v1.26 adds `days=90` and an explicit inclusive `from`/`to`
+// date range (YYYY-MM-DD, max 366 days).
+func (h *MemberApiHandler) Overview(c *gin.Context) {
+	memberID := c.GetUint64("member_id")
+	overview, err := h.svc.OverviewRange(memberID, memberOverviewDays(c), c.Query("from"), c.Query("to"))
 	if err != nil {
+		if errors.Is(err, service.ErrInvalidOverviewRange) {
+			pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, err.Error())
+			return
+		}
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
 		return
 	}
 	pkg.Success(c, overview)
+}
+
+// ExportStats downloads the member data center as CSV (UTF-8 BOM) using the
+// same range parameters as Overview: days=7|30|90 or from=&to=.
+func (h *MemberApiHandler) ExportStats(c *gin.Context) {
+	memberID := c.GetUint64("member_id")
+	overview, err := h.svc.OverviewRange(memberID, memberOverviewDays(c), c.Query("from"), c.Query("to"))
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidOverviewRange) {
+			pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, err.Error())
+			return
+		}
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
+		return
+	}
+	var b strings.Builder
+	b.WriteString("\xEF\xBB\xBF") // UTF-8 BOM so Excel opens Chinese correctly
+	b.WriteString("DWZ 会员数据导出\n")
+	b.WriteString("指标,值\n")
+	b.WriteString("统计区间," + overview.From + " ~ " + overview.To + "\n")
+	b.WriteString("统计天数," + strconv.Itoa(overview.Days) + "\n")
+	b.WriteString("短链总数," + strconv.FormatInt(overview.TotalLinks, 10) + "\n")
+	b.WriteString("累计点击," + strconv.FormatInt(overview.TotalClicks, 10) + "\n")
+	b.WriteString("周期内点击," + strconv.FormatInt(overview.PeriodClicks, 10) + "\n")
+	b.WriteString("上期点击," + strconv.FormatInt(overview.PreviousClicks, 10) + "\n")
+	change := "—"
+	if overview.ChangePercent != nil {
+		change = strconv.FormatFloat(*overview.ChangePercent, 'f', 1, 64) + "%"
+	}
+	b.WriteString("环比变化," + change + "\n")
+	b.WriteString("\n点击趋势\n日期,点击\n")
+	for _, p := range overview.Trend {
+		b.WriteString(p.Date + "," + strconv.FormatInt(p.Clicks, 10) + "\n")
+	}
+	b.WriteString("\n点击 Top 10\n排名,短码,标题,短链,点击\n")
+	for i, u := range overview.Top {
+		b.WriteString(strconv.Itoa(i+1) + "," + csvCell(u.UID) + "," + csvCell(u.Title) + "," +
+			csvCell(u.ShortURL) + "," + strconv.FormatInt(u.Clicks, 10) + "\n")
+	}
+	writeBreakdown := func(title, column string, items []service.MemberDevice) {
+		b.WriteString("\n" + title + "\n" + column + ",点击\n")
+		for _, item := range items {
+			b.WriteString(csvCell(item.Device) + "," + strconv.FormatInt(item.Count, 10) + "\n")
+		}
+	}
+	writeBreakdown("来源类型分布", "来源类型", overview.ReferrerTypes)
+	writeBreakdown("访问设备分布", "设备", overview.Devices)
+	writeBreakdown("浏览器分布", "浏览器", overview.Browsers)
+	writeBreakdown("国家/地区分布", "国家/地区", overview.Countries)
+
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", `attachment; filename="member_stats.csv"`)
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", []byte(b.String()))
 }
 
 func (h *MemberApiHandler) ListLinks(c *gin.Context) {

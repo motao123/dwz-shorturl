@@ -13,13 +13,13 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.25.1 更新摘要
+## 🆕 v1.26.0 更新摘要
 
-- **修复：上一版本集成测试脚本的点击队列时序与预览断言错误**：`tests/integration/v125_test.py` 转化上报改为等待异步点击队列落库后重试、预览口径断言兼容 `omitempty` 省略未知 `existing_uid`；产品功能与上一版本一致；旧版已废弃，请使用 v1.25.1。
-- **会员导入三步向导**：会员中心 CSV 导入升级为「填写内容 → 预览校验 → 导入结果」；新增 `POST /member/api/links/import/preview`，与正式导入共用 CSV 解析（跳过模板表头 `url,title`）、内容与行数上限，**不写入任何数据**，逐行返回 `ok` / `duplicate`（复用已有短链或批内首条，附 `existing_uid`）/ `error`（与正式导入同口径）及截断提示；结果步支持「下载失败明细 CSV」「仅重试失败行」「返回修改」。
-- **会员转化归因数据**：新增 `GET /member/api/conversions` 与 `GET /member/api/conversions/summary`，仅统计当前会员名下短链的转化事件（按 `member_id` 隔离，不支持跨会员/管理员短链），支持事件/短码/关键词/日期筛选与分页，且不返回访客 IP / User-Agent；会员中心新增「转化」页签（KPI、按事件/按短链汇总、明细）。
-- **测试与门禁**：Go 覆盖率 49.7%；新增 `tests/integration/v125_test.py`（28 项）接入全栈 E2E；浏览器回归 237→243；OpenAPI 197 路径 / 245 操作；新增 44 条公开英文词典（595 条）；版本号 1.25.1。
-- **部署备注**：无新增数据库迁移与配置项；按常规更新 `init` / `backend` / `web` 镜像到 `v1.25.1` 并重启即可。
+- **会员个人主页（Link-in-bio）**：会员中心新增「个人主页」页签，可创建自己的 `/bio/:slug` 公网主页（标题、简介、头像上传、主题、发布开关与最多 50 条链接）；新增 `GET/POST /member/api/bio-pages`、`GET/PUT/DELETE /member/api/bio-pages/{id}`，仅能管理本人创建的主页（他人主页/不存在统一 404），管理台只管理工作区主页，短路径全站唯一，链接目标经 SSRF 校验，公网访问与点击计数与管理台共用同一套 `/bio/:slug` 路由。
+- **会员级 UTM 预设与构建器**：创建短链时新增可折叠 UTM 构建器（来源 / 渠道 / 活动 / 关键词 / 内容），支持把参数写入目标网址、保存 / 套用 / 删除个人预设（上限 100、仅本人可见，不同会员与管理台可同名）；新增 `GET/POST /member/api/utm-presets`、`PUT/DELETE /member/api/utm-presets/{id}`，管理台预设池与会员预设互不可见，跨作用域修改 / 删除统一 404。
+- **数据中心增强与 CSV 导出**：`GET /member/api/overview` 新增 `days=90` 与自定义闭区间 `from`/`to`（最长 366 天、非法区间 400），返回 `from`/`to`/`previous_clicks`/`change_percent` 并按所选区间逐日聚合、展示浏览器分布；新增 `GET /member/api/stats/export` 导出当前区间的统计 CSV（UTF-8 BOM、公式注入转义、仅本人短链）。会员中心数据中心新增近 90 天、日期范围选择、环比 KPI、浏览器分布与「导出统计 CSV」。
+- **测试与门禁**：Go 覆盖率 49.7% → 50.8%（棘轮基线同步提升至 50.8%）；新增 `tests/integration/v126_test.py` 接入全栈 E2E；浏览器回归 243→253；公开英文词典 595→697 条并重建 `assets/public-i18n.js`；OpenAPI 202 路径 / 255 操作；关键迁移 26→27。
+- **部署备注**：应用迁移 `backend/migrations/add_v126_member_extras.sql`（`bio_pages.member_id`、`utm_presets.member_id` 及新的作用域唯一索引）；无新增配置项与 Nginx 变更；按常规更新 `init` / `backend` / `web` 镜像到 `v1.26.0` 并重启即可。
 
 ## 📸 界面预览
 
@@ -70,7 +70,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 - 📊 **数据中心**：查看点击概况与趋势。
 - ⚙️ **账户设置**：两步验证、登录设备、修改密码 / 邮箱、注销账号。
 
-在会员中心创建短链时，还可设置 **最大访问次数**（`1` 表示一次性）、**生效时间**（到点才可访问）、标题、分组和可用域名；v1.24 起还可设置 **查询参数透传**、**转化追踪**、**Open Graph 预览**（含预览图片本地上传）并为本人短链配置 **条件跳转规则**。v1.25 起导入支持先预览再确认与失败明细下载，并可在「转化」页签查看本人短链的转化归因数据。
+在会员中心创建短链时，还可设置 **最大访问次数**（`1` 表示一次性）、**生效时间**（到点才可访问）、标题、分组和可用域名；v1.24 起还可设置 **查询参数透传**、**转化追踪**、**Open Graph 预览**（含预览图片本地上传）并为本人短链配置 **条件跳转规则**。v1.25 起导入支持先预览再确认与失败明细下载，并可在「转化」页签查看本人短链的转化归因数据。v1.26 起会员还可添加 **UTM 参数**（保存 / 套用个人预设）、在「数据中心」按近 7 / 30 / 90 天或自定义日期范围查看环比与浏览器分布并 **导出统计 CSV**，以及在「个人主页」页签管理自己的 `/bio/:slug` 公网主页。
 
 - 📥 **CSV 导入**：拖拽或选择 CSV / TXT 文件，或直接粘贴；每行 `url,标题,自定义短码,有效期天数`（后三项可留空），可下载模板，失败行可「仅重试失败行」。
 - 💾 **游客短链保存**：未登录时在首页生成的短链只属于当前浏览器；在同一浏览器登录后，会员中心「概览」会提示保存，点 **保存到我的短链** 即可收入账号。换设备或清除浏览器数据后记录无法找回。
@@ -111,7 +111,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.25.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.26.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -128,10 +128,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.25.1
+  --url=https://s.example.com --tag=v1.26.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.25.1`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.26.0`。
 
 **等价手动步骤：**
 

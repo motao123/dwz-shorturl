@@ -3,6 +3,17 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.26.0 — 2026-12-21
+
+**会员中心体验对齐：会员个人主页（Link-in-bio）、会员级 UTM 预设与数据中心增强（7/30/90 天、自定义区间、上期对比、浏览器分布、CSV 导出）**
+
+- **会员个人主页（Link-in-bio）**：新增 `GET/POST /member/api/bio-pages`、`GET/PUT/DELETE /member/api/bio-pages/{id}`（会员会话 + 同源校验 + 会员限流）。迁移 `add_v126_member_extras.sql` 为 `bio_pages` 增加 `member_id` 列与 `(member_id, created_at)` 索引：会员只能列出、读取、编辑、删除自己创建的主页，他人主页与不存在的主页统一返回 `404`；管理台 `/admin/api/bio-pages` 只操作 `member_id = 0` 的工作区主页，两侧列表与详情互不可见。主页短路径继续全站唯一（与管理台共享命名空间、冲突 `409`），链接目标经 SSRF 校验（每页最多 50 条），头像仅接受通过 `POST /member/api/og-images` 上传的本站图片地址。公网 `GET /bio/{slug}` 与 `/bio/{slug}/go/{id}` 行为不变（仅发布状态可访问、SSR 转义、主页访问与链接点击计数）。会员中心新增「个人主页」页签，复用抽取出的共享管理组件 `components/BioPagesManager.vue`（管理台与会员端各自注入 API 函数，权限边界全部在后端处理器）。
+- **会员级 UTM 预设**：新增 `GET/POST /member/api/utm-presets`、`PUT/DELETE /member/api/utm-presets/{id}`，按 `utm_presets.member_id` 隔离且每人上限 100 个；同名检查限定在本人范围，不同会员与管理台工作区可各自使用相同预设名称（迁移把唯一索引由 `(workspace_id, name)` 调整为 `uk_utm_presets_scope_name (workspace_id, member_id, name)`）。管理台 `/admin/api/utm-presets` 仅读写 `member_id = 0` 的工作区预设，跨会员 / 跨作用域的修改与删除返回 `404`。会员中心创建区新增可折叠 UTM 构建器：填写 `utm_source/medium/campaign/term/content`、套用 / 保存 / 删除个人预设，并「写入目标网址」后随短链创建提交。
+- **会员数据中心范围与对比**：`GET /member/api/overview` 在原有 `days=7|30` 之外支持 `days=90` 与自定义闭区间 `from`/`to`（`YYYY-MM-DD`，必须同时提供、开始不晚于结束、结束不晚于今天、最长 366 天，非法返回 `400`）。响应新增 `from`、`to`、`previous_clicks`（紧邻的等长上一周期点击）与 `change_percent`（上期为 0 时为 `null`，否则为保留 0.1 的百分比）；`trend` 按所选区间逐日返回，`browsers` 与来源类型 / 设备 / 国家地区一同聚合且均排除机器人点击。会员中心数据中心新增「近 90 天」、日期范围选择（禁选未来日期）、环比 KPI（含上期提示）、浏览器分布与自适应日期标签。
+- **会员统计 CSV 导出**：新增 `GET /member/api/stats/export`（与概览共用 `days`/`from`/`to` 参数与区间校验），返回 `text/csv` 附件 `member_stats.csv`（UTF-8 BOM），包含统计区间、短链总数、累计 / 周期 / 上期点击、环比变化、逐日趋势、点击 Top 10、来源类型 / 访问设备 / 浏览器 / 国家地区分布；CSV 文本单元格经公式注入转义，仅含当前会员名下短链数据。会员中心数据中心提供「导出统计 CSV」按钮，沿用当前所选日期范围。
+- **测试与门禁**：Go 新增 `service/member_overview_range_test.go`（SQLite：区间/趋势分桶/上期对比/机器人与其他会员隔离/非法区间）与 `handler/v126_member_extras_test.go`（会员个人主页 CRUD/跨会员与管理台隔离/公网 SSR/点击与访问计数；会员 UTM 预设 CRUD/同名隔离/跨作用域 404/上限 100；概览区间参数与 CSV 导出含公式注入转义），覆盖率 49.7% → 50.8%（棘轮基线 47.0% → 50.8%）；新增 `tests/integration/v126_test.py` 并接入 `deploy/e2e.sh`；`deploy/selfcheck.sh` 关键迁移 26→27 并新增 v1.26 字段与索引检查，`deploy/ci_migrate_drill.sh` 基线 39→40、修复演练覆盖 `bio_pages.member_id`、`utm_presets.member_id` 与作用域唯一索引；浏览器回归 243→253（会员端 UTM 保存/写入与创建、数据中心 KPI/环比/浏览器/90 天/CSV 导出、个人主页创建/列表/删除）；公开英文词典 595→697 条并重建 `assets/public-i18n.js`；OpenAPI 197 路径 / 245 操作 → 202 路径 / 255 操作并重新生成产物；版本号 1.26.0（`frontend/package.json`、`package-lock.json`、`openapi.json`、Helm Chart）。
+- **升级备注**：应用迁移 `backend/migrations/add_v126_member_extras.sql`（升级重启 init 自动应用）；无新增配置项与 Nginx 变更（`/bio/`、`/member/api/` 已在既有反代范围内）。旧版自动生成的公网个人主页与工作区 UTM 预设保持 `member_id = 0`，升级后照常工作。
+
 ## v1.25.1 — 2026-12-21
 
 **修复：v1.25.0 集成测试脚本的点击队列时序与预览断言错误导致标签 E2E 失败（v1.25.0 已废弃，请使用 v1.25.1）**

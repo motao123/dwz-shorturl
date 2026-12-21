@@ -193,6 +193,10 @@ v121_cfg=$($MYSQL -e "SELECT COUNT(*) FROM system_configs WHERE config_key LIKE 
 [ "$v121_cfg" = "13" ] || { echo "v1.21 SAML/SCIM 配置项缺失（$v121_cfg/13）：add_v121_enterprise_growth.sql 未生效"; fail=1; }
 v124_col=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='og_images' AND COLUMN_NAME='member_id'")
 [ "$v124_col" = "1" ] || { echo "v1.24 会员 OG 图片归属字段缺失（$v124_col/1）：add_v124_member_growth.sql 未生效"; fail=1; }
+v126_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='bio_pages' AND COLUMN_NAME='member_id') OR (TABLE_NAME='utm_presets' AND COLUMN_NAME='member_id'))")
+[ "$v126_cols" = "2" ] || { echo "v1.26 会员主页/UTM 预设归属字段缺失（$v126_cols/2）：add_v126_member_extras.sql 未生效"; fail=1; }
+v126_idx=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='utm_presets' AND INDEX_NAME='uk_utm_presets_scope_name'")
+[ "$v126_idx" = "3" ] || { echo "v1.26 UTM 预设作用域唯一索引缺失（$v126_idx/3）：add_v126_member_extras.sql 未生效"; fail=1; }
 for tbl in short_urls domains api_keys webhooks audit_logs; do
   assert_col "$tbl" workspace_id
 done
@@ -229,7 +233,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 39 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 40 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -304,7 +308,8 @@ $MYSQL -e "
     'add_growth_features.sql',
     'add_v120_features.sql',
     'add_v121_enterprise_growth.sql',
-    'add_v124_member_growth.sql'
+    'add_v124_member_growth.sql',
+    'add_v126_member_extras.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {
@@ -346,6 +351,10 @@ v121_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TAB
 v121_tables=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('saml_sp_keys','conversions','bio_pages','bio_links')")
 [ "$v121_tables" = "4" ] || { echo "修复迁移后 v1.21 新表未恢复（$v121_tables/4）"; fail=1; }
 assert_col og_images member_id
+assert_col bio_pages member_id
+assert_col utm_presets member_id
+v126_idx=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='utm_presets' AND INDEX_NAME='uk_utm_presets_scope_name'")
+[ "$v126_idx" = "3" ] || { echo "修复迁移后 v1.26 作用域唯一索引未恢复（$v126_idx/3）"; fail=1; }
 ws_default=$($MYSQL -e "SELECT COUNT(*) FROM workspaces WHERE id=1 AND status=1")
 [ "$ws_default" = "1" ] || { echo "修复迁移后默认工作区未恢复"; fail=1; }
 ws_missing=$($MYSQL -e "SELECT COUNT(*) FROM users u LEFT JOIN workspace_members wm ON wm.user_id=u.id AND wm.workspace_id=1 WHERE u.deleted_at IS NULL AND wm.id IS NULL")

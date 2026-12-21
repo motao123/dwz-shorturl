@@ -143,7 +143,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.25.1',
+    'update_tag': 'v1.26.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -163,6 +163,15 @@ state = {
     'member_import_preview_called': False,
     'last_member_import_preview': None,
     'member_conv_queries': [],
+    # v1.26 会员中心体验对齐
+    'member_utm_presets': [
+        {'id': 11, 'name': '邮件活动', 'source': 'newsletter', 'medium': 'email', 'campaign': 'regular', 'term': '', 'content': ''},
+    ],
+    'last_member_utm_preset': None,
+    'last_overview_query': None,
+    'last_stats_export_query': None,
+    'member_bio_pages': [],
+    'last_member_bio': None,
     'tokens': ['dwz_old_key_plaintext_123456'],
     'rotated': False,
     'rollback_called': False,
@@ -270,9 +279,13 @@ MEMBER = {'id': 7, 'username': 'motao', 'email': 'motao@example.com', 'email_ver
 MEMBER_SUMMARY = {'total_links': 3, 'total_clicks': 16062, 'month_new': 2, 'batch_max_urls': 100, 'expiring_soon': 3}
 OVERVIEW = {
     'days': 7,
+    'from': '2026-12-10',
+    'to': '2026-12-16',
     'total_links': 3,
     'total_clicks': 16062,
     'period_clicks': 1200,
+    'previous_clicks': 800,
+    'change_percent': 50.0,
     'trend': [{'date': f'2026-12-{d:02d}', 'clicks': 100 * (i + 1)} for i, d in enumerate(range(10, 17))],
     'top': [{'uid': 'abc124', 'title': '产品发布页', 'short_url': f'{BASE}/abc124', 'clicks': 900}],
     'referrer_types': [{'device': 'direct', 'count': 700}, {'device': 'search', 'count': 500}],
@@ -879,10 +892,71 @@ def member_route(route):
         return json_resp(route, {'list': items, 'total': len(items), 'page': 1, 'per_page': 20})
     if path.endswith('/member/api/overview'):
         days = int((qs.get('days') or ['7'])[0])
+        from_q = (qs.get('from') or [''])[0]
+        to_q = (qs.get('to') or [''])[0]
         state['last_overview_days'] = days
+        state['last_overview_query'] = parsed.query
         data = dict(OVERVIEW)
         data['days'] = days
+        if from_q and to_q:
+            data['from'] = from_q
+            data['to'] = to_q
+            data['days'] = 5
         return json_resp(route, data)
+    if path.endswith('/member/api/stats/export'):
+        state['last_stats_export_query'] = parsed.query
+        return route.fulfill(status=200, content_type='text/csv; charset=utf-8',
+                             body='\ufeffDWZ 会员数据导出\n指标,值\n统计区间,2026-12-10 ~ 2026-12-16\n周期内点击,1200\n')
+    if path.endswith('/member/api/utm-presets') and method == 'GET':
+        return json_resp(route, state.setdefault('member_utm_presets', []))
+    if path.endswith('/member/api/utm-presets') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_member_utm_preset'] = payload
+        rows = state.setdefault('member_utm_presets', [])
+        row = {'id': 100 + len(rows), 'name': payload.get('name', ''), 'source': payload.get('source', ''),
+               'medium': payload.get('medium', ''), 'campaign': payload.get('campaign', ''),
+               'term': payload.get('term', ''), 'content': payload.get('content', ''),
+               'created_at': '2026-12-21T10:00:00Z'}
+        rows.insert(0, row)
+        return json_resp(route, row)
+    m_mutm = re.match(r'/member/api/utm-presets/(\d+)$', path)
+    if m_mutm and method == 'DELETE':
+        state['member_utm_presets'] = [x for x in state.get('member_utm_presets', []) if x.get('id') != int(m_mutm.group(1))]
+        return json_resp(route, {'deleted': True})
+    if path.endswith('/member/api/bio-pages') and method == 'GET':
+        return json_resp(route, state.setdefault('member_bio_pages', []))
+    if path.endswith('/member/api/bio-pages') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_member_bio'] = payload
+        links = []
+        for i, l in enumerate(payload.get('links') or []):
+            links.append({'id': 500 + i, 'bio_page_id': 1, 'title': l.get('title', ''), 'url': l.get('url', ''),
+                          'description': l.get('description', ''), 'sort_order': i, 'clicks': 0})
+        bio = {'id': 1, 'workspace_id': 1, 'member_id': 7, 'slug': payload.get('slug', ''),
+               'title': payload.get('title', ''), 'bio': payload.get('bio', ''),
+               'avatar_url': payload.get('avatar_url', ''), 'theme': payload.get('theme', 'light'),
+               'published': payload.get('published', True), 'views': 0, 'links': links,
+               'link_count': len(links), 'click_total': 0,
+               'created_at': '2026-12-21T10:00:00Z', 'updated_at': '2026-12-21T10:00:00Z'}
+        state.setdefault('member_bio_pages', []).insert(0, bio)
+        return json_resp(route, bio)
+    m_mbio = re.match(r'/member/api/bio-pages/(\d+)$', path)
+    if m_mbio and method == 'GET':
+        rows = state.setdefault('member_bio_pages', [])
+        return json_resp(route, rows[0] if rows else {'id': int(m_mbio.group(1)), 'slug': '', 'title': '',
+                                                       'bio': '', 'avatar_url': '', 'theme': 'light',
+                                                       'published': True, 'links': []})
+    if m_mbio and method == 'PUT':
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_member_bio'] = payload
+        rows = state.setdefault('member_bio_pages', [])
+        if rows:
+            rows[0].update({'slug': payload.get('slug', ''), 'title': payload.get('title', ''),
+                            'bio': payload.get('bio', ''), 'published': payload.get('published', True)})
+        return json_resp(route, rows[0] if rows else {'id': int(m_mbio.group(1))})
+    if m_mbio and method == 'DELETE':
+        state['member_bio_pages'] = []
+        return json_resp(route, {'deleted': True})
     if path.endswith('/admin/api/domains/active'):
         return json_resp(route, [])
     if path.endswith('/member/api/links/renew-expiring'):
@@ -1229,7 +1303,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.25.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.26.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1249,7 +1323,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.25.1'
+    state['update_tag'] = 'v1.26.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -2009,6 +2083,28 @@ with sync_playwright() as p:
     mp.locator('.create-row input[placeholder="标题（可选）"]').fill('回归测试链接')
     mp.locator('.create-row input[placeholder="分组（可选）"]').fill('活动')
     mp.locator('.create-row input[placeholder="访问密码（可选）"]').fill('pass1234')
+    # v1.26.0：会员端 UTM 构建器与个人预设（保存预设 → 写入目标网址）
+    mp.locator('[data-testid="member-utm-toggle"]').click()
+    utm_panel = mp.locator('[data-testid="member-utm-panel"]')
+    utm_panel.wait_for(state='visible')
+    utm_panel.locator('[data-testid="member-utm-source"]').fill('newsletter')
+    utm_panel.locator('[data-testid="member-utm-medium"]').fill('email')
+    utm_panel.locator('[data-testid="member-utm-campaign"]').fill('winter')
+    utm_panel.locator('[data-testid="member-utm-preset-save"]').click()
+    mp.wait_for_timeout(300)
+    mp.locator('.el-message-box__input input').fill('冬季邮件')
+    mp.locator('.el-message-box__btns button', has_text='保存').click()
+    mp.wait_for_timeout(500)
+    saved_preset = state.get('last_member_utm_preset') or {}
+    check('会员端-UTM: 保存个人预设',
+          saved_preset.get('name') == '冬季邮件' and saved_preset.get('source') == 'newsletter'
+          and saved_preset.get('medium') == 'email' and saved_preset.get('campaign') == 'winter', str(saved_preset))
+    utm_panel.locator('[data-testid="member-utm-apply"]').click()
+    mp.wait_for_timeout(300)
+    url_after = mp.locator('.create-row input[placeholder="粘贴长网址"]').input_value()
+    check('会员端-UTM: 参数写入目标网址',
+          'utm_source=newsletter' in url_after and 'utm_medium=email' in url_after and 'utm_campaign=winter' in url_after,
+          url_after)
     # v1.24.0：会员端增长选项（透传 / 转化追踪 / OG 预览面板）
     mp.locator('[data-testid="member-forward-query"]').click()
     mp.locator('[data-testid="member-conv-track"]').click()
@@ -2027,6 +2123,9 @@ with sync_playwright() as p:
           body.get('forward_query') is True and body.get('conv_track') is True
           and body.get('og_title') == '会员预览标题' and body.get('og_description') == '会员预览描述'
           and body.get('og_image') == 'https://example.com/member-og.png', str(body)[:260])
+    check('会员端-创建: 目标网址携带已写入的 UTM 参数',
+          'utm_source=newsletter' in str(body.get('url', '')) and 'utm_campaign=winter' in str(body.get('url', '')),
+          str(body.get('url')))
     check('会员端-创建: 成功弹窗展示短链', mp.locator('.create-result').count() == 1 and '/abc129' in mp.locator('.create-result').inner_text())
     mp.locator('.el-dialog__footer button', has_text='关闭').last.click()
     mp.wait_for_timeout(300)
@@ -2169,14 +2268,34 @@ with sync_playwright() as p:
     mp.locator('.el-dialog__footer button', has_text='关闭').last.click()
     mp.wait_for_timeout(300)
 
-    # data center tab
+    # data center tab (v1.26: range tip / previous-period comparison / browser breakdown / export)
     mp.locator('.member-tab', has_text='数据中心').click()
     mp.wait_for_timeout(900)
-    check('会员端-数据中心: KPI 与趋势图渲染', mp.locator('.data-kpi').count() == 3 and mp.locator('.trend-col').count() == 7)
-    check('会员端-数据中心: Top 短链与地域分布', mp.locator('.rank-list').count() >= 4 and 'CN' in mp.locator('.data-grid').inner_text())
+    check('会员端-数据中心: KPI 与趋势图渲染', mp.locator('.data-kpi').count() == 4 and mp.locator('.trend-col').count() == 7)
+    dc_text = mp.locator('[data-testid="member-data-center"]').inner_text()
+    check('会员端-数据中心: 区间说明、环比与上期提示',
+          '2026-12-10 ~ 2026-12-16' in mp.locator('[data-testid="member-data-range-tip"]').inner_text()
+          and mp.locator('[data-testid="member-data-change"]').inner_text().strip() == '+50.0%'
+          and '上期 800 次' in dc_text, dc_text[:260])
+    check('会员端-数据中心: Top 短链、浏览器与地域分布',
+          mp.locator('.rank-list').count() >= 5 and 'CN' in mp.locator('.data-grid').inner_text()
+          and 'chrome' in mp.locator('[data-testid="member-data-browsers"]').inner_text(),
+          mp.locator('[data-testid="member-data-browsers"]').inner_text())
+    mp.locator('[data-testid="member-data-days-90"]').click()
+    mp.wait_for_timeout(700)
+    check('会员端-数据中心: 切换 90 天请求 days=90',
+          state['last_overview_days'] == 90 and state['last_overview_query'] == 'days=90',
+          f"{state['last_overview_days']} {state['last_overview_query']}")
     mp.locator('.range-btn', has_text='近 30 天').click()
     mp.wait_for_timeout(700)
-    check('会员端-数据中心: 切换 30 天请求 days=30', state['last_overview_days'] == 30, str(state['last_overview_days']))
+    check('会员端-数据中心: 切换 30 天请求 days=30',
+          state['last_overview_days'] == 30 and state['last_overview_query'] == 'days=30',
+          f"{state['last_overview_days']} {state['last_overview_query']}")
+    with mp.expect_download() as stats_dl:
+        mp.locator('[data-testid="member-data-export"]').click()
+    check('会员端-数据中心: 导出统计 CSV 使用当前日期范围',
+          stats_dl.value.suggested_filename == 'member_stats.csv' and state['last_stats_export_query'] == 'days=30',
+          f"{stats_dl.value.suggested_filename} {state['last_stats_export_query']}")
 
     # conversions tab (v1.25.0)
     mp.locator('[data-testid="member-tab-conversions"]').click()
@@ -2194,6 +2313,39 @@ with sync_playwright() as p:
     mp.wait_for_timeout(700)
     check('会员端-转化: 按短码筛选发起会员转化请求',
           any('uid=abc123' in q for q in state['member_conv_queries']), str(state['member_conv_queries'][-3:]))
+
+    # bio tab (v1.26: member-scoped link-in-bio management via shared component)
+    mp.locator('[data-testid="member-tab-bio"]').click()
+    mp.wait_for_timeout(800)
+    bio_sec = mp.locator('[data-testid="member-bio"]')
+    check('会员端-个人主页: 页签与空态渲染',
+          bio_sec.locator('[data-testid="bio-manager"]').count() == 1 and '暂无个人主页' in bio_sec.inner_text(),
+          bio_sec.inner_text()[:160])
+    bio_sec.locator('[data-testid="bio-create"]').click()
+    bio_dialog = mp.locator('.el-dialog:visible', has_text='新建个人主页')
+    bio_dialog.wait_for(state='visible')
+    bio_dialog.locator('[data-testid="bio-slug"]').fill('member-bio')
+    bio_dialog.locator('[data-testid="bio-title"]').fill('会员主页')
+    bio_dialog.locator('[data-testid="bio-bio"]').fill('会员简介')
+    bio_dialog.locator('[data-testid="bio-link-title-0"]').fill('官网')
+    bio_dialog.locator('[data-testid="bio-link-url-0"]').fill('https://example.com/bio')
+    bio_dialog.locator('[data-testid="bio-submit"]').click()
+    mp.wait_for_timeout(700)
+    bio_payload = state.get('last_member_bio') or {}
+    check('会员端-个人主页: 创建请求经会员接口提交',
+          bio_payload.get('slug') == 'member-bio' and bio_payload.get('title') == '会员主页'
+          and len(bio_payload.get('links') or []) == 1, str(bio_payload)[:220])
+    bio_table_text = bio_sec.locator('[data-testid="bio-table"]').inner_text()
+    check('会员端-个人主页: 列表展示新建主页与链接数',
+          '/bio/member-bio' in bio_table_text and '会员主页' in bio_table_text and '1' in bio_table_text,
+          bio_table_text[:200])
+    bio_sec.locator('[data-testid="bio-delete-1"]').click()
+    mp.wait_for_timeout(300)
+    mp.locator('.el-message-box__btns button', has_text='删除').click()
+    mp.wait_for_timeout(600)
+    check('会员端-个人主页: 删除后列表为空',
+          len(state.get('member_bio_pages') or []) == 0 and '暂无个人主页' in bio_sec.inner_text(),
+          bio_sec.inner_text()[:160])
 
     # account tab
     mp.locator('.member-tab', has_text='账户设置').click()

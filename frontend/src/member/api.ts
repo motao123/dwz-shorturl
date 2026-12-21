@@ -6,6 +6,7 @@
 
 import type { LinkRule, LinkRuleResult } from '@/api/short-urls'
 import type { ConversionEvent, ConversionListResult, ConversionSummaryResult } from '@/api/conversions'
+import type { BioPage, BioPagePayload } from '@/api/bio'
 
 const CSRF_KEY = 'dwz_member_csrf'
 
@@ -236,9 +237,15 @@ export interface MemberBreakdownItem {
 
 export interface MemberOverview {
   days: number
+  from: string
+  to: string
   total_links: number
   total_clicks: number
   period_clicks: number
+  /** 上一等长周期的点击（v1.26） */
+  previous_clicks: number
+  /** 环比百分比；上期为 0 时为 null */
+  change_percent: number | null
   trend: { date: string; clicks: number }[]
   top: { uid: string; title: string; short_url: string; clicks: number }[]
   referrer_types: MemberBreakdownItem[]
@@ -247,9 +254,47 @@ export interface MemberOverview {
   countries: MemberBreakdownItem[]
 }
 
-/** 会员数据中心：本人全部短链的聚合统计 */
-export async function getOverview(days: 7 | 30): Promise<MemberOverview> {
-  return go(`/member/api/overview?days=${days}`)
+export type MemberOverviewQuery =
+  | 7
+  | 30
+  | 90
+  | {
+      days?: 7 | 30 | 90
+      /** YYYY-MM-DD；与 to 同时提供时覆盖 days，最长 366 天 */
+      from?: string
+      to?: string
+    }
+
+function overviewQueryString(range: MemberOverviewQuery): string {
+  const q = new URLSearchParams()
+  if (typeof range === 'number') {
+    q.set('days', String(range))
+  } else {
+    if (range.days) q.set('days', String(range.days))
+    if (range.from && range.to) {
+      q.set('from', range.from)
+      q.set('to', range.to)
+    }
+  }
+  return q.toString()
+}
+
+/** 会员数据中心：本人全部短链的聚合统计（支持 7/30/90 天或自定义日期范围） */
+export async function getOverview(range: MemberOverviewQuery = 7): Promise<MemberOverview> {
+  return go(`/member/api/overview?${overviewQueryString(range)}`)
+}
+
+/** 导出数据中心为 CSV（与当前日期范围一致，直接触发浏览器下载） */
+export async function exportMemberStatsCsv(range: MemberOverviewQuery = 7): Promise<void> {
+  const res = await fetch(`/member/api/stats/export?${overviewQueryString(range)}`, { credentials: 'same-origin' })
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error('登录状态已失效，请重新登录后再导出')
+    }
+    const body = await res.json().catch(() => null)
+    throw new Error(body?.msg || `导出失败（${res.status}）`)
+  }
+  downloadBlob(await res.blob(), 'member_stats.csv')
 }
 
 /** 导出我的短链为 CSV（直接触发浏览器下载） */
@@ -655,6 +700,64 @@ export function revokeMemberSession(id: number): Promise<{ revoked: boolean }> {
 
 export function revokeOtherMemberSessions(): Promise<{ revoked: number }> {
   return go('/member/api/security/sessions/revoke-others', { method: 'POST', body: '{}' })
+}
+
+/* ---------------- v1.26 会员级 UTM 预设 ---------------- */
+export interface MemberUTMPreset {
+  id: number
+  name: string
+  source: string
+  medium: string
+  campaign: string
+  term: string
+  content: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface MemberUTMPresetInput {
+  name: string
+  source?: string
+  medium?: string
+  campaign?: string
+  term?: string
+  content?: string
+}
+
+export function listMemberUTMPresets(): Promise<MemberUTMPreset[]> {
+  return go('/member/api/utm-presets')
+}
+
+export function createMemberUTMPreset(data: MemberUTMPresetInput): Promise<MemberUTMPreset> {
+  return go('/member/api/utm-presets', { method: 'POST', body: JSON.stringify(data) })
+}
+
+export function deleteMemberUTMPreset(id: number): Promise<{ deleted: boolean }> {
+  return go(`/member/api/utm-presets/${id}`, { method: 'DELETE' })
+}
+
+/* ---------------- v1.26 会员个人主页（Link-in-bio，仅本人主页） ---------------- */
+export type MemberBioPage = BioPage
+export type MemberBioPagePayload = BioPagePayload
+
+export function listMemberBioPages(): Promise<MemberBioPage[]> {
+  return go('/member/api/bio-pages')
+}
+
+export function getMemberBioPage(id: number): Promise<MemberBioPage> {
+  return go(`/member/api/bio-pages/${id}`)
+}
+
+export function createMemberBioPage(data: MemberBioPagePayload): Promise<MemberBioPage> {
+  return go('/member/api/bio-pages', { method: 'POST', body: JSON.stringify(data) })
+}
+
+export function updateMemberBioPage(id: number, data: MemberBioPagePayload): Promise<MemberBioPage> {
+  return go(`/member/api/bio-pages/${id}`, { method: 'PUT', body: JSON.stringify(data) })
+}
+
+export function deleteMemberBioPage(id: number): Promise<{ deleted: boolean }> {
+  return go(`/member/api/bio-pages/${id}`, { method: 'DELETE' })
 }
 
 /** 二维码导出样式（与后端 pkg.QRCodeStyle 对齐） */

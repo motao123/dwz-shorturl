@@ -156,7 +156,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html (Chinese) / api.en.html (English); machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.25.1"
+    "version": "1.26.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -2345,16 +2345,6 @@
               }
             },
             "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "服务端错误（code 50000）"
           }
         },
         "security": [
@@ -2372,16 +2362,6 @@
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "请求非法或参数校验失败（code 40000 / 42200）"
           },
           "401": {
             "content": {
@@ -2402,26 +2382,6 @@
               }
             },
             "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "冲突：已存在同名资源 / 自定义短码被占用"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "服务端错误（code 50000）"
           }
         },
         "security": [
@@ -2471,26 +2431,6 @@
               }
             },
             "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "资源不存在（code 40400）"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "服务端错误（code 50000）"
           }
         },
         "security": [
@@ -2538,26 +2478,6 @@
               }
             },
             "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "资源不存在（code 40400）"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "服务端错误（code 50000）"
           }
         },
         "security": [
@@ -2586,16 +2506,6 @@
           "200": {
             "description": "OK"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "请求非法或参数校验失败（code 40000 / 42200）"
-          },
           "401": {
             "content": {
               "application/json": {
@@ -2615,36 +2525,6 @@
               }
             },
             "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "资源不存在（code 40400）"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "冲突：已存在同名资源 / 自定义短码被占用"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "服务端错误（code 50000）"
           }
         },
         "security": [
@@ -15082,16 +14962,6 @@
               }
             },
             "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "服务端错误（code 50000）"
           }
         },
         "security": [
@@ -15105,54 +14975,10 @@
         ]
       },
       "post": {
-        "description": "需要权限点 `short_urls.update`。 请求体：utmPresetRequest。",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "campaign": {
-                    "type": "string"
-                  },
-                  "content": {
-                    "type": "string"
-                  },
-                  "medium": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "description": "名称",
-                    "type": "string"
-                  },
-                  "source": {
-                    "type": "string"
-                  },
-                  "term": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "name"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
+        "description": "需要权限点 `short_urls.update`。",
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "请求非法或参数校验失败（code 40000 / 42200）"
           },
           "401": {
             "content": {
@@ -15173,16 +14999,6 @@
               }
             },
             "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "服务端错误（code 50000）"
           }
         },
         "security": [
@@ -15213,16 +15029,6 @@
           "200": {
             "description": "删除成功（data 为 null）"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "请求非法或参数校验失败（code 40000 / 42200）"
-          },
           "401": {
             "content": {
               "application/json": {
@@ -15242,26 +15048,6 @@
               }
             },
             "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "资源不存在（code 40400）"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "服务端错误（code 50000）"
           }
         },
         "security": [
@@ -15275,7 +15061,7 @@
         ]
       },
       "put": {
-        "description": "需要权限点 `short_urls.update`。 请求体：utmPresetRequest。",
+        "description": "需要权限点 `short_urls.update`。",
         "parameters": [
           {
             "name": "id",
@@ -15286,53 +15072,9 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "campaign": {
-                    "type": "string"
-                  },
-                  "content": {
-                    "type": "string"
-                  },
-                  "medium": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "description": "名称",
-                    "type": "string"
-                  },
-                  "source": {
-                    "type": "string"
-                  },
-                  "term": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "name"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "请求非法或参数校验失败（code 40000 / 42200）"
           },
           "401": {
             "content": {
@@ -15353,26 +15095,6 @@
               }
             },
             "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "资源不存在（code 40400）"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "服务端错误（code 50000）"
           }
         },
         "security": [
@@ -18794,6 +18516,240 @@
         ]
       }
     },
+    "/member/api/bio-pages": {
+      "get": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "GET /member/api/bio-pages",
+        "tags": [
+          "member/api"
+        ]
+      },
+      "post": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "POST /member/api/bio-pages",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/bio-pages/{id}": {
+      "delete": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "DELETE /member/api/bio-pages/{id}",
+        "tags": [
+          "member/api"
+        ]
+      },
+      "get": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "GET /member/api/bio-pages/{id}",
+        "tags": [
+          "member/api"
+        ]
+      },
+      "put": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "PUT /member/api/bio-pages/{id}",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
     "/member/api/conversions": {
       "get": {
         "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
@@ -21483,6 +21439,20 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -21503,6 +21473,10 @@
                           },
                           "type": "array"
                         },
+                        "change_percent": {
+                          "nullable": true,
+                          "type": "number"
+                        },
                         "countries": {
                           "items": {
                             "type": "object"
@@ -21518,7 +21492,14 @@
                           },
                           "type": "array"
                         },
+                        "from": {
+                          "type": "string"
+                        },
                         "period_clicks": {
+                          "type": "integer"
+                        },
+                        "previous_clicks": {
+                          "description": "PreviousClicks is the click count of the equally long period directly before [From, To]; ChangePercent is nil when that period had no clicks (showing \"+100%\" from zero is misleading), otherwise rounded to 0.1.",
                           "type": "integer"
                         },
                         "referrer_types": {
@@ -21526,6 +21507,9 @@
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "to": {
+                          "type": "string"
                         },
                         "top": {
                           "items": {
@@ -21557,6 +21541,16 @@
               }
             },
             "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
           },
           "401": {
             "content": {
@@ -22173,6 +22167,92 @@
         ]
       }
     },
+    "/member/api/stats/export": {
+      "get": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "description": "统计窗口天数",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "GET /member/api/stats/export",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
     "/member/api/summary": {
       "get": {
         "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
@@ -22258,6 +22338,190 @@
           }
         ],
         "summary": "GET /member/api/summary",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/utm-presets": {
+      "get": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "GET /member/api/utm-presets",
+        "tags": [
+          "member/api"
+        ]
+      },
+      "post": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "POST /member/api/utm-presets",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/utm-presets/{id}": {
+      "delete": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "DELETE /member/api/utm-presets/{id}",
+        "tags": [
+          "member/api"
+        ]
+      },
+      "put": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "PUT /member/api/utm-presets/{id}",
         "tags": [
           "member/api"
         ]

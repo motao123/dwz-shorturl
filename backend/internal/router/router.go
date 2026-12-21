@@ -303,6 +303,17 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		member.POST("/og-images", h.OGImage.MemberUpload)
 		member.GET("/conversions", h.Conversion.MemberList)
 		member.GET("/conversions/summary", h.Conversion.MemberSummary)
+		// v1.26 会员中心体验对齐：统计 CSV 导出、会员级 UTM 预设、会员个人主页（均仅本人数据）
+		member.GET("/stats/export", h.MemberApi.ExportStats)
+		member.GET("/utm-presets", h.UTMPreset.MemberList)
+		member.POST("/utm-presets", h.UTMPreset.MemberCreate)
+		member.PUT("/utm-presets/:id", h.UTMPreset.MemberUpdate)
+		member.DELETE("/utm-presets/:id", h.UTMPreset.MemberDelete)
+		member.GET("/bio-pages", h.Bio.MemberList)
+		member.GET("/bio-pages/:id", h.Bio.MemberGet)
+		member.POST("/bio-pages", h.Bio.MemberCreate)
+		member.PUT("/bio-pages/:id", h.Bio.MemberUpdate)
+		member.DELETE("/bio-pages/:id", h.Bio.MemberDelete)
 
 		// Member 2FA (TOTP) and login device/session management.
 		member.GET("/security/totp", h.MemberSecurity.TotpStatus)
