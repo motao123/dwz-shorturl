@@ -32,6 +32,8 @@ import {
   checkShortUrl,
   restoreShortUrl,
   exportShortUrlQRCodes,
+  listShortUrlRules,
+  saveShortUrlRules,
   type ShortUrl,
   type ShortUrlQuery,
   type ShortUrlStatus,
@@ -1201,7 +1203,12 @@ function formatExpire(row: ShortUrl): string {
     <LinkStatsDialog v-model="statsVisible" :loading="statsLoading" :stats="normalizedStats" />
 
     <!-- 条件跳转规则弹窗（v1.16） -->
-    <LinkRulesDialog v-model="rulesVisible" :link="rulesLink" />
+    <LinkRulesDialog
+      v-model="rulesVisible"
+      :link="rulesLink"
+      :load-rules="listShortUrlRules"
+      :save-rules="saveShortUrlRules"
+    />
   </div>
 </template>
 

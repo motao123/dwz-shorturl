@@ -193,8 +193,11 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "PUT", path: "/member/api/links/{id}", tag: "member/api", summary: "PUT /member/api/links/{id}", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "DELETE", path: "/member/api/links/{id}", tag: "member/api", summary: "DELETE /member/api/links/{id}", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "PUT", path: "/member/api/links/{id}/expiry", tag: "member/api", summary: "PUT /member/api/links/{id}/expiry", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
-  { method: "GET", path: "/member/api/links/{uid}/stats", tag: "member/api", summary: "GET /member/api/links/{uid}/stats", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
+  { method: "GET", path: "/member/api/links/{id}/rules", tag: "member/api", summary: "GET /member/api/links/{id}/rules", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
+  { method: "PUT", path: "/member/api/links/{id}/rules", tag: "member/api", summary: "PUT /member/api/links/{id}/rules", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
+  { method: "GET", path: "/member/api/links/{id}/stats", tag: "member/api", summary: "GET /member/api/links/{id}/stats", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "GET", path: "/member/api/me", tag: "member/api", summary: "GET /member/api/me", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
+  { method: "POST", path: "/member/api/og-images", tag: "member/api", summary: "POST /member/api/og-images", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "GET", path: "/member/api/overview", tag: "member/api", summary: "GET /member/api/overview", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "GET", path: "/member/api/security/sessions", tag: "member/api", summary: "GET /member/api/security/sessions", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "POST", path: "/member/api/security/sessions/revoke-others", tag: "member/api", summary: "POST /member/api/security/sessions/revoke-others", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
@@ -256,7 +259,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "DELETE", path: "/scim/v2/Users/{id}", tag: "scim/v2", summary: "DELETE /scim/v2/Users/{id}", deprecated: false, auth: "scimBearer", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 239
+export const API_OPERATION_COUNT = 242
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {

@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDialog.vue'
+import LinkRulesDialog from '@/components/LinkRulesDialog.vue'
 import QRCodeBatchDialog, { type QRBatchPayload } from '@/components/QRCodeBatchDialog.vue'
 import SecurityPanel from '../components/SecurityPanel.vue'
 import { Link, Refresh, Delete, CopyDocument, Sunny, Moon, ArrowDown } from '@element-plus/icons-vue'
@@ -35,11 +36,15 @@ import {
   type ClaimLinkPayload,
   fetchTitle,
   importLinks,
+  uploadMemberOGImage,
+  listMemberLinkRules,
+  saveMemberLinkRules,
   sendVerification,
   buildShortUrl,
   listActiveDomains,
   type ActiveDomain,
   type MemberLink,
+  type MemberLinkUpdate,
   type LinkStat,
   type MemberBatchResult,
   type MemberSummary,
@@ -128,8 +133,15 @@ const createForm = reactive({
   domain_id: null as number | null,
   password: '',
   start_at: '',
-  max_visits: ''
+  max_visits: '',
+  // v1.24 增长能力：与管理台 / 公开 API 对齐
+  forward_query: false,
+  conv_track: false,
+  og_title: '',
+  og_description: '',
+  og_image: ''
 })
+const showCreateOg = ref(false)
 // P1-9：管理端配好的域名池，会员端也能选到；加载失败时提示「仅主域名」
 const domains = ref<ActiveDomain[]>([])
 const domainsLoaded = ref(false)
@@ -178,7 +190,15 @@ async function handleCreate() {
       createForm.domain_id,
       createForm.password.trim(),
       createForm.group_name.trim(),
-      { startAt: createForm.start_at, maxVisits: visitsRaw ? Number(visitsRaw) : undefined }
+      {
+        startAt: createForm.start_at,
+        maxVisits: visitsRaw ? Number(visitsRaw) : undefined,
+        forwardQuery: createForm.forward_query,
+        ogTitle: createForm.og_title.trim(),
+        ogDescription: createForm.og_description.trim(),
+        ogImage: createForm.og_image.trim(),
+        convTrack: createForm.conv_track
+      }
     )
     ElMessage.success('短链创建成功')
     createForm.url = ''
@@ -190,6 +210,12 @@ async function handleCreate() {
     createForm.group_name = ''
     createForm.start_at = ''
     createForm.max_visits = ''
+    createForm.forward_query = false
+    createForm.conv_track = false
+    createForm.og_title = ''
+    createForm.og_description = ''
+    createForm.og_image = ''
+    showCreateOg.value = false
     createdResult.value = created.short_url || buildShortUrl(created.uid)
     createdVisible.value = true
     load()
@@ -202,6 +228,68 @@ async function handleCreate() {
 
 const createdVisible = ref(false)
 const createdResult = ref('')
+
+/* ---------------- v1.24 增长能力：OG 图片本地上传与条件跳转规则 ---------------- */
+const createOgUploading = ref(false)
+const createOgFileInput = ref<HTMLInputElement | null>(null)
+const editOgUploading = ref(false)
+const editOgFileInput = ref<HTMLInputElement | null>(null)
+
+function readImageAsDataURL(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+/** 在浏览器本地读取并上传预览图片（≤512 KB，PNG / JPEG / WebP / GIF） */
+async function uploadOGFile(file: File, target: 'create' | 'edit') {
+  if (!file.type.startsWith('image/')) {
+    ElMessage.warning('请选择 PNG / JPEG / WebP / GIF 图片')
+    return
+  }
+  if (file.size > 512 * 1024) {
+    ElMessage.warning('图片不能超过 512 KB')
+    return
+  }
+  const busy = target === 'create' ? createOgUploading : editOgUploading
+  busy.value = true
+  try {
+    const dataUrl = await readImageAsDataURL(file)
+    const res = await uploadMemberOGImage(dataUrl)
+    if (target === 'create') createForm.og_image = res.url
+    else editForm.og_image = res.url
+    ElMessage.success('预览图片已上传')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '图片上传失败')
+  } finally {
+    busy.value = false
+  }
+}
+
+function onCreateOgFileChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) void uploadOGFile(file, 'create')
+}
+
+function onEditOgFileChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) void uploadOGFile(file, 'edit')
+}
+
+const rulesVisible = ref(false)
+const rulesLink = ref<MemberLink | null>(null)
+
+function openRules(row: MemberLink) {
+  rulesLink.value = row
+  rulesVisible.value = true
+}
 
 const fetchingTitle = ref(false)
 const verifying = ref(false)
@@ -281,6 +369,7 @@ function handleMore(cmd: string, row: MemberLink) {
   else if (cmd === 'expiry') openExpiry(row)
   else if (cmd === 'qr') openQr(row.short_url || '')
   else if (cmd === 'stats') openStats(row.uid)
+  else if (cmd === 'rules') openRules(row)
 }
 
 async function handleDelete(row: MemberLink) {
@@ -369,7 +458,12 @@ const editForm = reactive({
   group_name: '',
   expire_days: -1,
   password_mode: 'keep' as 'keep' | 'set' | 'clear',
-  password: ''
+  password: '',
+  forward_query: false,
+  conv_track: false,
+  og_title: '',
+  og_description: '',
+  og_image: ''
 })
 const editSaving = ref(false)
 
@@ -391,6 +485,11 @@ async function openEdit(row: MemberLink) {
   editForm.expire_days = daysFromExpireAt(row.expire_at) ?? -1
   editForm.password_mode = 'keep'
   editForm.password = ''
+  editForm.forward_query = Boolean(row.forward_query)
+  editForm.conv_track = Boolean(row.conv_track)
+  editForm.og_title = row.og_title || ''
+  editForm.og_description = row.og_description || ''
+  editForm.og_image = row.og_image || ''
   editVisible.value = true
 }
 
@@ -406,10 +505,15 @@ async function saveEdit() {
   }
   editSaving.value = true
   try {
-    const payload: { long_url: string; title: string; expire_days?: number; password?: string } = {
+    const payload: MemberLinkUpdate = {
       long_url: editForm.long_url.trim(),
       title: editForm.title.trim(),
-      expire_days: editForm.expire_days < 0 ? undefined : editForm.expire_days
+      expire_days: editForm.expire_days < 0 ? undefined : editForm.expire_days,
+      forward_query: editForm.forward_query,
+      conv_track: editForm.conv_track,
+      og_title: editForm.og_title.trim(),
+      og_description: editForm.og_description.trim(),
+      og_image: editForm.og_image.trim()
     }
     if (editForm.password_mode === 'set') payload.password = editForm.password.trim()
     else if (editForm.password_mode === 'clear') payload.password = ''
@@ -1185,6 +1289,60 @@ onMounted(async () => {
           <el-button type="primary" :icon="Link" :loading="creating" @click="handleCreate">创建</el-button>
           <el-button @click="openBatch">批量创建</el-button>
         </div>
+        <!-- v1.24 增长能力：查询参数透传 / 转化追踪 / Open Graph 链接预览 -->
+        <div class="create-row create-row-growth">
+          <div class="growth-toggle">
+            <el-switch
+              v-model="createForm.forward_query"
+              aria-label="查询参数透传"
+              data-testid="member-forward-query"
+            />
+            <span>查询参数透传</span>
+          </div>
+          <div class="growth-toggle">
+            <el-switch v-model="createForm.conv_track" aria-label="转化追踪" data-testid="member-conv-track" />
+            <span>转化追踪</span>
+          </div>
+          <el-button link type="primary" data-testid="member-og-toggle" @click="showCreateOg = !showCreateOg">
+            {{ showCreateOg ? '收起链接预览' : '链接预览（可选）' }}
+          </el-button>
+        </div>
+        <div v-if="showCreateOg" class="og-grid" data-testid="member-og-panel">
+          <el-input
+            v-model="createForm.og_title"
+            placeholder="预览标题，如：春季新品发布会（≤120 字）"
+            maxlength="120"
+            clearable
+          />
+          <el-input v-model="createForm.og_description" placeholder="预览描述（≤255 字）" maxlength="255" clearable />
+          <div class="og-image-row">
+            <el-input
+              v-model="createForm.og_image"
+              placeholder="预览图片地址 https://…（≤2048 字符）或点击右侧上传"
+              maxlength="2048"
+              clearable
+            />
+            <el-button
+              size="small"
+              :loading="createOgUploading"
+              data-testid="member-og-upload"
+              @click="createOgFileInput?.click()"
+              >上传图片</el-button
+            >
+            <input
+              ref="createOgFileInput"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              class="og-file-input"
+              data-testid="member-og-file"
+              @change="onCreateOgFileChange"
+            />
+          </div>
+          <span class="growth-hint"
+            >配置后，聊天软件 / 搜索引擎的链接预览爬虫会抓取这些 Open Graph 信息；普通访客仍直接 302 跳转；可上传 ≤512
+            KB 的 PNG / JPEG / WebP / GIF 图片</span
+          >
+        </div>
       </section>
 
       <!-- 我的短链 -->
@@ -1320,6 +1478,7 @@ onMounted(async () => {
                       <el-dropdown-item command="expiry">有效期</el-dropdown-item>
                       <el-dropdown-item command="qr">二维码</el-dropdown-item>
                       <el-dropdown-item command="stats">统计</el-dropdown-item>
+                      <el-dropdown-item command="rules">条件跳转规则</el-dropdown-item>
                     </el-dropdown-menu>
                   </template>
                 </el-dropdown>
@@ -1366,6 +1525,7 @@ onMounted(async () => {
               <el-button size="small" :icon="CopyDocument" @click="copy(row.short_url || '')">复制</el-button>
               <el-button size="small" @click="openEdit(row as MemberLink)">编辑</el-button>
               <el-button size="small" @click="openStats(row.uid)">统计</el-button>
+              <el-button size="small" @click="openRules(row as MemberLink)">规则</el-button>
               <el-button size="small" type="danger" plain :icon="Delete" @click="handleDelete(row as MemberLink)"
                 >删除</el-button
               >
@@ -1563,6 +1723,14 @@ onMounted(async () => {
 
     <!-- 单链统计弹窗（共享组件） -->
     <LinkStatsDialog v-model="statsVisible" :loading="statsLoading" :stats="normalizedStats" />
+
+    <!-- 条件跳转规则弹窗（共享组件，v1.24 会员端也可配置本人短链） -->
+    <LinkRulesDialog
+      v-model="rulesVisible"
+      :link="rulesLink"
+      :load-rules="listMemberLinkRules"
+      :save-rules="saveMemberLinkRules"
+    />
 
     <el-dialog
       v-model="passwordVisible"
@@ -1813,7 +1981,7 @@ onMounted(async () => {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="editVisible" title="编辑短链" width="420px" align-center :close-on-click-modal="false">
+    <el-dialog v-model="editVisible" title="编辑短链" width="520px" align-center :close-on-click-modal="false">
       <el-form label-position="top">
         <el-form-item label="短链">
           <span class="mono">{{ editLink?.short_url }}</span>
@@ -1852,6 +2020,45 @@ onMounted(async () => {
             <el-option label="30 天" :value="30" />
             <el-option label="1 年" :value="365" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="增长选项">
+          <div class="growth-switches">
+            <div class="growth-toggle">
+              <el-switch v-model="editForm.forward_query" aria-label="查询参数透传" data-testid="edit-forward-query" />
+              <span>查询参数透传</span>
+            </div>
+            <div class="growth-toggle">
+              <el-switch v-model="editForm.conv_track" aria-label="转化追踪" data-testid="edit-conv-track" />
+              <span>转化追踪</span>
+            </div>
+          </div>
+        </el-form-item>
+        <el-form-item label="链接预览（Open Graph，可选）">
+          <div class="og-grid">
+            <el-input
+              v-model="editForm.og_title"
+              placeholder="预览标题，如：春季新品发布会（≤120 字）"
+              maxlength="120"
+              clearable
+            />
+            <el-input v-model="editForm.og_description" placeholder="预览描述（≤255 字）" maxlength="255" clearable />
+            <div class="og-image-row">
+              <el-input
+                v-model="editForm.og_image"
+                placeholder="预览图片地址 https://…（≤2048 字符）或点击右侧上传"
+                maxlength="2048"
+                clearable
+              />
+              <el-button size="small" :loading="editOgUploading" @click="editOgFileInput?.click()">上传图片</el-button>
+              <input
+                ref="editOgFileInput"
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                class="og-file-input"
+                @change="onEditOgFileChange"
+              />
+            </div>
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -2661,5 +2868,52 @@ html.dark .brand-mark {
   .group-filter-input {
     width: 100%;
   }
+}
+
+/* ---------------- v1.24 增长选项与 OG 预览 ---------------- */
+.create-row-growth {
+  align-items: center;
+  gap: 18px;
+}
+
+.growth-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.growth-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.og-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.og-image-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.og-image-row .el-input {
+  flex: 1;
+}
+
+.og-file-input {
+  display: none;
+}
+
+.growth-hint {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
 }
 </style>

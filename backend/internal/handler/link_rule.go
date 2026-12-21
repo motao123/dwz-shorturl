@@ -230,13 +230,20 @@ type ReplaceLinkRulesRequest struct {
 
 // LinkRuleHandler exposes the per-link conditional redirect rule endpoints.
 type LinkRuleHandler struct {
-	store    *LinkRuleStore
-	svc      service.ShortUrlService
-	auditSvc service.AuditService
+	store     *LinkRuleStore
+	svc       service.ShortUrlService
+	memberSvc service.MemberApiService
+	auditSvc  service.AuditService
 }
 
 func NewLinkRuleHandler(store *LinkRuleStore, svc service.ShortUrlService, auditSvc service.AuditService) *LinkRuleHandler {
 	return &LinkRuleHandler{store: store, svc: svc, auditSvc: auditSvc}
+}
+
+// WithMemberService enables the member-scoped rule endpoints (v1.24).
+func (h *LinkRuleHandler) WithMemberService(svc service.MemberApiService) *LinkRuleHandler {
+	h.memberSvc = svc
+	return h
 }
 
 func linkRuleDTOs(rows []model.LinkRule) []linkRuleDTO {
@@ -304,5 +311,83 @@ func (h *LinkRuleHandler) Replace(c *gin.Context) {
 	}
 	auditLog(c, h.auditSvc, "link_rule", "link_rule_update", id,
 		fmt.Sprintf(`{"uid":%s,"count":%d}`, strconv.Quote(record.UID), len(rows)))
+	pkg.Success(c, gin.H{"short_url_id": id, "uid": record.UID, "rules": linkRuleDTOs(rows)})
+}
+
+// --- Member API (v1.24) ---
+
+// memberOwnedLink resolves a link owned by the signed-in member. Foreign or
+// missing links answer the same 404 so ids cannot be enumerated across members.
+func (h *LinkRuleHandler) memberOwnedLink(c *gin.Context, id uint64) (*model.ShortUrl, bool) {
+	if h.memberSvc == nil {
+		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
+		return nil, false
+	}
+	record, err := h.memberSvc.GetOwnedLink(c.GetUint64("member_id"), id)
+	if err != nil {
+		if errors.Is(err, service.ErrMemberLinkNotFound) || errors.Is(err, gorm.ErrRecordNotFound) {
+			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
+			return nil, false
+		}
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to load short url")
+		return nil, false
+	}
+	return record, true
+}
+
+// MemberList returns the ordered rule set of one of the member's own links.
+func (h *LinkRuleHandler) MemberList(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
+		return
+	}
+	record, ok := h.memberOwnedLink(c, id)
+	if !ok {
+		return
+	}
+	rows, err := h.store.List(id)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to load rules")
+		return
+	}
+	pkg.Success(c, gin.H{"short_url_id": id, "uid": record.UID, "rules": linkRuleDTOs(rows)})
+}
+
+// MemberReplace validates and atomically replaces the rule set of one of the
+// member's own links. It shares the exact validation (SSRF-safe target checks,
+// rule schema, cache invalidation in LinkRuleStore.Replace) with the admin
+// endpoint; the redirect evaluator is the same for every link.
+func (h *LinkRuleHandler) MemberReplace(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
+		return
+	}
+	record, ok := h.memberOwnedLink(c, id)
+	if !ok {
+		return
+	}
+	var req ReplaceLinkRulesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "invalid request body")
+		return
+	}
+	specs, err := pkg.ValidateLinkRules(req.Rules)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
+		return
+	}
+	for _, u := range pkg.LinkRuleURLs(specs) {
+		if vErr := service.ValidateURL(u); vErr != nil {
+			pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "跳转目标地址不可用："+vErr.Error())
+			return
+		}
+	}
+	rows, err := h.store.Replace(id, record.WorkspaceID, record.UID, specs)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to save rules")
+		return
+	}
 	pkg.Success(c, gin.H{"short_url_id": id, "uid": record.UID, "rules": linkRuleDTOs(rows)})
 }

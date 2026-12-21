@@ -32,6 +32,13 @@ type MemberCreateLinkRequest struct {
 	// StartAt/MaxVisits: optional activation time and redirect cap.
 	StartAt   string `json:"start_at"`
 	MaxVisits *int64 `json:"max_visits"`
+	// v1.24 增长能力（与管理台 / 公开 API 对齐）：查询参数透传、Open Graph
+	// 链接预览与转化追踪。
+	ForwardQuery  bool   `json:"forward_query"`
+	OGTitle       string `json:"og_title"`
+	OGDescription string `json:"og_description"`
+	OGImage       string `json:"og_image"`
+	ConvTrack     bool   `json:"conv_track"`
 }
 
 func (h *MemberApiHandler) Me(c *gin.Context) {
@@ -107,6 +114,16 @@ func (h *MemberApiHandler) CreateLink(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, optErr.Error())
 		return
 	}
+	if growthErr := applyGrowthCreate(&linkOpts, growthFields{
+		ForwardQuery:  req.ForwardQuery,
+		OGTitle:       req.OGTitle,
+		OGDescription: req.OGDescription,
+		OGImage:       req.OGImage,
+		ConvTrack:     req.ConvTrack,
+	}); growthErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, growthErr.Error())
+		return
+	}
 	record, err := h.svc.CreateLinkWithOptions(memberID, req.URL, req.Title, req.Custom, req.ExpireDays, c.ClientIP(), req.Password, req.DomainID, linkOpts, req.GroupName)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
@@ -123,7 +140,12 @@ func (h *MemberApiHandler) CreateLink(c *gin.Context) {
 
 func (h *MemberApiHandler) GetLinkStats(c *gin.Context) {
 	memberID := c.GetUint64("member_id")
-	uid := c.Param("uid")
+	// The route param is :id since v1.24 (gin forbids mixing :uid and :id under
+	// the same /links prefix); accept the legacy name for direct callers.
+	uid := c.Param("id")
+	if uid == "" {
+		uid = c.Param("uid")
+	}
 	if uid == "" {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid uid")
 		return
@@ -311,6 +333,12 @@ type MemberUpdateLinkRequest struct {
 	// Password follows the same three-state convention: nil keeps the current
 	// protection, "" clears it, non-empty sets a new access password.
 	Password *string `json:"password"`
+	// v1.24 增长能力（三态：nil=不修改；空串/false 之外的显式值才修改）。
+	ForwardQuery  *bool   `json:"forward_query"`
+	OGTitle       *string `json:"og_title"`
+	OGDescription *string `json:"og_description"`
+	OGImage       *string `json:"og_image"`
+	ConvTrack     *bool   `json:"conv_track"`
 }
 
 func (h *MemberApiHandler) UpdateLink(c *gin.Context) {
@@ -325,7 +353,17 @@ func (h *MemberApiHandler) UpdateLink(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "invalid request")
 		return
 	}
-	record, err := h.svc.UpdateLink(memberID, id, req.LongURL, req.Title, req.ExpireDays, req.Password)
+	var updateOpts []service.LinkUpdateOptions
+	var growth service.LinkUpdateOptions
+	changed, growthErr := mergeGrowthUpdate(&growth, req.ForwardQuery, req.OGTitle, req.OGDescription, req.OGImage, req.ConvTrack)
+	if growthErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, growthErr.Error())
+		return
+	}
+	if changed {
+		updateOpts = []service.LinkUpdateOptions{growth}
+	}
+	record, err := h.svc.UpdateLink(memberID, id, req.LongURL, req.Title, req.ExpireDays, req.Password, updateOpts...)
 	if err != nil {
 		if errors.Is(err, service.ErrMemberLinkNotFound) {
 			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "link not found")

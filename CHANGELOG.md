@@ -3,6 +3,18 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.24.0 — 2026-12-21
+
+**会员中心增长能力对齐：查询参数透传 / Open Graph 预览与图片上传 / 转化追踪 / 条件跳转规则**
+
+- **会员创建/编辑短链对齐增长能力**：`POST /member/api/links` 新增 `forward_query`、`og_title`、`og_description`、`og_image`、`conv_track`；`PUT /member/api/links/{id}` 以三态语义（省略=不修改，空串/`false` 显式提交才清空或关闭）接收同名字段。校验复用管理端同款 `validateOGFields`（标题 ≤120 字、描述 ≤255 字、图片地址 ≤2048 字符且经 SSRF 校验）；`memberApiService.createLink` / `UpdateLink` 落库对应字段，`LinkOptions` / `LinkUpdateOptions` 与管理台、公开 API 共用语义。
+- **自托管 OG 图片地址校验修复**：`validateOGFields` 对本部署 `/public/og-images/<token>` 上传返回的地址（主机与 `PUBLIC_BASE_URL` 完全一致、token 为 48 位十六进制）跳过通用 SSRF 主机校验。此前在本地/内网部署（公开基址为 `localhost`/内网地址）下，控制台上传得到图片 URL 后再保存到短链会被「预览图片地址不可用」拒绝；公网域名部署同样受益，且不放宽任何其他内网地址（纯函数 `isOwnOGImageURLFor` 单独单测）。
+- **会员 Open Graph 图片上传**：新增 `POST /member/api/og-images`（会员会话 + 同源校验 + 会员限流），复用 `DecodeOGImageDataURL` 校验（PNG/JPEG/WebP/GIF ≤512 KB，拒绝 SVG）；迁移 `add_v124_member_growth.sql` 为 `og_images` 增加 `member_id` 列与 `(member_id, created_at)` 索引，按会员单独计配额（`OGImageMaxPerMember = 50`），与管理员工作区配额（200 张，`member_id IS NULL`）隔离统计；公网只读 `GET /public/og-images/{token}` 与孤儿每日清理不变。
+- **会员条件跳转规则**：新增 `GET/PUT /member/api/links/{id}/rules`，仅允许操作本人名下短链（他人/不存在统一 404，防枚举）；与管理端共用 `pkg.ValidateLinkRules`、目标 URL SSRF 校验与 `LinkRuleStore.Replace`（写库 + 失效跳转缓存）；Go `/r/:code` 与 PHP `do.php` 求值一致。会员路由 `/links/:uid/stats` 通配符统一为 `:id`（gin 不允许同前缀混用 `:uid` 与 `:id`）。
+- **会员中心界面**：创建区新增「查询参数透传 / 转化追踪」开关与可展开的「链接预览（可选）」面板（标题/描述/图片 URL/上传按钮）；编辑弹窗（加宽至 520px）加入同组开关与 OG 字段并回显；短链「更多」菜单与移动端卡片新增「条件跳转规则」，复用改为注入 `loadRules` / `saveRules` 的共享 `LinkRulesDialog`（管理台与会员端分别传入各自 API）；补充 13 条公开英文词典并重建 `assets/public-i18n.js`，开关带 `aria-label` 通过 axe 无障碍检查。
+- **测试与门禁**：Go 新增 `service/member_growth_test.go`、`handler/member_growth_test.go`、`handler/member_link_rules_test.go`、`handler/og_image_member_test.go`（覆盖率 49.1%，≥ 基线 47.0%）；集成测试新增 `tests/integration/v124_test.py`（31 项断言：会员透传/转化双栈、OG 预览、三态更新、会员规则所有权/SSRF/双栈生效、OG 上传/304/配额隔离/自托管 URL 保存）并接入 `deploy/e2e.sh`；浏览器回归 231→237（会员端创建载荷、OG 面板、规则弹窗、编辑回显）；`deploy/selfcheck.sh` 关键迁移 25→26 并新增 v1.24 列检查，`deploy/ci_migrate_drill.sh` 基线 38→39 且修复演练覆盖 `og_images.member_id`；OpenAPI 194 路径 / 242 操作并重新生成产物；版本号 1.24.0（`frontend/package.json`、`package-lock.json`、`openapi.json`、Helm Chart）。
+- **升级备注**：应用迁移 `backend/migrations/add_v124_member_growth.sql`（升级重启 init 自动应用）；无新增配置项；会员规则与 OG 上传沿用既有 `/member/api` 反代与严格 CSP，无需额外 Nginx 配置。
+
 ## v1.23.1 — 2026-12-21
 
 **修复：v1.23.0 集成测试脚本 Cookie 处理器引用错误导致标签 E2E 失败（v1.23.0 已废弃，请使用 v1.23.1）**

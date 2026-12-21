@@ -32,8 +32,11 @@ const (
 	// OGImageMaxPerWorkspace caps stored images per tenant. Orphan cleanup runs
 	// daily, so old unreferenced uploads do not accumulate forever.
 	OGImageMaxPerWorkspace = 200
-	OGImageMaxDimension    = 4096
-	ogImageTokenBytes      = 24
+	// OGImageMaxPerMember caps images uploaded from the member console (v1.24)
+	// so one member cannot exhaust the shared admin workspace quota.
+	OGImageMaxPerMember = 50
+	OGImageMaxDimension = 4096
+	ogImageTokenBytes   = 24
 )
 
 var allowedOGImageMimes = map[string]bool{

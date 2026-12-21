@@ -5,17 +5,15 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Delete, Plus } from '@element-plus/icons-vue'
-import {
-  listShortUrlRules,
-  saveShortUrlRules,
-  type LinkRule,
-  type LinkRuleQueryCond,
-  type ShortUrl
-} from '@/api/short-urls'
+import type { LinkRule, LinkRuleQueryCond, LinkRuleResult } from '@/api/short-urls'
 
 const props = defineProps<{
   modelValue: boolean
-  link: ShortUrl | null
+  /** 仅需 id 与 uid（v1.24 起同时服务管理台与会员中心，两边链接类型不同） */
+  link: { id: number; uid?: string } | null
+  /** 读取规则与保存规则的实现由调用方注入：管理台走 /admin/api，会员中心走 /member/api */
+  loadRules: (id: number) => Promise<LinkRuleResult>
+  saveRules: (id: number, rules: LinkRule[]) => Promise<LinkRuleResult>
 }>()
 
 const emit = defineEmits<{
@@ -118,7 +116,7 @@ watch(
     if (!open || !props.link) return
     loading.value = true
     try {
-      const res = await listShortUrlRules(props.link.id)
+      const res = await props.loadRules(props.link.id)
       rules.value = (res.rules ?? []).map(normalizeRule)
     } catch (err) {
       ElMessage.error(err instanceof Error ? err.message : '加载条件规则失败')
@@ -214,7 +212,7 @@ async function save() {
   }
   saving.value = true
   try {
-    const res = await saveShortUrlRules(props.link.id, buildPayload())
+    const res = await props.saveRules(props.link.id, buildPayload())
     const count = res.rules?.length ?? 0
     ElMessage.success(count > 0 ? `已保存 ${count} 条条件跳转规则` : '已清空条件跳转规则')
     emit('saved')
