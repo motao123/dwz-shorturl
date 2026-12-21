@@ -228,9 +228,9 @@ export interface ImportResult {
 }
 
 export interface ImportShortUrlPayload {
-  format?: 'csv' | 'json'
+  format?: 'csv' | 'json' | 'sql'
   content: string
-  /** 导入来源（v1.18）：generic 通用 CSV/JSON；bitly / yourls / kutt / shlink 三方导出 */
+  /** 导入来源（v1.18）：generic 通用 CSV/JSON；bitly / yourls / kutt / shlink 三方导出（YOURLS 另支持 mysqldump SQL 导出文件） */
   source?: 'generic' | 'bitly' | 'yourls' | 'kutt' | 'shlink'
   domain_id?: number | null
 }

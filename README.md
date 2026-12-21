@@ -13,14 +13,13 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.21.0 更新摘要
+## 🆕 v1.22.0 更新摘要
 
-- **SAML 2.0 单点登录**：支持 HTTP-Redirect AuthnRequest + HTTP-POST 断言回调，IdP 元数据可填地址或内联 XML，SP 密钥对自动生成并持久化；登录页并列展示 OIDC / SAML 按钮；与 OIDC 一致的邮箱匹配绑定、自动建号（默认 `viewer`）、域名白名单与登录设备会话审计。
-- **SCIM 2.0 用户/组自动供应**：`/scim/v2/Users` 与 `/scim/v2/Groups`（Bearer Token、过滤/分页/PATCH/PUT），用户映射管理员并加入默认工作区，分组映射为默认无权限的自定义角色，可直接对接 Keycloak / Okta / Entra ID 等 IdP。
-- **Link-in-bio 聚合主页**：管理台新增「个人主页」，可维护 `/bio/:slug` 公网 SSR 主页（标题、简介、头像上传、主题、最多 50 个链接与独立点击计数）；支持桌面/移动端与浅色/深色/跟随系统主题，头像仅可使用本站上传图片。
-- **转化归因与目标事件**：短链可开启 `conv_track`，跳转目标附带 `dwz_cid`（机器人不附带）；落地页引入 `/conv.js` 后调用 `dwzTrack('signup', { value, currency, metadata })` 即可把注册/付费等事件归因回短链；管理台新增「转化追踪」页（总事件/总价值、按事件/按短链汇总、明细筛选与接入代码）。
-- **改进与修复**：系统配置页补齐 SAML/SCIM 13 项设置（敏感 Token 掩码）；修复新建短链表单创建时遗漏 `forward_query` / OG 预览字段的问题（现同时支持转化追踪开关）；新增 Go 单元测试、`v121_test.py` 集成套件、浏览器回归 227 项，覆盖率棘轮基线提升至 47.0%。
-- **部署备注**：新增迁移 `add_v121_enterprise_growth.sql`（升级后重启 init 自动应用）；SAML/SCIM 默认关闭，按需在「系统配置 → 安全与访问」启用；自定义 Nginx 反代需参照 `nginx.example.conf` 增加 `/scim/`、`/bio/`、`/conv.js` 三段。YOURLS 核心 API 无全量列举端点，仍使用导出文件导入；PHP 彻底单栈化仍为长期事项。
+- **SAML HTTP-POST 绑定回退与跨站 Cookie 修复**：IdP 元数据只提供 HTTP-POST 单点登录端点时，登录接口改为返回带逐响应 nonce CSP 的自动提交表单页（`form-action` 限定 IdP 源），不再报错；HTTPS 下状态 Cookie 改为 `SameSite=None; Secure`，真实 IdP 的跨站 POST 回调能正常携带，修复此前仅同站/测试 IdP 才能完成登录的问题。
+- **YOURLS SQL 导出文件导入**：「短链管理 → 导入」选择 YOURLS 来源后新增「SQL 导出文件」格式与本地文件选择，直接解析 mysqldump / phpMyAdmin 导出的 `yourls_url` 表（兼容显式列清单与标准列顺序、转义与 `NULL`，自动跳过其他表）；`POST /admin/api/short-urls/import` 支持 `source=yourls` + `format=sql`，省略 `format` 时自动识别。
+- **完整英文 API 参考**：新增 `api.en.html`，与 `api.html` 章节和端点一一对应（门禁校验中英文端点集合一致且英文正文无中文残留），双向 `hreflang` 与顶栏互链，右下角语言切换在两页之间直接跳转；`sitemap.xml` 同步收录并标注语言替代页。
+- **文档与门禁**：`api.html` 新增 v1.22 章节；新增 `tests/integration/v122_test.py` 并接入全栈 E2E；浏览器回归新增 YOURLS SQL 格式与文件选择断言；版本号 1.22.0，无新增数据库迁移。
+- **部署备注**：按常规更新 `init` / `backend` / `web` 镜像到 `v1.22.0` 即可（无需新迁移）；`api.en.html` 已加入部署清单与 Web 镜像，裸机或自定义部署请确认已上传。
 
 ## 📸 界面预览
 
@@ -112,7 +111,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.21.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.22.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -129,10 +128,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.21.0
+  --url=https://s.example.com --tag=v1.22.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.21.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.22.0`。
 
 **等价手动步骤：**
 
@@ -261,12 +260,11 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 - **企业单点登录（OIDC / SSO）**：管理端支持标准 OIDC 授权码 + PKCE 登录（发现文档 / JWKS 验签、RS/PS/ES 系列算法、密钥轮换自动刷新、issuer/audience/expiry/nonce 校验、`email_verified` 要求、state Cookie HMAC 签名与站内跳转白名单）。在「系统配置 → 安全与访问」填写 Issuer、Client ID / Secret 并开启后，登录页出现 SSO 按钮；回调地址为 `${PUBLIC_BASE_URL}/admin/api/auth/oidc/callback`。账号映射幂等：已绑定 (issuer, subject) 直接登录；同邮箱本地管理员自动绑定（已绑定其他身份则拒绝）；未匹配可选自动建号并授予默认角色（默认 `viewer`）；支持允许的邮箱域名白名单。接口：`GET /admin/api/auth/oidc/status`、`GET /admin/api/auth/oidc/login`、`GET /admin/api/auth/oidc/callback`。
 - **实时分析（SSE）**：「统计分析」页顶部「实时访问」卡片通过 `GET /admin/api/stats/stream`（`stats.read`，按当前工作区隔离）实时展示新的非机器人点击与本次会话计数，支持暂停/继续；Go `/r/:code` 与 PHP `do.php` 两条跳转路径的点击都会经 Redis Pub/Sub 频道 `dwz:clicks` 推送，断线自动重连。
 - **SDK、CLI 与在线调试**：除 JS SDK 外，新增零依赖的 Python SDK（`sdk/python/dwz_shorturl.py`）、Go SDK（独立模块 `sdk/go`）与命令行工具 `cli/dwz.py`（`create / batch / list / get / renew / delete / analytics overview|trend|top|countries|referrers|link`，支持 `--json` 与 `DWZ_BASE_URL` / `DWZ_API_KEY` 环境变量）；「API 文档」页底部提供**在线调试（Try it）**卡片，可选择公开 API v1 端点、填写 API 密钥后直接发起请求并查看 HTTP 状态与格式化响应。
-- **三方短链导入器**：「短链管理 → 导入」支持按来源解析 Bitly / YOURLS / Kutt / Shlink 导出文件（CSV 或 JSON，字段别名与 Shlink `shortUrls.data` 嵌套结构兼容），与通用 CSV/JSON 共用同一套校验、去重、限流与逐行错误报告；后端接口为 `POST /admin/api/short-urls/import`（可选 `source` 字段，`format` 可省略自动识别）。
+- **三方短链导入器**：「短链管理 → 导入」支持按来源解析 Bitly / YOURLS / Kutt / Shlink 导出文件（CSV 或 JSON，字段别名与 Shlink `shortUrls.data` 嵌套结构兼容；YOURLS 另支持 mysqldump / phpMyAdmin 的 SQL 导出文件与本地文件选择），与通用 CSV/JSON 共用同一套校验、去重、限流与逐行错误报告；后端接口为 `POST /admin/api/short-urls/import`（可选 `source` 字段，`format` 可省略自动识别）。
 - **查询参数透传与 Open Graph 自定义预览**：短链表单/接口支持 `forward_query`（把访客链接中的 `?` 参数合并进跳转目标，目标已有同名参数优先；PHP 路径排除路由参数 `uid`）以及 `og_title` / `og_description` / `og_image`（图片地址经 SSRF 校验）；配置后聊天软件与搜索引擎的链接预览爬虫会收到带 `og:*` / Twitter Card 的 HTML 预览页，普通访客仍 302 跳转，预览抓取不计点击也不消耗访问次数上限。
 - **增长与运营体验**：新建/编辑短链表单内置 **UTM 构建器**（一键写入 `utm_source/medium/campaign/term/content`）；仪表盘新增可关闭的**新装引导**清单（建链、域名、两步验证、SMTP、API 密钥）；统计分析页支持**保存筛选 / 自定义报表**（命名保存粒度与日期范围，一键回填并导出 CSV）；提供 ShareX 预设 `integrations/sharex/dwz-shorturl.sxcu` 与 Chrome/Edge 浏览器扩展 `integrations/browser-extension/`。
 - **国际化扩展**：管理台全视图接入运行时 DOM 翻译器（同一份英文词典覆盖全部业务页面的导航、按钮、表头、状态与表单常用文案，切换 English 后整页生效；`<code>`/`<pre>` 等代码块保持原样），词典累计 400+ 条。
-- **开放 API 与 SDK**：公开 API 规范路径为 `/public/api/v1/*`（`X-DWZ-API-Version: v1`）
-- **开放 API 与 SDK**：公开 API 规范路径为 `/public/api/v1/*`（`X-DWZ-API-Version: v1`），旧 `/public/api/*` 兼容但带弃用响应头；在线文档见 `api.html`，机读契约 `openapi.json`，零依赖 JS SDK 位于 `sdk/dwz-shorturl.mjs`（类型声明 `sdk/dwz-shorturl.d.ts`，可用 `node --test tests/sdk/sdk_test.mjs` 验证）。新增只读统计接口 `/public/api/v1/analytics/{overview,trend,top,countries,referrer-types,links/:id}`（需 API Key 权限 `analytics.read`，数据按密钥所属工作区隔离，Top 结果脱敏）；公开创建接口响应新增 `id` 字段。升级后请为新集成使用 `/v1` 前缀。
+- **开放 API 与 SDK**：公开 API 规范路径为 `/public/api/v1/*`（`X-DWZ-API-Version: v1`），旧 `/public/api/*` 兼容但带弃用响应头；在线文档见 `api.html`（英文版 `api.en.html`），机读契约 `openapi.json`，零依赖 JS SDK 位于 `sdk/dwz-shorturl.mjs`（类型声明 `sdk/dwz-shorturl.d.ts`，可用 `node --test tests/sdk/sdk_test.mjs` 验证）。新增只读统计接口 `/public/api/v1/analytics/{overview,trend,top,countries,referrer-types,links/:id}`（需 API Key 权限 `analytics.read`，数据按密钥所属工作区隔离，Top 结果脱敏）；公开创建接口响应新增 `id` 字段。升级后请为新集成使用 `/v1` 前缀。
 
 ## 🧩 相关页面
 

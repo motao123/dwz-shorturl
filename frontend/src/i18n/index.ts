@@ -923,6 +923,12 @@ const EN: Record<string, string> = {
   '保存 UTM 预设失败': 'Failed to save UTM preset',
   不能为空: 'cannot be empty',
   导入方式: 'Import method',
+  'SQL 导出文件': 'SQL dump',
+  选择本地文件: 'Choose local file',
+  '文件不能超过 3 MB（单次最多导入 500 条）': 'File must be 3 MB or smaller (max 500 rows per import)',
+  读取文件失败: 'Failed to read file',
+  '支持 YOURLS 数据库导出文件（mysqldump / phpMyAdmin 的 .sql，自动读取 yourls_url 表）及 CSV / JSON：keyword 作为自定义短码（需为 6-8 位 a-z0-5，否则自动生成），url 作为目标，title 作为标题':
+    'Supports YOURLS database dumps (mysqldump / phpMyAdmin .sql, reads the yourls_url table) plus CSV / JSON: keyword becomes the custom code (6-8 chars a-z0-5, otherwise auto-generated), url is the target and title is the title',
   导出文件: 'Exported file',
   '远端 API 拉取': 'Remote API pull',
   远端平台: 'Remote platform',

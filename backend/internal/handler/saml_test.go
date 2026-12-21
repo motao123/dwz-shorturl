@@ -216,6 +216,84 @@ func TestSAMLHandlerStatusMetadataLogin(t *testing.T) {
 	if w.Code != http.StatusFound || !strings.Contains(w.Header().Get("Location"), "sso_error") {
 		t.Errorf("missing secret login = %d loc=%q", w.Code, w.Header().Get("Location"))
 	}
+
+	// HTTP-POST binding fallback: auto-submitting form page with nonce CSP.
+	svc.authReq = &service.SAMLAuthRequest{
+		RequestID:   "id-post",
+		PostFormURL: "https://idp.example.com/sso?tenant=1&x=2",
+		SAMLRequest: "PHNhbWxwOkF1dGhuUmVxdWVzdC8+",
+		RelayState:  `relay-&<>"`,
+	}
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/login?redirect=/admin/stats", nil))
+	body := w.Body.String()
+	csp := w.Header().Get("Content-Security-Policy")
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatalf("post login = %d ct=%q body=%s", w.Code, w.Header().Get("Content-Type"), body)
+	}
+	if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Errorf("post login headers: cache=%q referrer=%q", w.Header().Get("Cache-Control"), w.Header().Get("Referrer-Policy"))
+	}
+	nonce := ""
+	if i := strings.Index(csp, "script-src 'nonce-"); i >= 0 {
+		rest := csp[i+len("script-src 'nonce-"):]
+		if j := strings.IndexByte(rest, '\''); j > 0 {
+			nonce = rest[:j]
+		}
+	}
+	if nonce == "" || !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "form-action https://idp.example.com") {
+		t.Errorf("post login CSP wrong: %q", csp)
+	}
+	for _, want := range []string{
+		`<form id="saml-post-form" method="post" action="https://idp.example.com/sso?tenant=1&amp;x=2">`,
+		`name="SAMLRequest" value="PHNhbWxwOkF1dGhuUmVxdWVzdC8+"`,
+		`name="RelayState" value="relay-&amp;&lt;&gt;&#34;"`,
+		`<script nonce="` + nonce + `">document.getElementById('saml-post-form').submit();</script>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("post login body missing %q:\n%s", want, body)
+		}
+	}
+	// The state cookie must be persisted for the ACS POST-back.
+	var postCookie *http.Cookie
+	for _, ck := range w.Result().Cookies() {
+		if ck.Name == samlStateCookieName {
+			postCookie = ck
+		}
+	}
+	if postCookie == nil {
+		t.Fatalf("post login missing state cookie")
+	}
+	if payload, perr := parseSAMLState(postCookie.Value, "unit-secret"); perr != nil || payload.RequestID != "id-post" {
+		t.Errorf("post login state payload: %+v err=%v", payload, perr)
+	}
+	// Over HTTPS the state cookie switches to SameSite=None; Secure so the
+	// IdP's cross-site POST to /acs carries it.
+	wHTTPS := httptest.NewRecorder()
+	httpsReq := httptest.NewRequest(http.MethodGet, "https://s.example.com/login", nil)
+	r.ServeHTTP(wHTTPS, httpsReq)
+	var httpsCookie *http.Cookie
+	for _, ck := range wHTTPS.Result().Cookies() {
+		if ck.Name == samlStateCookieName {
+			httpsCookie = ck
+		}
+	}
+	if httpsCookie == nil || !httpsCookie.Secure || httpsCookie.SameSite != http.SameSiteNoneMode {
+		t.Errorf("https state cookie attrs: %+v", httpsCookie)
+	}
+	// Half-built POST request (missing endpoint / SAMLRequest) is rejected.
+	for _, bad := range []*service.SAMLAuthRequest{
+		{RequestID: "id-x", PostFormURL: "https://idp.example.com/sso"},
+		{RequestID: "id-x", SAMLRequest: "abc"},
+		{RequestID: "id-x", PostFormURL: "javascript:alert(1)", SAMLRequest: "abc"},
+	} {
+		svc.authReq = bad
+		w = httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/login", nil))
+		if w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), "/admin/login?sso_error=") {
+			t.Errorf("bad post auth request %+v -> %d %q", bad, w.Code, w.Header().Get("Location"))
+		}
+	}
 }
 
 func TestSAMLHandlerACSErrorsAndSuccess(t *testing.T) {

@@ -507,8 +507,9 @@ func (h *ShortUrlHandler) BatchCreate(c *gin.Context) {
 
 type ImportRequest struct {
 	// Format: 通用导入（source 为空/generic）时必填 csv 或 json；三方导出器可省略，
-	// 由后端按内容自动识别（[ 或 { 开头视为 JSON，否则 CSV）。
-	Format  string `json:"format" binding:"omitempty,oneof=csv json"`
+	// 由后端按内容自动识别（[ 或 { 开头视为 JSON，SQL 语句开头且 source=yourls
+	// 视为 SQL 导出文件，否则 CSV）。YOURLS 另支持格式 sql（mysqldump 导出文件）。
+	Format  string `json:"format" binding:"omitempty,oneof=csv json sql"`
 	Content string `json:"content" binding:"required"`
 	// Source: 导入来源。generic（默认）走通用 CSV/JSON；bitly / yourls / kutt /
 	// shlink 按对应平台导出文件的表头或字段别名解析（v1.18）。

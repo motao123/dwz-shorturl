@@ -2,11 +2,13 @@ package handler
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -151,6 +153,17 @@ func (h *SAMLHandler) requestBaseURL(c *gin.Context) string {
 	return strings.TrimRight(base, "/")
 }
 
+// stateCookieSameSite returns None on HTTPS so the cookie survives the IdP's
+// cross-site POST-back to /acs (Lax cookies are not sent on cross-site POST
+// navigations, which would break every real-world SAML IdP). Plain-HTTP local
+// setups keep Lax because None requires Secure.
+func (h *SAMLHandler) stateCookieSameSite(c *gin.Context) http.SameSite {
+	if pkg.RequestIsHTTPS(c) {
+		return http.SameSiteNoneMode
+	}
+	return http.SameSiteLaxMode
+}
+
 func (h *SAMLHandler) setStateCookie(c *gin.Context, value string) {
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     samlStateCookieName,
@@ -159,7 +172,7 @@ func (h *SAMLHandler) setStateCookie(c *gin.Context, value string) {
 		Path:     samlStateCookiePath,
 		Secure:   pkg.RequestIsHTTPS(c),
 		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: h.stateCookieSameSite(c),
 	})
 }
 
@@ -171,7 +184,7 @@ func (h *SAMLHandler) clearStateCookie(c *gin.Context) {
 		Path:     samlStateCookiePath,
 		Secure:   pkg.RequestIsHTTPS(c),
 		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: h.stateCookieSameSite(c),
 	})
 }
 
@@ -254,7 +267,81 @@ func (h *SAMLHandler) Login(c *gin.Context) {
 	}
 	h.setStateCookie(c, signed)
 	c.Header("Cache-Control", "no-store")
-	c.Redirect(http.StatusFound, req.RedirectURL)
+	if req.RedirectURL != "" {
+		c.Redirect(http.StatusFound, req.RedirectURL)
+		return
+	}
+	if req.PostFormURL == "" || req.SAMLRequest == "" {
+		h.redirectLoginError(c, "SAML 单点登录暂不可用：IdP 未返回可用的单点登录端点")
+		return
+	}
+	if err := h.renderPostForm(c, req); err != nil {
+		if h.logger != nil {
+			h.logger.Error("saml post form render failed", zap.Error(err))
+		}
+		h.redirectLoginError(c, "SAML 单点登录暂不可用，请稍后重试")
+	}
+}
+
+// samlPostFormOrigin extracts scheme://host from the IdP SSO URL for the CSP
+// form-action allowlist. Returns "" when the URL is not a valid http(s) URL.
+func samlPostFormOrigin(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+func samlPostFormNonce() (string, error) {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(buf), nil
+}
+
+// buildSAMLPostFormPage renders the HTTP-POST binding auto-submit page. Every
+// value is HTML-escaped; the only script is the submit call, authorised by the
+// per-response CSP nonce (the admin console's strict CSP forbids inline script).
+func buildSAMLPostFormPage(postURL, samlRequest, relayState, nonce string) string {
+	return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>正在跳转到企业登录…</title>
+</head>
+<body>
+<form id="saml-post-form" method="post" action="` + html.EscapeString(postURL) + `">
+<input type="hidden" name="SAMLRequest" value="` + html.EscapeString(samlRequest) + `">
+<input type="hidden" name="RelayState" value="` + html.EscapeString(relayState) + `">
+<noscript><button type="submit">继续登录</button></noscript>
+</form>
+<script nonce="` + html.EscapeString(nonce) + `">document.getElementById('saml-post-form').submit();</script>
+</body>
+</html>
+`
+}
+
+// renderPostForm serves the HTTP-POST binding AuthnRequest page.
+func (h *SAMLHandler) renderPostForm(c *gin.Context, req *service.SAMLAuthRequest) error {
+	origin := samlPostFormOrigin(req.PostFormURL)
+	if origin == "" {
+		return fmt.Errorf("invalid SAML POST endpoint")
+	}
+	nonce, err := samlPostFormNonce()
+	if err != nil {
+		return err
+	}
+	page := buildSAMLPostFormPage(req.PostFormURL, req.SAMLRequest, req.RelayState, nonce)
+	c.Header("Content-Security-Policy",
+		"default-src 'none'; script-src 'nonce-"+nonce+"'; form-action "+origin+"; base-uri 'none'; frame-ancestors 'none'")
+	c.Header("Referrer-Policy", "no-referrer")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(page))
+	return nil
 }
 
 // ACS is the Assertion Consumer Service: validates the POST-back response, maps
