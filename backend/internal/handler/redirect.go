@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -501,13 +502,19 @@ func (h *RedirectHandler) passwordAttemptAllowed(c *gin.Context, uid string) boo
 // forward_path enabled is used, and the remaining path segments are returned as
 // extraPath so the caller can append them to the redirect destination.
 func (h *RedirectHandler) resolveWithForwardPath(code string) (*model.ShortUrl, string, error) {
-	record, err := h.svc.ResolveByUID(code)
-	if err == nil {
-		return record, "", nil
-	}
-	firstErr := err
-	if !contains(strings.ToLower(err.Error()), "not found") {
-		return nil, "", err
+	firstErr := errors.New("short url not found")
+	// Exact lookups only make sense when the full path is itself a valid code;
+	// "/abc123/docs/guide.html" carries an extra path (dot allowed) and must go
+	// straight to the prefix-forwarding scan below.
+	if pkg.CustomCodePattern.MatchString(code) {
+		record, err := h.svc.ResolveByUID(code)
+		if err == nil {
+			return record, "", nil
+		}
+		firstErr = err
+		if !contains(strings.ToLower(err.Error()), "not found") {
+			return nil, "", err
+		}
 	}
 	for i := strings.LastIndexByte(code, '/'); i > 0; i = strings.LastIndexByte(code[:i], '/') {
 		prefix := code[:i]
@@ -550,10 +557,12 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	// slash; multi-segment codes keep their internal slashes ("promo/2026").
 	code := strings.TrimPrefix(c.Param("code"), "/")
 
-	// Strict short-code format validation (matches PHP's do.php). Format only:
-	// reserved path names are rejected when a link is created, while old rows
-	// (created under looser rules) must keep resolving.
-	if !pkg.CustomCodePattern.MatchString(code) {
+	// The first path segment must look like a short code. The remainder is
+	// either further code segments or an extra path forwarded to the target
+	// (which may contain dots and other path characters, e.g. /docs/guide.html),
+	// so only the first segment is format-checked here; reservation of top-level
+	// names happens at creation time while legacy rows must keep resolving.
+	if !pkg.IsPlausibleCodePath(code) {
 		renderErrorPage(c, http.StatusNotFound, errorPageNotFound)
 		return
 	}

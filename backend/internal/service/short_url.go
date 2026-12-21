@@ -37,7 +37,7 @@ var (
 	ErrURLTooLong         = errors.New("链接过长，请缩短后重试")
 	ErrSSRFBlocked        = errors.New("该地址不允许被缩短（内网/本机/云元数据地址）")
 	ErrDNSResolve         = errors.New("该域名暂时无法解析，请稍后重试")
-	ErrCustomCodeFormat   = errors.New("自定义短码格式不正确：需为 3-16 位小写字母、数字、连字符或下划线，且以字母或数字开头")
+	ErrCustomCodeFormat   = errors.New("自定义短码格式不正确：需为 1-3 段、每段 3-16 位小写字母、数字、连字符或下划线，且每段以字母或数字开头")
 	ErrCustomCodeReserved = errors.New("该短码为系统保留路径，请更换")
 	ErrCustomCodeDisabled = errors.New("管理员已关闭自定义短码功能")
 	// ErrExpireDaysNotAllowed carries the permitted values so the message stays

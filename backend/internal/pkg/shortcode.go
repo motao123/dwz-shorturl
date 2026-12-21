@@ -132,3 +132,22 @@ func IsReservedShortCode(code string) bool {
 func IsValidCustomCode(code string) bool {
 	return CustomCodePattern.MatchString(code) && !IsReservedShortCode(code)
 }
+
+// firstSegmentPattern matches one short-code segment.
+var firstSegmentPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{2,15}$`)
+
+// IsPlausibleCodePath reports whether a request path could name a short link:
+// its first segment must look like a short code. Everything after the first
+// slash may be further code segments or (for forward_path links) an arbitrary
+// extra path such as "/docs/guide.html", which is why the full path is not
+// validated against CustomCodePattern before resolution.
+func IsPlausibleCodePath(code string) bool {
+	if len(code) > 1024 {
+		return false
+	}
+	first := code
+	if i := strings.IndexByte(code, '/'); i >= 0 {
+		first = code[:i]
+	}
+	return firstSegmentPattern.MatchString(first)
+}

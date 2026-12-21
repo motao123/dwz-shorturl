@@ -295,7 +295,7 @@ try:
     # ============================================================
     # 3) 多段短码 + 访问密码（解锁 Cookie 名称含 ~）
     # ============================================================
-    pw_code = "pw/" + SUFFIX
+    pw_code = "pwd/" + SUFFIX
     pw_target = f"https://example.com/v128-pw-{SUFFIX}"
     r = request("POST", "/admin/api/short-urls", jar=admin_jar, body={
         "url": pw_target, "title": "v128 多段密码", "custom": pw_code, "password": "Pw1234!"})

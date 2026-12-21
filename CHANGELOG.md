@@ -3,7 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
-## v1.28.0 — 2026-12-21
+## v1.28.1 — 2026-12-21
+
+**修复：v1.28.0 标签全栈 E2E 中额外路径转发被完整短码格式校验拦截、短码格式错误文案未更新（v1.28.0 已废弃，请使用 v1.28.1）**
+
+- **现象**：v1.28.0 标签全栈 E2E 中此前 17 个套件全部通过（自检、迁移演练 41 基线、`php_entry_test.py` 等），仅新增 `v128_test.py` 失败 8 项（38 passed / 8 failed）：① 带点号的额外路径 `/fwXXXX/docs/guide.html`、`/pwdXXXX/2026/07` 返回 404 —— `Redirect` 在解析前用完整短码格式（仅允许 `[a-z0-9_-]` 与 `/` 分段）校验了整条路径，点号与任意额外路径字符被直接拒绝（而纯字母额外路径 `/mktXXXX/other`、会员 `/memXXXX/docs` 反而通过，暴露了该缺陷）；② 「4 段短码被拒」断言提示包含「1-3 段」，但服务层 `ErrCustomCodeFormat` 文案仍是 v1.27 的「需为 3-16 位…」；③ 测试自身把多段密码短码第一段写成 2 位 `pw/`（新规则每段至少 3 位）。产品核心创建/跳转/会员/导入路径正常。
+- **修复**：`pkg.IsPlausibleCodePath`（仅校验第一段）+ `Redirect` 仅在整条路径本身是合法短码格式时做精确查找、否则直接走前缀转发（额外路径允许 `.` 等任意路径字符）；`resolveWithForwardPath` 同样跳过非格式路径的精确查询；`ErrCustomCodeFormat` 文案更新为「需为 1-3 段、每段 3-16 位…」；`v128_test.py` 多段密码短码改用 `pwd/<suffix>`；补充 `TestIsPlausibleCodePath` 与带点号额外路径的单元断言。版本号同步 1.28.1（`frontend/package.json` / `package-lock.json` / `openapi.json` / Helm Chart / 浏览器回归断言 / README）。
+- **验证**：标签全栈 E2E（含 `v128_test.py`、Firefox / WebKit 真实栈冒烟、selfcheck、迁移演练、恢复演练与 k6）、GHCR 多架构镜像、CNB 构建与预览全部重跑。
+
+## v1.28.0 — 2026-12-21（已废弃，请使用 v1.28.1）
 
 **多段短码（1–3 段，如 `promo/2026`）、额外路径转发（`forward_path`）与 Firefox / WebKit 跨浏览器冒烟**
 

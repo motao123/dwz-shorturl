@@ -13,8 +13,9 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.28.0 更新摘要
+## 🆕 v1.28.1 更新摘要
 
+- **修复：额外路径转发对点号等任意路径字符的支持与短码格式错误文案**：上一版本标签全栈 E2E 中其余 17 个套件全部通过（含 `php_entry_test.py`、`v127_test.py`、自检与迁移演练），仅新增 `v128_test.py` 失败 8 项：跳转处理器在校验完整短码格式时把 `/fwXXXX/docs/guide.html` 这类带点号的额外路径直接当成非法短码返回 404（纯字母额外路径正常）；同时服务层格式错误文案仍是旧版「需为 3-16 位…」，测试里的多段密码短码第一段误写成 2 位 `pw/`。本版新增 `pkg.IsPlausibleCodePath`（只校验第一段，其余路径交给前缀转发解析），`Redirect` 仅在整条路径本身就是合法短码时才精确查找，更新 `ErrCustomCodeFormat` 文案为「1-3 段、每段 3-16 位」，并修正测试样例与补充单测。产品创建/跳转/会员/导入主流程不变；旧版已废弃，请使用 v1.28.1。
 - **多段短码**：自定义短码由单段扩展为 **1–3 段、每段 3–16 位**（`^[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}$`），例如 `promo/2026`、`sale/2026/launch`；首段不能是系统保留路径，单段旧短码全部继续有效。迁移 `add_v128_multiseg_paths.sql` 把 `short_urls.uid`、`wjoy_log.uid`、`violation_reviews.uid`、`conversions.uid` 放宽到 `VARCHAR(64)`。
 - **额外路径转发**：短链新增 `forward_path` 开关（管理台新建/编辑、会员中心创建/编辑与会员 API、公开 API 均支持）。开启后 `/promo/2026/report` 或 `/r/promo/2026/report` 会把 `/2026/report` 追加到跳转目标（保留目标查询串，可与 `forward_query` 查询透传叠加）；短码匹配优先精确命中，其次按最长前缀回退到启用转发的短码；未开启时额外路径返回 404。
 - **跨浏览器冒烟**：浏览器回归与真实后端 Playwright E2E 新增 Firefox / WebKit 冒烟模式（`UI_BROWSER`/`UI_SMOKE` 与 `E2E_BROWSER`/`E2E_SMOKE`），GitHub Actions 与 CNB 流水线在 Chromium 完整回归之外运行 Firefox / WebKit 核心渲染冒烟（管理台仪表盘、短链列表、会员中心、登录页与举报页）。
@@ -131,7 +132,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.28.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.28.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -148,10 +149,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.28.0
+  --url=https://s.example.com --tag=v1.28.1
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.28.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.28.1`。
 
 **等价手动步骤：**
 
