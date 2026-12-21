@@ -33,6 +33,25 @@ type fakeMemberApiSvc struct {
 
 	owned    *model.ShortUrl
 	ownedErr error
+
+	previewCalled  bool
+	previewMember  uint64
+	previewContent string
+	previewResult  *service.MemberImportPreviewResult
+	previewErr     error
+}
+
+func (f *fakeMemberApiSvc) PreviewImportLinks(memberID uint64, content string, ip string) (*service.MemberImportPreviewResult, error) {
+	f.previewCalled = true
+	f.previewMember = memberID
+	f.previewContent = content
+	if f.previewErr != nil {
+		return nil, f.previewErr
+	}
+	if f.previewResult != nil {
+		return f.previewResult, nil
+	}
+	return &service.MemberImportPreviewResult{}, nil
 }
 
 func (f *fakeMemberApiSvc) CreateLinkWithOptions(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, options service.LinkOptions, group ...string) (*model.ShortUrl, error) {

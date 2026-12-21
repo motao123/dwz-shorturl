@@ -286,6 +286,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		member.POST("/links/batch", h.MemberApi.BatchCreateLinks)
 		member.POST("/links/fetch-title", h.MemberApi.FetchTitle)
 		member.POST("/links/import", h.MemberApi.ImportLinks)
+		// v1.25 会员导入预览（与正式导入同解析/同上限、不落库）与本人短链转化数据
+		member.POST("/links/import/preview", h.MemberApi.PreviewImportLinks)
 		member.POST("/links/batch-action", h.MemberApi.BatchLinks)
 		member.POST("/links/claim", h.MemberApi.ClaimLinks)
 		member.POST("/links/renew-expiring", h.MemberApi.RenewExpiring)
@@ -299,6 +301,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		member.GET("/links/:id/rules", h.LinkRule.MemberList)
 		member.PUT("/links/:id/rules", h.LinkRule.MemberReplace)
 		member.POST("/og-images", h.OGImage.MemberUpload)
+		member.GET("/conversions", h.Conversion.MemberList)
+		member.GET("/conversions/summary", h.Conversion.MemberSummary)
 
 		// Member 2FA (TOTP) and login device/session management.
 		member.GET("/security/totp", h.MemberSecurity.TotpStatus)

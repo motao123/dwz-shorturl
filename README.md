@@ -13,14 +13,12 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.24.0 更新摘要
+## 🆕 v1.25.0 更新摘要
 
-- **会员中心增长能力对齐**：会员在会员中心即可使用管理台同款增长能力——创建/编辑短链支持「查询参数透传」「转化追踪」与 Open Graph 链接预览（标题/描述/图片 URL，并可本地上传 ≤512 KB 预览图片）；短链「更多」菜单与移动端卡片新增「条件跳转规则」入口（设备/语言/国家/查询参数/IP 条件 + A/B 分流，仅限本人短链）。
-- **新增会员接口**：`POST /member/api/links` 与 `PUT /member/api/links/{id}` 新增 `forward_query` / `og_title` / `og_description` / `og_image` / `conv_track`（更新为三态语义）；新增 `POST /member/api/og-images`（会员单独配额 50 张，不占用管理员工作区 200 张额度）与 `GET|PUT /member/api/links/{id}/rules`（越权/不存在统一 404，目标地址经 SSRF 校验，Go / PHP 双栈跳转一致）。
-- **修复自托管 OG 图片地址校验**：本部署 `/public/og-images/<token>` 上传返回的地址在保存到短链时跳过通用 SSRF 主机校验（仅当主机与 `PUBLIC_BASE_URL` 完全一致且 token 合法），修复本地/内网部署下「上传成功但保存短链报预览图片地址不可用」的问题。
-- **数据库迁移**：`backend/migrations/add_v124_member_growth.sql`（`og_images.member_id` 列与索引），升级重启 init 自动应用。
-- **测试与门禁**：新增 `tests/integration/v124_test.py`（31 项）接入全栈 E2E；浏览器回归 231→237；Go 覆盖率 49.1%；OpenAPI 194 路径 / 242 操作；版本号 1.24.0。
-- **部署备注**：按常规更新 `init` / `backend` / `web` 镜像到 `v1.24.0` 并重启（init 自动应用新迁移）。
+- **会员导入三步向导**：会员中心 CSV 导入升级为「填写内容 → 预览校验 → 导入结果」；新增 `POST /member/api/links/import/preview`，与正式导入共用 CSV 解析（跳过模板表头 `url,title`）、内容与行数上限，**不写入任何数据**，逐行返回 `ok` / `duplicate`（复用已有短链或批内首条，附 `existing_uid`）/ `error`（与正式导入同口径）及截断提示；结果步支持「下载失败明细 CSV」「仅重试失败行」「返回修改」。
+- **会员转化归因数据**：新增 `GET /member/api/conversions` 与 `GET /member/api/conversions/summary`，仅统计当前会员名下短链的转化事件（按 `member_id` 隔离，不支持跨会员/管理员短链），支持事件/短码/关键词/日期筛选与分页，且不返回访客 IP / User-Agent；会员中心新增「转化」页签（KPI、按事件/按短链汇总、明细）。
+- **测试与门禁**：Go 覆盖率 49.7%；新增 `tests/integration/v125_test.py`（28 项）接入全栈 E2E；浏览器回归 237→243；OpenAPI 197 路径 / 245 操作；新增 44 条公开英文词典（595 条）；版本号 1.25.0。
+- **部署备注**：无新增数据库迁移与配置项；按常规更新 `init` / `backend` / `web` 镜像到 `v1.25.0` 并重启即可。
 
 ## 📸 界面预览
 
@@ -71,7 +69,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 - 📊 **数据中心**：查看点击概况与趋势。
 - ⚙️ **账户设置**：两步验证、登录设备、修改密码 / 邮箱、注销账号。
 
-在会员中心创建短链时，还可设置 **最大访问次数**（`1` 表示一次性）、**生效时间**（到点才可访问）、标题、分组和可用域名；v1.24 起还可设置 **查询参数透传**、**转化追踪**、**Open Graph 预览**（含预览图片本地上传）并为本人短链配置 **条件跳转规则**。
+在会员中心创建短链时，还可设置 **最大访问次数**（`1` 表示一次性）、**生效时间**（到点才可访问）、标题、分组和可用域名；v1.24 起还可设置 **查询参数透传**、**转化追踪**、**Open Graph 预览**（含预览图片本地上传）并为本人短链配置 **条件跳转规则**。v1.25 起导入支持先预览再确认与失败明细下载，并可在「转化」页签查看本人短链的转化归因数据。
 
 - 📥 **CSV 导入**：拖拽或选择 CSV / TXT 文件，或直接粘贴；每行 `url,标题,自定义短码,有效期天数`（后三项可留空），可下载模板，失败行可「仅重试失败行」。
 - 💾 **游客短链保存**：未登录时在首页生成的短链只属于当前浏览器；在同一浏览器登录后，会员中心「概览」会提示保存，点 **保存到我的短链** 即可收入账号。换设备或清除浏览器数据后记录无法找回。
@@ -112,7 +110,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.24.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.25.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -129,10 +127,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.24.0
+  --url=https://s.example.com --tag=v1.25.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.24.0`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.25.0`。
 
 **等价手动步骤：**
 

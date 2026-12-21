@@ -180,6 +180,8 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/member/api/auth/reset-password", tag: "member/api", summary: "POST /member/api/auth/reset-password", deprecated: false, auth: "public", permission: "" },
   { method: "POST", path: "/member/api/auth/send-verification", tag: "member/api", summary: "POST /member/api/auth/send-verification", deprecated: false, auth: "public", permission: "" },
   { method: "POST", path: "/member/api/auth/verify-email", tag: "member/api", summary: "POST /member/api/auth/verify-email", deprecated: false, auth: "public", permission: "" },
+  { method: "GET", path: "/member/api/conversions", tag: "member/api", summary: "GET /member/api/conversions", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
+  { method: "GET", path: "/member/api/conversions/summary", tag: "member/api", summary: "GET /member/api/conversions/summary", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "GET", path: "/member/api/links", tag: "member/api", summary: "GET /member/api/links", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "POST", path: "/member/api/links", tag: "member/api", summary: "POST /member/api/links", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "POST", path: "/member/api/links/batch", tag: "member/api", summary: "POST /member/api/links/batch", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
@@ -188,6 +190,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "GET", path: "/member/api/links/export", tag: "member/api", summary: "GET /member/api/links/export", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "POST", path: "/member/api/links/fetch-title", tag: "member/api", summary: "POST /member/api/links/fetch-title", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "POST", path: "/member/api/links/import", tag: "member/api", summary: "POST /member/api/links/import", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
+  { method: "POST", path: "/member/api/links/import/preview", tag: "member/api", summary: "POST /member/api/links/import/preview", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "POST", path: "/member/api/links/qrcodes", tag: "member/api", summary: "POST /member/api/links/qrcodes", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "POST", path: "/member/api/links/renew-expiring", tag: "member/api", summary: "POST /member/api/links/renew-expiring", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "PUT", path: "/member/api/links/{id}", tag: "member/api", summary: "PUT /member/api/links/{id}", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
@@ -259,7 +262,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "DELETE", path: "/scim/v2/Users/{id}", tag: "scim/v2", summary: "DELETE /scim/v2/Users/{id}", deprecated: false, auth: "scimBearer", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 242
+export const API_OPERATION_COUNT = 245
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {

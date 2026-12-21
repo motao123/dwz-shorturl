@@ -5,6 +5,7 @@
 // Data: Go /member/api/* endpoints (cookie-authenticated).
 
 import type { LinkRule, LinkRuleResult } from '@/api/short-urls'
+import type { ConversionEvent, ConversionListResult, ConversionSummaryResult } from '@/api/conversions'
 
 const CSRF_KEY = 'dwz_member_csrf'
 
@@ -405,6 +406,82 @@ export async function importLinks(content: string): Promise<MemberImportResult> 
     body: JSON.stringify({ content })
   })
 }
+
+/** 会员导入预览逐行结果（v1.25，与正式导入共享解析与行上限，不写库） */
+export interface MemberImportPreviewRow {
+  index: number
+  url: string
+  title?: string
+  custom?: string
+  expire_days?: number
+  status: 'ok' | 'duplicate' | 'error'
+  message?: string
+  warning?: string
+  existing_uid?: string
+}
+
+export interface MemberImportPreviewResult {
+  total: number
+  valid: number
+  invalid: number
+  duplicate: number
+  rows: MemberImportPreviewRow[]
+  total_rows: number
+  processed: number
+  truncated: boolean
+}
+
+/** 导入预览校验（v1.25）：与正式导入同一解析/校验口径，不写入数据 */
+export function previewMemberImport(content: string): Promise<MemberImportPreviewResult> {
+  return go('/member/api/links/import/preview', {
+    method: 'POST',
+    body: JSON.stringify({ content })
+  })
+}
+
+/* ------------------ v1.25 转化追踪数据（仅本人短链） ------------------ */
+
+export interface MemberConversionQuery {
+  event?: string
+  uid?: string
+  keyword?: string
+  date_from?: string
+  date_to?: string
+  page?: number
+  per_page?: number
+}
+
+function conversionQueryString(params: Record<string, string | number | undefined>): string {
+  const qs = new URLSearchParams()
+  Object.keys(params).forEach((k) => {
+    const v = params[k]
+    if (v !== undefined && v !== '') qs.set(k, String(v))
+  })
+  const q = qs.toString()
+  return q ? `?${q}` : ''
+}
+
+export function listMemberConversions(params: MemberConversionQuery = {}): Promise<ConversionListResult> {
+  const q = conversionQueryString({
+    event: params.event,
+    uid: params.uid,
+    keyword: params.keyword,
+    date_from: params.date_from,
+    date_to: params.date_to,
+    page: params.page,
+    per_page: params.per_page
+  })
+  return go('/member/api/conversions' + q)
+}
+
+export function getMemberConversionSummary(
+  params: { date_from?: string; date_to?: string } = {}
+): Promise<ConversionSummaryResult> {
+  const q = conversionQueryString({ date_from: params.date_from, date_to: params.date_to })
+  return go('/member/api/conversions/summary' + q)
+}
+
+export type { ConversionEvent, ConversionSummaryResult }
 
 export async function batchCreateLinks(urls: string[]): Promise<MemberBatchResult[]> {
   return go('/member/api/links/batch', {

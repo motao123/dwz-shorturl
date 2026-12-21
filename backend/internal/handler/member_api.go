@@ -270,6 +270,24 @@ func (h *MemberApiHandler) ImportLinks(c *gin.Context) {
 	pkg.Success(c, result)
 }
 
+// PreviewImportLinks validates a member CSV import without writing anything
+// (v1.25 import wizard step 2). It accepts the same body as ImportLinks and
+// shares parsing/limits with the real import.
+func (h *MemberApiHandler) PreviewImportLinks(c *gin.Context) {
+	memberID := c.GetUint64("member_id")
+	var req MemberImportRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "content 不能为空")
+		return
+	}
+	result, err := h.svc.PreviewImportLinks(memberID, req.Content, c.ClientIP())
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
+		return
+	}
+	pkg.Success(c, result)
+}
+
 type MemberBatchCreateRequest struct {
 	URLs []string `json:"urls" binding:"required"`
 }

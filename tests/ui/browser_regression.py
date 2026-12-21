@@ -143,7 +143,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.24.0',
+    'update_tag': 'v1.25.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -159,6 +159,10 @@ state = {
     'member_link_rules': [],
     'member_rules_loaded': False,
     'member_og_uploaded': False,
+    # v1.25.0 会员中心收尾
+    'member_import_preview_called': False,
+    'last_member_import_preview': None,
+    'member_conv_queries': [],
     'tokens': ['dwz_old_key_plaintext_123456'],
     'rotated': False,
     'rollback_called': False,
@@ -815,6 +819,23 @@ def member_route(route):
     if path.endswith('/member/api/links/claim'):
         state['claimed'] = True
         return json_resp(route, {'claimed': ['abc121'], 'skipped': [], 'failed': []})
+    if path.endswith('/member/api/links/import/preview') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        state['member_import_preview_called'] = True
+        state['last_member_import_preview'] = payload
+        raw_lines = [l.strip() for l in str(payload.get('content', '')).splitlines()
+                     if l.strip() and not l.strip().startswith('#')
+                     and not l.strip().lower().startswith('url,title')]
+        rows = []
+        for i, line in enumerate(raw_lines):
+            u = line.split(',')[0].strip()
+            bad = ('127.0.0.1' in u) or ('bad' in u.lower()) or not u.lower().startswith('http')
+            rows.append({'index': i, 'url': u, 'title': '', 'custom': '', 'status': 'error' if bad else 'ok',
+                         'message': 'url host not allowed' if bad else ''})
+        valid = sum(1 for r in rows if r['status'] != 'error')
+        return json_resp(route, {'total': len(rows), 'valid': valid, 'invalid': len(rows) - valid,
+                                 'duplicate': 0, 'rows': rows, 'total_rows': len(rows),
+                                 'processed': len(rows), 'truncated': False})
     if path.endswith('/member/api/links/import'):
         payload = json.loads(route.request.post_data or '{}')
         state['last_import_body'] = payload
@@ -829,6 +850,33 @@ def member_route(route):
         return route.fulfill(status=200, content_type='text/csv; charset=utf-8', body='uid,short_url\nabc123,http://x/abc123\n')
     if path.endswith('/member/api/links/fetch-title'):
         return json_resp(route, {'title': '示例标题'})
+    if path.endswith('/member/api/conversions/summary'):
+        state['member_conv_queries'].append('summary?' + parsed.query)
+        return json_resp(route, {
+            'total_events': 2, 'total_value': 129.5,
+            'by_event': [
+                {'event_name': 'signup', 'count': 1, 'total_value': 99.5},
+                {'event_name': 'purchase', 'count': 1, 'total_value': 30},
+            ],
+            'by_link': [{'uid': 'abc123', 'count': 2, 'total_value': 129.5}],
+        })
+    if path.endswith('/member/api/conversions'):
+        state['member_conv_queries'].append(parsed.query)
+        ev = (qs.get('event') or [''])[0]
+        uid = (qs.get('uid') or [''])[0]
+        items = [
+            {'id': 2, 'workspace_id': 1, 'short_url_id': 1, 'uid': 'abc123', 'click_id': 'abcdef0123456789abcdef01',
+             'event_name': 'purchase', 'value': 30, 'currency': 'CNY', 'url': 'https://example.com/checkout',
+             'referrer': 'https://example.com/offer', 'metadata': '{"order": 42}', 'created_at': '2026-12-20T11:00:00Z'},
+            {'id': 1, 'workspace_id': 1, 'short_url_id': 1, 'uid': 'abc123', 'click_id': '0123456789abcdef01234567',
+             'event_name': 'signup', 'value': 99.5, 'currency': 'CNY', 'url': 'https://example.com/thanks',
+             'referrer': 'https://example.com/offer', 'metadata': '{"plan": "pro"}', 'created_at': '2026-12-20T10:00:00Z'},
+        ]
+        if ev:
+            items = [x for x in items if x['event_name'] == ev]
+        if uid:
+            items = [x for x in items if x['uid'] == uid]
+        return json_resp(route, {'list': items, 'total': len(items), 'page': 1, 'per_page': 20})
     if path.endswith('/member/api/overview'):
         days = int((qs.get('days') or ['7'])[0])
         state['last_overview_days'] = days
@@ -1181,7 +1229,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.24.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.25.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1201,7 +1249,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.24.0'
+    state['update_tag'] = 'v1.25.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -2084,12 +2132,40 @@ with sync_playwright() as p:
     mp.locator('.import-drop input[type=file]').set_input_files(tf.name)
     mp.wait_for_timeout(500)
     check('会员端-导入: 选择文件后回填文本', 'https://example.com/ok' in mp.locator('.el-dialog textarea').input_value())
-    mp.locator('.el-dialog__footer button', has_text='开始导入').click()
-    mp.wait_for_timeout(800)
-    check('会员端-导入: 展示逐行结果', mp.locator('.batch-row').count() == 2 and mp.locator('.batch-row .batch-err').count() == 1)
+    # v1.25.0：会员导入三步向导 —— 预览校验（不落库）→ 确认导入 → 失败明细 CSV / 仅重试失败行
+    mp.locator('[data-testid="member-import-preview-btn"]').click()
+    m_preview = mp.locator('[data-testid="member-import-preview"]')
+    m_preview.wait_for(state='visible')
+    mp.wait_for_timeout(300)
+    pv_text = m_preview.inner_text()
+    pv_body = state.get('last_member_import_preview') or {}
+    check('会员端-导入: 预览校验展示汇总与逐行状态',
+          state.get('member_import_preview_called') and '共 2 条' in pv_text and '可导入 1 条' in pv_text
+          and '失败 1 条' in pv_text and 'url host not allowed' in pv_text
+          and 'https://example.com/ok' in pv_text and 'https://example.com/bad' in str(pv_body.get('content', '')),
+          f"{pv_text[:200]} | body={str(pv_body.get('content'))[:80]}")
+    mp.locator('[data-testid="member-import-confirm-btn"]').click()
+    m_result = mp.locator('[data-testid="member-import-result"]')
+    m_result.wait_for(state='visible')
+    mp.wait_for_timeout(300)
+    imp_visible = mp.locator('.el-dialog:visible', has_text='导入短链')
+    check('会员端-导入: 确认导入后展示逐行结果',
+          mp.locator('.batch-row').count() == 2 and mp.locator('.batch-row .batch-err').count() == 1
+          and '成功 1 条，失败 1 条' in imp_visible.inner_text(), imp_visible.inner_text()[:160])
+    m_dl_btn = mp.locator('[data-testid="member-import-errors-download"]')
+    check('会员端-导入: 失败明细 CSV 下载按钮可见', m_dl_btn.count() == 1 and m_dl_btn.is_visible())
+    with mp.expect_download() as m_dl:
+        m_dl_btn.click()
+    m_csv = open(m_dl.value.path(), 'rb').read().decode('utf-8-sig', 'replace')
+    check('会员端-导入: 失败明细 CSV 含表头、失败网址与原因',
+          m_dl.value.suggested_filename.startswith('import-errors-') and m_dl.value.suggested_filename.endswith('.csv')
+          and '序号,目标网址,标题,自定义短码,错误信息' in m_csv
+          and 'https://example.com/bad' in m_csv and 'url host not allowed' in m_csv, m_csv[:180])
     mp.locator('.el-dialog__footer button', has_text='仅重试失败行').click()
     mp.wait_for_timeout(400)
-    check('会员端-导入: 仅重试失败行回填失败网址', mp.locator('.el-dialog textarea').input_value().strip() == 'https://example.com/bad', mp.locator('.el-dialog textarea').input_value())
+    check('会员端-导入: 仅重试失败行返回第一步并回填失败网址',
+          mp.locator('.el-dialog textarea').input_value().strip() == 'https://example.com/bad',
+          mp.locator('.el-dialog textarea').input_value())
     mp.locator('.el-dialog__footer button', has_text='关闭').last.click()
     mp.wait_for_timeout(300)
 
@@ -2101,6 +2177,23 @@ with sync_playwright() as p:
     mp.locator('.range-btn', has_text='近 30 天').click()
     mp.wait_for_timeout(700)
     check('会员端-数据中心: 切换 30 天请求 days=30', state['last_overview_days'] == 30, str(state['last_overview_days']))
+
+    # conversions tab (v1.25.0)
+    mp.locator('[data-testid="member-tab-conversions"]').click()
+    mp.wait_for_timeout(900)
+    conv_sec = mp.locator('[data-testid="member-conversions"]')
+    conv_text = conv_sec.inner_text()
+    check('会员端-转化: 页签展示 KPI 与按事件/按短链汇总',
+          conv_sec.locator('.data-kpi').count() == 3 and '129.5' in conv_text
+          and 'signup' in conv_text and 'purchase' in conv_text and 'abc123' in conv_text, conv_text[:220])
+    check('会员端-转化: 明细表展示事件、金额与页面地址',
+          mp.locator('[data-testid="member-conv-table"] .el-table__row').count() == 2
+          and 'https://example.com/checkout' in conv_text and 'CNY' in conv_text, conv_text[:240])
+    conv_sec.locator('input[placeholder="短码，如 abc123"]').fill('abc123')
+    conv_sec.locator('button', has_text='查询').click()
+    mp.wait_for_timeout(700)
+    check('会员端-转化: 按短码筛选发起会员转化请求',
+          any('uid=abc123' in q for q in state['member_conv_queries']), str(state['member_conv_queries'][-3:]))
 
     # account tab
     mp.locator('.member-tab', has_text='账户设置').click()

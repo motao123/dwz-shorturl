@@ -3,6 +3,17 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.25.0 — 2026-12-21
+
+**会员中心收尾：CSV 导入三步向导（预览校验 / 失败明细 CSV）与本人短链转化归因数据**
+
+- **会员导入预览接口**：新增 `POST /member/api/links/import/preview`（会员会话 + 同源校验 + 会员限流），与 `POST /member/api/links/import` 共用 `parseMemberImportRows`（`url,title,custom,expire_days`；同时修复模板表头 `url,title` 曾被当作数据行报错的问题）、210000 字节内容上限与 `batch.max_urls` 行上限，**不写入任何数据**。`memberApiService.PreviewImportLinks` 逐行镜像 `createLink` 判定：URL/SSRF 校验、违规词库（`blocked` 报错 / 其余仅警示，预览不写 `violation_reviews`）、有效期与自定义短码策略（`ValidateCreatePolicy` 空 URL 调用）、本人已有短链按成员作用域 URL 哈希复用（短码为空或相同 → `duplicate` + `existing_uid`，不同 → 报错）、批内同 URL 复用首个可导入结果（同样校验自定义短码冲突）、批内/已有自定义短码占用；响应 `{total,valid,invalid,duplicate,rows,total_rows,processed,truncated}`，`rows[]` 含 `index/url/title/custom/expire_days/status/message/warning/existing_uid`。
+- **会员中心导入向导**：导入弹窗升级为「填写内容 → 预览校验 → 导入结果」`el-steps` 步骤条；预览步展示汇总标签、逐行状态表（目标网址 / 短码或复用短码 / 校验说明）与截断警告；结果步展示成功/失败汇总、逐行结果、**下载失败明细 CSV**（复用 `utils/importErrors.ts` 客户端生成，UTF-8 BOM）与**仅重试失败行**（回到第一步并回填失败网址）；新增「返回修改」。
+- **会员转化归因数据**：`ConversionHandler` 抽出共用作用域查询后新增 `GET /member/api/conversions` 与 `GET /member/api/conversions/summary`（会员会话），按 `short_urls.member_id` 过滤（他人短链不可见；管理员工作区接口行为不变），支持 `event`/`uid`/`keyword`/`date_from`/`date_to`/`page`/`per_page`，会员明细不返回访客 `ip` / `user_agent`（按列选取，隐私最小化）。
+- **会员中心「转化」页签**：导航新增 `转化`，展示转化事件总数 / 转化价值合计 / 归因短链数 KPI、按事件与按短链汇总表、可筛选分页的转化明细（时间/事件名/短码/价值/页面地址/附加数据）与接入提示；日期范围使用 `el-date-picker` daterange。
+- **测试与门禁**：Go 新增 `service/member_import_preview_test.go`（逐行状态、已有复用/冲突、批内 URL 与短码冲突、跨归属短码占用、截断、不落库、与 `ImportLinks` 口径一致、模板表头跳过）、`handler/member_import_preview_handler_test.go`、`handler/member_conversions_test.go`（SQLite：会员隔离、隐私字段省略、筛选分页、汇总、401、管理员接口回归），覆盖率 49.7%；集成测试新增 `tests/integration/v125_test.py`（28 项：预览状态/不落库/截断/参数校验、预览与正式导入口径一致、转化点击→上报→会员明细/汇总/筛选/跨会员隔离/401）并接入 `deploy/e2e.sh`；浏览器回归 237→243（导入向导预览/确认/失败明细 CSV/重试、转化页签 KPI/明细/筛选）；OpenAPI 197 路径 / 245 操作并重新生成产物；版本号 1.25.0（`frontend/package.json`、`package-lock.json`、`openapi.json`、Helm Chart）；`api.html` / `api.en.html` 新增 v1.25 章节。
+- **升级备注**：无新增数据库迁移与配置项；按常规更新 `init` / `backend` / `web` 镜像到 `v1.25.0` 并重启即可。
+
 ## v1.24.0 — 2026-12-21
 
 **会员中心增长能力对齐：查询参数透传 / Open Graph 预览与图片上传 / 转化追踪 / 条件跳转规则**
