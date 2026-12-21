@@ -148,7 +148,7 @@ jobs:
           npm test
           npm run build
           node ../ops/check_bundle_size.mjs
-          node --test ../tests/sdk/sdk_test.mjs
+          node --test ../tests/sdk/sdk_test.mjs ../tests/integrations/webhook_relay_test.mjs
           npm audit
       - name: 安装 Playwright Chromium
         run: |

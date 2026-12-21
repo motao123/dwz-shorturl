@@ -143,7 +143,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.22.1',
+    'update_tag': 'v1.23.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -619,6 +619,24 @@ def admin_route(route):
         return json_resp(route, DOMAINS)
     if path.endswith('/admin/api/violations'):
         return paginated(route, VIOLATIONS)
+    if path.endswith('/admin/api/short-urls/import/preview') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        rows = []
+        for line in [l.strip() for l in str(payload.get('content', '')).splitlines() if l.strip()]:
+            if line.lower().startswith('url,'):
+                continue
+            u = line.split(',')[0].strip()
+            bad = ('127.0.0.1' in u) or 'bad' in u.lower()
+            rows.append({'index': len(rows), 'url': u, 'title': '', 'custom': '', 'status': 'error' if bad else 'ok', 'message': 'host not allowed' if bad else ''})
+        valid = sum(1 for r in rows if r['status'] != 'error')
+        return json_resp(route, {'total': len(rows), 'valid': valid, 'invalid': len(rows) - valid, 'duplicate': 0, 'rows': rows})
+    if path.endswith('/admin/api/short-urls/import') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_admin_import_body'] = payload
+        lines = [l.strip() for l in str(payload.get('content', '')).splitlines() if l.strip() and not l.lower().startswith('url,')]
+        results = [{'index': i, 'uid': 'mock%02d' % i, 'long_url': l.split(',')[0].strip(), 'title': ''} for i, l in enumerate(lines) if '127.0.0.1' not in l]
+        errors = ['%d: host not allowed' % i for i, l in enumerate(lines) if '127.0.0.1' in l]
+        return json_resp(route, {'results': results, 'errors': errors, 'error_items': [{'index': int(e.split(':')[0]), 'message': e.split(': ', 1)[1]} for e in errors], 'total': len(results)})
     if path.endswith('/admin/api/short-urls') and method == 'GET':
         state['short_urls_queries'].append(urlparse(url).query)
         return paginated(route, SHORT_URLS)
@@ -1130,7 +1148,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.22.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.23.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1150,7 +1168,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.22.1'
+    state['update_tag'] = 'v1.23.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1319,7 +1337,39 @@ with sync_playwright() as p:
           'SQL' in sql_radio and file_btn.count() == 1 and file_btn.is_visible()
           and imp_dialog.locator('[data-testid="import-file-input"]').count() == 1,
           f'format={sql_radio!r} fileBtn={file_btn.count()}')
-    imp_dialog.locator('.el-dialog__headerbtn').click()
+    # v1.23.0：文件导入三步向导 —— 预览校验（不落库）→ 确认导入 → 失败明细 CSV 下载
+    imp_dialog.locator('[data-testid="import-source"]').click()
+    page.wait_for_timeout(350)
+    page.locator('.el-select-dropdown:visible .el-select-dropdown__item', has_text='通用 CSV').first.click()
+    page.wait_for_timeout(300)
+    imp_dialog.locator('textarea').fill('url,title,custom,expire_days\nhttps://example.com/preview-ok,OK page,,\nhttp://127.0.0.1/blocked,Bad page,,')
+    imp_dialog.locator('[data-testid="import-preview-btn"]').click()
+    preview = imp_dialog.locator('[data-testid="import-preview"]')
+    preview.wait_for(state='visible')
+    page.wait_for_timeout(250)
+    preview_text = preview.inner_text()
+    check('管理台-导入: 预览校验展示汇总与逐行结果且不写入',
+          '共 2 条' in preview_text and '可导入 1 条' in preview_text and '失败 1 条' in preview_text
+          and 'host not allowed' in preview_text and 'https://example.com/preview-ok' in preview_text,
+          preview_text[:200])
+    imp_dialog.locator('[data-testid="import-confirm-btn"]').click()
+    result_box = imp_dialog.locator('[data-testid="import-result"]')
+    result_box.wait_for(state='visible')
+    page.wait_for_timeout(250)
+    res_text = result_box.inner_text()
+    dl_btn = imp_dialog.locator('[data-testid="import-errors-download"]')
+    check('管理台-导入: 确认导入后展示结果与「下载失败明细 CSV」按钮',
+          '成功 1 条，失败 1 条' in res_text and dl_btn.count() == 1 and dl_btn.is_visible(), res_text[:160])
+    with page.expect_download() as dl_info:
+        dl_btn.click()
+    dl = dl_info.value
+    dl_path = dl.path()
+    dl_body = open(dl_path, 'rb').read().decode('utf-8-sig', 'replace')
+    check('管理台-导入: 失败明细 CSV 含表头、失败网址与原因',
+          dl.suggested_filename.startswith('import-errors-') and dl.suggested_filename.endswith('.csv')
+          and '序号,目标网址,标题,自定义短码,错误信息' in dl_body
+          and 'http://127.0.0.1/blocked' in dl_body and 'host not allowed' in dl_body, dl_body[:160])
+    imp_dialog.locator('[data-testid="import-done-btn"]').click()
     page.locator('.el-dialog:visible', has_text='批量导入短链').wait_for(state='detached')
     # v1.21.0：新建短链表单的 UTM 构建器 / 透传开关 / OG 预览字段
     page.locator('.head-actions button', has_text='新建').first.click()

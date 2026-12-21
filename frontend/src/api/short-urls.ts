@@ -235,14 +235,42 @@ export interface ImportShortUrlPayload {
   domain_id?: number | null
 }
 
-/** CSV/JSON 导入 */
-export function importShortUrls(data: ImportShortUrlPayload): Promise<ImportResult> {
-  return request.post<ImportResult>('/short-urls/import', {
+export interface ImportPreviewRow {
+  index: number
+  url: string
+  title?: string
+  custom?: string
+  status: 'ok' | 'duplicate' | 'error'
+  message?: string
+  warning?: string
+  existing_uid?: string
+}
+
+export interface ImportPreviewResult {
+  total: number
+  valid: number
+  invalid: number
+  duplicate: number
+  rows: ImportPreviewRow[]
+}
+
+function importPayload(data: ImportShortUrlPayload) {
+  return {
     format: data.format,
     content: data.content,
     source: data.source && data.source !== 'generic' ? data.source : undefined,
     domain_id: data.domain_id || undefined
-  })
+  }
+}
+
+/** CSV/JSON 导入 */
+export function importShortUrls(data: ImportShortUrlPayload): Promise<ImportResult> {
+  return request.post<ImportResult>('/short-urls/import', importPayload(data))
+}
+
+/** 导入预览校验（v1.23）：与正式导入同一解析/校验口径，不写入数据 */
+export function previewImportShortUrls(data: ImportShortUrlPayload): Promise<ImportPreviewResult> {
+  return request.post<ImportPreviewResult>('/short-urls/import/preview', importPayload(data))
 }
 
 /** 二维码导出样式（与后端 handler.QRExportRequest 一一对应） */

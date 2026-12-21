@@ -517,26 +517,22 @@ type ImportRequest struct {
 	DomainID *uint64 `json:"domain_id"`
 }
 
-// Import parses CSV or JSON content and batch-creates short URLs.
-func (h *ShortUrlHandler) Import(c *gin.Context) {
-	var req ImportRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "format (csv|json) and content are required")
-		return
-	}
-	userID := c.GetUint64("user_id")
-
+// parseImportItems resolves the source, parses the payload and enforces the
+// row limit. Shared by the real import and the dry-run preview so both accept
+// exactly the same input; the JSON binding itself stays in each handler so the
+// OpenAPI generator can derive the request schema (ImportRequest) for both.
+func parseImportItems(c *gin.Context, req ImportRequest) ([]service.ImportItem, bool) {
 	source, srcErr := service.NormalizeForeignSource(req.Source)
 	if srcErr != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, srcErr.Error())
-		return
+		return nil, false
 	}
 	var items []service.ImportItem
 	var err error
 	if source == "" {
 		if strings.TrimSpace(req.Format) == "" {
 			pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "format (csv|json) and content are required")
-			return
+			return nil, false
 		}
 		items, err = parseImportRows(req.Format, req.Content)
 	} else {
@@ -544,18 +540,49 @@ func (h *ShortUrlHandler) Import(c *gin.Context) {
 	}
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, err.Error())
-		return
+		return nil, false
 	}
 	if len(items) == 0 {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "no valid rows to import")
-		return
+		return nil, false
 	}
 	if len(items) > 500 {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "max 500 rows per import")
+		return nil, false
+	}
+	return items, true
+}
+
+// Import parses CSV/JSON (or third-party export) content and batch-creates short URLs.
+func (h *ShortUrlHandler) Import(c *gin.Context) {
+	var req ImportRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "format (csv|json) and content are required")
 		return
 	}
+	items, ok := parseImportItems(c, req)
+	if !ok {
+		return
+	}
+	h.finishImport(c, items, req.DomainID, c.GetUint64("user_id"))
+}
 
-	h.finishImport(c, items, req.DomainID, userID)
+// ImportPreview validates import rows and reports what would happen without
+// creating any links (v1.23 import wizard step 2). It shares request parsing
+// and row limits with Import and never writes to the database.
+func (h *ShortUrlHandler) ImportPreview(c *gin.Context) {
+	var req ImportRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "format (csv|json) and content are required")
+		return
+	}
+	items, ok := parseImportItems(c, req)
+	if !ok {
+		return
+	}
+	userID := c.GetUint64("user_id")
+	result := h.scoped(c).PreviewImport(items, req.DomainID, &userID, c.ClientIP())
+	pkg.Success(c, result)
 }
 
 // finishImport applies the shared per-user import rate limit, batch-creates the

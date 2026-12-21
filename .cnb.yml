@@ -422,7 +422,7 @@
             node ops/check_api_docs.mjs
             node ops/check_api_artifacts.mjs
             node ops/build_public_i18n.mjs --check
-            node --test tests/sdk/sdk_test.mjs
+            node --test tests/sdk/sdk_test.mjs tests/integrations/webhook_relay_test.mjs
             cd frontend
             npm ci --no-audit --no-fund
             npm run lint
@@ -857,7 +857,7 @@ master:
             node ops/check_api_docs.mjs
             node ops/check_api_artifacts.mjs
             node ops/build_public_i18n.mjs --check
-            node --test tests/sdk/sdk_test.mjs
+            node --test tests/sdk/sdk_test.mjs tests/integrations/webhook_relay_test.mjs
             cd frontend
             npm ci --no-audit --no-fund
             npm run lint

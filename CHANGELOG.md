@@ -3,6 +3,16 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.23.0 — 2026-12-21
+
+**导入向导（预览校验 → 确认导入 → 失败明细 CSV）与 Webhook 官方食谱**
+
+- **导入预览接口**：新增 `POST /admin/api/short-urls/import/preview`（权限 `short_urls.create`），与 `POST /admin/api/short-urls/import` 接收完全相同的请求体（`format`/`content`/`source`/`domain_id`，非 `generic` 来源可省略 `format` 自动识别）并共用解析与 500 行上限，但**不写入任何数据**；服务层 `ShortUrlService.PreviewImport` 逐行镜像 `BatchImport`/`createWithTitle` 的判定：空 URL、SSRF/DNS 校验、违规词库（`blocked` 报错、正文扫描类仅警示）、有效期与自定义短码策略、域名有效性、已有短链（URL 相同且短码为空/相同 → `duplicate` 并返回 `existing_uid`；短码不同 → 报错）、批内同 URL 复用首次结果（首次失败则后续同 URL 行返回相同错误）、自定义短码被已有短链或较早可导入行占用。响应 `data` 为 `{total,valid,invalid,duplicate,rows}`，`rows[]` 含 `index/url/title/custom/status/message/warning/existing_uid`。
+- **管理台三步向导**：导入弹窗（文件模式）改为「填写内容 → 预览校验 → 导入结果」`el-steps` 向导，预览步展示汇总（共/可导入/复用已有/失败）与逐行状态表（目标网址、短码/复用短码、校验说明），确认后才真正导入；结果步新增「下载失败明细 CSV」（`utils/importErrors.ts` 客户端生成，UTF-8 BOM，列：序号、目标网址、标题、自定义短码、错误信息，按后端 `"<行下标>: <原因>"` 关联预览行还原）与「返回修改」；远端 API 拉取保持一步直连导入。新增 20 条英文词典与向导样式。
+- **Webhook 官方食谱**：新增 `integrations/webhooks/README.md`（事件信封、`data` 字段、`X-Webhook-Signature: sha256=<HMAC-SHA256(secret, rawBody)>` 的 Node/Python 校验示例）与零依赖转发器 `integrations/webhooks/relay.mjs`（接收并校验签名后格式化为一行消息，按目标构造 Slack / Discord / 飞书 / 钉钉 / 企业微信 / ntfy / stdout 消息体，先响应 200 再异步转发避免阻塞 DWZ 投递队列）；`tests/integrations/webhook_relay_test.mjs`（4 项）接入 GitHub 与 CNB 前端阶段。
+- **测试与门禁**：Go 新增 `service/import_preview_test.go`（正常/重复/错误/批内复用/首次失败连带/空列表，断言预览不落库）；集成测试新增 `tests/integration/v123_test.py`（11 项：预览汇总与逐行状态、预览不创建短链、YOURLS SQL 预览、预览口径与正式导入一致、导入后再次预览回显 `existing_uid`、缺格式/空内容/超 500 行拒绝）并接入 `deploy/e2e.sh`；前端 vitest 123→125（`buildImportErrorCsv`）；浏览器回归 228→231（预览汇总、确认结果与失败 CSV 下载内容断言，mock 新增 import/preview 与 import 处理器）；OpenAPI 192 路径 / 239 操作（`/import` 与 `/import/preview` 均带 `ImportRequest` 请求体 schema）并重新生成产物；版本号 1.23.0（`frontend/package.json`、`package-lock.json`、`openapi.json`、Helm Chart）；`api.html` / `api.en.html` 新增 v1.23 章节。
+- **升级备注**：无新增数据库迁移；按常规更新 `init` / `backend` / `web` 镜像到 `v1.23.0` 即可。
+
 ## v1.22.1 — 2026-12-21
 
 **修复：SAML HTTP-POST 回退页在 Web Nginx 下被 server 级 CSP 拦截（v1.22.0 已废弃，请使用 v1.22.1）**

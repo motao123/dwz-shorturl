@@ -118,6 +118,8 @@ type ShortUrlService interface {
 	DeletePublicAPI(apiKeyID uint64, uid string) error
 	BatchCreate(urls []string, domainID *uint64, createdBy *uint64, ip string) []BatchOutcome
 	BatchImport(items []ImportItem, domainID *uint64, createdBy *uint64, ip string) []BatchOutcome
+	// PreviewImport validates import rows without writing anything (v1.23).
+	PreviewImport(items []ImportItem, domainID *uint64, createdBy *uint64, ip string) *ImportPreviewResult
 	GetByID(id uint64) (*model.ShortUrl, error)
 	// Restore undeletes a soft-deleted link (回收站恢复).
 	Restore(id uint64) (*model.ShortUrl, error)
