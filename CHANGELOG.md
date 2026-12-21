@@ -3,6 +3,16 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.27.0 — 2026-12-21
+
+**短码规则统一升级：自定义短码 3–16 位 `[a-z0-9_-]` + 系统保留路径保护；迁移指南与解析器 Fuzz 收口**
+
+- **自定义短码规则统一**：自定义短码由旧的 6–8 位 `[a-z0-5]` 升级为 **3–16 位小写字母、数字、连字符或下划线**（`^[a-z0-9][a-z0-9_-]{2,15}$`，以字母或数字开头），并拒绝与站点顶层路由 / 目录重名的系统保留路径（`admin`、`member`、`api`、`bio`、`public`、`scim`、`assets`、`media`、`site`、`health`、`metrics`、`includes`、`migrations`、`logs`、`backend`、`frontend`、`deploy`、`docs`、`ops`）。此前服务端仅允许 6–8 位 `[a-z0-5]`，而管理台表单已宣称 3–16 位字母 / 数字 / 下划线 / 连字符，导致 `promo`、`spring-sale`、`2026campaign` 等普通短词无法作为自定义短码；管理台与会员中心表单、管理端 / 会员端 / 公开 API、批量创建与导入预览、PHP `api.php` / `do.php` / `report.php`、Nginx（Docker Web、前端容器、示例配置）/ Apache 短码重写、公开首页脚本（`assets/app.js` 与重建的 `app.min.js`）、浏览器扩展、CLI、SDK 类型注释、OpenAPI 与双语文档全部对齐。保留路径在创建入口返回 400 并提示「该短码为系统保留路径，请更换」（PHP `api.php` 为 422 / 10006），导入场景回退自动生成短码。旧的 6–8 位短码、自动生成的 6 位 base-32 短码与历史短链继续有效：Go `/r/:code` 与 PHP `do.php` 跳转层只校验字符 / 长度格式、不套用保留名单，历史短码（即使恰好与保留路径同名）仍可通过 `/r/<code>` 或 `do.php?uid=<code>` 解析；根路径的保留路径名由 Nginx 交还应用自身路由（`/admin`、`/member` 等）。无需数据库迁移。
+- **迁移指南（路线图文档残余项）**：README 中英文新增「从其他短链平台迁移（YOURLS / Kutt / Shlink / Bitly）」章节，覆盖各平台导出方式与来源选择、导入预览、短码映射与回退规则、旧域名切换建议、失败明细 CSV 重试、健康巡检核验与远端 API 拉取说明。
+- **解析器 Fuzz（路线图测试残余项）**：新增 Go fuzz 目标 `FuzzCustomCodeValidation`、`FuzzShortCodeGeneration`、`FuzzLinkRulesEvaluation`（`internal/pkg/fuzz_test.go`）与 `FuzzParseForeignImport`、`FuzzParseYourlsSQLDump`（`internal/service/fuzz_import_test.go`）；种子语料随常规 `go test` 执行，已用 `-fuzz` 短时运行验证无崩溃。
+- **测试与门禁**：Go 新增 `service/custom_code_test.go`（规则、边界、保留路径、前缀放行、跳转格式门、外部导入推导）并更新 YOURLS SQL 测试（`promo` 现为合法短码）；PHP `tests/php/function_test.php` 更新 `validate_custom_code` 用例（228 条断言）；新增 `tests/integration/v127_test.py`（管理台 3/16 位与连字符/下划线/数字 6-9 创建、保留路径与非法格式拒绝、根路径与 `/r/` 双路径跳转、导入预览与正式导入、会员创建与会员导入预览、PHP `api.php` 建链与双路径、保留路径拒绝）并接入 `deploy/e2e.sh`；更新 `v122_test.py` / `v123_test.py` 的 YOURLS 非法 keyword 样例（改用 2 位 `xy` / `ab`）；Go 覆盖率 50.8% → 51.1%（棘轮基线同步提升至 51.1%）；浏览器回归 253→256（管理台表单保留路径与连字符短码校验、会员创建提交自定义短码）；版本号 1.27.0（`frontend/package.json`、`package-lock.json`、`openapi.json`、Helm Chart）；`api.html` / `api.en.html` 新增 v1.27 章节并更新参数说明与开放路由表。
+- **升级备注**：无新增数据库迁移与配置项；`web` 镜像内 Nginx 短码正则与 `assets/app.min.js` 随镜像更新；自行维护 Nginx / Apache 配置的部署请同步 `nginx.example.conf` 与 `.htaccess` 中的短码重写正则（`[a-z0-9][a-z0-9_-]{2,15}`）。
+
 ## v1.26.1 — 2026-12-21
 
 **修复：v1.26.0 标签全栈 E2E 中真实后端 Playwright 脚本仍断言会员数据中心为 3 张 KPI 卡（v1.26.0 已废弃，请使用 v1.26.1）**

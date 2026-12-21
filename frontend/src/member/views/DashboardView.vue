@@ -1311,7 +1311,7 @@ function readGuestLinks(): ClaimLinkPayload[] {
       const uid = guestUidOf(item)
       const token = tokens[uid]
       // 旧版本创建的游客短链没有认领令牌，无法证明归属，不再展示认领入口。
-      if (/^[a-z0-5]{6,8}$/.test(uid) && typeof token === 'string' && /^[a-f0-9]{32,128}$/.test(token)) {
+      if (/^[a-z0-9][a-z0-9_-]{2,15}$/.test(uid) && typeof token === 'string' && /^[a-f0-9]{32,128}$/.test(token)) {
         if (!out.some((x) => x.uid === uid)) out.push({ uid, claim_token: token })
       }
     }
@@ -1650,7 +1650,7 @@ onMounted(async () => {
         </div>
         <div class="create-row create-row-options">
           <el-input v-model="createForm.group_name" placeholder="分组（可选）" maxlength="32" class="group-input" />
-          <el-input v-model="createForm.custom" placeholder="自定义短码（可选）" class="custom-input" />
+          <el-input v-model="createForm.custom" placeholder="自定义短码（可选，3–16 位）" class="custom-input" />
           <el-input
             v-model="createForm.password"
             type="password"

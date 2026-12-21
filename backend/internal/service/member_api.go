@@ -325,8 +325,10 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 		if err := s.shortUrlSvc.ValidateCreatePolicy(url, custom, &expireDays, "member", ip); err != nil {
 			return nil, err
 		}
-	} else if custom != "" && !isValidCustomCode(custom) {
-		return nil, ErrCustomCodeFormat
+	} else if custom != "" {
+		if err := validateCustomCode(custom); err != nil {
+			return nil, err
+		}
 	}
 	hash := urlHash(url, urlScopeKey(&memberID, nil))
 

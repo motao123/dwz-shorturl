@@ -315,7 +315,12 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
             <el-table
               :data="[
                 { name: 'url', type: 'string', required: '是', desc: '目标长网址，http/https，≤2048 字符' },
-                { name: 'custom', type: 'string', required: '否', desc: '自定义短码，6-8 位 a-z0-5' },
+                {
+                  name: 'custom',
+                  type: 'string',
+                  required: '否',
+                  desc: '自定义短码，3-16 位小写字母/数字/连字符/下划线（不能以 - 或 _ 开头，保留路径除外）'
+                },
                 { name: 'expire_days', type: 'int', required: '否', desc: '有效期天数：0 / 1 / 7 / 30 / 365' },
                 { name: 'domain_id', type: 'int', required: '否', desc: '指定域名 ID（可选）' }
               ]"

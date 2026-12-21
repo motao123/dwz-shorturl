@@ -128,7 +128,7 @@
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>url</code></td><td>是</td><td>目标网址。仅接受 http/https，最长 2048 字节，不可含控制字符或 URL 凭据</td></tr>
-      <tr><td><code>custom</code></td><td>否</td><td>自定义短码，6–8 位 <code>[a-z0-5]</code>。留空则自动生成</td></tr>
+      <tr><td><code>custom</code></td><td>否</td><td>自定义短码，3–16 位小写字母、数字、连字符或下划线（<code>[a-z0-9][a-z0-9_-]{2,15}</code>，以字母或数字开头；系统保留路径除外）。留空则自动生成</td></tr>
       <tr><td><code>expire</code></td><td>否</td><td>有效天数：<code>0</code>(永久) / <code>1</code> / <code>7</code> / <code>30</code> / <code>365</code>，默认 <code>0</code></td></tr>
       <tr><td><code>password</code></td><td>否</td><td>访问密码。设置后访客打开短链需先输入密码解锁（解锁状态通过 HMAC Cookie 记忆 30 天）</td></tr>
       <tr><td><code>start_at</code></td><td>否</td><td>生效时间（<code>YYYY-MM-DD HH:MM:SS</code> 或 RFC3339）。未到时间两条跳转路径均返回 <code>403</code>「这个短链尚未生效」；为空立即生效；必须早于过期时间。仅新建时生效，重复提交同一 URL 不改写已有短链策略</td></tr>
@@ -242,7 +242,7 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>url</code></td><td>是</td><td>目标网址，仅接受 http/https</td></tr>
-      <tr><td><code>custom</code></td><td>否</td><td>自定义短码，6–8 位 <code>[a-z0-5]</code></td></tr>
+      <tr><td><code>custom</code></td><td>否</td><td>自定义短码，3–16 位小写字母、数字、连字符或下划线（<code>[a-z0-9][a-z0-9_-]{2,15}</code>，以字母或数字开头；系统保留路径除外）</td></tr>
       <tr><td><code>expire_days</code></td><td>否</td><td><strong>数字天数</strong>（与 PHP 版 <code>expire</code> 的枚举语义不同），<code>0</code> 表示永久</td></tr>
       <tr><td><code>domain_id</code></td><td>否</td><td>域名池中的域名 ID，不传则用默认域名</td></tr>
       <tr><td><code>password</code></td><td>否</td><td>访问密码</td></tr>
@@ -341,7 +341,7 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
     <thead><tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>url</code> / <code>long_url</code></td><td>string</td><td>创建必填</td><td>目标长网址（http/https，≤2048 字节）</td></tr>
-      <tr><td><code>custom</code></td><td>string</td><td>否</td><td>自定义短码，6–8 位 <code>[a-z0-5]</code></td></tr>
+      <tr><td><code>custom</code></td><td>string</td><td>否</td><td>自定义短码，3–16 位 <code>[a-z0-9][a-z0-9_-]{2,15}</code>（首字符为字母或数字，系统保留路径除外）</td></tr>
       <tr><td><code>title</code></td><td>string</td><td>否</td><td>标题 / 备注</td></tr>
       <tr><td><code>expire_days</code></td><td>int</td><td>否</td><td>有效期天数，<code>0</code> 表示永久</td></tr>
       <tr><td><code>domain_id</code></td><td>int</td><td>否</td><td>域名池中的域名 ID（不传用默认域名）</td></tr>
@@ -357,7 +357,7 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
 
   <h2>短链跳转：<span class="method method-get">GET</span> /{code}</h2>
 
-  <p>通过 Web 服务器重写规则，<code>/{6-8位短码}</code> 映射到 <code>do.php?uid={code}</code>。</p>
+  <p>通过 Web 服务器重写规则，<code>/{3-16位短码}</code> 映射到 <code>do.php?uid={code}</code>。</p>
 
   <div class="table-wrap">
 <table>
@@ -417,7 +417,7 @@ Referrer-Policy: no-referrer</code></pre>
 <table>
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td><code>target</code></td><td>是</td><td>被举报短链地址（如 <code>https://s.example.com/abc123</code>、<code>/r/abc123</code>）或 6-8 位短码</td></tr>
+      <tr><td><code>target</code></td><td>是</td><td>被举报短链地址（如 <code>https://s.example.com/abc123</code>、<code>/r/abc123</code>）或 3-16 位短码</td></tr>
       <tr><td><code>reason</code></td><td>是</td><td>赌博博彩 / 色情低俗 / 暴恐内容 / 诈骗钓鱼 / 木马病毒 / 盗版侵权 / 其他违法</td></tr>
       <tr><td><code>detail</code></td><td>否</td><td>补充说明，最多 500 字</td></tr>
       <tr><td><code>contact</code></td><td>否</td><td>联系方式，最多 128 字（用于反馈处理结果）</td></tr>
@@ -720,6 +720,15 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>跳转层收敛</strong>：配置 <code>$redirect_delegate_url</code>（Docker 初始化默认 <code>http://backend:8080</code>）后，<code>do.php</code> 将跳转请求代理至 Go <code>/r/:code</code> 统一处理（保留 uid 之外的查询串与 POST 密码表单）；Go 不可用或超时自动回落本地 PHP 逻辑。双栈行为由 <code>tests/contracts/dual_stack_cases.json</code> 共享契约逐条验证。</li>
     <li><strong>CLI 增强</strong>：<code>dwz.py</code> 新增 <code>export</code>（全量分页导出 CSV/JSON）、<code>import</code>（CSV/JSON 文件按 100 条分批）、<code>health</code>（无需密钥）、<code>analytics clicks</code> 与 <code>config get/set/unset/list</code>（本机 CLI 配置，密钥脱敏；优先级 参数 &gt; 环境变量 &gt; 配置文件）。</li>
     <li><strong>集成模板</strong>：新增 iOS 快捷指令配置指南、Alfred Workflow（<code>integrations/alfred</code>）、n8n 可导入 Workflow（<code>integrations/n8n/dwz-shorturl-create.json</code>）与 Zapier 模板说明。</li>
+  </ul>
+
+  <h2>统一短码规则与迁移指南（v1.27）</h2>
+  <p>自定义短码规则由 6–8 位 <code>[a-z0-5]</code> 统一为 3–16 位小写字母、数字、连字符或下划线（以字母或数字开头），并拒绝与站点顶层路由同名的保留路径；所有创建入口、跳转路径、导入器与文档保持一致，旧短码与历史短链继续有效，无需数据库迁移。</p>
+  <ul>
+    <li><strong>自定义短码规则</strong>：匹配 <code>^[a-z0-9][a-z0-9_-]{2,15}$</code>（3–16 位，小写字母 / 数字 / <code>-</code> / <code>_</code>，首字符必须为字母或数字）。以下系统保留路径不可用作自定义短码：<code>admin</code>、<code>member</code>、<code>api</code>、<code>bio</code>、<code>public</code>、<code>scim</code>、<code>assets</code>、<code>media</code>、<code>site</code>、<code>health</code>、<code>metrics</code>、<code>includes</code>、<code>migrations</code>、<code>logs</code>、<code>backend</code>、<code>frontend</code>、<code>deploy</code>、<code>docs</code>、<code>ops</code>。</li>
+    <li><strong>生效范围</strong>：<code>POST /admin/api/short-urls</code>、批量创建 / 导入与导入预览、<code>POST /public/api/v1/short-urls</code>、<code>POST /member/api/links</code>、会员导入预览与 PHP <code>api.php</code> 共用同一规则：格式不符返回 400（PHP <code>api.php</code> 为 422 / 10006），保留路径返回 400 并提示「该短码为系统保留路径，请更换」。导入场景中不合规的来源短码会回退为自动生成短码，不会导致整行失败。</li>
+    <li><strong>兼容性</strong>：旧版 6–8 位 <code>[a-z0-5]</code> 短码与自动生成的 6 位 base-32 短码均满足新格式，历史短链无需迁移；Go <code>/r/:code</code> 与 PHP <code>do.php</code> 跳转层只按新字符集 / 长度校验、不套用保留名单，因此历史短链（即使恰好与保留路径同名）仍可通过 <code>/r/&lt;短码&gt;</code> 或 <code>do.php?uid=</code> 正常跳转；根路径的保留路径名由 Nginx 交还应用自身路由。Apache / 示例 Nginx 的单段重写规则不排除保留名，仍由具体部署的目录判断兜底。</li>
+    <li><strong>迁移指南与测试</strong>：README 新增「从其他短链平台迁移（YOURLS / Kutt / Shlink / Bitly）」章节；为短码校验 / 生成、条件跳转规则求值与第三方导入解析（CSV / JSON / SQL）新增 Go fuzz 测试目标（种子语料随 <code>go test</code> 执行）；新增真实栈集成测试 <code>v127_test.py</code> 覆盖管理台、会员端、导入预览与 PHP 前台。</li>
   </ul>
 
   <h2>会员中心体验对齐：会员个人主页、UTM 预设与数据中心增强（v1.26）</h2>

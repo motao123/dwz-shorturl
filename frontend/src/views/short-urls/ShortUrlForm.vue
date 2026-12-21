@@ -274,12 +274,47 @@ const urlValidator = (_: unknown, value: string, callback: (err?: Error) => void
   callback()
 }
 
+// v1.27 自定义短码规则：3-16 位小写字母/数字/连字符/下划线，以字母或数字开头；
+// 顶层保留路径（admin、member、api…）不可用，与后端校验保持一致。
+const RESERVED_SHORT_CODES = new Set([
+  'admin',
+  'api',
+  'assets',
+  'backend',
+  'bio',
+  'deploy',
+  'docs',
+  'frontend',
+  'health',
+  'includes',
+  'logs',
+  'media',
+  'member',
+  'metrics',
+  'migrations',
+  'ops',
+  'public',
+  'scim',
+  'site'
+])
+
 const rules: FormRules = {
   long_url: [{ required: true, validator: urlValidator, trigger: 'blur' }],
   uid: [
     {
-      pattern: /^[a-zA-Z0-9_-]{3,16}$/,
-      message: '短码为 3-16 位字母、数字、下划线或连字符',
+      validator: (_rule: unknown, value: string, callback: (err?: Error) => void) => {
+        const v = String(value ?? '').trim()
+        // 编辑态短码不可改（也不提交），历史短链可能沿用旧版合法但与保留路径同名的短码，
+        // 因此只校验新建场景。
+        if (isEdit.value || !v) return callback()
+        if (!/^[a-z0-9][a-z0-9_-]{2,15}$/.test(v)) {
+          return callback(new Error('短码需为 3-16 位小写字母、数字、连字符或下划线，且以字母或数字开头'))
+        }
+        if (RESERVED_SHORT_CODES.has(v)) {
+          return callback(new Error('该短码为系统保留路径，请更换'))
+        }
+        callback()
+      },
       trigger: 'blur'
     }
   ],

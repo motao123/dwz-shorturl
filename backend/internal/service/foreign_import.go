@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"dwz-admin/internal/pkg"
 )
 
 // Third-party short-link importers (v1.18).
@@ -147,7 +149,7 @@ func deriveForeignCustom(raw string) string {
 		}
 	}
 	raw = strings.ToLower(strings.Trim(raw, " \t/"))
-	if isValidCustomCode(raw) {
+	if pkg.IsValidCustomCode(raw) {
 		return raw
 	}
 	return ""

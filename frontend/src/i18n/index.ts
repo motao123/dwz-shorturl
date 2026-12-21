@@ -945,8 +945,13 @@ const EN: Record<string, string> = {
   选择本地文件: 'Choose local file',
   '文件不能超过 3 MB（单次最多导入 500 条）': 'File must be 3 MB or smaller (max 500 rows per import)',
   读取文件失败: 'Failed to read file',
-  '支持 YOURLS 数据库导出文件（mysqldump / phpMyAdmin 的 .sql，自动读取 yourls_url 表）及 CSV / JSON：keyword 作为自定义短码（需为 6-8 位 a-z0-5，否则自动生成），url 作为目标，title 作为标题':
-    'Supports YOURLS database dumps (mysqldump / phpMyAdmin .sql, reads the yourls_url table) plus CSV / JSON: keyword becomes the custom code (6-8 chars a-z0-5, otherwise auto-generated), url is the target and title is the title',
+  '支持 Bitly 导出 CSV / JSON：long_url / Long URL / Link 作为目标，Title 作为标题，Back half 作为自定义短码（需为 3-16 位小写字母、数字、连字符或下划线，否则自动生成）':
+    'Supports Bitly CSV / JSON exports: long_url / Long URL / Link is the destination, Title is the title, and Back half becomes the custom code (3–16 lowercase letters, digits, hyphens or underscores, otherwise auto-generated)',
+  '支持 YOURLS 数据库导出文件（mysqldump / phpMyAdmin 的 .sql，自动读取 yourls_url 表）及 CSV / JSON：keyword 作为自定义短码（需为 3-16 位小写字母、数字、连字符或下划线，否则自动生成），url 作为目标，title 作为标题':
+    'Supports YOURLS database dumps (mysqldump / phpMyAdmin .sql, reads the yourls_url table) plus CSV / JSON: keyword becomes the custom code (3–16 lowercase letters, digits, hyphens or underscores, otherwise auto-generated), url is the target and title is the title',
+  '短码需为 3-16 位小写字母、数字、连字符或下划线，且以字母或数字开头':
+    'Code must be 3–16 lowercase letters, digits, hyphens or underscores, starting with a letter or digit',
+  '该短码为系统保留路径，请更换': 'This code is a reserved system path — please choose another',
   导出文件: 'Exported file',
   '远端 API 拉取': 'Remote API pull',
   远端平台: 'Remote platform',

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"html"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -378,8 +377,6 @@ func countClicksPerURL(events []ClickEvent) map[uint64]uint32 {
 
 // --- Redirect Handler ---
 
-var shortCodeRegex = regexp.MustCompile(`^[a-z0-5]{6,8}$`)
-
 type RedirectHandler struct {
 	svc        ShortUrlResolver
 	rdb        *redis.Client
@@ -501,8 +498,10 @@ func (h *RedirectHandler) passwordAttemptAllowed(c *gin.Context, uid string) boo
 func (h *RedirectHandler) Redirect(c *gin.Context) {
 	code := c.Param("code")
 
-	// Strict short-code format validation (matches PHP's do.php)
-	if !shortCodeRegex.MatchString(code) {
+	// Strict short-code format validation (matches PHP's do.php). Format only:
+	// reserved path names are rejected when a link is created, while old rows
+	// (created under looser rules) must keep resolving.
+	if !pkg.CustomCodePattern.MatchString(code) {
 		renderErrorPage(c, http.StatusNotFound, errorPageNotFound)
 		return
 	}

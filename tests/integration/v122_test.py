@@ -115,7 +115,7 @@ yourls_dump = (
     "CREATE TABLE `wp_yourls_url` (`keyword` varchar(200), `url` text, `title` text, `timestamp` datetime, `ip` varchar(40), `clicks` int);\n"
     "INSERT INTO `wp_yourls_url` VALUES "
     "('" + CODE1 + "','https://example.com/a?from=yourls','Title A','2024-01-01 00:00:00','1.2.3.4',5),"
-    "('promo','https://example.com/b','It\\'s \\\"quoted\\\" title',NULL,'',0),"
+    "('xy','https://example.com/b','It\\'s \\\"quoted\\\" title',NULL,'',0),"
     "('" + CODE3 + "','https://example.com/c','Line1\\nLine2',NULL,NULL,1);\n"
     "INSERT INTO `wp_yourls_options` VALUES ('db_version','1.9.2');\n"
     "UNLOCK TABLES;\n"
@@ -200,7 +200,7 @@ try:
     b_rows = [row for row in results if row.get("long_url") == "https://example.com/b"]
     b = b_rows[0] if b_rows else {}
     check("不合法 keyword 回退自动生成短码且转义标题正确解码",
-          len(b_rows) == 1 and b.get("uid") and b.get("uid") != "promo"
+          len(b_rows) == 1 and b.get("uid") and b.get("uid") != "xy"
           and b.get("title") == "It's \"quoted\" title", f"{b}")
     c = by_uid.get(CODE3) or {}
     check("多行转义（\\n）标题正确解码",

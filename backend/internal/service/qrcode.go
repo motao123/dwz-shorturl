@@ -50,7 +50,8 @@ func NormalizeQRTargets(ids []uint64) ([]uint64, error) {
 // BuildQRCodeZip renders one PNG per item and packages them into a zip.
 //
 // Every file is named after the short code (which is already restricted to
-// [a-z0-5]{6,8}), so nothing caller-controlled ever becomes a path component.
+// [a-z0-9][a-z0-9_-]{2,15}), so nothing caller-controlled ever becomes a path
+// component (no "/", ".", "?" or "%").
 func BuildQRCodeZip(items []QRExportItem, style pkg.QRCodeStyle) ([]byte, error) {
 	if len(items) == 0 {
 		return nil, ErrNoQRTarget

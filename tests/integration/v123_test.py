@@ -138,7 +138,7 @@ try:
     # YOURLS SQL 来源同样可预览（自动识别 format）。
     r = request("POST", "/admin/api/short-urls/import/preview", jar=jar, body={
         "source": "yourls",
-        "content": "INSERT INTO `yourls_url` VALUES ('bad','https://example.com/v123-sql-" + SUFFIX + "','SQL title',NULL,'',0);",
+        "content": "INSERT INTO `yourls_url` VALUES ('ab','https://example.com/v123-sql-" + SUFFIX + "','SQL title',NULL,'',0);",
     })
     d = r.data() or {}
     rows = d.get("rows") or []

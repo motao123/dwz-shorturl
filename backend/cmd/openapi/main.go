@@ -152,7 +152,7 @@ func phpOperations() map[string]map[string]any {
 		Description: "匿名建链返回一次性 claim_token（仅首次创建返回，用于会员中心认领）。已登录会员请求需带 CSRF token。",
 		RequestBody: formBody(map[string]any{
 			"url":        strProp("目标长网址（http/https）"),
-			"custom":     strProp("自定义短码（6-8 位 a-z 与 0-5）"),
+			"custom":     strProp("自定义短码（3-16 位小写字母、数字、连字符或下划线，以字母或数字开头；不能使用系统保留路径）"),
 			"expire":     strProp("有效期天数：0/1/7/30/365"),
 			"password":   strProp("访问密码（可选）"),
 			"domain":     strProp("绑定域名 ID（仅登录会员生效）"),
@@ -191,7 +191,7 @@ func phpOperations() map[string]map[string]any {
 		Tags:    []string{"public", "php"},
 		Summary: "PHP 跳转路径（支持密码保护短链解锁）",
 		Parameters: []parameter{
-			{Name: "uid", In: "query", Required: true, Description: "6-8 位短码", Schema: map[string]any{"type": "string", "pattern": "^[a-z0-5]{6,8}$"}},
+			{Name: "uid", In: "query", Required: true, Description: "3-16 位短码", Schema: map[string]any{"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{2,15}$"}},
 		},
 		Responses: map[string]any{
 			"200": map[string]any{"description": "密码保护短链返回解锁页（text/html）"},
@@ -206,7 +206,7 @@ func phpOperations() map[string]map[string]any {
 		Summary:     "违法信息举报（写入违规审核队列）",
 		Description: "按 IP 限流 10 次/小时；同 IP 对同一短码 24 小时内去重；成功进入管理台违规审核列表（source=report）。响应带 16 位查询编号 ticket（举报人凭它自查处理结果）。支持 Accept: application/json 返回 JSON，否则返回品牌化 HTML 结果页。",
 		RequestBody: formBody(map[string]any{
-			"target":  strProp("被举报短链地址或 6-8 位短码"),
+			"target":  strProp("被举报短链地址或 3-16 位短码"),
 			"reason":  map[string]any{"type": "string", "enum": []string{"赌博博彩", "色情低俗", "暴恐内容", "诈骗钓鱼", "木马病毒", "盗版侵权", "其他违法"}},
 			"detail":  strProp("补充说明（≤500 字，可选）"),
 			"contact": strProp("举报人联系方式（≤128 字，可选）"),
