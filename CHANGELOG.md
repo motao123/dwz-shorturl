@@ -3,7 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
-## v1.27.0 — 2026-12-21
+## v1.27.1 — 2026-12-21
+
+**修复：v1.27.0 标签全栈 E2E 中 Web 容器 Nginx 因 map 块内未加引号的 `{2,15}` 正则无法启动（v1.27.0 已废弃，请使用 v1.27.1）**
+
+- **现象**：v1.27.0 标签全栈 E2E 在环境启动阶段失败：`frontend-1` 的 nginx 报 `nginx: [emerg] unexpected "{" in /etc/nginx/http.d/default.conf:36` 并退出（`gave up: nginx entered FATAL state`），全栈 E2E 后续用例未执行。原因是 `deploy/docker/web/nginx.conf` 的 `map $uri $dwz_referrer_policy` 中两条新短码正则 `~^/r/[a-z0-9][a-z0-9_-]{2,15}$` / `~^/[a-z0-9][a-z0-9_-]{2,15}$` 未加引号，`{2,15}` 的 `{` 在 map 块中被 Nginx 当作配置块起始符；旧值用重复字符类 `[a-z0-5][a-z0-5]…` 书写、没有花括号，因此此前未暴露该问题。
+- **修复**：为 map 中两条正则 key 加引号（`"~^/r/[a-z0-9][a-z0-9_-]{2,15}$" "no-referrer";`），并同步为 `frontend/nginx.conf` 的短码 `location` 正则加引号保持一致；补充注释说明 map 正则 key 必须加引号；新增契约测试 `backend/internal/handler/nginx_conf_contract_test.go`（`TestNginxMapRegexKeysAreQuoted`）扫描 `map` 块，防止未加引号的 `{...}` 正则再次进入配置。版本号同步 1.27.1（`frontend/package.json` / `package-lock.json` / `openapi.json` / Helm Chart / 浏览器回归断言 / README）。
+- **验证**：标签全栈 E2E（含 `v127_test.py`、selfcheck、迁移演练、恢复演练与 k6）、GHCR 多架构镜像、CNB 构建与预览全部重跑；产品短码规则与其余 v1.27.0 功能不变。
+
+## v1.27.0 — 2026-12-21（已废弃，请使用 v1.27.1）
 
 **短码规则统一升级：自定义短码 3–16 位 `[a-z0-9_-]` + 系统保留路径保护；迁移指南与解析器 Fuzz 收口**
 
