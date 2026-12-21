@@ -81,6 +81,8 @@ type LinkOptions struct {
 	OGImage       string
 	// ConvTrack appends dwz_cid to the redirect target (v1.21).
 	ConvTrack bool
+	// ForwardPath appends extra path segments after the code to the target (v1.28).
+	ForwardPath bool
 }
 
 // LinkUpdateOptions uses explicit Set flags so an edit can distinguish
@@ -102,6 +104,9 @@ type LinkUpdateOptions struct {
 	// v1.21 conversion tracking option
 	ConvTrackSet bool
 	ConvTrack    bool
+	// v1.28 extra path forwarding option
+	ForwardPathSet bool
+	ForwardPath    bool
 }
 
 type ShortUrlService interface {
@@ -441,6 +446,7 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 			StartAt:       opt.StartAt,
 			MaxVisits:     opt.MaxVisits,
 			ForwardQuery:  opt.ForwardQuery,
+			ForwardPath:   opt.ForwardPath,
 			OGTitle:       opt.OGTitle,
 			OGDescription: opt.OGDescription,
 			OGImage:       opt.OGImage,
@@ -974,6 +980,9 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 	if uopt.ForwardQuerySet {
 		record.ForwardQuery = uopt.ForwardQuery
 	}
+	if uopt.ForwardPathSet {
+		record.ForwardPath = uopt.ForwardPath
+	}
 	if uopt.OGTitleSet {
 		record.OGTitle = uopt.OGTitle
 	}
@@ -1254,7 +1263,8 @@ func (s *shortUrlService) resolveAndCache(uid string) (*model.ShortUrl, error) {
 	rec := cachedShortURL{
 		UID: record.UID, WorkspaceID: record.WorkspaceID, LongURL: record.LongURL, Status: record.Status,
 		ExpireAt: record.ExpireAt, StartAt: record.StartAt, MaxVisits: record.MaxVisits, PasswordHash: record.PasswordHash,
-		ForwardQuery: record.ForwardQuery, OGTitle: record.OGTitle, OGDescription: record.OGDescription, OGImage: record.OGImage,
+		ForwardQuery: record.ForwardQuery, ForwardPath: record.ForwardPath,
+		OGTitle: record.OGTitle, OGDescription: record.OGDescription, OGImage: record.OGImage,
 		ConvTrack: record.ConvTrack,
 	}
 	if data, err := json.Marshal(&rec); err == nil {
@@ -1289,6 +1299,7 @@ type cachedShortURL struct {
 	MaxVisits     *uint32    `json:"max_visits,omitempty"`
 	PasswordHash  string     `json:"password_hash,omitempty"`
 	ForwardQuery  bool       `json:"forward_query,omitempty"`
+	ForwardPath   bool       `json:"forward_path,omitempty"`
 	OGTitle       string     `json:"og_title,omitempty"`
 	OGDescription string     `json:"og_description,omitempty"`
 	OGImage       string     `json:"og_image,omitempty"`
@@ -1316,6 +1327,7 @@ func (c cachedShortURL) toShortUrl() *model.ShortUrl {
 		PasswordHash:  c.PasswordHash,
 		HasPassword:   c.PasswordHash != "",
 		ForwardQuery:  c.ForwardQuery,
+		ForwardPath:   c.ForwardPath,
 		OGTitle:       c.OGTitle,
 		OGDescription: c.OGDescription,
 		OGImage:       c.OGImage,

@@ -39,10 +39,10 @@ jobs:
 
       # P3-4：deploy/e2e.sh 末尾会跑「真实后端 Playwright 端到端」——
       # 栈是真的（nginx + PHP + Go + MySQL + Redis），浏览器也得是真的。
-      - name: 安装 Python Playwright + Chromium
+      - name: 安装 Python Playwright + Chromium / Firefox / WebKit
         run: |
           python3 -m pip install --user playwright
-          python3 -m playwright install --with-deps chromium
+          python3 -m playwright install --with-deps chromium firefox webkit
           python3 -c "import playwright; print('playwright ok')"
 
       - name: 安装恢复演练所需 MySQL 客户端
@@ -63,4 +63,6 @@ jobs:
           E2E_RESTORE_DRILL: "1"
           E2E_LOAD_TEST: "1"
           E2E_DRILL_DB_PORT: "18089"
+          # v1.28：真实栈 Firefox / WebKit 跨浏览器冒烟
+          E2E_CROSS_BROWSER: "1"
         run: bash deploy/e2e.sh

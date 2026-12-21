@@ -129,7 +129,7 @@
     <thead><tr><th>Parameter</th><th>Required</th><th>Description</th></tr></thead>
     <tbody>
       <tr><td><code>url</code></td><td>Yes</td><td>Target URL. Only http/https, up to 2048 bytes, no control characters or URL credentials</td></tr>
-      <tr><td><code>custom</code></td><td>No</td><td>Custom code, 3–16 lowercase letters, digits, hyphens or underscores (<code>[a-z0-9][a-z0-9_-]{2,15}</code>, starting with a letter or digit; reserved paths rejected). Leave empty to auto-generate</td></tr>
+      <tr><td><code>custom</code></td><td>No</td><td>Custom code, 1–3 slash-separated segments of 3–16 lowercase letters, digits, hyphens or underscores (<code>[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}</code>, e.g. <code>promo/2026</code>; each segment starts with a letter or digit, first segment must not be a reserved path). Leave empty to auto-generate</td></tr>
       <tr><td><code>expire</code></td><td>No</td><td>Validity in days: <code>0</code> (never) / <code>1</code> / <code>7</code> / <code>30</code> / <code>365</code>, default <code>0</code></td></tr>
       <tr><td><code>password</code></td><td>No</td><td>Access password. Visitors must unlock the link with this password first (unlock state is remembered for 30 days via an HMAC cookie)</td></tr>
       <tr><td><code>start_at</code></td><td>No</td><td>Activation time (<code>YYYY-MM-DD HH:MM:SS</code> or RFC3339). Before that, both redirect stacks return <code>403</code> "this link is not active yet"; empty means active immediately; must be earlier than the expiry time. Only applied on creation; resubmitting the same URL does not rewrite an existing link's policy</td></tr>
@@ -243,7 +243,7 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
     <thead><tr><th>Parameter</th><th>Required</th><th>Description</th></tr></thead>
     <tbody>
       <tr><td><code>url</code></td><td>Yes</td><td>Target URL; only http/https accepted</td></tr>
-      <tr><td><code>custom</code></td><td>No</td><td>Custom code, 3–16 lowercase letters, digits, hyphens or underscores (<code>[a-z0-9][a-z0-9_-]{2,15}</code>, starting with a letter or digit; reserved paths rejected)</td></tr>
+      <tr><td><code>custom</code></td><td>No</td><td>Custom code, 1–3 slash-separated segments of 3–16 lowercase letters, digits, hyphens or underscores (<code>[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}</code>, e.g. promo/2026; each segment starts with a letter or digit, first segment must not be a reserved path)</td></tr>
       <tr><td><code>expire_days</code></td><td>No</td><td><strong>Number of days</strong> (unlike the enumerated PHP <code>expire</code>); <code>0</code> means never</td></tr>
       <tr><td><code>domain_id</code></td><td>No</td><td>Domain ID from the domain pool; omit to use the default domain</td></tr>
       <tr><td><code>password</code></td><td>No</td><td>Access password</td></tr>
@@ -342,7 +342,7 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
     <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
     <tbody>
       <tr><td><code>url</code> / <code>long_url</code></td><td>string</td><td>Required on create</td><td>Target URL (http/https, ≤2048 bytes)</td></tr>
-      <tr><td><code>custom</code></td><td>string</td><td>No</td><td>Custom code, 3–16 chars <code>[a-z0-9][a-z0-9_-]{2,15}</code> (starts with a letter or digit; reserved paths rejected)</td></tr>
+      <tr><td><code>custom</code></td><td>string</td><td>No</td><td>Custom code, 1–3 segments of 3–16 chars <code>[a-z0-9][a-z0-9_-]{2,15}</code> (e.g. promo/2026; each segment starts with a letter or digit, first segment must not be a reserved path)</td></tr>
       <tr><td><code>title</code></td><td>string</td><td>No</td><td>Title / note</td></tr>
       <tr><td><code>expire_days</code></td><td>int</td><td>No</td><td>Validity in days; <code>0</code> means never</td></tr>
       <tr><td><code>domain_id</code></td><td>int</td><td>No</td><td>Domain ID from the domain pool (omit for the default domain)</td></tr>
@@ -418,7 +418,7 @@ Referrer-Policy: no-referrer</code></pre>
 <table>
     <thead><tr><th>Parameter</th><th>Required</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td><code>target</code></td><td>Yes</td><td>Reported short URL (e.g. <code>https://s.example.com/abc123</code>, <code>/r/abc123</code>) or a 3-16 char code</td></tr>
+      <tr><td><code>target</code></td><td>Yes</td><td>Reported short URL (e.g. <code>https://s.example.com/abc123</code>, <code>/r/abc123</code>) or a 1–3 segment code</td></tr>
       <tr><td><code>reason</code></td><td>Yes</td><td>gambling / pornography / violence or terrorism / fraud or phishing / malware / piracy or copyright / other illegal content</td></tr>
       <tr><td><code>detail</code></td><td>No</td><td>Additional details, up to 500 characters</td></tr>
       <tr><td><code>contact</code></td><td>No</td><td>Contact info, up to 128 characters (used to report the outcome back)</td></tr>
@@ -721,6 +721,15 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>Redirect-layer convergence</strong>: with <code>$redirect_delegate_url</code> configured (Docker init defaults to <code>http://backend:8080</code>), <code>do.php</code> proxies redirect requests to Go <code>/r/:code</code> (preserving the query string except uid and the POST password form); when Go is unavailable or times out it falls back to local PHP logic. Dual-stack behaviour is verified case by case by the shared contract <code>tests/contracts/dual_stack_cases.json</code>.</li>
     <li><strong>CLI enhancements</strong>: <code>dwz.py</code> adds <code>export</code> (full paginated CSV/JSON export), <code>import</code> (CSV/JSON files in batches of 100), <code>health</code> (no key needed), <code>analytics clicks</code> and <code>config get/set/unset/list</code> (local CLI config, keys masked; precedence: flags &gt; environment &gt; config file).</li>
     <li><strong>Integration templates</strong>: new iOS Shortcuts guide, Alfred Workflow (<code>integrations/alfred</code>), importable n8n Workflow (<code>integrations/n8n/dwz-shorturl-create.json</code>) and Zapier template guide.</li>
+  </ul>
+
+  <h2>Multi-segment short codes, extra path forwarding and cross-browser smoke (v1.28)</h2>
+  <p>Custom short codes now support 1–3 segments (e.g. <code>promo/2026</code>), and links gain a <code>forward_path</code> switch that appends extra path segments after the code to the redirect destination; the browser regression and real-backend E2E add Firefox / WebKit smoke runs.</p>
+  <ul>
+    <li><strong>Multi-segment codes</strong>: matches <code>^[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}$</code> (1–3 segments of 3–16 lowercase letters, digits, <code>-</code> or <code>_</code>, each starting with a letter or digit, total length ≤ 50). The reserved-path list is checked against the <strong>first segment only</strong>: <code>admin</code>, <code>member</code>, <code>api</code>, <code>bio</code>, <code>public</code>, <code>scim</code>, <code>assets</code>, <code>media</code>, <code>site</code>, <code>health</code>, <code>metrics</code>, <code>includes</code>, <code>migrations</code>, <code>logs</code>, <code>backend</code>, <code>frontend</code>, <code>deploy</code>, <code>docs</code>, <code>ops</code> cannot be used as the first segment (<code>admin/promo</code> is rejected too). Existing single-segment codes and generated codes remain valid with no migration. The migration <code>add_v128_multiseg_paths.sql</code> widens <code>short_urls.uid</code>, <code>wjoy_log.uid</code>, <code>violation_reviews.uid</code> and <code>conversions.uid</code> to <code>VARCHAR(64)</code>.</li>
+    <li><strong>Extra path forwarding (<code>forward_path</code>)</strong>: optional boolean link field (default false) accepted by admin create / edit, <code>POST /public/api/v1/short-urls</code>, member <code>POST /member/api/links</code> and <code>PUT /member/api/links/{id}</code> (update is three-state: omitted = unchanged, explicit true/false sets it). When on, <code>/&lt;code&gt;/&lt;extra/path&gt;</code> or <code>/r/&lt;code&gt;/&lt;extra/path&gt;</code> appends the extra path to the destination path (keeping the target's own query string and fragment): e.g. code <code>promo</code> with target <code>https://e.test/base?x=1</code> redirects <code>/promo/2026/report</code> to <code>https://e.test/base/2026/report?x=1</code>; <code>forward_query</code> then merges the visitor query string and <code>conv_track</code> appends <code>dwz_cid</code>. Resolution tries the exact full code first (<code>/promo/2026</code> matches an exact multi-segment code), then falls back to the longest slash prefix whose link has <code>forward_path</code> enabled, treating the rest as the extra path; without the flag the extra path answers <code>404</code> with the branded error page. Password-protected multi-segment links use <code>~</code> instead of <code>/</code> in the unlock cookie name (e.g. <code>dwz_plink_pw~2026</code>).</li>
+    <li><strong>Admin &amp; member consoles</strong>: the admin create / edit dialog validates multi-segment codes (<code>e.g. spring-sale or promo/2026</code>, up to 50 chars) and adds a “Forward extra path” switch; the member create card and edit dialog expose the same switch, and the member API request / response carries <code>forward_path</code>. The public homepage (<code>index.html</code> + <code>assets/app.min.js</code>) and PHP <code>api.php</code> accept multi-segment custom codes.</li>
+    <li><strong>Cross-browser smoke</strong>: <code>tests/ui/browser_regression.py</code> supports <code>UI_BROWSER=firefox|webkit</code> with <code>UI_SMOKE=1</code>, and <code>tests/e2e/real_backend_e2e.py</code> supports <code>E2E_BROWSER</code> with <code>E2E_SMOKE=1</code>; GitHub Actions (<code>test-gate</code> / <code>e2e</code>) and the CNB browser regression stages run Firefox / WebKit core rendering smoke alongside the full Chromium suite (admin dashboard, short-link list, member console, login page and report page).</li>
   </ul>
 
   <h2>Unified short-code rules and migration guide (v1.27)</h2>

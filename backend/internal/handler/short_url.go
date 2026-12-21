@@ -53,6 +53,7 @@ type CreateShortUrlRequest struct {
 	MaxVisits *int64 `json:"max_visits"`
 	// v1.19 增长能力：查询参数透传与 Open Graph 链接预览
 	ForwardQuery  bool   `json:"forward_query"`
+	ForwardPath   bool   `json:"forward_path"`
 	OGTitle       string `json:"og_title"`
 	OGDescription string `json:"og_description"`
 	OGImage       string `json:"og_image"`
@@ -93,6 +94,7 @@ type UpdateShortUrlRequest struct {
 	MaxVisits *int64  `json:"max_visits"`
 	// v1.19 增长能力（三态：nil=不修改；空串=清除）：
 	ForwardQuery  *bool   `json:"forward_query"`
+	ForwardPath   *bool   `json:"forward_path"`
 	OGTitle       *string `json:"og_title"`
 	OGDescription *string `json:"og_description"`
 	OGImage       *string `json:"og_image"`
@@ -223,6 +225,7 @@ func isOwnOGImageURLFor(raw, baseURL string) bool {
 // console, the public API and the member console.
 type growthFields struct {
 	ForwardQuery  bool
+	ForwardPath   bool
 	OGTitle       string
 	OGDescription string
 	OGImage       string
@@ -236,6 +239,7 @@ func applyGrowthCreate(opt *service.LinkOptions, in growthFields) error {
 		return err
 	}
 	opt.ForwardQuery = in.ForwardQuery
+	opt.ForwardPath = in.ForwardPath
 	opt.OGTitle, opt.OGDescription, opt.OGImage = title, desc, img
 	opt.ConvTrack = in.ConvTrack
 	return nil
@@ -244,6 +248,7 @@ func applyGrowthCreate(opt *service.LinkOptions, in growthFields) error {
 func applyCreateGrowthOptions(opt *service.LinkOptions, req CreateShortUrlRequest) error {
 	return applyGrowthCreate(opt, growthFields{
 		ForwardQuery:  req.ForwardQuery,
+		ForwardPath:   req.ForwardPath,
 		OGTitle:       req.OGTitle,
 		OGDescription: req.OGDescription,
 		OGImage:       req.OGImage,
@@ -254,13 +259,17 @@ func applyCreateGrowthOptions(opt *service.LinkOptions, req CreateShortUrlReques
 // mergeGrowthUpdate merges optional growth fields into o using the shared
 // three-state semantics (nil = unchanged, "" = clear). It reports whether any
 // growth field was supplied so callers can keep an empty option slice intact.
-func mergeGrowthUpdate(o *service.LinkUpdateOptions, forwardQuery *bool, ogTitle, ogDescription, ogImage *string, convTrack *bool) (bool, error) {
-	if forwardQuery == nil && ogTitle == nil && ogDescription == nil && ogImage == nil && convTrack == nil {
+func mergeGrowthUpdate(o *service.LinkUpdateOptions, forwardQuery *bool, forwardPath *bool, ogTitle, ogDescription, ogImage *string, convTrack *bool) (bool, error) {
+	if forwardQuery == nil && forwardPath == nil && ogTitle == nil && ogDescription == nil && ogImage == nil && convTrack == nil {
 		return false, nil
 	}
 	if forwardQuery != nil {
 		o.ForwardQuerySet = true
 		o.ForwardQuery = *forwardQuery
+	}
+	if forwardPath != nil {
+		o.ForwardPathSet = true
+		o.ForwardPath = *forwardPath
 	}
 	if convTrack != nil {
 		o.ConvTrackSet = true
@@ -300,7 +309,7 @@ func applyUpdateGrowthOptions(opts []service.LinkUpdateOptions, req UpdateShortU
 	if len(opts) > 0 {
 		o = opts[0]
 	}
-	changed, err := mergeGrowthUpdate(&o, req.ForwardQuery, req.OGTitle, req.OGDescription, req.OGImage, req.ConvTrack)
+	changed, err := mergeGrowthUpdate(&o, req.ForwardQuery, req.ForwardPath, req.OGTitle, req.OGDescription, req.OGImage, req.ConvTrack)
 	if err != nil {
 		return nil, err
 	}

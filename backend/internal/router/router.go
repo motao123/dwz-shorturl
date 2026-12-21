@@ -65,8 +65,11 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 
 	// Public redirect route. POST is needed for password-protected links: the
 	// unlock interstitial posts the password back to the same short URL.
-	engine.GET("/r/:code", h.Redirect.Redirect)
-	engine.POST("/r/:code", h.Redirect.Redirect)
+	// v1.28: multi-segment codes (/r/promo/2026) and extra path forwarding
+	// (/r/abc123/docs/guide) need a catch-all; the handler strips the leading
+	// slash and validates the code format itself.
+	engine.GET("/r/*code", h.Redirect.Redirect)
+	engine.POST("/r/*code", h.Redirect.Redirect)
 
 	// SAML 2.0 SSO (v1.21): registered directly on the engine (before the
 	// /admin/api group's same-origin middleware) because the ACS endpoint is a

@@ -171,7 +171,7 @@ type ViolationReview struct {
 	URL string `gorm:"type:text;not null" json:"url"`
 	// UID is the reported short code when the row comes from the public abuse
 	// report form (source=report); empty for automatic rule hits.
-	UID string `gorm:"size:16;index" json:"uid"`
+	UID string `gorm:"size:64;index" json:"uid"`
 	// Detail and Contact carry the reporter's description and optional contact;
 	// only filled by report.php, never echoed back to the reporter.
 	Detail     string     `gorm:"size:500" json:"detail"`
@@ -208,7 +208,7 @@ func (ViolationReview) TableName() string { return "violation_reviews" }
 type ShortUrl struct {
 	ID          uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
 	WorkspaceID uint64 `gorm:"not null;default:1;index:idx_short_urls_workspace" json:"workspace_id"`
-	UID         string `gorm:"size:16;uniqueIndex:uk_uid;not null" json:"uid"`
+	UID         string `gorm:"size:64;uniqueIndex:uk_uid;not null" json:"uid"`
 	LongURL     string `gorm:"type:text;not null" json:"long_url"`
 	// URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner
 	// instead of globally unique, so the same URL can back one link per member
@@ -233,6 +233,9 @@ type ShortUrl struct {
 	// ForwardQuery appends the visitor's query string to the redirect target
 	// (parameters already on the target win). v1.19.
 	ForwardQuery bool `gorm:"column:forward_query;not null;default:false" json:"forward_query"`
+	// ForwardPath appends any extra path segments after the short code to the
+	// redirect target (v1.28), e.g. /abc123/docs/guide -> <target>/docs/guide.
+	ForwardPath bool `gorm:"column:forward_path;not null;default:false" json:"forward_path"`
 	// Per-link Open Graph overrides served to link-preview crawlers (v1.19).
 	OGTitle       string `gorm:"column:og_title;size:120;not null;default:''" json:"og_title"`
 	OGDescription string `gorm:"column:og_description;size:255;not null;default:''" json:"og_description"`
@@ -590,7 +593,7 @@ type Conversion struct {
 	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
 	WorkspaceID uint64    `gorm:"not null;default:1;index:idx_conversions_workspace_time" json:"workspace_id"`
 	ShortURLID  uint64    `gorm:"column:short_url_id;not null;default:0" json:"short_url_id"`
-	UID         string    `gorm:"column:uid;size:16;not null;default:''" json:"uid"`
+	UID         string    `gorm:"column:uid;size:64;not null;default:''" json:"uid"`
 	ClickID     string    `gorm:"column:click_id;size:32;not null;default:''" json:"click_id"`
 	EventName   string    `gorm:"column:event_name;size:64;not null" json:"event_name"`
 	Value       float64   `gorm:"column:value;type:decimal(14,2);not null;default:0" json:"value"`

@@ -13,16 +13,13 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.27.3 更新摘要
+## 🆕 v1.28.0 更新摘要
 
-- **修复：`v127_test.py` 管理端导入样例去掉多余表头**：上一版本标签全栈 E2E 其余套件全部通过（含 selfcheck、迁移演练、`php_entry_test.py` 与 v121~v126），仅新增 `v127_test.py` 的「导入预览…逐行报错」一项失败（42 passed / 1 failed）：管理端通用 CSV 导入与预览按行解析、不跳表头（只有会员端才跳过模板表头），样例多了一行 `url,title,custom,expire_days` 表头导致 total=5；本版移除表头行、改为纯数据行（与 `v123_test.py` 写法一致）。产品接口行为正确，短码规则功能不变；旧版已废弃，请使用 v1.27.3。
-- **修复（上一版本）：`php_entry_test.py` 举报非法短码格式样例适配新规则**：样例 `not-a-short-link` 为 16 位小写字母与连字符，在 v1.27 新规则下已属合法格式，举报接口按设计查库后返回 404（result 10026）；已改为真正不符合新规则的 `not a short link!`，并把 `do.php 畸形短码` 列表中的 `abc` 换成 2 位 `ab`。
-- **修复（上一版本）：Web 容器 Nginx 的 `map` 块正则加引号**：新增的 Referrer-Policy `map` 正则 `~^/r/[a-z0-9][a-z0-9_-]{2,15}$` / `~^/[a-z0-9][a-z0-9_-]{2,15}$` 未加引号，Nginx 将 `{2,15}` 的 `{` 当成配置块起始符并报 `unexpected "{"`，导致 `web` 容器 nginx 启动失败；已为 map 正则 key 加引号（并同步前端容器 `location` 正则，新增 `TestNginxMapRegexKeysAreQuoted` 契约测试锁定）。
-- **自定义短码规则统一升级**：自定义短码由旧的 6–8 位 `[a-z0-5]` 统一为 **3–16 位小写字母、数字、连字符或下划线**（`^[a-z0-9][a-z0-9_-]{2,15}$`，以字母或数字开头），并拒绝与站点顶层路由或目录同名的**系统保留路径**（`admin`、`member`、`api`、`bio`、`public`、`scim`、`assets`、`media`、`site`、`health`、`metrics`、`includes`、`migrations`、`logs`、`backend`、`frontend`、`deploy`、`docs`、`ops`）。管理台与会员中心表单、管理端 / 会员端 / 公开 API、导入与导入预览、PHP `api.php` / `do.php`、Nginx / Apache 短码重写、公开首页脚本与浏览器扩展、CLI / SDK / OpenAPI 与文档全部对齐；旧的 6–8 位短码与历史短链继续可用，无需数据库迁移。
-- **迁移指南**：README 新增「从其他短链平台迁移（YOURLS / Kutt / Shlink / Bitly）」章节（中英文），覆盖导出、导入预览、短码映射、失败明细与核验步骤。
-- **解析器 Fuzz 测试**：为短码校验 / 生成、条件跳转规则求值、第三方导入解析（CSV / JSON / SQL）新增 Go fuzz 目标，种子语料随 `go test` 常规执行。
-- **测试与门禁**：新增 `tests/integration/v127_test.py`（管理台 / 会员端 / 导入预览 / PHP 前台四端规则一致性、双路径跳转与清理）并接入全栈 E2E；浏览器回归 253→256；PHP 函数测试 228 条断言；更新 YOURLS 导入与 v122/v123 用例以适配新规则；Go 覆盖率 50.8% → 51.1%（棘轮基线同步提升）；版本号 1.27.3（`frontend/package.json`、`package-lock.json`、`openapi.json`、Helm Chart）。
-- **部署备注**：无新增数据库迁移与配置项；`web` 镜像内的 Nginx 短码正则与公开压缩资源 `assets/app.min.js` 随镜像更新，按常规更新 `init` / `backend` / `web` 镜像到 `v1.27.3` 并重启即可。自定义 Nginx / Apache 静态站点请同步 `nginx.example.conf` 与 `.htaccess` 中的新短码正则。
+- **多段短码**：自定义短码由单段扩展为 **1–3 段、每段 3–16 位**（`^[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}$`），例如 `promo/2026`、`sale/2026/launch`；首段不能是系统保留路径，单段旧短码全部继续有效。迁移 `add_v128_multiseg_paths.sql` 把 `short_urls.uid`、`wjoy_log.uid`、`violation_reviews.uid`、`conversions.uid` 放宽到 `VARCHAR(64)`。
+- **额外路径转发**：短链新增 `forward_path` 开关（管理台新建/编辑、会员中心创建/编辑与会员 API、公开 API 均支持）。开启后 `/promo/2026/report` 或 `/r/promo/2026/report` 会把 `/2026/report` 追加到跳转目标（保留目标查询串，可与 `forward_query` 查询透传叠加）；短码匹配优先精确命中，其次按最长前缀回退到启用转发的短码；未开启时额外路径返回 404。
+- **跨浏览器冒烟**：浏览器回归与真实后端 Playwright E2E 新增 Firefox / WebKit 冒烟模式（`UI_BROWSER`/`UI_SMOKE` 与 `E2E_BROWSER`/`E2E_SMOKE`），GitHub Actions 与 CNB 流水线在 Chromium 完整回归之外运行 Firefox / WebKit 核心渲染冒烟（管理台仪表盘、短链列表、会员中心、登录页与举报页）。
+- **测试与门禁**：Go 覆盖率 51.1% → 51.3%（棘轮基线同步）；新增 `tests/integration/v128_test.py`（多段短码创建 / 双路径 / 非法与保留路径、`forward_path` 追加 / 与查询透传叠加 / 精确优先 / 三态更新、多段密码解锁、会员端与导入预览、清理）接入全栈 E2E；自检关键迁移 27→28 并新增 `uid` 64 位与 `forward_path` 校验；迁移演练基线 40→41；浏览器回归 256→259（另新增 WebKit 冒烟 3 项）；vitest 125→126；OpenAPI 与中英文文档同步。
+- **部署备注**：应用迁移 `backend/migrations/add_v128_multiseg_paths.sql`（4 个 `uid` 列放宽到 64、新增 `short_urls.forward_path`）；`web` 镜像内 Nginx 短码 / 额外路径正则随镜像更新；自定义 Nginx / Apache 静态站点请同步 `nginx.example.conf` 与 `.htaccess` 的短码正则（额外路径转发由 Go 跳转路径处理）。
 
 ## 📸 界面预览
 
@@ -51,7 +48,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 3. 下方选项都可不填：🎯 **自定义短码**、🔑 **访问密码**、⏳ **有效期**（永久 / 1 天 / 7 天 / 30 天 / 1 年）。
 4. 点击 **生成短链接**。弹窗中可 **复制**、**显示/隐藏二维码**、**下载二维码**、**再生成一条**、**访问短链**（会计入一次点击）。
 
-> 📌 自定义短码需为 3–16 位小写字母、数字、连字符或下划线（以字母或数字开头），例如 `spring-sale`；`admin`、`member`、`api` 等系统保留路径不可用，被占用时请换一个。
+> 📌 自定义短码需为 1–3 段、每段 3–16 位小写字母、数字、连字符或下划线（每段以字母或数字开头），例如 `spring-sale`、`promo/2026`；`admin`、`member`、`api` 等系统保留路径不可作为首段，被占用时请换一个。
 > 💾 首页「最近生成」只保存在当前浏览器，可随时复制或点「清空」；重要短链请登录后保存到会员中心。
 
 ### 📦 批量生成
@@ -124,17 +121,17 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
    - 其他工具可整理为通用 CSV / JSON：`url,title,custom,expire_days`。
 2. **预览校验**：管理台进入「短链管理 → 导入」，选择导入来源后粘贴内容或选择本地文件（≤ 3 MB、单次最多 500 条），点击「预览校验」。预览不会写库，逐行返回可导入 / 复用已有（`duplicate`）/ 失败（`error`）及原因。
 3. **短码映射**：
-   - 来源中的 keyword / slug / Back half 会作为自定义短码导入；需符合 DWZ 短码规则（3–16 位小写字母、数字、连字符或下划线，且不是系统保留路径），**不合规的短码只会让该行回退为自动生成，不会导致整行失败**。
+   - 来源中的 keyword / slug / Back half 会作为自定义短码导入；需符合 DWZ 短码规则（1–3 段、每段 3–16 位小写字母、数字、连字符或下划线，且首段不是系统保留路径），**不合规的短码只会让该行回退为自动生成，不会导致整行失败**。
    - 想让旧短链原样继续可用：把原短链域名的 DNS / 反向代理指向 DWZ 即可（旧短码 `/<code>` 直接由 DWZ 跳转）；也可以新旧系统并行一段时间后逐步切换解析。
 4. **确认导入**：结果页汇总成功 / 失败数量，可下载失败明细 CSV（UTF-8 BOM）逐条修复后重试。
 5. **核验**：导入后在「短链管理」使用「链接健康巡检」抽查目标是否可达；需要长链查询参数透传、转化追踪或自定义预览时，可逐条编辑或后续批量调整。
 6. **无法文件导入时**：Shlink / Kutt / Bitly 可在导入弹窗选择「远端 API 拉取」，填写服务地址与凭据直接拉取（仅允许公网地址、单次最多 500 条）；YOURLS 请使用 SQL / CSV 文件导入。
 
-> 提示：升级到 v1.27 后自定义短码规则为 3–16 位小写字母、数字、连字符或下划线；`admin`、`member`、`api`、`bio`、`assets` 等顶层路径为系统保留路径，不能再用作新短码。旧版本已创建的短链不受影响。
+> 提示：v1.28 起自定义短码支持 1–3 段（每段 3–16 位小写字母、数字、连字符或下划线，如 `promo/2026`），首段不能是 `admin`、`member`、`api`、`bio`、`assets` 等系统保留路径；旧版本已创建的短链不受影响。
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.27.3`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.28.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -151,10 +148,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.27.3
+  --url=https://s.example.com --tag=v1.28.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.27.3`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.28.0`。
 
 **等价手动步骤：**
 

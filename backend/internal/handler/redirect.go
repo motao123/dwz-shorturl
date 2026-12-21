@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -495,8 +496,59 @@ func (h *RedirectHandler) passwordAttemptAllowed(c *gin.Context, uid string) boo
 	return ok
 }
 
+// resolveWithForwardPath resolves the request path code to a link. An exact
+// match always wins. Otherwise the longest slash prefix that names a link with
+// forward_path enabled is used, and the remaining path segments are returned as
+// extraPath so the caller can append them to the redirect destination.
+func (h *RedirectHandler) resolveWithForwardPath(code string) (*model.ShortUrl, string, error) {
+	record, err := h.svc.ResolveByUID(code)
+	if err == nil {
+		return record, "", nil
+	}
+	firstErr := err
+	if !contains(strings.ToLower(err.Error()), "not found") {
+		return nil, "", err
+	}
+	for i := strings.LastIndexByte(code, '/'); i > 0; i = strings.LastIndexByte(code[:i], '/') {
+		prefix := code[:i]
+		if len(prefix) > pkg.MaxCustomCodeLength || !pkg.CustomCodePattern.MatchString(prefix) {
+			continue
+		}
+		rec, perr := h.svc.ResolveByUID(prefix)
+		if perr != nil {
+			// A disabled/expired prefix link answers 410/403 rather than 404, as
+			// if the visitor had hit that link directly.
+			if !contains(strings.ToLower(perr.Error()), "not found") && contains(strings.ToLower(firstErr.Error()), "not found") {
+				firstErr = perr
+			}
+			continue
+		}
+		if rec.ForwardPath {
+			return rec, code[i:], nil
+		}
+	}
+	return nil, "", firstErr
+}
+
+// appendForwardPath appends the extra path segments captured after the short
+// code to the resolved target, keeping the target's own query/fragment intact.
+func appendForwardPath(target, extraPath string) string {
+	if extraPath == "" {
+		return target
+	}
+	u, err := url.Parse(target)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return strings.TrimRight(target, "/") + extraPath
+	}
+	u.Path = strings.TrimRight(u.Path, "/") + extraPath
+	u.RawPath = ""
+	return u.String()
+}
+
 func (h *RedirectHandler) Redirect(c *gin.Context) {
-	code := c.Param("code")
+	// The wildcard route captures everything after /r/, including a leading
+	// slash; multi-segment codes keep their internal slashes ("promo/2026").
+	code := strings.TrimPrefix(c.Param("code"), "/")
 
 	// Strict short-code format validation (matches PHP's do.php). Format only:
 	// reserved path names are rejected when a link is created, while old rows
@@ -506,7 +558,7 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 		return
 	}
 
-	record, err := h.svc.ResolveByUID(code)
+	record, extraPath, err := h.resolveWithForwardPath(code)
 	if err != nil {
 		msg := err.Error()
 		switch {
@@ -529,29 +581,33 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 		}
 	}
 
+	// Resolved link code: for forwarded extra paths this is the stored uid, not
+	// the full request path (visit caps, rules and click logs key on the row).
+	linkCode := record.UID
+
 	// Password-protected links: serve an unlock page until the visitor presents
 	// the correct password. Clicks are only counted once the link is actually
 	// redirected (the enqueue below), so password-page views don't pollute stats.
 	if record.PasswordHash != "" {
-		if !passwordUnlocked(c, record.UID) {
+		if !passwordUnlocked(c, linkCode) {
 			if c.Request.Method == http.MethodPost {
-				if !h.passwordAttemptAllowed(c, record.UID) {
+				if !h.passwordAttemptAllowed(c, linkCode) {
 					c.Header("Retry-After", strconv.Itoa(int(passwordAttemptWindow.Seconds())))
 					c.Data(http.StatusTooManyRequests, "text/html; charset=utf-8",
-						[]byte(renderPasswordPage(record.UID, "尝试次数过多，请稍后再试")))
+						[]byte(renderPasswordPage(linkCode, "尝试次数过多，请稍后再试")))
 					return
 				}
 				pw := c.PostForm("password")
 				if bcrypt.CompareHashAndPassword([]byte(record.PasswordHash), []byte(pw)) == nil {
-					setPasswordUnlockCookie(c, record.UID)
+					setPasswordUnlockCookie(c, linkCode)
 					// Re-request as GET; the freshly set cookie authorises the redirect.
 					c.Redirect(http.StatusFound, c.Request.URL.Path)
 					return
 				}
-				c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(renderPasswordPage(record.UID, "密码错误，请重试")))
+				c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(renderPasswordPage(linkCode, "密码错误，请重试")))
 				return
 			}
-			c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(renderPasswordPage(record.UID, "")))
+			c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(renderPasswordPage(linkCode, "")))
 			return
 		}
 	}
@@ -577,10 +633,10 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	// excluded from counters/webhooks by the click queue).
 	isBot := h.isBotRequest(c.Request.UserAgent())
 	if record.MaxVisits != nil && !isBot {
-		allowed, capErr := h.consumeVisit(c, code)
+		allowed, capErr := h.consumeVisit(c, linkCode)
 		if capErr != nil {
 			if h.logger != nil {
-				h.logger.Error("visit cap check failed", zap.String("uid", code), zap.Error(capErr))
+				h.logger.Error("visit cap check failed", zap.String("uid", linkCode), zap.Error(capErr))
 			}
 			renderErrorPage(c, http.StatusServiceUnavailable, errorPageUnavailable)
 			return
@@ -595,7 +651,13 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	// override the destination (device / language / country / IP / query, and
 	// weighted A/B). Evaluated after the password gate and the atomic visit-cap
 	// consume so one-time links keep their single-use semantics.
-	target := h.resolveRedirectTarget(c, record, code)
+	target := h.resolveRedirectTarget(c, record, linkCode)
+
+	// Extra path forwarding (v1.28): /<code>/docs/guide appends /docs/guide to
+	// the destination when the link has forward_path enabled.
+	if extraPath != "" {
+		target = appendForwardPath(target, extraPath)
+	}
 
 	// Query parameter passthrough (v1.19): merge the visitor's query string into
 	// the final target; parameters already present on the target win.
@@ -639,7 +701,7 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	h.clickQueue.Enqueue(ClickEvent{
 		ShortUrlID:  record.ID,
 		WorkspaceID: record.WorkspaceID,
-		UID:         code,
+		UID:         linkCode,
 		IP:          c.ClientIP(),
 		UserAgent:   c.Request.UserAgent(),
 		Referer:     c.GetHeader("Referer"),
@@ -694,9 +756,11 @@ func (h *RedirectHandler) consumeVisit(c *gin.Context, code string) (bool, error
 	return false, nil
 }
 
-// unlockCookieName returns the per-link password-unlock cookie name.
+// unlockCookieName returns the per-link password-unlock cookie name. Cookie
+// names are HTTP tokens, so the slash in a multi-segment uid ("promo/2026") is
+// replaced by "~" consistently for set and read.
 func unlockCookieName(uid string) string {
-	return "dwz_plink_" + uid
+	return "dwz_plink_" + strings.ReplaceAll(uid, "/", "~")
 }
 
 const unlockCookieTTL = 30 * 24 * time.Hour

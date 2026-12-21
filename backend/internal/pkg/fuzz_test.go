@@ -2,6 +2,7 @@ package pkg
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -14,7 +15,8 @@ func FuzzCustomCodeValidation(f *testing.F) {
 	for _, seed := range []string{
 		"abc123", "a", "ab", "abc", "spring-sale", "2026_promo", "member", "admin",
 		"abcdefghijklmnop", "abcdefghijklmnopq", "-abc", "_abc", "abc-", "ABC123",
-		"abc_def-123", "a b c", "../../etc", "abc/def", "日本語", "",
+		"abc_def-123", "a b c", "../../etc", "abc/def", "promo/2026", "abc/def/ghi",
+		"abc/def/ghi/jkl", "ab/cdef", "admin/promo", "日本語", "",
 	} {
 		f.Add(seed)
 	}
@@ -25,8 +27,11 @@ func FuzzCustomCodeValidation(f *testing.F) {
 			t.Fatalf("IsValidCustomCode(%q)=%v inconsistent with format=%v reserved=%v", code, valid, format, IsReservedShortCode(code))
 		}
 		if valid {
-			if len(code) < 3 || len(code) > 16 {
-				t.Fatalf("valid code %q has length %d outside 3-16", code, len(code))
+			if len(code) < 3 || len(code) > MaxCustomCodeLength {
+				t.Fatalf("valid code %q has length %d outside 3-%d", code, len(code), MaxCustomCodeLength)
+			}
+			if strings.Count(code, "/") > 2 {
+				t.Fatalf("valid code %q has more than 3 segments", code)
 			}
 			if IsReservedShortCode(code) {
 				t.Fatalf("reserved code %q reported valid", code)

@@ -319,7 +319,7 @@ Authorization: Bearer dwz_xxx    # 兼容</code></pre>
                   name: 'custom',
                   type: 'string',
                   required: '否',
-                  desc: '自定义短码，3-16 位小写字母/数字/连字符/下划线（不能以 - 或 _ 开头，保留路径除外）'
+                  desc: '自定义短码，1-3 段、每段 3-16 位小写字母/数字/连字符/下划线（如 promo/2026；首字符须为字母或数字，保留路径除外）'
                 },
                 { name: 'expire_days', type: 'int', required: '否', desc: '有效期天数：0 / 1 / 7 / 30 / 365' },
                 { name: 'domain_id', type: 'int', required: '否', desc: '指定域名 ID（可选）' }

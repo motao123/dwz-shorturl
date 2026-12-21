@@ -143,6 +143,10 @@ func strProp(desc string) map[string]any {
 	return map[string]any{"type": "string", "description": desc}
 }
 
+func boolProp(desc string) map[string]any {
+	return map[string]any{"type": "boolean", "description": desc}
+}
+
 // phpOperations describes the PHP front-end endpoints that nginx routes to
 // PHP-FPM. Field names match api.php / batch.php / do.php / report.php.
 func phpOperations() map[string]map[string]any {
@@ -151,15 +155,16 @@ func phpOperations() map[string]map[string]any {
 		Summary:     "单条生成短链（匿名或已登录会员）",
 		Description: "匿名建链返回一次性 claim_token（仅首次创建返回，用于会员中心认领）。已登录会员请求需带 CSRF token。",
 		RequestBody: formBody(map[string]any{
-			"url":        strProp("目标长网址（http/https）"),
-			"custom":     strProp("自定义短码（3-16 位小写字母、数字、连字符或下划线，以字母或数字开头；不能使用系统保留路径）"),
-			"expire":     strProp("有效期天数：0/1/7/30/365"),
-			"password":   strProp("访问密码（可选）"),
-			"domain":     strProp("绑定域名 ID（仅登录会员生效）"),
-			"start_at":   strProp("生效时间（YYYY-MM-DD HH:mm:ss，可选）"),
-			"max_visits": strProp("最大访问次数 1–1000000（可选，1 即一次性链接）"),
-			"format":     map[string]any{"type": "string", "enum": []string{"json", "txt"}},
-			"csrf":       strProp("登录会员会话 CSRF token"),
+			"url":          strProp("目标长网址（http/https）"),
+			"custom":       strProp("自定义短码（1-3 段、每段 3-16 位小写字母、数字、连字符或下划线，如 promo/2026；首字符须为字母或数字，不能使用系统保留路径）"),
+			"expire":       strProp("有效期天数：0/1/7/30/365"),
+			"password":     strProp("访问密码（可选）"),
+			"domain":       strProp("绑定域名 ID（仅登录会员生效）"),
+			"start_at":     strProp("生效时间（YYYY-MM-DD HH:mm:ss，可选）"),
+			"max_visits":   strProp("最大访问次数 1–1000000（可选，1 即一次性链接）"),
+			"forward_path": boolProp("额外路径转发（可选，默认 false）：/<短码>/<额外路径> 追加到目标"),
+			"format":       map[string]any{"type": "string", "enum": []string{"json", "txt"}},
+			"csrf":         strProp("登录会员会话 CSRF token"),
 		}, []string{"url"}),
 		Responses: phpAPIResponses(),
 	}
@@ -191,7 +196,7 @@ func phpOperations() map[string]map[string]any {
 		Tags:    []string{"public", "php"},
 		Summary: "PHP 跳转路径（支持密码保护短链解锁）",
 		Parameters: []parameter{
-			{Name: "uid", In: "query", Required: true, Description: "3-16 位短码", Schema: map[string]any{"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{2,15}$"}},
+			{Name: "uid", In: "query", Required: true, Description: "1-3 段短码（每段 3-16 位，如 promo/2026）", Schema: map[string]any{"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}$"}},
 		},
 		Responses: map[string]any{
 			"200": map[string]any{"description": "密码保护短链返回解锁页（text/html）"},

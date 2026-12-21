@@ -22,6 +22,8 @@ export interface ShortUrl {
   visit_count?: number
   /** 查询参数透传（v1.19）：访客查询串合并到跳转目标 */
   forward_query?: boolean
+  /** 额外路径转发（v1.28）：/<短码>/<额外路径> 追加到目标 */
+  forward_path?: boolean
   /** 自定义 Open Graph 链接预览（v1.19） */
   og_title?: string
   og_description?: string
@@ -86,6 +88,8 @@ export interface ShortUrlPayload {
   password?: string
   /** 查询参数透传（v1.19） */
   forward_query?: boolean
+  /** 额外路径转发（v1.28） */
+  forward_path?: boolean
   /** Open Graph 链接预览（v1.19，空串清除） */
   og_title?: string
   og_description?: string
@@ -122,6 +126,7 @@ export function buildAdminCreatePayload(data: ShortUrlPayload) {
     // v1.19/v1.21 增长选项：此前创建映射遗漏这些字段，导致新建时勾选的透传 /
     // OG 预览 / 转化追踪在创建后丢失，只有编辑一次才生效。
     forward_query: data.forward_query,
+    forward_path: data.forward_path,
     og_title: data.og_title,
     og_description: data.og_description,
     og_image: data.og_image,

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"math/big"
 	"regexp"
+	"strings"
 )
 
 var base32Alphabet = []byte("abcdefghijklmnopqrstuvwxyz012345")
@@ -82,16 +83,23 @@ func GenerateRandomCode(length int) string {
 	return string(result)
 }
 
-// CustomCodePattern validates creator-supplied short codes (v1.27): 3-16
-// characters of lowercase letters, digits, hyphens or underscores, starting
-// with a letter or digit. Generated codes stay 6-8 characters of the legacy
-// base-32 alphabet (a-z0-5), which is a subset of this pattern, so every
-// existing link remains reachable and valid.
+// CustomCodePattern validates creator-supplied short codes (v1.28): one to
+// three slash-separated segments, each 3-16 characters of lowercase letters,
+// digits, hyphens or underscores and starting with a letter or digit, e.g.
+// "abc123", "spring-sale" or "promo/2026". Generated codes stay 6 characters
+// of the legacy base-32 alphabet (a-z0-5), which is a subset of this pattern,
+// so every existing link remains reachable and valid.
 //
-// Before v1.27 the server only accepted 6-8 characters of [a-z0-5] while the
-// admin form already advertised 3-16 characters including "-" and "_"; users
-// could not create readable slugs such as "spring-sale" or "2026promo".
-var CustomCodePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{2,15}$`)
+// v1.27 widened the legacy 6-8 char [a-z0-5] rule to a single 3-16 char
+// segment; v1.28 adds up to two extra path segments ("/promo/2026") so
+// directory-style slugs are possible. The total length is capped at
+// MaxCustomCodeLength (50) so it fits comfortably in short_urls.uid
+// VARCHAR(64).
+var CustomCodePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}$`)
+
+// MaxCustomCodeLength is the longest code CustomCodePattern can match
+// (three 16-character segments joined by two slashes).
+const MaxCustomCodeLength = 50
 
 // reservedShortCodes lists top-level path segments owned by the application
 // or the deployment layout (admin console, member center, APIs, SCIM, bio
@@ -107,9 +115,15 @@ var reservedShortCodes = map[string]struct{}{
 }
 
 // IsReservedShortCode reports whether code collides with a top-level route or
-// directory that the deployment serves itself.
+// directory that the deployment serves itself. For multi-segment codes only
+// the first segment is checked: "admin/x" would be shadowed by /admin/ just
+// like a bare "admin".
 func IsReservedShortCode(code string) bool {
-	_, ok := reservedShortCodes[code]
+	first := code
+	if i := strings.IndexByte(code, '/'); i >= 0 {
+		first = code[:i]
+	}
+	_, ok := reservedShortCodes[first]
 	return ok
 }
 

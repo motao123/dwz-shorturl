@@ -461,6 +461,9 @@
             # （缺就点名报错，不假通过；写成单行是为了不破坏 YAML 缩进）。
             python3 -c "import importlib.metadata as md, json, os; from playwright.sync_api import sync_playwright as s; info='/ms-playwright/.docker-info'; got=md.version('playwright'); want=json.load(open(info))['driverVersion'] if os.path.exists(info) else None; assert want is None or got==want, f'playwright {got} 与镜像浏览器 {want} 不一致'; p=s().start(); exe=p.chromium.executable_path; p.stop(); assert os.path.exists(exe), f'Chromium 不存在: {exe}'; print('playwright', got, '+ Chromium', exe)"
             python3 tests/ui/browser_regression.py
+            # v1.28：Firefox / WebKit 跨浏览器冒烟（镜像自带三引擎浏览器）
+            UI_BROWSER=firefox UI_SMOKE=1 python3 tests/ui/browser_regression.py
+            UI_BROWSER=webkit UI_SMOKE=1 python3 tests/ui/browser_regression.py
 
         # --- Lighthouse 质量门禁（P3-4）-------------------------------------
         # 用 Playwright 的 Node 版镜像：自带 Node 24 与 Chromium（/ms-playwright），
@@ -896,6 +899,9 @@ master:
             # （缺就点名报错，不假通过；写成单行是为了不破坏 YAML 缩进）。
             python3 -c "import importlib.metadata as md, json, os; from playwright.sync_api import sync_playwright as s; info='/ms-playwright/.docker-info'; got=md.version('playwright'); want=json.load(open(info))['driverVersion'] if os.path.exists(info) else None; assert want is None or got==want, f'playwright {got} 与镜像浏览器 {want} 不一致'; p=s().start(); exe=p.chromium.executable_path; p.stop(); assert os.path.exists(exe), f'Chromium 不存在: {exe}'; print('playwright', got, '+ Chromium', exe)"
             python3 tests/ui/browser_regression.py
+            # v1.28：Firefox / WebKit 跨浏览器冒烟（镜像自带三引擎浏览器）
+            UI_BROWSER=firefox UI_SMOKE=1 python3 tests/ui/browser_regression.py
+            UI_BROWSER=webkit UI_SMOKE=1 python3 tests/ui/browser_regression.py
 
         # --- Lighthouse 质量门禁（P3-4）-------------------------------------
         # 用 Playwright 的 Node 版镜像：自带 Node 24 与 Chromium（/ms-playwright），

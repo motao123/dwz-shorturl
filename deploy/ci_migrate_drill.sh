@@ -197,6 +197,10 @@ v126_cols=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TAB
 [ "$v126_cols" = "2" ] || { echo "v1.26 会员主页/UTM 预设归属字段缺失（$v126_cols/2）：add_v126_member_extras.sql 未生效"; fail=1; }
 v126_idx=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='utm_presets' AND INDEX_NAME='uk_utm_presets_scope_name'")
 [ "$v126_idx" = "3" ] || { echo "v1.26 UTM 预设作用域唯一索引缺失（$v126_idx/3）：add_v126_member_extras.sql 未生效"; fail=1; }
+v128_col=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='short_urls' AND COLUMN_NAME='forward_path'")
+[ "$v128_col" = "1" ] || { echo "v1.28 额外路径转发字段缺失（$v128_col/1）：add_v128_multiseg_paths.sql 未生效"; fail=1; }
+v128_uid=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='uid' AND CHARACTER_MAXIMUM_LENGTH >= 64 AND TABLE_NAME IN ('short_urls','wjoy_log','violation_reviews','conversions')")
+[ "$v128_uid" = "4" ] || { echo "v1.28 uid 列未放宽到 64（$v128_uid/4）：add_v128_multiseg_paths.sql 未生效"; fail=1; }
 for tbl in short_urls domains api_keys webhooks audit_logs; do
   assert_col "$tbl" workspace_id
 done
@@ -233,7 +237,7 @@ n=$($MYSQL -e "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.
 
 echo "--- 断言：迁移全部记录在案且无未分类项"
 recorded=$($MYSQL -e "SELECT COUNT(*) FROM schema_migrations")
-[ "$recorded" -ge 40 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
+[ "$recorded" -ge 41 ] || { echo "schema_migrations 只记录了 $recorded 条：迁移可能没真的执行"; fail=1; }
 
 # 再跑一次必须是无操作（幂等）：重复执行不能报错，也不能重复写数据
 echo "--- 幂等：第二次 migrate 应为 no pending migrations"
@@ -266,6 +270,9 @@ $MYSQL -e "
   ALTER TABLE users DROP COLUMN oidc_subject, DROP COLUMN oidc_issuer;
   ALTER TABLE short_urls DROP COLUMN forward_query, DROP COLUMN og_title, DROP COLUMN og_description, DROP COLUMN og_image;
   ALTER TABLE short_urls DROP COLUMN is_demo;
+  ALTER TABLE short_urls DROP COLUMN forward_path;
+  ALTER TABLE short_urls MODIFY COLUMN uid VARCHAR(16) NOT NULL COMMENT 'short code';
+  ALTER TABLE wjoy_log MODIFY COLUMN uid VARCHAR(16) NOT NULL COMMENT 'short code';
   DROP TABLE IF EXISTS report_schedules;
   DROP TABLE IF EXISTS utm_presets;
   DROP TABLE IF EXISTS og_images;
@@ -309,7 +316,8 @@ $MYSQL -e "
     'add_v120_features.sql',
     'add_v121_enterprise_growth.sql',
     'add_v124_member_growth.sql',
-    'add_v126_member_extras.sql'
+    'add_v126_member_extras.sql',
+    'add_v128_multiseg_paths.sql'
   );"
 
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations >/tmp/migrate-repair.log 2>&1 || {
@@ -353,6 +361,9 @@ v121_tables=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE ta
 assert_col og_images member_id
 assert_col bio_pages member_id
 assert_col utm_presets member_id
+assert_col short_urls forward_path
+v128_uid=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='uid' AND CHARACTER_MAXIMUM_LENGTH >= 64 AND TABLE_NAME IN ('short_urls','wjoy_log','violation_reviews','conversions')")
+[ "$v128_uid" = "4" ] || { echo "修复迁移后 v1.28 uid 列仍未放宽到 64（$v128_uid/4）"; fail=1; }
 v126_idx=$($MYSQL -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='utm_presets' AND INDEX_NAME='uk_utm_presets_scope_name'")
 [ "$v126_idx" = "3" ] || { echo "修复迁移后 v1.26 作用域唯一索引未恢复（$v126_idx/3）"; fail=1; }
 ws_default=$($MYSQL -e "SELECT COUNT(*) FROM workspaces WHERE id=1 AND status=1")

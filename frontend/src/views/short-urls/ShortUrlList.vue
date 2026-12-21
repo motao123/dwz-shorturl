@@ -443,13 +443,13 @@ const IMPORT_SOURCES = [
   {
     value: 'bitly',
     label: 'Bitly 导出',
-    hint: '支持 Bitly 导出 CSV / JSON：long_url / Long URL / Link 作为目标，Title 作为标题，Back half 作为自定义短码（需为 3-16 位小写字母、数字、连字符或下划线，否则自动生成）',
+    hint: '支持 Bitly 导出 CSV / JSON：long_url / Long URL / Link 作为目标，Title 作为标题，Back half 作为自定义短码（需为 1-3 段、每段 3-16 位小写字母、数字、连字符或下划线，否则自动生成）',
     format: 'csv'
   },
   {
     value: 'yourls',
     label: 'YOURLS 导出',
-    hint: '支持 YOURLS 数据库导出文件（mysqldump / phpMyAdmin 的 .sql，自动读取 yourls_url 表）及 CSV / JSON：keyword 作为自定义短码（需为 3-16 位小写字母、数字、连字符或下划线，否则自动生成），url 作为目标，title 作为标题',
+    hint: '支持 YOURLS 数据库导出文件（mysqldump / phpMyAdmin 的 .sql，自动读取 yourls_url 表）及 CSV / JSON：keyword 作为自定义短码（需为 1-3 段、每段 3-16 位小写字母、数字、连字符或下划线，否则自动生成），url 作为目标，title 作为标题',
     format: 'sql'
   },
   {

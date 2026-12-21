@@ -3,6 +3,17 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.28.0 — 2026-12-21
+
+**多段短码（1–3 段，如 `promo/2026`）、额外路径转发（`forward_path`）与 Firefox / WebKit 跨浏览器冒烟**
+
+- **多段短码**：自定义短码格式由单段 3–16 位扩展为 **1–3 段、每段 3–16 位**（`^[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}$`，总长 ≤ 50），例如 `promo/2026`、`sale/2026/launch`。首段仍受系统保留路径名单约束（`admin/promo`、`member/xxx` 被拒绝），旧单段短码与自动生成短码全部继续有效；管理台 / 会员端 / 公开 API / 导入与导入预览 / PHP `api.php` / `do.php` / `report.php`、Nginx（Docker Web、前端容器、示例配置）与 `.htaccess`、公开首页脚本（`assets/app.js` 重建 `app.min.js`）、OpenAPI 与文档全部对齐。跳转路由由 `/r/:code` 改为 `/r/*code`，根路径 Nginx 正则允许短码后带额外路径并排除保留顶层路径（含子路径）。
+- **额外路径转发 `forward_path`**：`short_urls` 新增布尔列，`LinkOptions` / `LinkUpdateOptions` 与三态更新语义（省略=不修改，true/false 显式设置）贯通管理台创建/编辑、会员中心创建/编辑（`POST /member/api/links`、`PUT /member/api/links/{id}`）与公开 API。开启后 `/<短码>/<额外路径>` 与 `/r/<短码>/<额外路径>` 会把额外路径追加到跳转目标路径（保留目标查询串与 fragment；再按 `forward_query` 合并访客查询串、按 `conv_track` 追加 `dwz_cid`），例如 `promo` → `https://e.test/base?x=1` 访问 `/promo/2026/report` 得到 `https://e.test/base/2026/report?x=1`。解析顺序：先精确匹配完整短码；未命中再按最长 `/` 前缀查找启用 `forward_path` 的短码并把剩余路径作为额外路径；未开启时额外路径返回 404 品牌错误页。多段短码的密码解锁 Cookie 名称用 `~` 替换 `/`（`dwz_plink_pw~2026`）。管理台「编辑短链」与会员中心创建/编辑新增「额外路径转发」开关。
+- **迁移**：`backend/migrations/add_v128_multiseg_paths.sql`（锚点 `add_v126_member_extras.sql`）：`short_urls.uid`、`wjoy_log.uid`、`violation_reviews.uid`、`conversions.uid` 放宽为 `VARCHAR(64)`；`short_urls` 新增 `forward_path TINYINT(1) NOT NULL DEFAULT 0`（幂等，重复执行安全）。
+- **跨浏览器冒烟**：`tests/ui/browser_regression.py` 支持 `UI_BROWSER=firefox|webkit` 与 `UI_SMOKE=1`（管理台仪表盘壳层/菜单/引导、短链列表、会员中心概览与数据中心页签），`tests/e2e/real_backend_e2e.py` 支持 `E2E_BROWSER` 与 `E2E_SMOKE=1`（真实栈登录页 → 管理员登录 → 仪表盘 → 短链列表 → 会员登录页 → 举报页）；GitHub `test-gate` 安装三引擎浏览器并在 Chromium 完整回归后运行 Firefox / WebKit 冒烟，`e2e.yml` 置 `E2E_CROSS_BROWSER=1` 在真实栈运行两引擎冒烟；CNB 浏览器回归阶段（Playwright 镜像自带三引擎）同样追加 Firefox / WebKit 冒烟。
+- **测试与门禁**：Go 新增 `handler/redirect_forward_test.go`（`appendForwardPath`、`resolveWithForwardPath` 精确优先/前缀回退/关闭开关 404、通配路由端到端、解锁 Cookie 名称）并更新短码 / fuzz / 导入 / 路由测试；Go 覆盖率 51.1% → 51.3%（棘轮基线同步）。PHP 单测 228、PHPStan 0 error（多段规则同步到 `validate_custom_code` 等）。新增 `tests/integration/v128_test.py` 并接入 `deploy/e2e.sh`（多段短码创建与根路径/`/r/`/`do.php` 双路径、非法与保留路径、`forward_path` 追加/与查询透传叠加/精确优先/未开启 404/PUT 三态、多段密码解锁、会员端与导入预览、清理）。`deploy/selfcheck.sh` 关键迁移 27→28 并新增 `forward_path` 与 4 个 `uid` 64 位列校验；`deploy/ci_migrate_drill.sh` 基线 40→41、修复演练覆盖 `forward_path` 与 `uid` 列恢复。浏览器回归 256→259（Chromium 259/259 实测）+ WebKit 冒烟 3/3 本地实测（Firefox 由 CI Linux 验证）；vitest 125→126；OpenAPI 202 路径 / 255 操作并重新生成产物；中英文 README / SECURITY / API 文档新增 v1.28 章节；版本号 1.28.0（package / lock / OpenAPI / Helm Chart）。
+- **升级备注**：应用迁移 `add_v128_multiseg_paths.sql`（升级重启 init 自动执行）；无新增配置项；`web` 镜像内 Nginx 短码/额外路径正则与 `assets/app.min.js` 随镜像更新；自行维护 Nginx / Apache 的部署请同步 `nginx.example.conf` 与 `.htaccess` 中的短码正则。
+
 ## v1.27.3 — 2026-12-21
 
 **修复：v1.27.2 标签全栈 E2E 中新增 v127_test.py 的管理端导入预览样例误带表头行（v1.27.2 已废弃，请使用 v1.27.3）**
