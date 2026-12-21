@@ -412,7 +412,7 @@ curl -X POST <span class="c-str">'https://your-domain/public/api/short-urls'</sp
     </div>
     <div class="footer-bottom">
       <p id="seo-copyright">© 2020–2026 DWZ ShortURL</p>
-      <!-- 备案与联系信息：由 index.php 按后台「站点信息」配置替换；静态直出时保留占位提示 -->
+      <!-- 备案与联系信息：由 Go 后端首页渲染按后台「站点信息」配置替换；静态直出时保留占位提示 -->
       <p id="seo-filing"><a href="https://beian.miit.gov.cn/" rel="nofollow noopener" target="_blank">ICP 备案号：待备案补充</a></p>
     </div>
   </footer>
@@ -464,7 +464,7 @@ curl -X POST <span class="c-str">'https://your-domain/public/api/short-urls'</sp
 
   <script src="./assets/qrcode.min.js?v=2.6.0"></script>
   <script src="./assets/app.min.js?v=d8dcc99a"></script>
-  <!-- 公开前台语言切换运行时（v1.20）：必须在统计脚本块之前，index.php 在未配置
+  <!-- 公开前台语言切换运行时（v1.20）：必须在统计脚本块之前，Go 首页渲染在未配置
        统计 ID 时会删除「百度统计/Google Analytics 注释 → </body>」整段，放在后面会被一并移除。 -->
   <script src="./assets/public-i18n.js" defer></script>
 

@@ -13,14 +13,13 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.28.1 更新摘要
+## 🆕 v1.29.0 更新摘要
 
-- **修复：额外路径转发对点号等任意路径字符的支持与短码格式错误文案**：上一版本标签全栈 E2E 中其余 17 个套件全部通过（含 `php_entry_test.py`、`v127_test.py`、自检与迁移演练），仅新增 `v128_test.py` 失败 8 项：跳转处理器在校验完整短码格式时把 `/fwXXXX/docs/guide.html` 这类带点号的额外路径直接当成非法短码返回 404（纯字母额外路径正常）；同时服务层格式错误文案仍是旧版「需为 3-16 位…」，测试里的多段密码短码第一段误写成 2 位 `pw/`。本版新增 `pkg.IsPlausibleCodePath`（只校验第一段，其余路径交给前缀转发解析），`Redirect` 仅在整条路径本身就是合法短码时才精确查找，更新 `ErrCustomCodeFormat` 文案为「1-3 段、每段 3-16 位」，并修正测试样例与补充单测。产品创建/跳转/会员/导入主流程不变；旧版已废弃，请使用 v1.28.1。
-- **多段短码**：自定义短码由单段扩展为 **1–3 段、每段 3–16 位**（`^[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}$`），例如 `promo/2026`、`sale/2026/launch`；首段不能是系统保留路径，单段旧短码全部继续有效。迁移 `add_v128_multiseg_paths.sql` 把 `short_urls.uid`、`wjoy_log.uid`、`violation_reviews.uid`、`conversions.uid` 放宽到 `VARCHAR(64)`。
-- **额外路径转发**：短链新增 `forward_path` 开关（管理台新建/编辑、会员中心创建/编辑与会员 API、公开 API 均支持）。开启后 `/promo/2026/report` 或 `/r/promo/2026/report` 会把 `/2026/report` 追加到跳转目标（保留目标查询串，可与 `forward_query` 查询透传叠加）；短码匹配优先精确命中，其次按最长前缀回退到启用转发的短码；未开启时额外路径返回 404。
-- **跨浏览器冒烟**：浏览器回归与真实后端 Playwright E2E 新增 Firefox / WebKit 冒烟模式（`UI_BROWSER`/`UI_SMOKE` 与 `E2E_BROWSER`/`E2E_SMOKE`），GitHub Actions 与 CNB 流水线在 Chromium 完整回归之外运行 Firefox / WebKit 核心渲染冒烟（管理台仪表盘、短链列表、会员中心、登录页与举报页）。
-- **测试与门禁**：Go 覆盖率 51.1% → 51.3%（棘轮基线同步）；新增 `tests/integration/v128_test.py`（多段短码创建 / 双路径 / 非法与保留路径、`forward_path` 追加 / 与查询透传叠加 / 精确优先 / 三态更新、多段密码解锁、会员端与导入预览、清理）接入全栈 E2E；自检关键迁移 27→28 并新增 `uid` 64 位与 `forward_path` 校验；迁移演练基线 40→41；浏览器回归 256→259（另新增 WebKit 冒烟 3 项）；vitest 125→126；OpenAPI 与中英文文档同步。
-- **部署备注**：应用迁移 `backend/migrations/add_v128_multiseg_paths.sql`（4 个 `uid` 列放宽到 64、新增 `short_urls.forward_path`）；`web` 镜像内 Nginx 短码 / 额外路径正则随镜像更新；自定义 Nginx / Apache 静态站点请同步 `nginx.example.conf` 与 `.htaccess` 的短码正则（额外路径转发由 Go 跳转路径处理）。
+- **Go 彻底单栈化（移除 PHP 运行时）**：`api.php`、`batch.php`、`member.php`、`report.php`、`do.php`、`index.php`、`sitemap.php`、`rum.php`、`stats.php` 与 `includes/*` 的全部行为在 Go 侧等价重写，历史 URL 保持不变（书签、首页静态脚本与外部集成无需改动）；`do.php` 与 `/r/:code` 共用同一条跳转管线（密码页/解锁 Cookie/访问上限/条件规则/查询透传/OG 预览/错误页/点击统计完全一致）。会员会话（签名 Cookie + CSRF + 设备 `member_sessions` + JWT `jti`）、2FA/恢复码、一次性 `claim_token`、限流桶与错误码文案均按旧契约实现；`/` 与 `/index.php` 由 Go 读取 `system_configs` 渲染首页 SEO/统计/备案，`/sitemap.xml` 动态生成，`/rum.php` 聚合 Core Web Vitals，`/stats.php` 默认禁用并保留令牌校验开关（`stats.enabled` / `stats.token` 或 `DWZ_STATS_*`）。
+- **初始化、迁移与镜像全链路 Go 化**：`deploy/docker/init.php` 移植为 Go 命令 `backend/cmd/initdb`（等待 MySQL、建库、生成 `config.yaml`、下载 GeoIP、调用统一迁移、创建管理员），init 镜像改为纯 Alpine + Go 二进制；`backend/migrations/php/legacy_schema.php` 的数据依赖逻辑移植为 Go 原生迁移（版本键 `php/legacy_schema.sql`，兼容旧键别名 `php/legacy_schema.php` / `legacy_schema.php`，既有库不会重跑）；Web 镜像改为纯 `nginx:alpine`，不再安装 PHP-FPM、supervisord、`config.php` 或 PHP webhook worker；Nginx 将 `/`、历史 `.php` 入口、`/sitemap.xml`、`/r/*` 与 API 全部反代到 Go 后端。
+- **清理 PHP 工具链**：删除全部 PHP 源码、PHPStan 配置与基线、PHP 单测与 `api_proxy.php` / `setup.php` / `config.sample.php`；静态资源构建由 `migrations/build_assets.php` 迁移为 Node 脚本 `ops/build_assets.mjs`（同步 Go 内嵌首页模板 `web_index.html` 与品牌页 CSS，并校验 `assets/*.min.*` 版本）；GitHub / CNB 流水线移除 PHP 阶段，Python SDK 测试独立保留；Docker 构建阶段的 PHP 依赖一并移除。
+- **测试与门禁**：Go 新增 legacy 前台单元测试（会员注册/登录/改密/改邮箱/注销、2FA 与恢复码、CSRF/限流、`api.php` 校验与去重、`batch.php`、`report.php` 举报/查询/限流、`do.php` 跳转与解锁、首页 SEO 渲染、sitemap、RUM、stats、初始化器与 Go 原生迁移）；新增 `tests/integration/v129_test.py`（单栈入口、首页配置热更新、sitemap、RUM、stats、方法门控、建链双路径）接入全栈 E2E；Go 覆盖率 51.3% → 54.6%；自检改查后端 `config.yaml` 的 `jwt.member_secret` 与 Redis 配置。
+- **升级注意**：升级后不再需要 PHP / `config.php` / `includes/`；自定义 Nginx / Apache 站点请按新版 `nginx.example.conf` 与 `.htaccess` 把 `/`、历史 `.php` URL、`/sitemap.xml`、`/r/`、`/<短码>` 及后端 API 反代到 Go；`/stats.php` 默认仍关闭，需要时在 `backend/configs/config.yaml` 的 `stats:` 段（或环境变量 `DWZ_STATS_ENABLED=true`、`DWZ_STATS_TOKEN=...`）启用。
 
 ## 📸 界面预览
 
@@ -37,8 +36,8 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ![架构总览](media/architecture.svg)
 
 - **Go 后端（Gin 单二进制）**：管理 API、会员 API、公开 API v1、跳转网关 `/r/<code>`、点击队列、Webhook worker、定时任务、`/metrics` 与 `/health`。
-- **Web 容器（Nginx + PHP-FPM）**：托管预构建的 Vue 管理台/会员中心资源、公开 PHP 页面（`index.php`、`do.php`、`api.php`、`batch.php`、`member.php`）、API 文档，并把 `/admin/api`、`/member/api`、`/public/api`、`/scim`、`/bio`、`/conv.js`、`/health`、`/metrics` 反代到 Go 后端。
-- **MySQL 8（单库）+ Redis**：短链、点击明细分区分表、工作区、Webhook 队列、API 密钥、审计日志、配置与会员等；Redis 承担短链缓存、限流与令牌吊销；共享卷存放 `config.yaml`/`config.php`、GeoIP 数据与加密备份。
+- **Web 容器（纯 Nginx）**：托管预构建的 Vue 管理台/会员中心资源、API 文档与静态页面，并把首页 `/`、历史 `.php` 入口（`index.php` / `do.php` / `api.php` / `batch.php` / `member.php` / `report.php` / `sitemap.php` / `rum.php` / `stats.php`）、`/sitemap.xml`、`/r/<code>`、`/<短码>` 以及 `/admin/api`、`/member/api`、`/public/api`、`/scim`、`/bio`、`/conv.js`、`/health`、`/metrics` 全部反代到 Go 后端（v1.29 起无 PHP）。
+- **MySQL 8（单库）+ Redis**：短链、点击明细分区分表、工作区、Webhook 队列、API 密钥、审计日志、配置与会员等；Redis 承担短链缓存、限流与令牌吊销；共享卷存放 `config.yaml`、GeoIP 数据与加密备份。
 
 ## 🚀 快速上手
 
@@ -132,13 +131,13 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.28.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.29.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
-- 🐳 **Docker Compose（推荐）**：提前安装 Docker Engine 与 Docker Compose v2；其余运行时都在容器内，无需本机安装 Go / Node.js / PHP / MySQL / Redis；预构建镜像支持 `linux/amd64` 与 `linux/arm64`。
+- 🐳 **Docker Compose（推荐）**：提前安装 Docker Engine 与 Docker Compose v2；其余运行时都在容器内，无需本机安装 Go / Node.js / MySQL / Redis；预构建镜像支持 `linux/amd64` 与 `linux/arm64`。
 - ☸️ **Kubernetes**：使用仓库内 Helm Chart（`deploy/helm/dwz-shorturl`，对接外部 MySQL 8/Redis），见下文「Kubernetes（Helm Chart）」。
-- 🧩 **源码 / 裸机部署**：提前安装 Go 1.26+（Docker 与 CI 使用 `1.26.12`）、Node.js `>=20 <25` 与 npm `>=10`、PHP 8.2+（启用 `mysqli`；两步验证需 `openssl`；Apache 兜底代理需 `curl`）、MySQL 8.0、Redis 7、Nginx + PHP-FPM（或 Apache + `mod_rewrite`）、`bash` / `mysql` / `mysqldump`。仅运行自动化测试时才需要 Python 3 + Playwright。
+- 🧩 **源码 / 裸机部署**：提前安装 Go 1.26+（Docker 与 CI 使用 `1.26.12`）、Node.js `>=20 <25` 与 npm `>=10`、MySQL 8.0、Redis 7、Nginx（或 Apache + `mod_proxy` / `mod_rewrite`）、`bash` / `mysql` / `mysqldump`。仅运行自动化测试时才需要 Python 3 + Playwright。
 
 ### 🐳 Docker Compose 一键部署（推荐，预构建镜像）
 
@@ -149,10 +148,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.28.1
+  --url=https://s.example.com --tag=v1.29.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.28.1`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.29.0`。
 
 **等价手动步骤：**
 
@@ -188,8 +187,7 @@ Chart 会创建 Secret、`config`/`geoip` 两个 PVC、init Job（Helm hook：�
 
 1. 准备 MySQL 8、Redis 7，并创建 `utf8mb4` 数据库。
 2. 配置后端与密钥：`cd backend && cp configs/config.example.yaml configs/config.yaml && go run ./cmd/genkeys`。填写 `config.yaml` 的 `database`、`public_db`（单库时库名和连接与 `database` 相同）、`redis`、`public.base_url`，并把 `genkeys` 输出填入 `jwt.secret` 和 `jwt.member_secret`（不能使用占位值或留空，否则服务拒绝启动）。
-3. 配置前台：`cd .. && cp config.sample.php config.php`，填写数据库、`$public_base_url` 和与 `jwt.member_secret` 相同的 `$member_secret`；单库保持 `$admin_db_same_as_main = true`，分库改为 `false` 并填写 `$admin_db_*`；确保 `$rate_limit_dir` 可写。`config.php` 不要提交或对外暴露。
-   - 全新空库也可运行 `php setup.php --host=127.0.0.1 --port=3306 --user=<用户> --pwd='<密码>' --db=<库名> --public-url=https://你的域名 --single-db` 生成 `config.php` 和初始表，并把打印的 `member_secret` 填入 `jwt.member_secret`。
+3. 生成随机资源与首页模板（可选，修改过 `assets/` 或 `index.html` 时）：在仓库根执行 `node ops/build_assets.mjs`，保持 `assets/*.min.*`、Go 内嵌首页模板与品牌页 CSS 同步。
 4. 迁移并创建管理员（在 `backend/` 执行）：
 
    ```bash
@@ -198,7 +196,7 @@ Chart 会创建 Secret、`config`/`geoip` 两个 PVC、init Job（Helm hook：�
    go run ./cmd/createadmin -username=admin -password='请换成强密码'
    ```
 
-5. 构建前端并部署：`cd ../frontend && npm ci && npm run build`；将 `frontend/dist/` 按站点路径部署（管理台 `/admin/`、会员中心 `/member/`），PHP 前台与静态资源交给 Nginx + PHP-FPM（参考 `nginx.example.conf` 与 `deploy/docker/Dockerfile.web`）或 Apache（`.htaccess` 配合 `api_proxy.php`）。仅调试管理台时可 `npm run dev`（默认 `localhost:5173`，`/admin/api` 已代理到 `8080`）。
+5. 构建前端并部署：`cd ../frontend && npm ci && npm run build`；将 `frontend/dist/` 按站点路径部署（管理台 `/admin/`、会员中心 `/member/`），其余静态文件按 `deploy/manifest.txt` 放到站点根目录，并按 `nginx.example.conf`（或 `.htaccess`）把首页、历史 `.php` 入口、短链与后端 API 反代到 Go 后端。仅调试管理台时可 `npm run dev`（默认 `localhost:5173`，`/admin/api` 已代理到 `8080`）。
 6. 启动后端：`cd ../backend && go run ./cmd/server`（默认监听 `:8080`，读取 `configs/config.yaml`）。
 
 ### 🔄 更新与迁移
@@ -230,7 +228,7 @@ go run ./cmd/migrate -status
 go run ./cmd/migrate -all -same-db    # 分库去掉 -same-db
 ```
 
-迁移完成后再重启或发布程序：已配置 systemd 的服务器可运行 `DWZ_SERVER=... DWZ_USER=root DWZ_SSH_KEY=~/.ssh/id_rsa ./deploy.sh`（只发布代码与重启，不操作数据库）；手工方式是重新编译并重启后端、`cd frontend && npm ci && npm run build` 更新静态文件，改动样式资源后执行 `php migrations/build_assets.php` 重建压缩资源。
+迁移完成后再重启或发布程序：已配置 systemd 的服务器可运行 `DWZ_SERVER=... DWZ_USER=root DWZ_SSH_KEY=~/.ssh/id_rsa ./deploy.sh`（只发布静态前台/二进制与重启，不操作数据库）；手工方式是重新编译并重启后端、`cd frontend && npm ci && npm run build` 更新静态文件，改动样式或首页模板后执行 `node ops/build_assets.mjs` 重建压缩资源并同步 Go 内嵌副本。
 
 **老库一键迁移（可选）：** `ops/one_click_migrate.sh` 自动备份受影响表、执行迁移并重建静态资源，支持 `--dry-run`、`--skip-backup`、`--skip-assets`、`--baseline`：
 
@@ -239,7 +237,7 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
   --public-db=<公共库> --admin-db=<管理库> --dry-run
 ```
 
-确认后去掉 `--dry-run` 执行；库名留空时会自动读取 `config.php` / `config.yaml`。
+确认后去掉 `--dry-run` 执行；库名留空时会自动读取 `backend/configs/config.yaml`。
 
 **迁移命令**（在 `backend/` 目录执行）：
 

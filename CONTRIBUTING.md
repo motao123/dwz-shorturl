@@ -6,11 +6,11 @@
 
 | 层 | 目录 | 说明 |
 | --- | --- | --- |
-| 前台（PHP 8.2） | `index.php`、`member.php`、`api.php`、`batch.php`、`do.php`、`report.php`、`includes/` | 短链创建/跳转/举报；`index.php` 读 `system_configs` 动态渲染 SEO，并把结果缓存到系统临时目录（`includes/home_render.php` 为纯函数） |
-| 核心服务（Go 1.26.12） | `backend/` | Gin + GORM + Redis；公开 API、会员 API、管理 API、跳转 `/r/:code`、定时任务、Webhook、备份状态读取；`cmd/migrate` 统一执行 MySQL 迁移 |
+| 公网前台（Go 单栈） | `backend/internal/handler/legacy_*.go`（历史 URL：`api.php`/`batch.php`/`member.php`/`report.php`/`do.php`/`index.php`/`sitemap.php`/`rum.php`/`stats.php`） | 短链创建/跳转/举报/会员会话/2FA/首页 SEO 渲染（内嵌 `web_index.html`，读 `system_configs` 动态替换）；v1.29 起 PHP 运行时已移除，历史 URL 保持兼容 |
+| 核心服务（Go 1.26.12） | `backend/` | Gin + GORM + Redis；公开 API、会员 API、管理 API、跳转 `/r/:code`、定时任务、Webhook、备份状态读取；`cmd/migrate` 统一执行 MySQL 迁移（含 Go 原生 `legacy_schema`），`cmd/initdb` 负责一键初始化 |
 | 管理台 / 会员中心（Vue 3） | `frontend/` | 管理台入口 `index.html`（`/admin/`），会员中心入口 `member.html`（`/member/`）；路由级懒加载，Element Plus 按需分包 |
-| 部署 | `docker-compose.yml`（源码构建）、`docker-compose.deploy.yml`（GHCR 预构建镜像）、`deploy/` | 单库 compose 含 mysql/redis/init/backend/frontend 与每日自动备份 `backup`；宝塔/裸机见 README |
-| CI | `.github/workflows/`、`.cnb.yml` | test-gate（Go/PHP/前端/浏览器回归/Lighthouse/部署脚本）、e2e（全栈 Compose）、release（GitHub Release）、docker-publish（GHCR 三镜像） |
+| 部署 | `docker-compose.yml`（源码构建）、`docker-compose.deploy.yml`（GHCR 预构建镜像）、`deploy/` | 单库 compose 含 mysql/redis/init/backend/frontend（纯 Nginx）与每日自动备份 `backup`；宝塔/裸机见 README |
+| CI | `.github/workflows/`、`.cnb.yml` | test-gate（Go/前端/浏览器回归/Lighthouse/部署脚本/Python SDK）、e2e（全栈 Compose）、release（GitHub Release）、docker-publish（GHCR 三镜像） |
 
 ## 本地开发
 
@@ -33,7 +33,7 @@ docker compose -f docker-compose.deploy.yml up -d
 docker compose -f docker-compose.deploy.yml logs init
 ```
 
-PHP 前台（`/`、`/member/`、`/api.html`）在 Docker Web 镜像内由 nginx + php-fpm 提供；本地单独调试 PHP 时需准备 `config.php`（`cp config.sample.php config.php` 并填库与 `$member_secret`）。
+公网前台（`/`、历史 `.php` 入口、`/member/`、`/api.html`）在 Docker Web 镜像内由 Nginx 托管静态文件并反代到 Go 后端提供（无 PHP）；本地调试 Go 后端 + Vite 即可覆盖全部入口，首页模板改动后执行 `node ops/build_assets.mjs` 同步 Go 内嵌副本。
 
 ## 测试矩阵
 
@@ -42,9 +42,9 @@ PHP 前台（`/`、`/member/`、`/api.html`）在 Docker Web 镜像内由 nginx 
 | Go | `cd backend && go vet ./... && go test ./...` | 含邮件超时/队列、会员安全、路由与迁移测试 |
 | 前端单测/类型 | `cd frontend && npm test && npm run build` | `vue-tsc --noEmit` 包含在 build 内 |
 | 浏览器回归 | `npm run build && python3 tests/ui/browser_regression.py` | mock API + 真实浏览器；覆盖桌面 1440/1280/2560、平板 850、移动 390，含 axe 无障碍与 CSP 检查 |
-| PHP 单测 | `php tests/php/function_test.php` | 含首页 SEO 渲染纯函数、TOTP、CSV 防注入等断言 |
+| 静态资源/模板 | `node ops/build_assets.mjs --check` | 校验 `assets/*.min.*`、品牌 CSS 与 Go 内嵌首页模板 `web_index.html` 未漂移 |
 | 首屏体积/契约 | `node ops/check_version_sync.mjs`、`node ops/check_api_docs.mjs`、`node ops/check_bundle_size.mjs` | 版本同源、`api.html`↔`openapi.json`、会员/管理入口首屏 gzip 预算 |
-| 全栈 E2E | `bash deploy/e2e.sh`（需 Docker） | 起隔离 compose，跑自检、smoke、PHP 入口、会员安全、真实后端 Playwright |
+| 全栈 E2E | `bash deploy/e2e.sh`（需 Docker） | 起隔离 compose，跑自检、smoke、历史前台兼容入口（`php_entry_test.py`）、会员安全、单栈 v129、真实后端 Playwright |
 | 迁移/发布演练 | `bash deploy/ci_migrate_drill.sh`、`bash deploy/release_drill.sh` | 迁移幂等/修复、发布脚本 dry-run |
 | 压测基线 / 恢复演练（可选） | `E2E_LOAD_TEST=1 E2E_RESTORE_DRILL=1 bash deploy/e2e.sh`（宿主需 `mysql`/`mysqldump`） | 隔离栈上跑 `tests/load/k6_baseline.js`（redirect 30 RPS + home 5 RPS，阈值即门禁）与 `deploy/e2e_restore_drill.sh`（备份→`restore.sh --check`→截断残档防护）；GitHub `e2e.yml` 默认开启 |
 
@@ -79,4 +79,4 @@ PHP 前台（`/`、`/member/`、`/api.html`）在 Docker Web 镜像内由 nginx 
 
 - 卡片契约：列表卡片用 `.app-card`（内部 `.app-toolbar` / `.app-table-wrap` / `.app-pager` 自带内边距）；内容卡片必须加 `.app-card--content`（统一内边距）。`.app-page` 最大宽度 1680px 居中。
 - 响应式断点（`frontend/src/composables/useResponsive.ts`）：`isCompact ≤1200`（四张宽表切换卡片视图）、`isNarrow ≤1366`（隐藏次要列，必须用 `v-if` 让 Element Plus 重算列宽，禁止 CSS `display:none` 隐藏表格列）、`isTablet ≤992`、`isMobile ≤640`。
-- CSP 禁止内联 `style`/`on*`；样式统一写在 `frontend/src/styles/` 或 scoped SCSS，静态品牌页样式由 `php migrations/build_assets.php` 生成带哈希的压缩资源。
+- CSP 禁止内联 `style`/`on*`；样式统一写在 `frontend/src/styles/` 或 scoped SCSS，静态品牌页样式由 `node ops/build_assets.mjs` 生成带哈希的压缩资源并同步 Go 内嵌副本（改 `assets/brand.css` 后需同步 nginx CSP hash）。

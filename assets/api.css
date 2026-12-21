@@ -1,5 +1,5 @@
 /* API 文档页样式（api.html 专用，公共令牌见 assets/tokens.css）。
-   由 migrations/build_assets.php 压缩为 assets/api.min.css 并注入内容哈希。 */
+   由 ops/build_assets.mjs 压缩为 assets/api.min.css 并注入内容哈希。 */
 /* 令牌见 assets/tokens.css（统一数据源） */
 *{box-sizing:border-box}
 body{margin:0;min-width:320px;color:var(--ink);background:var(--page);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased}

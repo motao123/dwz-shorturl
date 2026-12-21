@@ -4,7 +4,7 @@
 # 与根目录 docker-compose.yml 的区别：
 #   - 不构建源码，直接拉取已发布的 ghcr.io 镜像，服务器无需 Go / Node.js
 #   - 其余行为与单库模式一致：mysql + redis + 一次性 init（建表 / 迁移 /
-#     生成配置 / 创建管理员）+ backend + frontend(nginx + php-fpm)
+#     生成配置 / 创建管理员）+ backend + frontend(纯 Nginx，动态请求反代 Go)
 #
 # 用法（Docker Engine + Docker Compose v2）：
 #   # 最省事：在空目录运行 deploy/docker-oneclick.sh（会自动准备 .env）
@@ -131,10 +131,6 @@ services:
         condition: service_started
       init:
         condition: service_completed_successfully
-    volumes:
-      - app_config:/app/configs:ro
-      # GeoIP 数据库（v1.16 条件重定向 country 条件使用；与 backend 共用只读卷）
-      - geoip_data:/app/data:ro
     tmpfs:
       - /run/nginx
     ports:

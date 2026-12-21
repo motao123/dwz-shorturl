@@ -23,7 +23,7 @@ DOCKERFILE="$ROOT/deploy/docker/Dockerfile.web"
 MAN_FILES="$(sed 's/#.*//' "$MANIFEST" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '/$' | grep -v '^$' | sort)"
 MAN_DIRS="$(sed 's/#.*//' "$MANIFEST" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep '/$' | sed 's:/$::' | grep -v '^$' | sort)"
 
-# Dockerfile.web 里前台文件的 COPY 行：以 .php/.html/.txt/.webmanifest 结尾、
+# Dockerfile.web 里前台文件的 COPY 行：以 .html/.txt/.webmanifest 结尾、
 # 目标是 /var/www/dwz/ 的那一行。
 DK_FILES="$(grep -E '^COPY .*[.](php|html|txt|webmanifest)[[:space:]]+/var/www/dwz/$' "$DOCKERFILE" \
   | sed -E 's/^COPY //; s/ [^ ]+$//' | tr ' ' '\n' | grep -v '^$' | sort)"
@@ -52,20 +52,16 @@ if ! grep -q 'deploy/manifest.txt' "$ROOT/deploy.sh"; then
   fail=1
 fi
 
-# 违规词库（#11）：它刻意不在上面的清单里——manifest 描述的是「web 根下的前台
-# 文件」，而词库一旦被公开下载就等于把黑名单交给提交方。正因它走的是另一条
-# 通道，这里必须单独断言两条部署路径都带着它，否则又会退化成静默降级。
+# 违规词库（#11）：v1.29 单栈化后由 Go 后端 go:embed 编进二进制，不再通过
+# web 根或 /etc/dwz 分发；这里断言唯一来源仍在且确实被 Go 内嵌，防止有人
+# 把 embed 改成运行时读文件（那会让公开入口的合规拦截静默降级）。
 RULES_SRC="backend/internal/pkg/data/violation_rules.json"
 if [ ! -f "$ROOT/$RULES_SRC" ]; then
   echo "违规词库源文件不存在：$RULES_SRC" >&2
   fail=1
 fi
-if ! grep -q "$RULES_SRC" "$DOCKERFILE"; then
-  echo "Dockerfile.web 未把违规词库带进镜像，公开入口合规拦截会退化成 3 域/5 词（#11）" >&2
-  fail=1
-fi
-if ! grep -q "$RULES_SRC" "$ROOT/deploy.sh"; then
-  echo "deploy.sh 未上传违规词库，宝塔/裸机部署的合规拦截会退化（#11）" >&2
+if ! grep -q 'go:embed data/violation_rules.json' "$ROOT/backend/internal/pkg/violation.go"; then
+  echo "backend/internal/pkg/violation.go 未内嵌违规词库（go:embed data/violation_rules.json）" >&2
   fail=1
 fi
 
@@ -386,17 +382,11 @@ elif [ -f "$CNB_YML" ]; then
     echo ".cnb.yml 仍在手工 mysql < backend/migrations/*.sql：验证流水线必须改用 cmd/migrate" >&2
     fail=1
   fi
-  # 门禁跑的是**全量** migrate（含 php/* 公共库脚本），所以 drill 镜像必须有
-  # php CLI 与 ext/mysqli；缺了 preflight 会直接报错，门禁根本走不完。
-  if [ -f "$DRILL_DOCKERFILE" ]; then
-    if ! grep -qE '^[[:space:]]*RUN[^#]*apk add[^#]*php83' "$DRILL_DOCKERFILE"; then
-      echo "$DRILL_DOCKERFILE 未安装 php83：$MIGRATE_DRILL 的全量 migrate 跑不完 php/* 迁移" >&2
-      fail=1
-    fi
-    if ! grep -qE '^[[:space:]]*RUN[^#]*apk add[^#]*php83-mysqli' "$DRILL_DOCKERFILE"; then
-      echo "$DRILL_DOCKERFILE 缺少 php83-mysqli：cmd/migrate 的 preflight 会拒绝执行" >&2
-      fail=1
-    fi
+  # v1.29 单栈化：全量迁移（含 php/*.sql 与 Go 原生 legacy_schema）已不再需要
+  # PHP 解释器，drill 镜像也不应再安装 php83（避免为已删除的运行时保留依赖）。
+  if [ -f "$DRILL_DOCKERFILE" ] && grep -qE '^[[:space:]]*RUN[^#]*apk add[^#]*php83' "$DRILL_DOCKERFILE"; then
+    echo "$DRILL_DOCKERFILE 仍安装 php83：迁移工具已不依赖 PHP，单栈镜像不应保留 PHP 运行时" >&2
+    fail=1
   fi
 fi
 

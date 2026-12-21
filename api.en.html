@@ -34,7 +34,7 @@
 
   <h1>API Reference</h1>
   <p class="intro">The short URL service exposes RESTful HTTP APIs for single creation, batch creation, short-link redirects, abuse reports and analytics queries.</p>
-  <p class="intro">Machine-readable contract (OpenAPI 3.0, generated from the Go router and PHP front-end entry points): <a href="./openapi.json"><code>openapi.json</code></a>. This page is the authoritative field-level guide. The member API lives under <code>/member/api/*</code> and the admin API under <code>/admin/api/*</code> (JWT / HttpOnly cookie authentication).</p>
+  <p class="intro">Machine-readable contract (OpenAPI 3.0, generated from the Go router and the legacy-compatible public entry points): <a href="./openapi.json"><code>openapi.json</code></a>. This page is the authoritative field-level guide. The member API lives under <code>/member/api/*</code> and the admin API under <code>/admin/api/*</code> (JWT / HttpOnly cookie authentication).</p>
 
   <h2>Choosing an integration method</h2>
 
@@ -43,7 +43,7 @@
     <thead><tr><th>Method</th><th>Endpoints</th><th>Auth</th><th>Rate-limit basis</th><th>Best for</th></tr></thead>
     <tbody>
       <tr>
-        <td><strong>Anonymous (PHP)</strong></td>
+        <td><strong>Anonymous (legacy-compatible)</strong></td>
         <td><code>POST /api.php</code><br><code>POST /batch.php</code></td>
         <td>None (optional <code>csrf</code>)</td>
         <td>Per client IP: 20/min for single, 100/min for batch (cost = number of URLs)</td>
@@ -396,7 +396,7 @@ X-Robots-Tag: noindex, nofollow</code></pre>
   </table>
   </div>
 
-  <div class="note"><strong>Security:</strong> when <code>$stats_enabled = false</code> or <code>$stats_token</code> is empty, stats.php returns 404 for all requests so the feature's existence is never leaked. Tokens are compared with <code>hash_equals()</code> to prevent timing attacks.</div>
+  <div class="note"><strong>Security:</strong> when <code>stats.enabled = false</code> or <code>stats.token</code> is empty (in config.yaml or via <code>DWZ_STATS_ENABLED</code> / <code>DWZ_STATS_TOKEN</code>), stats.php returns 404 for all requests so the feature's existence is never leaked. Tokens are compared in constant time to prevent timing attacks.</div>
 
   <p>Page contents:</p>
   <ul>
@@ -438,7 +438,7 @@ Referrer-Policy: no-referrer</code></pre>
   "note":"Verified and disabled the redirect","feedback_at":"2026-12-17 10:00:00",
   "submitted_at":"2026-12-16 09:00:00"}}}</code></pre>
   <p><code>result</code> values: <code>removed</code> (violation confirmed and handled) / <code>dismissed</code> (no violation found) / <code>need_info</code> (more information required); before review it is an empty string and <code>result_label</code> is "In review". Otherwise a branded HTML result page is returned (open <code>/report.php?ticket=…</code> directly in a browser).</p>
-  <p>Go-only deployments (without the PHP front end) can use the equivalent <code>GET /public/api/report-status?ticket=&lt;ticket&gt;</code>; response fields and privacy redaction are identical, with the same per-IP rate limit.</p>
+  <p>The equivalent Go-native endpoint <code>GET /public/api/report-status?ticket=&lt;ticket&gt;</code> is also available (same implementation as <code>/report.php?ticket=…&amp;format=json</code>); response fields and privacy redaction are identical, with the same per-IP rate limit.</p>
 
   <h3>Admin outcome feedback</h3>
   <p><code>PUT /admin/api/violations/:id/feedback</code> (permission <code>violations.update</code>) with body <code>{"result":"removed","note":"handling note","notify":false}</code>; returns <code>feedback_result</code> / <code>notify_status</code> / <code>notify_error</code> and writes the audit log <code>violation_feedback</code>. With <code>notify=true</code> the reporter is emailed the outcome when SMTP is configured, subject to "at most one notification per report per 24 hours" and "30 notifications per admin per hour" limits; delivery is asynchronous and failures only record a status without affecting the saved outcome. Only a bare email address left as the contact is used. <code>GET /admin/api/violations/notification-status</code> returns <code>{"enabled":bool}</code> indicating SMTP availability.</p>
@@ -669,7 +669,7 @@ Referrer-Policy: no-referrer</code></pre>
   </div>
 
   <h2>Real-time analytics stream (SSE, v1.17)</h2>
-  <p><code>GET /admin/api/stats/stream</code> (permission <code>stats.read</code>) streams non-bot clicks of the <strong>current workspace</strong> via Server-Sent Events: the Go <code>/r/:code</code> click queue and PHP <code>do.php</code> publish each event to the Redis Pub/Sub channel <code>dwz:clicks</code> (payload <code>{"workspace_id","uid","short_url","at"}</code>) after recording statistics, and the stream filters by the subscriber's workspace and emits <code>event: click</code>. On connect it sends <code>event: ready</code> first, then a comment heartbeat (<code>: ping</code>) every 20 seconds, and responses carry <code>X-Accel-Buffering: no</code> so reverse proxies flush immediately. Missing admin session returns 401; without Redis it returns 503. The "Live traffic" card at the top of the admin "Analytics" page shows the session counter and recent clicks, with pause/resume.</p>
+  <p><code>GET /admin/api/stats/stream</code> (permission <code>stats.read</code>) streams non-bot clicks of the <strong>current workspace</strong> via Server-Sent Events: <code>/r/:code</code> and the legacy-compatible <code>/do.php</code> entry (which share the same Go redirect pipeline) publish each event to the Redis Pub/Sub channel <code>dwz:clicks</code> (payload <code>{"workspace_id","uid","short_url","at"}</code>) after recording statistics, and the stream filters by the subscriber's workspace and emits <code>event: click</code>. On connect it sends <code>event: ready</code> first, then a comment heartbeat (<code>: ping</code>) every 20 seconds, and responses carry <code>X-Accel-Buffering: no</code> so reverse proxies flush immediately. Missing admin session returns 401; without Redis it returns 503. The "Live traffic" card at the top of the admin "Analytics" page shows the session counter and recent clicks, with pause/resume.</p>
   <pre><code>curl -N https://your-domain.com/admin/api/stats/stream \
   -H "Cookie: dwz_admin_token=&lt;admin_session&gt;"</code></pre>
 
@@ -718,7 +718,7 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>Scheduled email reports</strong>: <code>GET /admin/api/report-schedules</code>, <code>POST /admin/api/report-schedules</code>, <code>PUT /admin/api/report-schedules/{id}</code>, <code>DELETE /admin/api/report-schedules/{id}</code> and <code>POST /admin/api/report-schedules/{id}/run</code> manage daily/weekly/monthly reports (up to 10 recipients); cron checks due schedules every 10 minutes and sends overview + trend + Top 10 + country/referrer statistics through the existing mail outbox; when SMTP is not configured the reason is recorded and the next run time advances without a retry storm.</li>
     <li><strong>Analytics enhancements</strong>: the stats page supports previous-period comparison (delta summary + dashed previous-period series) and copying a shareable link with the current filters; CSV export adds country/region and referrer-type distributions.</li>
     <li><strong>One-click GeoIP check</strong>: <code>GET /admin/api/system/geoip-check</code> probes whether the ip2region database exists and resolves a sample IP; the System Monitor page gains a "GeoIP database" card.</li>
-    <li><strong>Redirect-layer convergence</strong>: with <code>$redirect_delegate_url</code> configured (Docker init defaults to <code>http://backend:8080</code>), <code>do.php</code> proxies redirect requests to Go <code>/r/:code</code> (preserving the query string except uid and the POST password form); when Go is unavailable or times out it falls back to local PHP logic. Dual-stack behaviour is verified case by case by the shared contract <code>tests/contracts/dual_stack_cases.json</code>.</li>
+    <li><strong>Redirect-layer convergence</strong>: since v1.29 <code>do.php</code> calls the same Go redirect pipeline as <code>/r/:code</code> (preserving the query string except uid and the POST password form); status codes, redirect targets, password unlock and click accounting on <code>/r/:code</code> and <code>/do.php</code> are verified case by case by the shared contract <code>tests/contracts/dual_stack_cases.json</code>.</li>
     <li><strong>CLI enhancements</strong>: <code>dwz.py</code> adds <code>export</code> (full paginated CSV/JSON export), <code>import</code> (CSV/JSON files in batches of 100), <code>health</code> (no key needed), <code>analytics clicks</code> and <code>config get/set/unset/list</code> (local CLI config, keys masked; precedence: flags &gt; environment &gt; config file).</li>
     <li><strong>Integration templates</strong>: new iOS Shortcuts guide, Alfred Workflow (<code>integrations/alfred</code>), importable n8n Workflow (<code>integrations/n8n/dwz-shorturl-create.json</code>) and Zapier template guide.</li>
   </ul>

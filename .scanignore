@@ -23,7 +23,6 @@ dist/
 **/*_test.go
 
 # ---------- 示例配置（占位符非真实密钥）----------
-config.sample.php
 backend/configs/config.example.yaml
 **/*.example.yaml
 **/*.sample.*

@@ -1,6 +1,6 @@
 -- migrate: after add_ops_config_catalog.sql
 -- add_site_seo_config.sql
--- 站点信息与 SEO 默认配置：is_public=1 供 PHP 前台（index.php）直接读取并写入
+-- 站点信息与 SEO 默认配置：is_public=1 供 Go 首页渲染（/、/index.php）直接读取并写入
 -- 首页 title/description/keywords/OG/Twitter/结构化数据/验证码/统计与页脚备案信息。
 -- INSERT IGNORE：不覆盖管理员已经保存过的值。
 

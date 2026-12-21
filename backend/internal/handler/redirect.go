@@ -556,7 +556,16 @@ func (h *RedirectHandler) Redirect(c *gin.Context) {
 	// The wildcard route captures everything after /r/, including a leading
 	// slash; multi-segment codes keep their internal slashes ("promo/2026").
 	code := strings.TrimPrefix(c.Param("code"), "/")
+	h.redirectCode(c, code)
+}
 
+// redirectCode evaluates one short code through the shared redirect pipeline.
+// /r/:code calls it with the wildcard capture; the legacy-compatible /do.php
+// route calls it after mapping ?uid=<code> (and stripping uid from the query
+// string). Keeping both on the same code path is what guarantees the two public
+// entry points share password pages, visit caps, rules, forwarding and click
+// accounting.
+func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 	// The first path segment must look like a short code. The remainder is
 	// either further code segments or an extra path forwarded to the target
 	// (which may contain dots and other path characters, e.g. /docs/guide.html),

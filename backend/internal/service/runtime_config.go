@@ -233,6 +233,49 @@ func (r *RuntimeConfig) lookup(key string) (string, bool) {
 	return strings.TrimSpace(v), ok
 }
 
+// String returns the runtime config value for key, falling back to def when
+// the row is absent, empty, or system_configs cannot be read. It mirrors the
+// legacy PHP helpers (system_config_string / system_config_int /
+// system_config_bool) used by the single-stack public front (api.php,
+// batch.php, member.php, report.php): empty means "use the default", and bool
+// is true only for 1/true/on (case-insensitive).
+func (r *RuntimeConfig) String(key, def string) string {
+	v, ok := r.lookup(key)
+	if !ok || v == "" {
+		return def
+	}
+	return v
+}
+
+// Int returns a numeric config value or def when absent / non-numeric.
+func (r *RuntimeConfig) Int(key string, def int) int {
+	v, ok := r.lookup(key)
+	if !ok || v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return def
+	}
+	return n
+}
+
+// Bool returns a boolean config value using the PHP system_config_bool
+// semantics (only "1"/"true"/"on" are true, anything else is false); absent or
+// empty returns def.
+func (r *RuntimeConfig) Bool(key string, def bool) bool {
+	v, ok := r.lookup(key)
+	if !ok || v == "" {
+		return def
+	}
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "on":
+		return true
+	default:
+		return false
+	}
+}
+
 // AllowCustomCode reports whether custom short codes are accepted.
 //
 // On a config-read failure this returns false (the restrictive side): if we

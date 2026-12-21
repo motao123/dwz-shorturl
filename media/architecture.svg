@@ -22,14 +22,14 @@
 
   <rect width="1180" height="760" fill="#ffffff"/>
   <text x="40" y="46" class="title">DWZ ShortURL — Architecture Overview</text>
-  <text x="40" y="68" class="subtitle">Go backend (Gin) + Vue 3 admin/member SPAs + PHP public pages · MySQL 8 · Redis · optional Docker Compose or Kubernetes (Helm)</text>
+  <text x="40" y="68" class="subtitle">Go backend (Gin) single stack + Vue 3 admin/member SPAs + Nginx static/proxy · MySQL 8 · Redis · Docker Compose or Kubernetes (Helm)</text>
 
   <!-- Clients -->
   <rect x="40" y="96" width="250" height="150" class="box"/>
   <text x="60" y="124" class="box-title">Clients</text>
   <text x="60" y="148" class="item">• Vue 3 Admin Console (/admin/)</text>
   <text x="60" y="168" class="item">• Vue 3 Member Center (/member/)</text>
-  <text x="60" y="188" class="item">• Public PHP pages &amp; JS SDK</text>
+  <text x="60" y="188" class="item">• Public pages (Go) &amp; JS SDK</text>
   <text x="60" y="208" class="item">• API clients (public API v1)</text>
   <text x="60" y="228" class="item">• Visitors (short links /r/&lt;code&gt;)</text>
 
@@ -60,11 +60,11 @@
   <text x="680" y="360" class="item">• JWT session cookies · TOTP · step-up · RBAC</text>
   <text x="680" y="376" class="item">• Workspace isolation · rate limits · audit log</text>
 
-  <!-- PHP frontend -->
+  <!-- Web frontend (Nginx + Go single stack) -->
   <rect x="360" y="286" width="230" height="190" class="box"/>
-  <text x="380" y="314" class="box-title">Web container (PHP-FPM + Nginx)</text>
-  <text x="380" y="338" class="item">• Public pages: index.php, member.php</text>
-  <text x="380" y="356" class="item">• do.php fallback redirect (shares</text>
+  <text x="380" y="314" class="box-title">Web container (Nginx, proxies to Go)</text>
+  <text x="380" y="338" class="item">• Public pages &amp; legacy .php URLs (Go)</text>
+  <text x="380" y="356" class="item">• /r/:code &amp; /do.php redirect (Go)</text>
   <text x="380" y="372" class="item">  bot filter / IP mask / click counters)</text>
   <text x="380" y="390" class="item">• Prebuilt Vue assets served</text>
   <text x="380" y="408" class="item">  from /admin/ and /member/</text>
@@ -90,7 +90,7 @@
 
   <rect x="360" y="510" width="230" height="110" class="box-ops"/>
   <text x="380" y="538" class="box-title">Shared volumes</text>
-  <text x="380" y="560" class="item">• app_config: config.yaml + config.php</text>
+  <text x="380" y="560" class="item">• app_config: config.yaml</text>
   <text x="380" y="578" class="item">• geoip_data: ip2region.db (auto download)</text>
   <text x="380" y="596" class="item">• backup_data: encrypted dumps + drill status</text>
 

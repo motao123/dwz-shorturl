@@ -34,20 +34,6 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      initContainers:
-        # Wait until the init Job has written config.php into the shared PVC
-        # (the web image entrypoint symlinks it into the PHP docroot).
-        - name: wait-config
-          image: "{{ .Values.image.prefix }}-web:{{ include "dwz.imageTag" . }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command:
-            - sh
-            - -c
-            - until [ -f /app/configs/config.php ]; do echo "waiting for init job to generate /app/configs/config.php"; sleep 2; done
-          volumeMounts:
-            - name: config
-              mountPath: /app/configs
-              readOnly: true
       containers:
         - name: frontend
           image: "{{ .Values.image.prefix }}-web:{{ include "dwz.imageTag" . }}"
@@ -70,13 +56,5 @@ spec:
             initialDelaySeconds: 20
             periodSeconds: 20
             timeoutSeconds: 5
-          volumeMounts:
-            - name: config
-              mountPath: /app/configs
-              readOnly: true
           resources:
             {{- toYaml .Values.resources.frontend | nindent 12 }}
-      volumes:
-        - name: config
-          persistentVolumeClaim:
-            claimName: {{ include "dwz.configClaimName" . }}

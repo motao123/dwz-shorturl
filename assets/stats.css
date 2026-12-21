@@ -1,4 +1,4 @@
-/* 短链统计页（stats.php）样式：原为页面内联 <style>，CSP 收紧后外置。
+/* 短链统计页（/stats.php，Go 单栈提供）样式：原为页面内联 <style>，CSP 收紧后外置。
    令牌见 assets/tokens.css（统一数据源）。 */
 *{box-sizing:border-box}
 body{margin:0;min-width:320px;color:var(--ink);background:var(--page);font-family:var(--font-sans);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}

@@ -45,12 +45,12 @@ mkdir -p "$ROOT/backend/dist"
 echo "==> 2/4 构建前端"
 (cd "$ROOT/frontend" && npm run build)
 
-echo "==> 3/4 上传 PHP 与后端"
+echo "==> 3/4 上传静态前台与后端"
 
 # 部署文件清单单一来源：deploy/manifest.txt（#16）。
-# 此前这里的 scp 列表是手写的 5 个文件，而 Dockerfile.web 拷了 15 个 —— 两边
-# 已经漂移，走本脚本（宝塔/裸机）会静默漏传统计页/sitemap/404/合规页。
-# 现在一律读清单：文件逐个 scp，目录 -r 整传。
+# v1.29 单栈化后清单只包含前台静态文件：动态入口（index.php / do.php /
+# api.php / member.php 等历史 URL）全部由 Go 后端直接提供，不再上传 PHP 源码。
+# 一律读清单：文件逐个 scp，目录 -r 整传。
 MANIFEST="$ROOT/deploy/manifest.txt"
 [ -f "$MANIFEST" ] || { echo "缺少 $MANIFEST" >&2; exit 1; }
 
@@ -83,10 +83,8 @@ for d in $DIRS; do UPLOAD_DIRS+=("$ROOT/$d"); done
 
 "${SCP[@]}" "${SSH_ARGS[@]}" "$ROOT/backend/dist/dwz-admin-linux" "$DEST:$APP_DIR/dwz-admin-linux.tmp"
 
-# 违规词库（#11）。它不在 deploy/manifest.txt 里，也不该在：清单描述的是「web 根
-# 下的前台文件」，而词库一旦被公开下载就等于把黑名单交给提交方。所以单独上传到
-# $APP_DIR，再由下面的远端步骤装到 PHP 默认查找路径 /etc/dwz/。
-"${SCP[@]}" "${SSH_ARGS[@]}" "$ROOT/backend/internal/pkg/data/violation_rules.json" "$DEST:$APP_DIR/violation_rules.json"
+# 违规词库由 Go 后端 go:embed 编进二进制（backend/internal/pkg/violation.go），
+# 无需再单独上传或落盘到 /etc/dwz。
 
 echo "==> 4/4 上传前端 dist 并重启后端"
 "${SSH[@]}" "${SSH_ARGS[@]}" "$DEST" "rm -rf /tmp/dwz-dist && mkdir -p /tmp/dwz-dist"
@@ -96,17 +94,6 @@ echo "==> 4/4 上传前端 dist 并重启后端"
   mv '$APP_DIR/dwz-admin-linux' '$APP_DIR/dwz-admin-linux.bak'
   mv '$APP_DIR/dwz-admin-linux.tmp' '$APP_DIR/dwz-admin-linux'
   chmod +x '$APP_DIR/dwz-admin-linux' && chown www:www '$APP_DIR/dwz-admin-linux'
-  # 违规词库装到 PHP 前台的默认查找路径（#11）。0644 是刻意的：它必须能被 php-fpm
-  # 进程读到，同时保持在 web 根之外，任何人无法通过 URL 把它下载走。
-  # 本脚本没有 set -e，装不上不会自动中断部署，所以这里显式把结果打出来。
-  mkdir -p /etc/dwz
-  if cp '$APP_DIR/violation_rules.json' /etc/dwz/violation_rules.json 2>/dev/null; then
-    chmod 0644 /etc/dwz/violation_rules.json
-    echo '违规词库已就位：/etc/dwz/violation_rules.json'
-  else
-    echo '!! 违规词库未就位（$APP_DIR/violation_rules.json 缺失或无权限）' >&2
-    echo '!! 公开 api.php / batch.php 的合规拦截会退化成内置 3 域名 / 5 关键词，见审计 #11' >&2
-  fi
   systemctl restart dwz-admin.service
   rm -rf '$WEB_DIR/admin'/* '$WEB_DIR/member'/*
   cp -r /tmp/dwz-dist/* '$WEB_DIR/admin/'
@@ -114,9 +101,9 @@ echo "==> 4/4 上传前端 dist 并重启后端"
   mkdir -p '$WEB_DIR/member/assets'
   cp -r /tmp/dwz-dist/assets/* '$WEB_DIR/member/assets/'
   chown -R www:www '$WEB_DIR/admin' '$WEB_DIR/member'
-  # B7：敏感文件收敛权限位：config.php 仅属主可读，includes 目录不可被其他用户遍历
-  [ -f '$WEB_DIR/config.php' ] && chmod 600 '$WEB_DIR/config.php'
-  [ -d '$WEB_DIR/includes' ] && chmod 750 '$WEB_DIR/includes'
+  # 动态入口（/、/index.php、/do.php、/api.php、/batch.php、/member.php、
+  # /report.php、/sitemap.*、/rum.php、/stats.php、/r/、/<短码> 与后端 API）
+  # 均由 dwz-admin.service(Go) 提供；请按 nginx.example.conf 配置反代。
   systemctl is-active dwz-admin.service
 "
 echo "==> 完成"

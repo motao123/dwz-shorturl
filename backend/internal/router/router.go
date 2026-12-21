@@ -48,6 +48,10 @@ type Handlers struct {
 	SCIM       *handler.SCIMHandler
 	Bio        *handler.BioHandler
 	Conversion *handler.ConversionHandler
+	// Legacy fronts the retired PHP public entry points on their historical
+	// URLs (/api.php, /batch.php, /member.php, /report.php, /do.php, /index.php,
+	// /sitemap.php, /rum.php, /stats.php) now served by Go.
+	Legacy *handler.LegacyFrontHandler
 }
 
 func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, error), logger *zap.Logger, cfg *config.Config, apiKeyRepo repository.ApiKeyRepo, rateLimiter *pkg.RateLimiter, memberRepo repository.MemberRepo, runtimeCfg *service.RuntimeConfig, workspaceResolver middleware.WorkspaceResolver) {
@@ -70,6 +74,23 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 	// slash and validates the code format itself.
 	engine.GET("/r/*code", h.Redirect.Redirect)
 	engine.POST("/r/*code", h.Redirect.Redirect)
+
+	// Single-stack public front (v1.29): the PHP files are gone; these routes
+	// keep the historical URLs working on the Go backend.
+	if h.Legacy != nil {
+		engine.Any("/api.php", h.Legacy.API)
+		engine.Any("/batch.php", h.Legacy.Batch)
+		engine.Any("/member.php", h.Legacy.Member)
+		engine.Any("/report.php", h.Legacy.Report)
+		engine.Any("/do.php", h.Legacy.Do)
+		engine.Any("/index.php", h.Legacy.Home)
+		engine.Any("/sitemap.php", h.Legacy.Sitemap)
+		engine.Any("/sitemap.xml", h.Legacy.Sitemap)
+		engine.Any("/rum.php", h.Legacy.RUM)
+		engine.Any("/stats.php", h.Legacy.Stats)
+		engine.GET("/", h.Legacy.Home)
+		engine.HEAD("/", h.Legacy.Home)
+	}
 
 	// SAML 2.0 SSO (v1.21): registered directly on the engine (before the
 	// /admin/api group's same-origin middleware) because the ACS endpoint is a

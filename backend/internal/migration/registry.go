@@ -11,8 +11,8 @@
 // single directory the tool and ops/one_click_migrate.sh both scan:
 //
 //	backend/migrations/*.sql       admin schema baseline + admin-side backfills
-//	backend/migrations/php/*       PHP-side migrations (.sql and .php), applied
-//	                               with the public database selected
+//	backend/migrations/php/*       public-side migrations (.sql), applied with
+//	                               the public database selected
 //
 // Cross-database files never hard-code a database name: they reference the
 // management schema with the {{ADMIN_DB}} placeholder, which cmd/migrate
@@ -42,8 +42,9 @@ import (
 	"strings"
 )
 
-// IsSQL reports whether a migration is plain SQL (executed inline) rather than
-// a PHP script run through the php CLI.
+// IsSQL reports whether a migration is plain SQL executed inline. Every
+// bundled migration is SQL now that the PHP runtime is gone; the special
+// data-dependent legacy_schema migration is dispatched by key in cmd/migrate.
 func (f File) IsSQL() bool { return strings.HasSuffix(f.Key, ".sql") }
 
 // BareName is Key without the scope prefix ("php/migrate_wjoy_log.sql" ->
@@ -75,20 +76,22 @@ func LegacyKeys(key string) []string {
 	for _, p := range legacyKeyPrefixes {
 		aliases = append(aliases, p+"_"+base)
 	}
-	// The PHP migration used to live at migrations/legacy_schema.php, i.e. with
-	// no scope and no numeric prefix; an old schema_migrations row looks exactly
-	// like that bare file name.
-	if key == "php/legacy_schema.php" {
-		aliases = append(aliases, "legacy_schema.php")
+	// The legacy schema migration used to be a PHP script at
+	// php/legacy_schema.php (or bare legacy_schema.php before the unified
+	// tool). It is now a Go-native migration registered as
+	// php/legacy_schema.sql; databases that recorded either old name must be
+	// treated as already applied.
+	if key == "php/legacy_schema.sql" {
+		aliases = append(aliases, "php/legacy_schema.php", "legacy_schema.php")
 	}
 	return aliases
 }
 
-// isMigrationFile filters the files the registry is responsible for. .sql is the
-// default; a handful of old migrations ship as PHP scripts because they need to
-// inspect data before altering the schema (legacy_schema.php).
+// isMigrationFile filters the files the registry is responsible for: every
+// bundled migration is now a .sql file (the single-stack v1.29 cleanup removed
+// the last PHP migration script).
 func isMigrationFile(name string) bool {
-	return strings.HasSuffix(name, ".sql") || strings.HasSuffix(name, ".php")
+	return strings.HasSuffix(name, ".sql")
 }
 
 // Target identifies which database a migration is applied to.
@@ -283,8 +286,9 @@ func indexOf(list []File, key string) int {
 	return -1
 }
 
-// overrideRe matches the ordering directive in both SQL (`-- migrate: after X`)
-// and PHP docblock (`* -- migrate: after X`) comments.
+// overrideRe matches the ordering directive in SQL (`-- migrate: after X`)
+// comments (docblock-style `* -- migrate: after X` is still accepted for old
+// fixtures).
 var overrideRe = regexp.MustCompile(`(?m)^[\s*]*(?:--|//|#)\s*migrate:\s*after\s+(\S+)\s*$`)
 
 // readOverride extracts the optional "-- migrate: after <version>" directive

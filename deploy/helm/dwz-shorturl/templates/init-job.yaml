@@ -7,8 +7,9 @@ metadata:
     app.kubernetes.io/component: init
   annotations:
     # Runs after the PVCs/Deployments are created; re-runs on every upgrade so
-    # new migrations are applied. The backend/frontend pods wait for the config
-    # files this Job writes into the shared config PVC.
+    # new migrations are applied. The backend pod waits for the config.yaml this
+    # Job writes into the shared config PVC (the nginx-only frontend does not
+    # read it).
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-weight": "0"
     "helm.sh/hook-delete-policy": before-hook-creation

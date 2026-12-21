@@ -14,16 +14,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// 品牌页（错误页 / 密码页 / 举报结果页）在 PHP（do.php + includes/function.php +
-// report.php）与 Go（redirect.go）两条跳转路径上共用同一份 CSS：assets/brand.css。
-//
-// 这份 CSS 有三个消费者，必须字节一致：
+// 品牌页（错误页 / 密码页 / 举报结果页）共用同一份 CSS：assets/brand.css。
+// v1.29 单栈化后只剩 Go 一个运行时，但这份 CSS 仍有两个消费者，必须字节一致：
 //   1. Go 通过 go:embed 内联 backend/internal/handler/brand_page.css；
-//   2. PHP 运行时读取 assets/brand.css（function.php brand_page_css()）；
-//   3. nginx CSP 的 style-src 用它的 sha256 作为唯一内联白名单
+//   2. nginx CSP 的 style-src 用它的 sha256 作为唯一内联白名单
 //      （style-src 不再允许 'unsafe-inline'，见 P3-3）。
-//
-// 因此这里的契约从「两份实现出现同样的变量名」升级为「同一份文本 + hash 一致」。
+// ops/build_assets.mjs 负责把 assets/brand.css 同步到内嵌副本。
 
 var brandCSSVars = []string{
 	"--pg-page:", "--pg-card:", "--pg-line:", "--pg-text:", "--pg-dim:",
@@ -50,7 +46,7 @@ func TestBrandPageCSSMatchesAssets(t *testing.T) {
 	src := repoFile(t, "assets/brand.css")
 	if brandPageCSS != src {
 		t.Fatalf("backend/internal/handler/brand_page.css 与 assets/brand.css 不一致；" +
-			"运行 php migrations/build_assets.php 同步")
+			"运行 node ops/build_assets.mjs 同步")
 	}
 	if len(src) == 0 {
 		t.Fatal("assets/brand.css is empty")
@@ -106,26 +102,6 @@ func TestBrandPagesInlineSharedCSS(t *testing.T) {
 	}
 }
 
-// PHP 侧必须使用同一份 CSS（而不是各自拼一套变量），否则三端又漂移。
-func TestPHPBrandPagesUseSharedCSS(t *testing.T) {
-	fn := repoFile(t, filepath.Join("includes", "function.php"))
-	if !strings.Contains(fn, "function brand_page_css(") {
-		t.Fatal("includes/function.php 缺少 brand_page_css()")
-	}
-	if !strings.Contains(fn, "assets/brand.css") {
-		t.Fatal("brand_page_css() 必须读取 assets/brand.css")
-	}
-	for _, rel := range []string{"do.php", "report.php"} {
-		src := repoFile(t, rel)
-		if !strings.Contains(src, "brand_page_css()") {
-			t.Errorf("%s 必须使用 brand_page_css() 共享样式", rel)
-		}
-		if strings.Contains(src, ":root{--ep-") || strings.Contains(src, ":root{--p:") {
-			t.Errorf("%s 仍在页面里内联私有一份 CSS 变量，应改用 assets/brand.css", rel)
-		}
-	}
-}
-
 // 共享 CSS 的 hash 必须是 sha256-<base64>，与 nginx / CSP 规范一致。
 func TestBrandPageCSSHashFormat(t *testing.T) {
 	got := brandPageCSSHash()
@@ -146,4 +122,14 @@ func renderErrorPageForTest(t *testing.T, kind errorPageKind) string {
 	c.Request = httptest.NewRequest(http.MethodGet, "/abc12345", nil)
 	renderErrorPage(c, http.StatusGone, kind)
 	return w.Body.String()
+}
+
+// index.html 与 Go 内嵌的首页模板必须字节一致：后台 SEO 配置由 Go 在运行时
+// 渲染模板，版本号由 ops/build_assets.mjs 同步注入两处，漂移会让线上首页与仓库
+// 模板不一致。
+func TestHomeTemplateMatchesIndexHTML(t *testing.T) {
+	src := repoFile(t, "index.html")
+	if legacyHomeTemplate != src {
+		t.Fatal("backend/internal/handler/web_index.html 与 index.html 不一致；运行 node ops/build_assets.mjs 同步")
+	}
 }

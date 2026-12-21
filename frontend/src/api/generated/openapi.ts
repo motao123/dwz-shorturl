@@ -15,6 +15,7 @@ export interface ApiOperationMeta {
 
 /** openapi.json 中全部路径操作的只读清单（与后端路由生成器保持同步） */
 export const API_OPERATIONS: readonly ApiOperationMeta[] = [
+  { method: "GET", path: "/", tag: "public", summary: "GET /", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/admin/api/api-keys", tag: "api-keys", summary: "GET /admin/api/api-keys", deprecated: false, auth: "adminCookie", permission: "api_keys.read" },
   { method: "POST", path: "/admin/api/api-keys", tag: "api-keys", summary: "POST /admin/api/api-keys", deprecated: false, auth: "adminCookie", permission: "api_keys.create" },
   { method: "DELETE", path: "/admin/api/api-keys/{id}", tag: "api-keys", summary: "DELETE /admin/api/api-keys/{id}", deprecated: false, auth: "adminCookie", permission: "api_keys.revoke" },
@@ -272,7 +273,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "DELETE", path: "/scim/v2/Users/{id}", tag: "scim/v2", summary: "DELETE /scim/v2/Users/{id}", deprecated: false, auth: "scimBearer", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 255
+export const API_OPERATION_COUNT = 256
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {

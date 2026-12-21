@@ -1,6 +1,7 @@
 # Default values for dwz-shorturl.
-# This chart deploys the stateless application tier (backend + web/PHP frontend + a
-# one-shot init Job that migrates the database and creates the first administrator).
+# This chart deploys the stateless application tier (Go backend + nginx web frontend
+# + a one-shot Go init Job that migrates the database and creates the first
+# administrator). PHP is no longer part of the stack.
 # It expects an external MySQL 8 and Redis reachable from the cluster — use your
 # operator/cloud managed services or install a MySQL/Redis chart separately.
 
@@ -22,8 +23,8 @@ imagePullSecrets: []
 # Public base URL used to build short links and share URLs (no trailing slash).
 publicBaseUrl: "http://localhost"
 
-# JSON array of trusted reverse-proxy CIDRs (Go Gin SetTrustedProxies / PHP
-# $trusted_proxies). The defaults cover localhost + common Docker/Kubernetes pod
+# JSON array of trusted reverse-proxy CIDRs (Go Gin SetTrustedProxies).
+# The defaults cover localhost + common Docker/Kubernetes pod
 # CIDRs so client IPs survive the ingress -> nginx -> backend chain; tighten to
 # your cluster's actual node/pod CIDR in production.
 trustedProxies: '["127.0.0.1", "172.16.0.0/12", "10.0.0.0/8", "192.168.0.0/16"]'
@@ -46,7 +47,7 @@ redis:
 admin:
   username: admin
   email: admin@localhost
-  # Required; minimum 8 characters (init.php refuses weaker passwords).
+  # Required; minimum 8 characters (the init Job refuses weaker passwords).
   password: ""
   # Set true to force-reset the administrator password on every init run.
   resetPassword: false

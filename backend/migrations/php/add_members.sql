@@ -1,4 +1,4 @@
--- migrate: after php/legacy_schema.php
+-- migrate: after php/legacy_schema.sql
 --
 -- 由统一迁移入口执行（连接默认库 = 公共库），不再包含 `USE <库名>`。
 -- Public-facing member accounts for the PHP frontend.
