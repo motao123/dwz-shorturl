@@ -35,9 +35,10 @@ func TestParseYourlsSQLDumpStandardOrderAndAutodetect(t *testing.T) {
 		if items[0].URL != "https://example.com/a" || items[0].Title != "Title A" || items[0].Custom != "abc123" {
 			t.Errorf("item0 = %+v", items[0])
 		}
-		// Keyword "promo" is not a valid DWZ custom code (must be 6-8 chars a-z0-5),
-		// so it is dropped and the link gets an auto-generated code.
-		if items[1].URL != "https://example.com/b" || items[1].Custom != "" || items[1].Title != `It's a "test" \ path` {
+		// Since v1.27 a 3-16 char lowercase keyword such as "promo" is a valid
+		// custom code and is preserved; only invalid keywords are dropped (see
+		// the "zz" case in TestParseYourlsSQLDumpColumnListAndVariants).
+		if items[1].URL != "https://example.com/b" || items[1].Custom != "promo" || items[1].Title != `It's a "test" \ path` {
 			t.Errorf("item1 = %+v", items[1])
 		}
 		if items[2].Custom != "def345" || items[2].Title != "Line1\nLine2" {

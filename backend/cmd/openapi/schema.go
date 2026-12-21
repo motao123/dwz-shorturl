@@ -513,7 +513,7 @@ func queryParamSchema(name string) map[string]any {
 var fieldDocs = map[string]string{
 	"url":         "目标长网址（http/https）",
 	"long_url":    "目标长网址",
-	"custom":      "自定义短码（6-8 位 a-z 与 0-5）",
+	"custom":      "自定义短码（3-16 位小写字母、数字、连字符或下划线，以字母或数字开头；不能使用系统保留路径）",
 	"expire_days": "有效期天数（0 = 永久有效）",
 	"domain_id":   "绑定域名 ID（可选）",
 	"password":    "访问密码（可选）",

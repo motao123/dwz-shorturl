@@ -129,7 +129,7 @@
     <thead><tr><th>Parameter</th><th>Required</th><th>Description</th></tr></thead>
     <tbody>
       <tr><td><code>url</code></td><td>Yes</td><td>Target URL. Only http/https, up to 2048 bytes, no control characters or URL credentials</td></tr>
-      <tr><td><code>custom</code></td><td>No</td><td>Custom code, 6–8 chars <code>[a-z0-5]</code>. Leave empty to auto-generate</td></tr>
+      <tr><td><code>custom</code></td><td>No</td><td>Custom code, 3–16 lowercase letters, digits, hyphens or underscores (<code>[a-z0-9][a-z0-9_-]{2,15}</code>, starting with a letter or digit; reserved paths rejected). Leave empty to auto-generate</td></tr>
       <tr><td><code>expire</code></td><td>No</td><td>Validity in days: <code>0</code> (never) / <code>1</code> / <code>7</code> / <code>30</code> / <code>365</code>, default <code>0</code></td></tr>
       <tr><td><code>password</code></td><td>No</td><td>Access password. Visitors must unlock the link with this password first (unlock state is remembered for 30 days via an HMAC cookie)</td></tr>
       <tr><td><code>start_at</code></td><td>No</td><td>Activation time (<code>YYYY-MM-DD HH:MM:SS</code> or RFC3339). Before that, both redirect stacks return <code>403</code> "this link is not active yet"; empty means active immediately; must be earlier than the expiry time. Only applied on creation; resubmitting the same URL does not rewrite an existing link's policy</td></tr>
@@ -243,7 +243,7 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
     <thead><tr><th>Parameter</th><th>Required</th><th>Description</th></tr></thead>
     <tbody>
       <tr><td><code>url</code></td><td>Yes</td><td>Target URL; only http/https accepted</td></tr>
-      <tr><td><code>custom</code></td><td>No</td><td>Custom code, 6–8 chars <code>[a-z0-5]</code></td></tr>
+      <tr><td><code>custom</code></td><td>No</td><td>Custom code, 3–16 lowercase letters, digits, hyphens or underscores (<code>[a-z0-9][a-z0-9_-]{2,15}</code>, starting with a letter or digit; reserved paths rejected)</td></tr>
       <tr><td><code>expire_days</code></td><td>No</td><td><strong>Number of days</strong> (unlike the enumerated PHP <code>expire</code>); <code>0</code> means never</td></tr>
       <tr><td><code>domain_id</code></td><td>No</td><td>Domain ID from the domain pool; omit to use the default domain</td></tr>
       <tr><td><code>password</code></td><td>No</td><td>Access password</td></tr>
@@ -342,7 +342,7 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
     <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
     <tbody>
       <tr><td><code>url</code> / <code>long_url</code></td><td>string</td><td>Required on create</td><td>Target URL (http/https, ≤2048 bytes)</td></tr>
-      <tr><td><code>custom</code></td><td>string</td><td>No</td><td>Custom code, 6–8 chars <code>[a-z0-5]</code></td></tr>
+      <tr><td><code>custom</code></td><td>string</td><td>No</td><td>Custom code, 3–16 chars <code>[a-z0-9][a-z0-9_-]{2,15}</code> (starts with a letter or digit; reserved paths rejected)</td></tr>
       <tr><td><code>title</code></td><td>string</td><td>No</td><td>Title / note</td></tr>
       <tr><td><code>expire_days</code></td><td>int</td><td>No</td><td>Validity in days; <code>0</code> means never</td></tr>
       <tr><td><code>domain_id</code></td><td>int</td><td>No</td><td>Domain ID from the domain pool (omit for the default domain)</td></tr>
@@ -358,7 +358,7 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
 
   <h2>Short-link redirect: <span class="method method-get">GET</span> /{code}</h2>
 
-  <p>Via web-server rewrite rules, <code>/{6-8 char code}</code> maps to <code>do.php?uid={code}</code> (or to the Go backend when redirect delegation is enabled).</p>
+  <p>Via web-server rewrite rules, <code>/{3-16 char code}</code> maps to <code>do.php?uid={code}</code> (or to the Go backend when redirect delegation is enabled).</p>
 
   <div class="table-wrap">
 <table>
@@ -418,7 +418,7 @@ Referrer-Policy: no-referrer</code></pre>
 <table>
     <thead><tr><th>Parameter</th><th>Required</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td><code>target</code></td><td>Yes</td><td>Reported short URL (e.g. <code>https://s.example.com/abc123</code>, <code>/r/abc123</code>) or a 6-8 char code</td></tr>
+      <tr><td><code>target</code></td><td>Yes</td><td>Reported short URL (e.g. <code>https://s.example.com/abc123</code>, <code>/r/abc123</code>) or a 3-16 char code</td></tr>
       <tr><td><code>reason</code></td><td>Yes</td><td>gambling / pornography / violence or terrorism / fraud or phishing / malware / piracy or copyright / other illegal content</td></tr>
       <tr><td><code>detail</code></td><td>No</td><td>Additional details, up to 500 characters</td></tr>
       <tr><td><code>contact</code></td><td>No</td><td>Contact info, up to 128 characters (used to report the outcome back)</td></tr>
@@ -721,6 +721,15 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>Redirect-layer convergence</strong>: with <code>$redirect_delegate_url</code> configured (Docker init defaults to <code>http://backend:8080</code>), <code>do.php</code> proxies redirect requests to Go <code>/r/:code</code> (preserving the query string except uid and the POST password form); when Go is unavailable or times out it falls back to local PHP logic. Dual-stack behaviour is verified case by case by the shared contract <code>tests/contracts/dual_stack_cases.json</code>.</li>
     <li><strong>CLI enhancements</strong>: <code>dwz.py</code> adds <code>export</code> (full paginated CSV/JSON export), <code>import</code> (CSV/JSON files in batches of 100), <code>health</code> (no key needed), <code>analytics clicks</code> and <code>config get/set/unset/list</code> (local CLI config, keys masked; precedence: flags &gt; environment &gt; config file).</li>
     <li><strong>Integration templates</strong>: new iOS Shortcuts guide, Alfred Workflow (<code>integrations/alfred</code>), importable n8n Workflow (<code>integrations/n8n/dwz-shorturl-create.json</code>) and Zapier template guide.</li>
+  </ul>
+
+  <h2>Unified short-code rules and migration guide (v1.27)</h2>
+  <p>Custom short codes move from 6–8 chars <code>[a-z0-5]</code> to 3–16 lowercase letters, digits, hyphens or underscores (starting with a letter or digit), and top-level reserved paths are rejected; every creation entry point, redirect path, importer and document follows the same rule while existing codes and historic links keep working with no database migration.</p>
+  <ul>
+    <li><strong>Custom code rule</strong>: matches <code>^[a-z0-9][a-z0-9_-]{2,15}$</code> (3–16 chars of lowercase letters, digits, <code>-</code> or <code>_</code>, first char a letter or digit). These system-reserved top-level paths cannot be used as custom codes: <code>admin</code>, <code>member</code>, <code>api</code>, <code>bio</code>, <code>public</code>, <code>scim</code>, <code>assets</code>, <code>media</code>, <code>site</code>, <code>health</code>, <code>metrics</code>, <code>includes</code>, <code>migrations</code>, <code>logs</code>, <code>backend</code>, <code>frontend</code>, <code>deploy</code>, <code>docs</code>, <code>ops</code>.</li>
+    <li><strong>Scope</strong>: <code>POST /admin/api/short-urls</code>, batch create / import and import preview, <code>POST /public/api/v1/short-urls</code>, <code>POST /member/api/links</code>, member import preview and PHP <code>api.php</code> share the same rule. Invalid formats answer <code>400</code> (PHP <code>api.php</code> answers 422 / 10006); reserved paths answer <code>400</code> with a dedicated reserved-path message. During imports an invalid source code only falls back to an auto-generated code — the row still succeeds.</li>
+    <li><strong>Compatibility</strong>: old 6–8 char <code>[a-z0-5]</code> codes and the generated 6-char base-32 codes are a subset of the new pattern, so historic links need no migration. The Go <code>/r/:code</code> and PHP <code>do.php</code> redirect layers validate the character set and length only and do not apply the reserved list, so links created before this rule — even if their code equals a reserved name — keep resolving through <code>/r/&lt;code&gt;</code> or <code>do.php?uid=</code>; reserved names on the root path are handed back to the app's own routes by the bundled Nginx configuration (the Apache / example single-segment rewrites rely on the directory check).</li>
+    <li><strong>Migration guide and tests</strong>: README adds a <em>Migrating from YOURLS / Kutt / Shlink / Bitly</em> guide; Go fuzz targets now cover short-code validation / generation, conditional-redirect rule evaluation and the third-party import parsers (CSV / JSON / SQL) with seed corpora executed by <code>go test</code>; a new real-stack integration suite <code>v127_test.py</code> covers the admin console, member console, import preview and PHP frontend.</li>
   </ul>
 
   <h2>Member console experience alignment: bio pages, UTM presets and data center upgrades (v1.26)</h2>

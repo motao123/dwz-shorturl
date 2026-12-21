@@ -143,7 +143,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.26.1',
+    'update_tag': 'v1.27.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -1303,7 +1303,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.26.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.27.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1323,7 +1323,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.26.1'
+    state['update_tag'] = 'v1.27.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1533,6 +1533,24 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     url_input = form_dialog.locator('input[placeholder="https://example.com/very/long/path"]')
     url_input.fill('https://example.com/utm-demo')
+    # v1.27 短码规则统一：3-16 位小写字母/数字/连字符/下划线，保留路径拒绝
+    uid_input = form_dialog.locator('input[placeholder="如 my-link"]')
+    uid_input.fill('member')
+    uid_input.press('Tab')
+    uid_error = form_dialog.locator('.el-form-item__error')
+    uid_error.first.wait_for(state='visible')
+    check('管理台-短链表单: 保留路径短码给出明确校验提示',
+          '系统保留路径' in uid_error.first.inner_text(), uid_error.first.inner_text()[:120])
+    uid_input.fill('spring-sale')
+    uid_input.press('Tab')
+    # Element Plus 错误提示有离场过渡，轮询等待校验错误从 DOM 消失
+    cleared = False
+    for _ in range(12):
+        page.wait_for_timeout(150)
+        if form_dialog.locator('.el-form-item__error').count() == 0:
+            cleared = True
+            break
+    check('管理台-短链表单: 新规则连字符短码通过前端校验', cleared, form_dialog.inner_text()[:220])
     form_dialog.locator('[data-testid="utm-toggle"]').click()
     form_dialog.locator('[data-testid="utm-source"]').fill('newsletter')
     form_dialog.locator('[data-testid="utm-apply"]').click()
@@ -2082,8 +2100,9 @@ with sync_playwright() as p:
     mp.locator('.create-row input[placeholder="粘贴长网址"]').fill('https://example.com/regression-create')
     mp.locator('.create-row input[placeholder="标题（可选）"]').fill('回归测试链接')
     mp.locator('.create-row input[placeholder="分组（可选）"]').fill('活动')
+    mp.locator('.create-row input[placeholder="自定义短码（可选，3–16 位）"]').fill('reg-2026')
     mp.locator('.create-row input[placeholder="访问密码（可选）"]').fill('pass1234')
-    # v1.26.1：会员端 UTM 构建器与个人预设（保存预设 → 写入目标网址）
+    # v1.26：会员端 UTM 构建器与个人预设（保存预设 → 写入目标网址）
     mp.locator('[data-testid="member-utm-toggle"]').click()
     utm_panel = mp.locator('[data-testid="member-utm-panel"]')
     utm_panel.wait_for(state='visible')
@@ -2119,6 +2138,7 @@ with sync_playwright() as p:
     mp.wait_for_timeout(900)
     body = state['last_create_body'] or {}
     check('会员端-创建: 请求携带分组与密码', body.get('group_name') == '活动' and body.get('password') == 'pass1234', str(body))
+    check('会员端-创建: 请求携带新规则连字符自定义短码', body.get('custom') == 'reg-2026', str(body)[:220])
     check('会员端-创建: 请求携带透传/转化/OG 字段',
           body.get('forward_query') is True and body.get('conv_track') is True
           and body.get('og_title') == '会员预览标题' and body.get('og_description') == '会员预览描述'

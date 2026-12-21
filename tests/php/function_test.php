@@ -49,12 +49,19 @@ check('validate_long_url: 空字符串拒绝', is_array($ok) && $ok[0] === false
 $ok = validate_long_url('https://user:pass@example.com/x', true);
 check('validate_long_url: 拒绝带凭据 URL', is_array($ok) && $ok[0] === false);
 
-// ---- validate_custom_code ----
+// ---- validate_custom_code（v1.27 统一规则：3-16 位 [a-z0-9_-]，保留路径拒绝）----
 check('validate_custom_code: 6 位合法短码', validate_custom_code('abc123') === true);
 check('validate_custom_code: 8 位合法短码', validate_custom_code('a0b1c2d3') === true);
-check('validate_custom_code: 含非法字符 6-9 拒绝', validate_custom_code('abc129') === false);
-check('validate_custom_code: 过短拒绝', validate_custom_code('abc12') === false);
-check('validate_custom_code: 过长拒绝', validate_custom_code('abc123456') === false);
+check('validate_custom_code: 3 位最短合法短码', validate_custom_code('abc') === true);
+check('validate_custom_code: 16 位最长合法短码', validate_custom_code('abcdefghijklmnop') === true);
+check('validate_custom_code: 数字 6-9 合法', validate_custom_code('abc129') === true);
+check('validate_custom_code: 连字符与下划线合法', validate_custom_code('spring-sale_2') === true);
+check('validate_custom_code: 过短拒绝（2 位）', validate_custom_code('ab') === false);
+check('validate_custom_code: 过长拒绝（17 位）', validate_custom_code('abcdefghijklmnopq') === false);
+check('validate_custom_code: 大写字母拒绝', validate_custom_code('Abc123') === false);
+check('validate_custom_code: 非字母数字开头拒绝', validate_custom_code('-abc123') === false && validate_custom_code('_abc123') === false);
+check('validate_custom_code: 系统保留路径拒绝', validate_custom_code('member') === false && validate_custom_code('admin') === false && validate_custom_code('assets') === false);
+check('validate_custom_code: 空值视为自动生成', validate_custom_code('') === true);
 
 // ---- validate_expire_days（合法值返回天数，非法返回 false）----
 check('validate_expire_days: 0 永久有效', validate_expire_days(0) === 0);

@@ -147,7 +147,7 @@ for case in cases:
         ok_setup = True
         try:
             if unknown:
-                # A format-valid code that was never created (alphabet a–z, digits 0–5).
+                # A format-valid code that was never created (3-16 chars of [a-z0-9_-]).
                 uid = "".join(random.choice("abcde012345") for _ in range(8))
                 ctx["uid"] = uid
                 ctx["url"] = ""

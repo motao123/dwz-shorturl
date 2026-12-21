@@ -136,7 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_create = sub.add_parser("create", parents=[common], help="创建单条短链")
     p_create.add_argument("url", help="目标长网址")
-    p_create.add_argument("--custom", default=None, help="自定义短码（6-8 位 a-z0-5）")
+    p_create.add_argument("--custom", default=None, help="自定义短码（3-16 位小写字母、数字、连字符或下划线）")
     p_create.add_argument("--expire-days", type=int, default=None, help="有效期天数（0/1/7/30/365）")
     p_create.add_argument("--password", default=None, help="访问密码")
     p_create.add_argument("--domain-id", type=int, default=None, help="绑定域名 ID")

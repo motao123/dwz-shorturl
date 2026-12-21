@@ -180,9 +180,11 @@ func (s *memberApiService) PreviewImportLinks(memberID uint64, content string, i
 				fail(err.Error())
 				continue
 			}
-		} else if r.Custom != "" && !isValidCustomCode(r.Custom) {
-			fail(ErrCustomCodeFormat.Error())
-			continue
+		} else if r.Custom != "" {
+			if err := validateCustomCode(r.Custom); err != nil {
+				fail(err.Error())
+				continue
+			}
 		}
 
 		// Existing link for this member (URL hash is member-scoped).

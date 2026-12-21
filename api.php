@@ -71,7 +71,7 @@ if ($violation['blocked']) {
     log_violation($DB, $longurl, $violation['reason'], 'api');
     api_result(0, '目标网址包含违规内容，已拦截', 10014, 422);
 }
-if (!validate_custom_code($custom)) api_result(0, '自定义短码格式错误（需 6-8 位，仅含 a-z 与 0-5）', 10006, 422);
+if (!validate_custom_code($custom)) api_result(0, '自定义短码格式错误（需 3-16 位小写字母、数字、连字符或下划线，且以字母或数字开头；不能使用系统保留路径）', 10006, 422);
 $expire = validate_expire_days($expire_raw);
 if ($expire === false) api_result(0, '有效期仅支持 0、1、7、30 或 365 天', 10008, 422);
 

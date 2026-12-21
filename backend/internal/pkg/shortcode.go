@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"math/big"
+	"regexp"
 )
 
 var base32Alphabet = []byte("abcdefghijklmnopqrstuvwxyz012345")
@@ -79,4 +80,41 @@ func GenerateRandomCode(length int) string {
 		result[i] = base32Alphabet[idx.Int64()]
 	}
 	return string(result)
+}
+
+// CustomCodePattern validates creator-supplied short codes (v1.27): 3-16
+// characters of lowercase letters, digits, hyphens or underscores, starting
+// with a letter or digit. Generated codes stay 6-8 characters of the legacy
+// base-32 alphabet (a-z0-5), which is a subset of this pattern, so every
+// existing link remains reachable and valid.
+//
+// Before v1.27 the server only accepted 6-8 characters of [a-z0-5] while the
+// admin form already advertised 3-16 characters including "-" and "_"; users
+// could not create readable slugs such as "spring-sale" or "2026promo".
+var CustomCodePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{2,15}$`)
+
+// reservedShortCodes lists top-level path segments owned by the application
+// or the deployment layout (admin console, member center, APIs, SCIM, bio
+// pages and static directories). A short code equal to one of them would be
+// shadowed at /<code> by the real route, so custom codes may not use them.
+// Redirect handling only checks the character/length format, keeping links
+// created before this rule working even if their code is in the list.
+var reservedShortCodes = map[string]struct{}{
+	"admin": {}, "api": {}, "assets": {}, "backend": {}, "bio": {},
+	"deploy": {}, "docs": {}, "frontend": {}, "health": {}, "includes": {},
+	"logs": {}, "media": {}, "member": {}, "metrics": {}, "migrations": {},
+	"ops": {}, "public": {}, "scim": {}, "site": {},
+}
+
+// IsReservedShortCode reports whether code collides with a top-level route or
+// directory that the deployment serves itself.
+func IsReservedShortCode(code string) bool {
+	_, ok := reservedShortCodes[code]
+	return ok
+}
+
+// IsValidCustomCode reports whether code is an allowed creator-supplied short
+// code: it must match CustomCodePattern and not be a reserved path segment.
+func IsValidCustomCode(code string) bool {
+	return CustomCodePattern.MatchString(code) && !IsReservedShortCode(code)
 }

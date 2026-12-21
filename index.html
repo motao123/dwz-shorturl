@@ -118,7 +118,7 @@
         </ul>
         <div class="hero-metrics" aria-label="服务指标">
           <div><b>&lt;100ms</b><span>秒级生成</span></div>
-          <div><b>6–8 位</b><span>自定义短码</span></div>
+          <div><b>3–16 位</b><span>自定义短码</span></div>
           <div><b>0 依赖</b><span>本地二维码</span></div>
         </div>
       </div>
@@ -152,9 +152,9 @@
               <label for="customCode">自定义短码 <span>可选</span></label>
               <div class="prefix-control">
                 <span aria-hidden="true">/</span>
-                <input type="text" id="customCode" name="custom" maxlength="8" minlength="6" pattern="[a-z0-5]{6,8}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="例如 link25" aria-describedby="custom-help">
+                <input type="text" id="customCode" name="custom" maxlength="16" minlength="3" pattern="[a-z0-9][a-z0-9_-]{2,15}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="例如 spring-sale" aria-describedby="custom-help">
               </div>
-              <p class="field-help" id="custom-help">6–8 位，仅限小写 a–z 和数字 0–5。</p>
+              <p class="field-help" id="custom-help">3–16 位小写字母、数字、连字符或下划线，且以字母或数字开头。</p>
             </div>
 
             <div class="field-group">
@@ -221,7 +221,7 @@
         <div class="feature-card">
           <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h10M4 17h7" stroke-linecap="round"/><circle cx="18" cy="17" r="2.5"/></svg></div>
           <strong>自定义短码</strong>
-          <small>6–8 位专属后缀，让短链更好记，也更像你的品牌。</small>
+          <small>3–16 位专属后缀，让短链更好记，也更像你的品牌。</small>
         </div>
         <div class="feature-card">
           <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01" stroke-linecap="round"/></svg></div>
@@ -463,7 +463,7 @@ curl -X POST <span class="c-str">'https://your-domain/public/api/short-urls'</sp
   </div>
 
   <script src="./assets/qrcode.min.js?v=2.6.0"></script>
-  <script src="./assets/app.min.js?v=ed7e755c"></script>
+  <script src="./assets/app.min.js?v=b3e7184f"></script>
   <!-- 公开前台语言切换运行时（v1.20）：必须在统计脚本块之前，index.php 在未配置
        统计 ID 时会删除「百度统计/Google Analytics 注释 → </body>」整段，放在后面会被一并移除。 -->
   <script src="./assets/public-i18n.js" defer></script>

@@ -156,7 +156,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html (Chinese) / api.en.html (English); machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.26.1"
+    "version": "1.27.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -7972,7 +7972,7 @@
                     "type": "boolean"
                   },
                   "custom": {
-                    "description": "自定义短码（6-8 位 a-z 与 0-5）",
+                    "description": "自定义短码（3-16 位小写字母、数字、连字符或下划线，以字母或数字开头；不能使用系统保留路径）",
                     "type": "string"
                   },
                   "domain_id": {
@@ -17961,7 +17961,7 @@
                     "type": "string"
                   },
                   "custom": {
-                    "description": "自定义短码（6-8 位 a-z 与 0-5）",
+                    "description": "自定义短码（3-16 位小写字母、数字、连字符或下划线，以字母或数字开头；不能使用系统保留路径）",
                     "type": "string"
                   },
                   "domain": {
@@ -18269,12 +18269,12 @@
       "get": {
         "parameters": [
           {
-            "description": "6-8 位短码",
+            "description": "3-16 位短码",
             "in": "query",
             "name": "uid",
             "required": true,
             "schema": {
-              "pattern": "^[a-z0-5]{6,8}$",
+              "pattern": "^[a-z0-9][a-z0-9_-]{2,15}$",
               "type": "string"
             }
           }
@@ -19000,7 +19000,7 @@
                     "type": "boolean"
                   },
                   "custom": {
-                    "description": "自定义短码（6-8 位 a-z 与 0-5）",
+                    "description": "自定义短码（3-16 位小写字母、数字、连字符或下划线，以字母或数字开头；不能使用系统保留路径）",
                     "type": "string"
                   },
                   "domain_id": {
@@ -23184,7 +23184,7 @@
                     "type": "boolean"
                   },
                   "custom": {
-                    "description": "自定义短码（6-8 位 a-z 与 0-5）",
+                    "description": "自定义短码（3-16 位小写字母、数字、连字符或下划线，以字母或数字开头；不能使用系统保留路径）",
                     "type": "string"
                   },
                   "domain_id": {
@@ -24966,7 +24966,7 @@
                     "type": "boolean"
                   },
                   "custom": {
-                    "description": "自定义短码（6-8 位 a-z 与 0-5）",
+                    "description": "自定义短码（3-16 位小写字母、数字、连字符或下划线，以字母或数字开头；不能使用系统保留路径）",
                     "type": "string"
                   },
                   "domain_id": {
@@ -26214,7 +26214,7 @@
                     "type": "string"
                   },
                   "target": {
-                    "description": "被举报短链地址或 6-8 位短码",
+                    "description": "被举报短链地址或 3-16 位短码",
                     "type": "string"
                   }
                 },

@@ -37,7 +37,8 @@ var (
 	ErrURLTooLong         = errors.New("链接过长，请缩短后重试")
 	ErrSSRFBlocked        = errors.New("该地址不允许被缩短（内网/本机/云元数据地址）")
 	ErrDNSResolve         = errors.New("该域名暂时无法解析，请稍后重试")
-	ErrCustomCodeFormat   = errors.New("自定义短码格式不正确：需为 6-8 位小写字母或数字")
+	ErrCustomCodeFormat   = errors.New("自定义短码格式不正确：需为 3-16 位小写字母、数字、连字符或下划线，且以字母或数字开头")
+	ErrCustomCodeReserved = errors.New("该短码为系统保留路径，请更换")
 	ErrCustomCodeDisabled = errors.New("管理员已关闭自定义短码功能")
 	// ErrExpireDaysNotAllowed carries the permitted values so the message stays
 	// accurate when an operator edits the whitelist.
@@ -1435,8 +1436,21 @@ func (s *shortUrlService) ValidateCreatePolicy(longURL, custom string, expireDay
 	if !s.allowCustomCode() {
 		return ErrCustomCodeDisabled
 	}
-	if !isValidCustomCode(custom) {
+	if err := validateCustomCode(custom); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateCustomCode enforces the v1.27 custom code contract: 3-16 characters
+// of [a-z0-9_-] starting alphanumeric (ErrCustomCodeFormat) and not a
+// reserved top-level path (ErrCustomCodeReserved).
+func validateCustomCode(custom string) error {
+	if !pkg.CustomCodePattern.MatchString(custom) {
 		return ErrCustomCodeFormat
+	}
+	if pkg.IsReservedShortCode(custom) {
+		return ErrCustomCodeReserved
 	}
 	return nil
 }
@@ -1646,18 +1660,6 @@ func isPrivateIP(ip net.IP) bool {
 		}
 	}
 	return false
-}
-
-func isValidCustomCode(code string) bool {
-	if len(code) < 6 || len(code) > 8 {
-		return false
-	}
-	for _, c := range code {
-		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '5')) {
-			return false
-		}
-	}
-	return true
 }
 
 func md5Hash(input string) string {

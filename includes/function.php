@@ -184,8 +184,23 @@ function isPrivateHost($host, $skip_dns = false) {
     return false;
 }
 
+// 保留的顶层路径：与 backend/internal/pkg/shortcode.go 的 reservedShortCodes
+// 保持一致。自定义短码若与这些路径同名，/短码 会被真实路由抢占而无法跳转。
+function reserved_short_codes() {
+    static $reserved = array(
+        'admin', 'api', 'assets', 'backend', 'bio', 'deploy', 'docs', 'frontend',
+        'health', 'includes', 'logs', 'media', 'member', 'metrics', 'migrations',
+        'ops', 'public', 'scim', 'site',
+    );
+    return $reserved;
+}
+
+// v1.27 自定义短码规则（与 Go 端一致）：3-16 位小写字母、数字、连字符或下划线，
+// 以字母或数字开头，且不能是系统保留的顶层路径；空字符串表示由系统生成。
 function validate_custom_code($custom) {
-    return $custom === '' || preg_match('/^[a-z0-5]{6,8}$/', $custom) === 1;
+    if ($custom === '') return true;
+    return preg_match('/^[a-z0-9][a-z0-9_-]{2,15}$/', $custom) === 1
+        && !in_array($custom, reserved_short_codes(), true);
 }
 
 function validate_expire_days($value) {
@@ -390,7 +405,7 @@ function renew_short_expiry($DB, $hash, $expire_at) {
 // Create or renew a short URL. Generated-code collisions are retried with the existing alphabet.
 function create_short_url($DB, $longurl, $custom = null, $expire_days = 0, $domain_id = null, $password = '', $member_id = null, $known_hash = null) {
     $custom = $custom === null ? '' : trim((string)$custom);
-    if (!validate_custom_code($custom)) return array('code' => 0, 'short_url' => '', 'msg' => '自定义短码格式错误（需 6-8 位，仅含 a-z 与 0-5）', 'result' => 10006);
+    if (!validate_custom_code($custom)) return array('code' => 0, 'short_url' => '', 'msg' => '自定义短码格式错误（需 3-16 位小写字母、数字、连字符或下划线，且以字母或数字开头；不能使用系统保留路径）', 'result' => 10006);
     $expire_days = validate_expire_days($expire_days);
     if ($expire_days === false) return array('code' => 0, 'short_url' => '', 'msg' => '有效期仅支持 0、1、7、30 或 365 天', 'result' => 10008);
     $password = is_string($password) ? trim($password) : '';

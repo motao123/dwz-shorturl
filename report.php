@@ -106,7 +106,7 @@ if (report_strlen($contact) > 128) {
 
 $uid = report_extract_uid($target);
 if ($uid === '') {
-    report_respond(400, 10002, '请填写有效的短链地址或短码（6-8 位 a-z 与 0-5）');
+    report_respond(400, 10002, '请填写有效的短链地址或短码（3-16 位小写字母、数字、连字符或下划线）');
 }
 
 // 解析被举报短链的真实目标：优先公共库 wjoy_log，其次管理库 short_urls（一键部署
@@ -195,21 +195,21 @@ dispatch_webhook_event('violation.reported', array(
 report_respond(200, 1, '举报已提交，我们将在 48 小时内复核', array('duplicate' => false, 'id' => $id, 'uid' => $uid, 'ticket' => $ticket));
 
 /**
- * 从短码或短链 URL 中提取被举报的短码（6-8 位 a-z 与 0-5）。
+ * 从短码或短链 URL 中提取被举报的短码（3-16 位 a-z0-9_-，v1.27 起）。
  * 支持：裸短码、/<code>、/r/<code>、/do.php?uid=<code>、带子目录部署的短链。
  */
 function report_extract_uid($target) {
     $target = trim((string)$target);
-    if (preg_match('/^[a-z0-5]{6,8}$/', $target)) return $target;
+    if (preg_match('/^[a-z0-9][a-z0-9_-]{2,15}$/', $target)) return $target;
     $parts = @parse_url($target);
     if (!is_array($parts)) return '';
     $path = isset($parts['path']) ? (string)$parts['path'] : '';
     if (!empty($parts['query'])) {
         parse_str((string)$parts['query'], $q);
-        if (isset($q['uid']) && preg_match('/^[a-z0-5]{6,8}$/', (string)$q['uid'])) return (string)$q['uid'];
+        if (isset($q['uid']) && preg_match('/^[a-z0-9][a-z0-9_-]{2,15}$/', (string)$q['uid'])) return (string)$q['uid'];
     }
-    if (preg_match('~/r/([a-z0-5]{6,8})/?$~', $path, $m)) return $m[1];
-    if (preg_match('~/([a-z0-5]{6,8})/?$~', $path, $m)) return $m[1];
+    if (preg_match('~/r/([a-z0-9][a-z0-9_-]{2,15})/?$~', $path, $m)) return $m[1];
+    if (preg_match('~/([a-z0-9][a-z0-9_-]{2,15})/?$~', $path, $m)) return $m[1];
     return '';
 }
 

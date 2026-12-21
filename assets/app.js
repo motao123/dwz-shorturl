@@ -5,6 +5,13 @@
   // batch_max 覆盖（#50）——此前这里写死，管理员把 batch.max_urls 调大也没用。
   var MAX_BATCH_ITEMS = 100;
   var REQUEST_TIMEOUT = 20000;
+  // 自定义短码规则（v1.27，与后端/pkg 及 includes/function.php 一致）：
+  // 3-16 位小写字母、数字、连字符或下划线，以字母或数字开头；顶层保留路径不可用。
+  var CUSTOM_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{2,15}$/;
+  var RESERVED_SHORT_CODES = ['admin', 'api', 'assets', 'backend', 'bio', 'deploy', 'docs', 'frontend', 'health', 'includes', 'logs', 'media', 'member', 'metrics', 'migrations', 'ops', 'public', 'scim', 'site'];
+  function isValidCustomCode(code) {
+    return code === '' || (CUSTOM_CODE_PATTERN.test(code) && RESERVED_SHORT_CODES.indexOf(code) === -1);
+  }
   var statusTimer = null;
   var lastFocusedElement = null;
 
@@ -175,10 +182,10 @@
     }
 
     var custom = customInput.value.trim();
-    var customValid = custom === '' || /^[a-z0-5]{6,8}$/.test(custom);
+    var customValid = isValidCustomCode(custom);
     customInput.setAttribute('aria-invalid', customValid ? 'false' : 'true');
     if (!customValid) {
-      announce('自定义短码需为 6–8 位小写字母或数字 0–5', true);
+      announce('自定义短码需为 3–16 位小写字母、数字、连字符或下划线，以字母或数字开头，且不能是系统保留路径', true);
       customInput.focus();
       return null;
     }
@@ -430,7 +437,7 @@
   });
   urlInput.addEventListener('input', function () { urlInput.removeAttribute('aria-invalid'); });
   customInput.addEventListener('input', function () {
-    customInput.value = customInput.value.toLowerCase().replace(/[^a-z0-5]/g, '').slice(0, 8);
+    customInput.value = customInput.value.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16);
     customInput.removeAttribute('aria-invalid');
   });
 
@@ -643,7 +650,7 @@
     try {
       var pathname = new URL(shortUrl, document.baseURI).pathname.replace(/\/+$/, '');
       var uid = pathname.split('/').pop() || '';
-      if (!/^[a-z0-5]{6,8}$/.test(uid)) return;
+      if (!CUSTOM_CODE_PATTERN.test(uid)) return;
       var raw = window.localStorage.getItem(CLAIM_TOKENS_KEY);
       var map = raw ? JSON.parse(raw) : {};
       if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};

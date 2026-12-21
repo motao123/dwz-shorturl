@@ -296,7 +296,7 @@ export class DwzApiError extends Error {
 }
 
 export interface CreateShortUrlOptions {
-  /** 自定义短码，6–8 位 [a-z0-5] */
+  /** 自定义短码，3–16 位小写字母/数字/连字符/下划线（保留路径除外） */
   custom?: string
   /** 有效期天数，0 表示永久 */
   expire_days?: number
