@@ -228,8 +228,9 @@ try:
     # ============================================================
     # 2) 管理台导入预览：新规则 / 保留路径 / 非法
     # ============================================================
+    # 管理端通用 CSV 导入逐行解析、不跳表头（会员端 parseMemberImportRows 才跳过模板表头），
+    # 因此这里只放数据行。
     csv_body = "\n".join([
-        "url,title,custom,expire_days",
         f"https://example.com/v127-imp-1,导入连字符短码,{IMP_CODE},0",
         "https://example.com/v127-imp-2,保留路径,member,0",
         "https://example.com/v127-imp-3,过长短码,abcdefghijklmnopq,0",
@@ -250,7 +251,7 @@ try:
 
     r = request("POST", "/admin/api/short-urls/import", jar=admin_jar, body={
         "format": "csv",
-        "content": "url,title,custom,expire_days\nhttps://example.com/v127-imp-real,导入落库," + IMP_CODE + ",0\n",
+        "content": "https://example.com/v127-imp-real,导入落库," + IMP_CODE + ",0\n",
     })
     d = r.data() or {}
     results = d.get("results") or []

@@ -13,15 +13,16 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.27.2 更新摘要
+## 🆕 v1.27.3 更新摘要
 
-- **修复：`php_entry_test.py` 举报非法短码格式样例适配新规则**：上一版本标签全栈 E2E 仅 `php_entry_test.py` 的「举报：非法短链格式 -> 400」一项失败（152 passed / 1 failed）：样例 `not-a-short-link` 为 16 位小写字母与连字符，在 v1.27 新规则下已属合法格式，举报接口按设计查库后返回 404（result 10026）。本版将该样例改为真正不符合新规则的 `not a short link!`，并把 `do.php 畸形短码` 列表中的 `abc` 换成 2 位 `ab`；产品代码无缺陷，其余套件（含 `v127_test.py`、Nginx 启动）全部通过。旧版已废弃，请使用 v1.27.2。
-- **修复（上一版本）：Web 容器 Nginx 的 `map` 块正则加引号**：上一版本新增的 Referrer-Policy `map` 正则 `~^/r/[a-z0-9][a-z0-9_-]{2,15}$` / `~^/[a-z0-9][a-z0-9_-]{2,15}$` 未加引号，Nginx 将 `{2,15}` 的 `{` 当成配置块起始符并报 `unexpected "{"`，导致 `web` 容器 nginx 启动失败；随后已为 map 正则 key 加引号（并同步前端容器 `location` 正则，新增 `TestNginxMapRegexKeysAreQuoted` 契约测试锁定）。
+- **修复：`v127_test.py` 管理端导入样例去掉多余表头**：上一版本标签全栈 E2E 其余套件全部通过（含 selfcheck、迁移演练、`php_entry_test.py` 与 v121~v126），仅新增 `v127_test.py` 的「导入预览…逐行报错」一项失败（42 passed / 1 failed）：管理端通用 CSV 导入与预览按行解析、不跳表头（只有会员端才跳过模板表头），样例多了一行 `url,title,custom,expire_days` 表头导致 total=5；本版移除表头行、改为纯数据行（与 `v123_test.py` 写法一致）。产品接口行为正确，短码规则功能不变；旧版已废弃，请使用 v1.27.3。
+- **修复（上一版本）：`php_entry_test.py` 举报非法短码格式样例适配新规则**：样例 `not-a-short-link` 为 16 位小写字母与连字符，在 v1.27 新规则下已属合法格式，举报接口按设计查库后返回 404（result 10026）；已改为真正不符合新规则的 `not a short link!`，并把 `do.php 畸形短码` 列表中的 `abc` 换成 2 位 `ab`。
+- **修复（上一版本）：Web 容器 Nginx 的 `map` 块正则加引号**：新增的 Referrer-Policy `map` 正则 `~^/r/[a-z0-9][a-z0-9_-]{2,15}$` / `~^/[a-z0-9][a-z0-9_-]{2,15}$` 未加引号，Nginx 将 `{2,15}` 的 `{` 当成配置块起始符并报 `unexpected "{"`，导致 `web` 容器 nginx 启动失败；已为 map 正则 key 加引号（并同步前端容器 `location` 正则，新增 `TestNginxMapRegexKeysAreQuoted` 契约测试锁定）。
 - **自定义短码规则统一升级**：自定义短码由旧的 6–8 位 `[a-z0-5]` 统一为 **3–16 位小写字母、数字、连字符或下划线**（`^[a-z0-9][a-z0-9_-]{2,15}$`，以字母或数字开头），并拒绝与站点顶层路由或目录同名的**系统保留路径**（`admin`、`member`、`api`、`bio`、`public`、`scim`、`assets`、`media`、`site`、`health`、`metrics`、`includes`、`migrations`、`logs`、`backend`、`frontend`、`deploy`、`docs`、`ops`）。管理台与会员中心表单、管理端 / 会员端 / 公开 API、导入与导入预览、PHP `api.php` / `do.php`、Nginx / Apache 短码重写、公开首页脚本与浏览器扩展、CLI / SDK / OpenAPI 与文档全部对齐；旧的 6–8 位短码与历史短链继续可用，无需数据库迁移。
 - **迁移指南**：README 新增「从其他短链平台迁移（YOURLS / Kutt / Shlink / Bitly）」章节（中英文），覆盖导出、导入预览、短码映射、失败明细与核验步骤。
 - **解析器 Fuzz 测试**：为短码校验 / 生成、条件跳转规则求值、第三方导入解析（CSV / JSON / SQL）新增 Go fuzz 目标，种子语料随 `go test` 常规执行。
-- **测试与门禁**：新增 `tests/integration/v127_test.py`（管理台 / 会员端 / 导入预览 / PHP 前台四端规则一致性、双路径跳转与清理）并接入全栈 E2E；浏览器回归 253→256；PHP 函数测试 228 条断言；更新 YOURLS 导入与 v122/v123 用例以适配新规则；Go 覆盖率 50.8% → 51.1%（棘轮基线同步提升）；版本号 1.27.2（`frontend/package.json`、`package-lock.json`、`openapi.json`、Helm Chart）。
-- **部署备注**：无新增数据库迁移与配置项；`web` 镜像内的 Nginx 短码正则与公开压缩资源 `assets/app.min.js` 随镜像更新，按常规更新 `init` / `backend` / `web` 镜像到 `v1.27.2` 并重启即可。自定义 Nginx / Apache 静态站点请同步 `nginx.example.conf` 与 `.htaccess` 中的新短码正则。
+- **测试与门禁**：新增 `tests/integration/v127_test.py`（管理台 / 会员端 / 导入预览 / PHP 前台四端规则一致性、双路径跳转与清理）并接入全栈 E2E；浏览器回归 253→256；PHP 函数测试 228 条断言；更新 YOURLS 导入与 v122/v123 用例以适配新规则；Go 覆盖率 50.8% → 51.1%（棘轮基线同步提升）；版本号 1.27.3（`frontend/package.json`、`package-lock.json`、`openapi.json`、Helm Chart）。
+- **部署备注**：无新增数据库迁移与配置项；`web` 镜像内的 Nginx 短码正则与公开压缩资源 `assets/app.min.js` 随镜像更新，按常规更新 `init` / `backend` / `web` 镜像到 `v1.27.3` 并重启即可。自定义 Nginx / Apache 静态站点请同步 `nginx.example.conf` 与 `.htaccess` 中的新短码正则。
 
 ## 📸 界面预览
 
@@ -133,7 +134,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.27.2`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.27.3`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -150,10 +151,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.27.2
+  --url=https://s.example.com --tag=v1.27.3
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.27.2`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.27.3`。
 
 **等价手动步骤：**
 
