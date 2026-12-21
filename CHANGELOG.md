@@ -3,7 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
-## v1.27.1 — 2026-12-21
+## v1.27.2 — 2026-12-21
+
+**修复：v1.27.1 标签全栈 E2E 中 PHP 入口测试的「举报：非法短链格式」样例在新规则下已属合法格式（v1.27.1 已废弃，请使用 v1.27.2）**
+
+- **现象**：v1.27.1 标签全栈 E2E 中 `php_entry_test.py` 仅「举报：非法短链格式 -> 400」一项失败（152 passed, 1 failed）：该用例提交 `target="not-a-short-link"`，旧规则（6–8 位 `[a-z0-5]`）下格式非法返回 400；v1.27 新规则允许 3–16 位 `[a-z0-9_-]`，`not-a-short-link`（16 位小写字母与连字符）成为合法格式，于是走查库流程返回 404「未找到该短链」（result 10026）。产品行为符合新规则；nginx 启动、自检与其他已执行套件全部通过。
+- **修复**：`tests/integration/php_entry_test.py` 的非法格式样例改为真正不符合新规则的 `not a short link!`（含空格与感叹号），并把 `do.php 畸形短码` 列表中的 `abc` 换成 2 位 `ab` 以保持用例语义准确。版本号同步 1.27.2（`frontend/package.json` / `package-lock.json` / `openapi.json` / Helm Chart / 浏览器回归断言 / README），无功能与迁移变化。
+- **验证**：标签全栈 E2E（含 `v127_test.py`、`php_entry_test.py`、selfcheck、迁移演练、恢复演练与 k6）、GHCR 多架构镜像、CNB 构建与预览全部重跑。
+
+## v1.27.1 — 2026-12-21（已废弃，请使用 v1.27.2）
 
 **修复：v1.27.0 标签全栈 E2E 中 Web 容器 Nginx 因 map 块内未加引号的 `{2,15}` 正则无法启动（v1.27.0 已废弃，请使用 v1.27.1）**
 
