@@ -106,6 +106,22 @@ def location(r):
     return r.header("Location")
 
 
+def report_conversion(cid, event, value, currency="CNY", url="https://example.com/thanks", metadata=None):
+    """POST a conversion event, retrying while the async click queue has not
+    persisted the click row yet (same pattern as v121_test.py)."""
+    payload = {"click_id": cid, "event": event, "value": value, "currency": currency, "url": url}
+    if metadata is not None:
+        payload["metadata"] = metadata
+    last = None
+    for _ in range(25):
+        r = request("POST", "/public/api/v1/conversions", body=payload)
+        if r.status != 404:
+            return r
+        last = r
+        time.sleep(0.4)
+    return last
+
+
 def query_of(url):
     q = urllib.parse.urlparse(url).query
     return {k: v[-1] for k, v in urllib.parse.parse_qs(q).items()}
@@ -241,7 +257,8 @@ try:
     check("口径一致（预览）：第 1 行可导入、第 2 行 URL 非法、第 3 行批内复用",
           r.status == 200 and len(prows) == 3 and prows[0].get("status") == "ok"
           and prows[1].get("status") == "error" and prows[2].get("status") == "duplicate"
-          and prows[2].get("existing_uid") == (prows[0].get("custom") or ""),
+          and "第 1 行" in (prows[2].get("message") or "")
+          and (prows[2].get("existing_uid") or "") == (prows[0].get("custom") or ""),
           json.dumps(prows, ensure_ascii=False)[:240])
     r = request("POST", "/member/api/links/import", jar=m1_jar, body={"content": imp_content})
     d = r.data() or {}
@@ -277,21 +294,17 @@ try:
           r.status == 302 and loc.startswith(conv_target) and re.fullmatch(r"[0-9a-f]{24}", cid1) is not None,
           f"{r.status} {loc}")
 
-    r = request("POST", "/public/api/v1/conversions", body={
-        "click_id": cid1, "event": "signup", "value": 99.5, "currency": "CNY",
-        "url": "https://example.com/thanks", "metadata": {"plan": "pro"},
-    })
-    check("上报 signup 转化事件成功", r.status == 200 and bool((r.data() or {}).get("id")),
-          f"{r.status} {r.text()[:160]}")
+    r = report_conversion(cid1, "signup", 99.5, metadata={"plan": "pro"})
+    check("上报 signup 转化事件成功（等待点击队列落库后归因）",
+          r is not None and r.status == 200 and bool((r.data() or {}).get("id")),
+          f"{r.status if r else 'none'} {r.text()[:160] if r else ''}")
 
     r = request("GET", f"/r/{conv_uid}", headers={"User-Agent": CHROME_UA})
     cid2 = query_of(location(r)).get("dwz_cid") or ""
-    r = request("POST", "/public/api/v1/conversions", body={
-        "click_id": cid2, "event": "purchase", "value": 30, "currency": "CNY",
-        "url": "https://example.com/checkout",
-    })
+    r = report_conversion(cid2, "purchase", 30, url="https://example.com/checkout")
     check("上报 purchase 转化事件成功（每次点击独立 dwz_cid）",
-          r.status == 200 and bool(cid2) and cid1 != cid2, f"{r.status} {r.text()[:160]}")
+          r is not None and r.status == 200 and bool(cid2) and cid1 != cid2,
+          f"{r.status if r else 'none'} {r.text()[:160] if r else ''}")
 
     r = request("GET", f"/member/api/conversions?uid={conv_uid}", jar=m1_jar)
     d = r.data() or {}
