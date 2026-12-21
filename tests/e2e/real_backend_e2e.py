@@ -345,7 +345,8 @@ with sync_playwright() as p:
     # 这里曾真实抓到一个缺陷：/member/api/overview 空数据时返回 null 数组，
     # 前端 overview.trend.length 直接 TypeError 把整个标签页打成白屏。
     mp.locator('.data-kpi').first.wait_for(state='visible', timeout=15000)
-    data_center_ok = mp.locator('.data-kpi').count() == 3 and mp.locator('.member-shell').count() == 1
+    # v1.26 数据中心新增「环比变化」KPI 卡，KPI 卡由 3 张变为 4 张。
+    data_center_ok = mp.locator('.data-kpi').count() == 4 and mp.locator('.member-shell').count() == 1
     check('会员端: 数据中心渲染 KPI 卡（空数据不崩，趋势区走空状态）',
           data_center_ok and (mp.locator('.trend-col').count() >= 1 or mp.locator('.data-block .el-empty').count() >= 1),
           f"kpi={mp.locator('.data-kpi').count()} trend={mp.locator('.trend-col').count()}")
