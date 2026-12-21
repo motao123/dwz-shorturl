@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -133,25 +132,5 @@ func TestViolationRulesReloadIsThrottled(t *testing.T) {
 	_ = os.WriteFile(file, []byte(`{"domain_suffixes":["a","b","c"],"keywords":[]}`), 0o600)
 	if got := len(BlockedDomainSuffixes()); got != 1 {
 		t.Errorf("节流窗口内不应重载（否则每次建链都要重解析文件）, got %d 条", got)
-	}
-}
-
-// 两栈必须看同一个路径：PHP 侧 includes/function.php 的候选顺序里必须有同一份。
-// 这条断言防的是"只改一边"——那正是 #33 的原始形状。
-func TestViolationRulesPathMatchesPHPLoader(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(filepath.Join(root, "includes", "function.php"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	php := string(b)
-	if !strings.Contains(php, "'"+ViolationRulesPath+"'") {
-		t.Fatalf("PHP 词库候选路径里没有 %q：两栈会读不同文件（#33）", ViolationRulesPath)
-	}
-	if !strings.Contains(php, "$violation_rules_file") {
-		t.Error("PHP 侧不再支持 $violation_rules_file 覆盖，Go 的 DWZ_VIOLATION_RULES_FILE 就成了单边能力")
 	}
 }

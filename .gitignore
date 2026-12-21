@@ -1,5 +1,5 @@
 .workbuddy/
-# Local tooling downloads (phpstan.phar etc.)
+# Local tooling downloads
 .tools/
 .tmp_*/
 .tmp_*

@@ -33,7 +33,7 @@
 
   <h1>API 文档</h1>
   <p class="intro">短网址服务提供 RESTful 风格的 HTTP 接口，支持单条生成、批量生成、短链跳转、违法举报与统计查询。</p>
-  <p class="intro">机读规范（OpenAPI 3.0，由 Go 路由与 PHP 前台入口共同生成）：<a href="./openapi.json"><code>openapi.json</code></a>；字段级说明以本文档为准。另有会员端接口前缀 <code>/member/api/*</code> 与管理端接口前缀 <code>/admin/api/*</code>（JWT / HttpOnly Cookie 鉴权）。</p>
+  <p class="intro">机读规范（OpenAPI 3.0，由 Go 路由与历史兼容前台入口共同生成）：<a href="./openapi.json"><code>openapi.json</code></a>；字段级说明以本文档为准。另有会员端接口前缀 <code>/member/api/*</code> 与管理端接口前缀 <code>/admin/api/*</code>（JWT / HttpOnly Cookie 鉴权）。</p>
 
   <h2>选哪种接入方式</h2>
 
@@ -42,7 +42,7 @@
     <thead><tr><th>方式</th><th>接口</th><th>鉴权</th><th>限流口径</th><th>适用</th></tr></thead>
     <tbody>
       <tr>
-        <td><strong>匿名（PHP）</strong></td>
+        <td><strong>匿名（兼容入口）</strong></td>
         <td><code>POST /api.php</code><br><code>POST /batch.php</code></td>
         <td>无（可选 <code>csrf</code>）</td>
         <td>按客户端 IP：单条 20 次/分钟；批量 100 次/分钟（cost = URL 条数）</td>
@@ -395,7 +395,7 @@ X-Robots-Tag: noindex, nofollow</code></pre>
   </table>
   </div>
 
-  <div class="note"><strong>安全机制：</strong>当 <code>$stats_enabled = false</code> 或 <code>$stats_token</code> 为空时，stats.php 对所有请求返回 404，绝不泄露统计功能的存在。Token 比较使用 <code>hash_equals()</code> 防止时序攻击。</div>
+  <div class="note"><strong>安全机制：</strong>当 <code>stats.enabled = false</code> 或 <code>stats.token</code> 为空（config.yaml 或 <code>DWZ_STATS_ENABLED</code> / <code>DWZ_STATS_TOKEN</code>）时，stats.php 对所有请求返回 404，绝不泄露统计功能的存在。Token 比较使用常量时间比较防止时序攻击。</div>
 
   <p>页面展示内容：</p>
   <ul>
@@ -437,7 +437,7 @@ Referrer-Policy: no-referrer</code></pre>
   "note":"已核实并停止该短链跳转","feedback_at":"2026-12-17 10:00:00",
   "submitted_at":"2026-12-16 09:00:00"}}}</code></pre>
   <p><code>result</code> 取值：<code>removed</code>（确认违规并处理）/ <code>dismissed</code>（未发现违规）/ <code>need_info</code>（需要补充信息），未回填时为空串且 <code>result_label</code> 为「处理中」。否则返回品牌化 HTML 结果页（直接浏览器打开 <code>/report.php?ticket=…</code>）。</p>
-  <p>纯 Go 部署（无 PHP 前台）可使用等价接口 <code>GET /public/api/report-status?ticket=&lt;查询编号&gt;</code>，响应字段与脱敏口径一致，同样按 IP 限流。</p>
+  <p>也可使用等价的 Go 原生接口 <code>GET /public/api/report-status?ticket=&lt;查询编号&gt;</code>（与 <code>/report.php?ticket=…&amp;format=json</code> 同源实现），响应字段与脱敏口径一致，同样按 IP 限流。</p>
 
   <h3>管理端回填处理结果</h3>
   <p><code>PUT /admin/api/violations/:id/feedback</code>（权限点 <code>violations.update</code>），请求体 <code>{"result":"removed","note":"处理说明","notify":false}</code>；返回 <code>feedback_result</code> / <code>notify_status</code> / <code>notify_error</code>，并写审计日志 <code>violation_feedback</code>。<code>notify=true</code> 时尝试给举报人发处理结果邮件：受 SMTP 配置与「同一举报 24 小时只通知一次」「每管理员 30 次/小时」限额控制，发送异步执行，失败只记状态不影响保存。仅当举报人留下了裸邮箱形式的联系方式才会发送。<code>GET /admin/api/violations/notification-status</code> 返回 <code>{"enabled":bool}</code> 说明 SMTP 是否可用。</p>
@@ -668,7 +668,7 @@ Referrer-Policy: no-referrer</code></pre>
   </div>
 
   <h2>实时分析流（SSE，v1.17）</h2>
-  <p><code>GET /admin/api/stats/stream</code>（权限点 <code>stats.read</code>）以 Server-Sent Events 实时推送<strong>当前工作区</strong>的非机器人点击：Go <code>/r/:code</code> 点击队列与 PHP <code>do.php</code> 在写入统计后把事件发布到 Redis Pub/Sub 频道 <code>dwz:clicks</code>（载荷 <code>{"workspace_id","uid","short_url","at"}</code>），流按订阅者工作区过滤后输出 <code>event: click</code>；连接建立后先发送 <code>event: ready</code>，每 20 秒发送注释心跳（<code>: ping</code>），响应带 <code>X-Accel-Buffering: no</code> 以便反向代理即时刷新。未携带管理员会话返回 401；未配置 Redis 时返回 503。管理台「统计分析」页顶部「实时访问」卡片展示本次会话计数与最近点击，支持暂停/继续。</p>
+  <p><code>GET /admin/api/stats/stream</code>（权限点 <code>stats.read</code>）以 Server-Sent Events 实时推送<strong>当前工作区</strong>的非机器人点击：<code>/r/:code</code> 与历史兼容入口 <code>/do.php</code>（共用同一 Go 跳转管线）在写入统计后把事件发布到 Redis Pub/Sub 频道 <code>dwz:clicks</code>（载荷 <code>{"workspace_id","uid","short_url","at"}</code>），流按订阅者工作区过滤后输出 <code>event: click</code>；连接建立后先发送 <code>event: ready</code>，每 20 秒发送注释心跳（<code>: ping</code>），响应带 <code>X-Accel-Buffering: no</code> 以便反向代理即时刷新。未携带管理员会话返回 401；未配置 Redis 时返回 503。管理台「统计分析」页顶部「实时访问」卡片展示本次会话计数与最近点击，支持暂停/继续。</p>
   <pre><code>curl -N https://your-domain.com/admin/api/stats/stream \\
   -H "Cookie: dwz_admin_token=&lt;admin_session&gt;"</code></pre>
 
@@ -717,7 +717,7 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>定时邮件报表</strong>：<code>GET /admin/api/report-schedules</code>、<code>POST /admin/api/report-schedules</code>、<code>PUT /admin/api/report-schedules/{id}</code>、<code>DELETE /admin/api/report-schedules/{id}</code> 与 <code>POST /admin/api/report-schedules/{id}/run</code> 管理日/周/月报表（最多 10 个收件人），cron 每 10 分钟检查到期计划，通过既有邮件 outbox 发送概览 + 趋势 + Top 10 + 地域 / 来源统计；未配置 SMTP 时记录原因并推进下次时间，不产生重试风暴。</li>
     <li><strong>统计增强</strong>：统计页支持对比上期（环比摘要 + 上一周期虚线序列）、复制带筛选参数的分享链接；CSV 导出新增国家/地区分布与来源类型分布两个维度。</li>
     <li><strong>GeoIP 一键检测</strong>：<code>GET /admin/api/system/geoip-check</code> 探测 ip2region 数据库是否存在并解析样例 IP，系统监控页新增「GeoIP 数据库」卡片。</li>
-    <li><strong>跳转层收敛</strong>：配置 <code>$redirect_delegate_url</code>（Docker 初始化默认 <code>http://backend:8080</code>）后，<code>do.php</code> 将跳转请求代理至 Go <code>/r/:code</code> 统一处理（保留 uid 之外的查询串与 POST 密码表单）；Go 不可用或超时自动回落本地 PHP 逻辑。双栈行为由 <code>tests/contracts/dual_stack_cases.json</code> 共享契约逐条验证。</li>
+    <li><strong>跳转层收敛</strong>：v1.29 单栈化后 <code>do.php</code> 直接调用与 <code>/r/:code</code> 相同的 Go 跳转管线（保留 uid 之外的查询串与 POST 密码表单）；<code>/r/:code</code> 与 <code>/do.php</code> 的状态码、跳转目标、密码解锁与计数行为由 <code>tests/contracts/dual_stack_cases.json</code> 共享契约逐条验证。</li>
     <li><strong>CLI 增强</strong>：<code>dwz.py</code> 新增 <code>export</code>（全量分页导出 CSV/JSON）、<code>import</code>（CSV/JSON 文件按 100 条分批）、<code>health</code>（无需密钥）、<code>analytics clicks</code> 与 <code>config get/set/unset/list</code>（本机 CLI 配置，密钥脱敏；优先级 参数 &gt; 环境变量 &gt; 配置文件）。</li>
     <li><strong>集成模板</strong>：新增 iOS 快捷指令配置指南、Alfred Workflow（<code>integrations/alfred</code>）、n8n 可导入 Workflow（<code>integrations/n8n/dwz-shorturl-create.json</code>）与 Zapier 模板说明。</li>
   </ul>

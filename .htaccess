@@ -1,62 +1,36 @@
+# dwz-shorturl Apache example (v1.29 single stack: static files + Go backend).
+# Requires mod_rewrite and mod_proxy (mod_proxy_http). Prefer Nginx (see
+# nginx.example.conf) for production; this file is for shared hosts that use
+# Apache. Set public.base_url in backend/configs/config.yaml to this origin.
 Options -Indexes
 
 # Block sensitive and operational files before rewrite processing.
-<FilesMatch "(?i)^(?:config(?:\.sample)?\.php|setup\.php|install\.sql|nginx\.example\.conf|composer\.(?:json|lock)|.*\.(?:log|sql|bak|old|orig|save|swp))$">
+<FilesMatch "(?i)^(?:install\.sql|nginx\.example\.conf|composer\.(?:json|lock)|.*\.(?:log|sql|bak|old|orig|save|swp))$">
     Require all denied
 </FilesMatch>
 
-# Sitemap: serve sitemap.xml via sitemap.php
-<IfModule mod_rewrite.c>
-    RewriteRule ^sitemap\.xml$ sitemap.php [L]
-</IfModule>
-
-# ── Go 后端接口转发（非 Docker 部署必配）───────────────────────────
-# 管理台 /admin/api、会员中心 /member/api、对外 /public/api 与 /health 都由
-# Go 后端提供。不转发时这些接口会 404，且前端不会有任何提示，表现为
-# 「域名池选不中、短链永远落在主域名」。
-#
-# 两种方案，按主机能力二选一：
-#
-# 方案 A（性能优先）：主机启用 mod_proxy 时，取消下面注释即可原生反代。
-# <IfModule mod_proxy.c>
-#     ProxyPreserveHost On
-#     RewriteRule ^(admin/api|member/api|public/api|health)(/.*)?$ http://127.0.0.1:8080/$1$2 [P,L,QSA]
-# </IfModule>
-#
-# 方案 B（兜底，共享虚拟主机默认启用）：走同目录的 api_proxy.php 用 curl
-# 转发到本机 Go 后端。仅多一次 PHP 往返，功能与 nginx 反代一致。
-# 若 Go 后端不在 127.0.0.1:8080，请设置环境变量 DWZ_BACKEND（见 api_proxy.php）。
-
-# 目录索引必须让 index.php 先于 index.html (#19)：首页的 SEO 校验码、百度统计、GA
-# 与站点地址都是 index.php 在运行时注入的，Apache 默认的 index.html 优先顺序会让
-# index.php 根本不被执行——后台填了配置也毫无效果，且这个问题只在 Apache 部署下
-# 出现，Docker 路径一直是好的，极难察觉。
-DirectoryIndex index.php index.html
-
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^(admin/api|member/api|public/api|health)(/.*)?$ api_proxy.php [L,QSA]
-</IfModule>
-#
-# 未使用 Go 后端（纯 PHP 形态，前台 do.php/api.php/batch.php/member.php 自足）
-# 时，把上面「方案 B」整段注释掉即可；此时管理台「域名池」与会员中心接口不可用。
-# 完整说明见维护者本地保存的部署手册（docs/deploy-baota.md，不随仓库分发）。
-
-<IfModule mod_rewrite.c>
-    RewriteEngine On
-
-    # Subdirectory deployment (e.g. project at https://example.com/short/):
-    # the relative rewrite target below usually stays in this directory
-    # automatically. If your host requires an explicit base path, uncomment
-    # the next line and set it to your subdirectory WITH a trailing slash:
+    # If deployed in a subdirectory, set RewriteBase to that path WITH a trailing slash.
     # RewriteBase /short/
 
-    # Block hidden paths, migrations, logs, includes and other internal paths.
+    # Block hidden paths and internal directories.
     RewriteRule "(^|/)\." - [F,L]
-    RewriteRule "^(?:migrations|logs|includes)(?:/|$)" - [F,L,NC]
+    RewriteRule "^(?:includes|migrations|logs|backend|frontend|deploy|docs|ops)(?:/|$)" - [F,L,NC]
 
-    # Existing files/directories remain directly addressable unless blocked above.
+    # Everything dynamic is served by the Go backend on 127.0.0.1:8080:
+    #   home / index.php / legacy .php URLs / sitemap / APIs / short links / r/*
+    RewriteRule ^$ http://127.0.0.1:8080/ [P,L,QSA]
+    RewriteRule ^index\.html$ http://127.0.0.1:8080/index.php [P,L,QSA]
+    RewriteRule ^(?:index\.php|do\.php|api\.php|batch\.php|member\.php|report\.php|rum\.php|stats\.php|sitemap\.php|sitemap\.xml)$ http://127.0.0.1:8080%{REQUEST_URI} [P,L,QSA]
+    RewriteRule ^(?:admin/api|member/api|public/api|public/og-images|scim|bio|conv\.js|health|metrics|r)(?:/.*)?$ http://127.0.0.1:8080%{REQUEST_URI} [P,L,QSA]
+
+    # Existing static files/directories (api.html, assets/, site/, admin/,
+    # member/, report.html, robots.txt ...) are served directly.
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^([a-z0-9][a-z0-9_-]{2,15}(?:/[a-z0-9][a-z0-9_-]{2,15}){0,2})$ do.php?uid=$1 [L,QSA]
+    RewriteRule ^([a-z0-9][a-z0-9_-]{2,15}(?:/[a-z0-9][a-z0-9_-]{2,15}){0,2})$ http://127.0.0.1:8080/r/$1 [P,L,QSA]
 </IfModule>
+
+# If mod_proxy is unavailable, requests rewritten with [P] return 500; configure
+# mod_proxy or put Nginx in front of the Go backend instead.

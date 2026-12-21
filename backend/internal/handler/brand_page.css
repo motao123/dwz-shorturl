@@ -1,11 +1,11 @@
 /* ============================================================
    DWZ 品牌页样式（短链错误页 / 密码页 / 举报结果页 / 404）
    唯一来源：assets/brand.css
-   - Go：backend/internal/handler/brand_page_css.go 的 brandPageCSS 常量
-   - PHP：includes/function.php 的 brand_page_css() 读取本文件
+   - Go：backend/internal/handler/brand_page_css.go 的 brandPageCSS 常量（go:embed）
    - 404.html 直接 <link> assets/brand.min.css
    - CSP：deploy/docker/web/nginx.conf 的 style-src 以本文件 sha256 为唯一内联白名单
-   改本文件后需同步 Go 常量与 nginx hash（BrandPageCSSMatchesAssets 测试锁定）。
+   改本文件后运行 node ops/build_assets.mjs 同步 Go 副本并更新 nginx hash
+   （BrandPageCSSMatchesAssets / BrandPageCSSHashMatchesNginxCSP 测试锁定）。
    ============================================================ */
 :root{
   --pg-page:#f6f7f9;

@@ -1,21 +1,17 @@
 # ============================================================
-# dwz-shorturl 一键部署入口镜像（installer）
+# dwz-shorturl 一键部署入口镜像（installer / init Job）
 #
-# 一个容器里同时具备：
-#   - PHP 8 CLI + mysqli  ：跑 PHP 侧基线库表与 config.php 生成
-#   - migrate 二进制      ：跑统一迁移入口（本文件内构建阶段现编）
-#   - mysql 客户端        ：等待数据库就绪
+# 一个容器里具备：
+#   - initdb 二进制   ：等待 MySQL → 建库 → 生成 config.yaml → 下载 GeoIP →
+#                       调用 migrate → 创建管理员（deploy/docker/init.php 的 Go 版）
+#   - migrate 二进制  ：统一迁移入口（含 Go 原生 legacy_schema 迁移）
 #
 # 只做「一次性初始化」：建库表 → 生成配置 → 设置管理员账号密码。
 # 初始化完成后容器退出，真正的长期服务是 backend / frontend / mysql / redis。
 #
-# #9 整改：此前这里 `COPY backend/dist/migrate-docker`，而 backend/dist/ 被
-# .gitignore 忽略、全仓没有任何脚本产出该文件 —— 干净 clone 上
-# `docker compose build` 必然 `COPY failed: file not found`，README 承诺的
-# "一键部署"直接构建不出来。现在改为在本文件内用 golang 构建阶段现编，
-# 不再依赖任何预置产物（照抄 backend/Dockerfile 的既有做法）。
+# 全部由构建阶段现编，不依赖任何预置产物；PHP 运行时已彻底移除。
 # ============================================================
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS migrate-builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS builder
 
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
@@ -30,28 +26,26 @@ RUN go mod download
 
 COPY backend/ ./
 
-# 只编迁移工具：installer 不需要 server 二进制。
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /out/migrate ./cmd/migrate
+# 编迁移工具与初始化器：installer 不需要 server 二进制。
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /out/initdb ./cmd/initdb \
+    && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /out/migrate ./cmd/migrate
 
-FROM php:8.2-cli-alpine
+FROM alpine:3.20
 
 RUN apk add --no-cache \
-        bash \
-        mariadb-client \
+        ca-certificates \
         tzdata \
     && cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
     && echo "Asia/Shanghai" > /etc/timezone \
-    && docker-php-ext-install mysqli \
     && rm -rf /var/cache/apk/*
 
 WORKDIR /app
 
-COPY --from=migrate-builder /out/migrate /usr/local/bin/migrate
+COPY --from=builder /out/initdb /usr/local/bin/initdb
+COPY --from=builder /out/migrate /usr/local/bin/migrate
 COPY backend/migrations/ /app/backend/migrations/
-COPY install.sql /app/install.sql
-COPY deploy/docker/init.php /app/init.php
 
-RUN chmod +x /usr/local/bin/migrate
+RUN chmod +x /usr/local/bin/initdb /usr/local/bin/migrate
 
-# 默认入口：等待 DB → 执行全部迁移 → 生成 config.php → 创建管理员
-ENTRYPOINT ["php", "/app/init.php"]
+# 默认入口：等待 DB → 执行全部迁移 → 生成 config.yaml → 创建管理员
+ENTRYPOINT ["/usr/local/bin/initdb"]

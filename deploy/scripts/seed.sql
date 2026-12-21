@@ -6,7 +6,7 @@
 -- the seed) or a real hash (a credential committed to a public repository).
 -- Create the first administrator explicitly instead:
 --     go run ./cmd/createadmin --username admin --password '<your-password>'
--- (deploy/docker/init.php does the same on the single-DB compose path.)
+-- (the Go init image cmd/initdb does the same on the single-DB compose path.)
 
 USE dwz_admin;
 
@@ -64,7 +64,7 @@ INSERT INTO role_permissions (role_id, permission_id)
 SELECT 4, id FROM permissions
 WHERE action = 'read';
 
--- No administrator is seeded here. Run cmd/createadmin (or deploy/docker/init.php)
+-- No administrator is seeded here. Run cmd/createadmin (or the cmd/initdb init image)
 -- with a password you choose; it assigns the super_admin role to the account it
 -- creates. See the header of this file for the exact command.
 

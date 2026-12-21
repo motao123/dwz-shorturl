@@ -2,11 +2,9 @@
 # GitHub Actions 测试门禁（#60）
 #
 # 背景：README:137 让所有人从 github.com 克隆，但 GitHub 侧此前**只有**一个
-# Pages 工作流、零测试门禁 —— 从 GitHub 拿代码的人看不到任何质量信号；同时
-# CNB 的 lint 用 php:8.4，而运行时基线（Dockerfile.web）是 php:8.2-fpm，
-# 8.3+ 语法能过 CI 却在 8.2 生产 fatal。
+# Pages 工作流、零测试门禁 —— 从 GitHub 拿代码的人看不到任何质量信号。
 #
-# 本工作流在 GitHub 侧复刻 CNB 的 test-gate，并把 PHP 版本对齐到运行时的 8.2。
+# 本工作流在 GitHub 侧复刻 CNB 的 test-gate（PHP 已随单栈化移除）。
 # 与 .cnb.yml 是「同一套门禁、两个平台」：改一处请同步另一处。
 #
 # 说明：GitHub/CNB 双平台共存是本项目现状（README 同时给三个镜像地址），
@@ -71,7 +69,7 @@ jobs:
           go test -race ./... -coverprofile=coverage.out
           go run honnef.co/go/tools/cmd/staticcheck@latest ./...
           bash ../ops/check_go_coverage.sh coverage.out
-          # openapi.json 与生成器输出必须一致（路由/PHP入口/版本任一改动都要重新生成）。
+          # openapi.json 与生成器输出必须一致（路由/历史入口/版本任一改动都要重新生成）。
           go run ./cmd/openapi > /tmp/openapi.generated.json
           diff -u ../openapi.json /tmp/openapi.generated.json
           # 依赖漏洞门禁：Go 标准库或依赖命中已知 CVE 即阻断。
@@ -87,40 +85,16 @@ jobs:
           path: backend/coverage.out
           if-no-files-found: ignore
 
-  # ---------- PHP：全量语法检查（8.2，对齐运行时）----------
-  php-syntax:
+  # ---------- Python SDK / CLI 测试 ----------
+  # PHP 已随 v1.29 单栈化移除；原先挂在 php-syntax job 里的 Python SDK 测试
+  # 移到独立 job，保持与 CNB 门禁对等。
+  sdk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/setup-python@v5
         with:
-          # 关键：#60 —— 用 8.2 而不是 8.4。运行时是 php:8.2-fpm-alpine，
-          # 用更新版本 lint 会让 8.3+ 语法蒙混过关、在生产 fatal。
-          php-version: '8.2'
-          extensions: mysqli
-      - name: php -l 全量
-        run: |
-          fail=0
-          files=$(find . -name '*.php' \
-            -not -path './node_modules/*' \
-            -not -path './frontend/node_modules/*' \
-            -not -path './vendor/*')
-          for f in $files; do
-            if ! out=$(php -l "$f" 2>&1); then
-              echo "$out"
-              fail=1
-            fi
-          done
-          if [ "$fail" -ne 0 ]; then
-            echo "PHP 语法检查失败"
-            exit 1
-          fi
-          echo "PHP 语法检查通过（php $(php -r 'echo PHP_VERSION;')）"
-      - name: PHPStan（级别 5 + 基线）
-        # v1.20：PHP 静态分析门禁。基线仅锁存量告警，新增/修改代码不得引入新告警。
-        run: |
-          curl -fsSL -o /tmp/phpstan.phar https://github.com/phpstan/phpstan/releases/download/2.4.0/phpstan.phar
-          php /tmp/phpstan.phar analyse -c phpstan.neon --no-progress --memory-limit=1G
+          python-version: '3.12'
       - name: Python SDK / CLI 测试
         run: python3 tests/sdk/python_test.py
 
@@ -141,6 +115,7 @@ jobs:
           node ../ops/check_version_sync.mjs
           node ../ops/check_api_docs.mjs
           node ../ops/check_api_artifacts.mjs
+          node ../ops/build_assets.mjs --check
           npm ci --no-audit --no-fund
           npm run lint
           npm run format:check

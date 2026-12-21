@@ -59,7 +59,8 @@
 - **转化追踪与个人主页安全边界（v1.21.0）**：`conv_track` 点击标识仅为随机 24 位十六进制，不包含用户/短链信息，且仅对非机器人访客生成；`/public/api/v1/conversions` 不接受任意点击 ID 伪造归因，必须匹配 `click_logs.click_id` 且 `is_bot=0`、短链未删除，事件名/数值/币种/元数据均白名单校验并限制请求体 8KB 与 IP 限流 120 次/分钟；转化记录 IP 遵循 `analytics.ip_storage_mode`；脚本 `/conv.js` 仅使用 `sendBeacon`/`fetch` 向同源上报，不读取 Cookie。`/conv.js` 与 `/bio/*` 与转化明细均在 `SECURITY.md` 所述严格 CSP 下运行（无内联脚本/样式，头像仅允许本站上传图片地址，避免外链图片泄露访客 IP）；个人主页链接经 SSRF 校验、更新/删除按工作区隔离；SCIM/长文本配置项在审计与配置历史中不记录密钥值。
 - **多段短码与额外路径转发安全边界（v1.28.0）**：自定义短码格式扩展为 1–3 段、每段 3–16 位 `[a-z0-9_-]`（首字符字母或数字，总长 ≤ 50），保留路径名单只校验第一段（`admin/xxx`、`member/xxx` 等一律拒绝），避免多段短码绕过顶层路径遮蔽保护；跳转路径（Go `/r/*code`）只接受匹配该格式的路径段，其余字符（`.`、`%`、空白、`..` 等）在进入解析前即被拒绝，不会把任意路径拼进查询或文件系统访问。`forward_path` 开启后，短码之后的额外路径段只追加到该短链「已通过创建时 SSRF / 协议 / 凭据校验」的目标 URL 的路径部分（保留目标原有查询串与 fragment，不改变 scheme/host），因此不会产生开放重定向到新主机的风险，也不解析 DNS；额外路径受 Nginx 路由与 Go 格式校验双重约束，`forward_path` 关闭时额外路径返回 404。多段短码的密码解锁 Cookie 名称用 `~` 替换 `/`（仍为 HMAC-SHA256 签名 + HttpOnly/SameSite=Lax/Secure 语义），不会因路径分隔符产生非法 Cookie 名。迁移 `add_v128_multiseg_paths.sql` 仅放宽 `uid` 列长度并新增布尔开关；管理台 / 会员端 / 公开 API 的 `forward_path` 更新沿用三态语义与原有权限、CSRF、工作区隔离校验。本次未新增对外配置项。
 
-- **自定义短码规则与保留路径保护（v1.27.0）**：自定义短码统一为 3–16 位 `[a-z0-9_-]`（以字母或数字开头），管理端 / 会员端 / 公开 API、批量与导入预览、PHP `api.php` 与 `do.php` 使用同一份校验规则（Go `pkg.CustomCodePattern` / `IsReservedShortCode` 与 PHP `reserved_short_codes` / `validate_custom_code` 保持一致，Nginx / Apache 短码重写与公开首页脚本同步）。新增顶层保留路径黑名单（`admin`、`member`、`api`、`bio`、`public`、`scim`、`assets`、`site`、`health`、`metrics`、`includes`、`migrations`、`logs`、`backend`、`frontend`、`deploy`、`docs`、`ops`、`media`），防止自定义短码与站点自身路由重名造成路径遮蔽或跳转劫持；创建时命中返回 400 并提示保留路径，导入场景回退自动生成短码。跳转层（Go `/r/:code` 与 PHP `do.php`）只做字符集 / 长度格式校验而不套用保留名单，确保旧版本已创建的短链（包含历史上合法但与保留路径同名的短码）仍可通过 `/r/<code>` 或 `do.php?uid=` 解析；Docker Web 的 Nginx 根路径正则排除保留名，把 `/admin`、`/member` 等交还应用自身路由；正则仅允许 `[a-z0-9_-]`，不含 `/`、`.`、`%` 或空白，保持路径组件不可注入。本次未新增配置项或数据库迁移。
+- **自定义短码规则与保留路径保护（v1.27.0）**：自定义短码统一为 3–16 位 `[a-z0-9_-]`（以字母或数字开头），管理端 / 会员端 / 公开 API、批量与导入预览、历史兼容的 `api.php` / `do.php` 入口使用同一份校验规则（Go `pkg.CustomCodePattern` / `IsReservedShortCode`，Nginx / Apache 短码重写与公开首页脚本同步）。新增顶层保留路径黑名单（`admin`、`member`、`api`、`bio`、`public`、`scim`、`assets`、`site`、`health`、`metrics`、`includes`、`migrations`、`logs`、`backend`、`frontend`、`deploy`、`docs`、`ops`、`media`），防止自定义短码与站点自身路由重名造成路径遮蔽或跳转劫持；创建时命中返回 400 并提示保留路径，导入场景回退自动生成短码。跳转层（`/r/:code` 与 `/do.php`）只做字符集 / 长度格式校验而不套用保留名单，确保旧版本已创建的短链（包含历史上合法但与保留路径同名的短码）仍可通过 `/r/<code>` 或 `do.php?uid=` 解析；Docker Web 的 Nginx 根路径正则排除保留名，把 `/admin`、`/member` 等交还应用自身路由；正则仅允许 `[a-z0-9_-]`，不含 `/`、`.`、`%` 或空白，保持路径组件不可注入。本次未新增配置项或数据库迁移。
+- **单栈化后的公网兼容入口安全边界（v1.29.0）**：历史 `.php` 入口现由 Go 实现，沿用同等安全约束——`member.php` 的会话 Cookie 为 HMAC-SHA256 签名载荷（HttpOnly、SameSite=Lax、HTTPS 下 Secure），修改类 action 必须携带会话级 CSRF；会员 JWT 与 `member_sessions` 行（`jti`）绑定，注销/改密/改邮箱/注销账号/管理员强制下线会立即吊销会话；TOTP 密钥使用 `member_secret` 派生的 AES-256-GCM 加密存储，恢复码仅存 SHA-256 哈希且一次性消费（条件更新防并发重放）；匿名建链的 `claim_token` 只随首次创建返回并仅以 SHA-256 落库。`api.php`/`batch.php`/`report.php`/`member.php` 均按 IP / 账号使用 Redis 固定窗口限流，账号锁定与两步验证尝试计数采用 fail-closed；举报查询只返回对外白名单字段（不泄露举报人 IP、联系方式与内部备注），非法/不存在编号统一 404，蜜罐字段命中不入库；`/stats.php` 默认禁用，启用时必须配置非空令牌且常量时间比较；`/rum.php` 不接收 Cookie/明文 IP 且恒 204。跳转 `/do.php` 复用 `/r/:code` 管线（同源 SSRF/违规拦截、密码解锁 HMAC Cookie 与限流）。会话与审计不记录口令、令牌明文或密码哈希。
 - **会员个人主页 / UTM 预设 / 数据中心安全边界（v1.26.0）**：会员个人主页（`/member/api/bio-pages`）、会员 UTM 预设（`/member/api/utm-presets`）、概览与统计导出（`/member/api/overview`、`/member/api/stats/export`）全部要求会员会话，沿用会员路由组的同源校验与会员限流。个人主页按 `bio_pages.member_id = 当前会员` 限定列表与读写，跨会员访问、修改、删除统一 404（不泄露资源是否存在）；管理台个人主页与 UTM 预设查询固定附加 `member_id = 0`，与会员数据池双向隔离，跨作用域修改/删除返回 404。个人主页短路径全站唯一（与管理台共享命名空间），链接目标复用 `service.ValidateURL`（SSRF/协议/凭据校验，每页上限 50 条），头像仅接受 `POST /member/api/og-images` 上传产生的本站 `/public/og-images/<token>` 地址；公网 `/bio/{slug}` 仅返回已发布页面并对全部用户输入做 HTML 转义，统计与点击仍只作用于公开路由。会员 UTM 预设按 `member_id` 隔离并限制每人 100 个，名称唯一约束为 `(workspace_id, member_id, name)`。数据中心查询固定以当前会员名下未删除短链 ID 为范围，自定义日期区间校验格式、顺序、不晚于今天与 ≤366 天（非法 400，避免超长区间资源消耗）；统计与导出排除机器人点击，CSV 文本单元格经 `CSVSafeCell` 防护公式注入并带 UTF-8 BOM，接口不返回其他会员的任何数据。新增审计/日志不记录密码、令牌或访客原始 IP；本次未新增对外配置项。
 
 - **会员导入预览与转化数据安全边界（v1.25.0）**：`POST /member/api/links/import/preview` 与会员导入同样要求会员会话、同源校验、会员限流与邮箱已验证；预览只做只读校验（URL/SSRF 校验、违规规则以 `CheckURLViolation` 判定而不调用会写 `violation_reviews` 的路径、自定义短码/有效期策略以空 URL 调用 `ValidateCreatePolicy`、按成员作用域 URL 哈希与全局短码查询），不写入任何短链、违规审核或缓存。会员转化接口 `GET /member/api/conversions` 与 `/member/api/conversions/summary` 由会员会话鉴权（未登录 401），查询固定以 `short_url_id IN (SELECT id FROM short_urls WHERE member_id = ?)` 限定为当前会员名下短链（管理员/其他会员/已删除归属不匹配的短链均不可见，跨会员测试覆盖）；会员明细按列选取，明确不返回访客 `ip` 与 `user_agent`，日期与分页参数沿用管理端校验与上限（`per_page ≤ 100`）。
@@ -102,17 +103,17 @@
   （10 分钟 5 次）并写入审计日志。数据库与 `.env` 仍应限制为仅运维可读。
 - **限流窗口统一为固定窗口（首次请求锚定）**。Go Redis 限流器不再在每次请求时刷新
   TTL：窗口从本轮首次请求开始计时，持续重试不会把窗口无限顺延；超额请求退还本次
-  额度且不占用后续合法请求预算。PHP 侧 `rate_limit()` 的 `max <= 0` 与 Go 一致按
-  不限流处理。两边口径现已一致，调整限流参数或语义时需同步修改两处并更新测试。
-- **`jwt.member_secret` 现在是必填项**。留空或使用占位值会直接拒绝启动：它与
-  PHP 侧 `$member_secret` 必须是同一个随机值，否则会员中心全部 401、带密码的短链
-  无法解锁。源码部署用 `cd backend && go run ./cmd/genkeys` 同时生成两侧可粘贴的值。
+  额度且不占用后续合法请求预算。`max <= 0` 按不限流处理（v1.29 起旧 PHP 文件限流器
+  已移除，会员/公开/举报/密码尝试等所有桶统一由 `pkg.RateLimiter` 提供）。
+- **`jwt.member_secret` 现在是必填项**。留空或使用占位值会直接拒绝启动：它用于签发
+  会员 JWT 与密码解锁 Cookie，缺失会导致会员中心全部 401、带密码的短链无法解锁。
+  源码部署用 `cd backend && go run ./cmd/genkeys` 生成后填入 `config.yaml`。
 - **CSP 已移除 `style-src 'unsafe-inline'`**（P3-3）。品牌页（短链错误页 / 密码页 /
   举报结果页）内联的 `<style>` 是 `assets/brand.css` 的原文，仅凭它的 sha256 在白名单里
   放行；其余页面样式全部外置为 `.min.css`。自定义模板若在页面里写内联 `style="…"`
   或 `<style>`，会被浏览器拦掉——改用类名（管理台见 `DESIGN.md` 的 `.u-*` 工具类）。
-  改 `assets/brand.css` 后必须运行 `php migrations/build_assets.php` 同步 Go 副本，并
-  更新 `deploy/docker/web/nginx.conf` 的 hash（Go/PHP 两侧测试会拦住漂移）。
+  改 `assets/brand.css` 后必须运行 `node ops/build_assets.mjs` 同步 Go 内嵌副本，并
+  更新 `deploy/docker/web/nginx.conf` 的 hash（Go 契约测试会拦住漂移）。
 - **`stats.export` 权限已随统计导出接口一起恢复**（v1.0.0 曾因"有权限位但无接口校验"
   而移除）。`/admin/api/stats/export` 现在按该权限校验，迁移会把权限授给所有已有
   `stats.read` 的角色。

@@ -1,5 +1,5 @@
 # ============================================================
-# 全栈 E2E：真实 Docker Compose 栈（MySQL + Redis + Go + nginx/PHP）
+# 全栈 E2E：真实 Docker Compose 栈（MySQL + Redis + Go + Nginx 单栈）
 #
 # CNB 云原生构建阶段没有 Docker daemon（仓库不使用 docker-in-docker），
 # 因此 deploy/e2e.sh 无法作为 CNB PR 门禁。GitHub 托管 runner 自带 Docker，
@@ -38,7 +38,7 @@ jobs:
           docker compose version
 
       # P3-4：deploy/e2e.sh 末尾会跑「真实后端 Playwright 端到端」——
-      # 栈是真的（nginx + PHP + Go + MySQL + Redis），浏览器也得是真的。
+      # 栈是真的（Nginx + Go + MySQL + Redis，v1.29 起无 PHP），浏览器也得是真的。
       - name: 安装 Python Playwright + Chromium / Firefox / WebKit
         run: |
           python3 -m pip install --user playwright

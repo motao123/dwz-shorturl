@@ -10,7 +10,7 @@
 #      才能让「新引入的风险」真正被拦住，同时不被存量噪音淹没。
 #      配套：依赖自动升级见 .github/dependabot.yml
 #            平台仓库级扫描范围配置见 .cnb/security/code_scan_config.yml
-#   2. test-gate — Go / 前端 / PHP 全量单测与语法检查。
+#   2. test-gate — Go / 前端全量单测与构建门禁（PHP 已随单栈化移除）。
 #      背景：此前仓库没有任何测试门禁，master 上的 Go 单测失败
 #      （migration 注册表契约）长期无人发现，「回归」不可观测。
 #      该流水线同时挂在 pull_request 与 push 上：PR 卡住新引入的问题，
@@ -269,7 +269,7 @@
             bash ../ops/check_go_coverage.sh coverage.out
             # Go SDK（sdk/go 独立模块，仅标准库）单测
             (cd ../sdk/go && go test ./...)
-            # openapi.json 与生成器输出必须一致：路由、PHP 入口或版本号改了却忘记
+            # openapi.json 与生成器输出必须一致：路由、历史兼容入口或版本号改了却忘记
             # 重新生成时直接红，避免机读规范与实际接口漂移。
             go run ./cmd/openapi > /tmp/openapi.generated.json
             diff -u ../openapi.json /tmp/openapi.generated.json
@@ -279,66 +279,6 @@
             # 二进制放在仓库根的 verify-bin/（.gitignore 已忽略）。
             mkdir -p ../verify-bin
             CGO_ENABLED=0 go build -o ../verify-bin/migrate ./cmd/migrate
-
-        # --- PHP：全量语法检查（用 8.2 对齐运行时）----------------------------
-        # #60：运行时基线是 deploy/docker/Dockerfile.web 的 php:8.2-fpm-alpine，
-        # 文档承诺 PHP 8.0+。此前这里用 php:8.4-cli，8.3/8.4 的新语法能过 CI
-        # 却在 8.2 生产直接 fatal —— lint 版本必须 ≤ 运行时版本才拦得住。
-        - name: PHP 语法检查
-          image: php:8.2-cli
-          script: |
-            set -e
-            php -v
-            fail=0
-            # 逐个文件校验；find 排除依赖与产物目录，避免检查第三方代码。
-            # 注意：CNB 阶段脚本默认由 /bin/sh(dash) 执行，不能用 <(...) 这类
-            # bash 专有进程替换（会报 Syntax error: redirection unexpected，
-            # 返回码 2，导致后续阶段全部跳过）。因此先把文件列表写入临时文件，
-            # 再用普通重定向逐行读取。
-            files=$(mktemp)
-            find . -name '*.php' \
-              -not -path './node_modules/*' \
-              -not -path './frontend/node_modules/*' \
-              -not -path './vendor/*' > "$files"
-            while IFS= read -r f; do
-              [ -n "$f" ] || continue
-              if ! out=$(php -l "$f" 2>&1); then
-                echo "$out"
-                fail=1
-              fi
-            done < "$files"
-            rm -f "$files"
-            if [ "$fail" -ne 0 ]; then
-              echo "PHP 语法检查失败"
-              exit 1
-            fi
-            echo "PHP 语法检查通过"
-
-        # --- PHP 公共函数单测（纯函数，零外部依赖）----------------------------
-        - name: PHP 公共函数单测
-          image: php:8.2-cli
-          script: |
-            set -e
-            php tests/php/function_test.php
-
-        # --- PHP 静态分析（PHPStan 级别 5 + 历史基线，v1.20）------------------
-        - name: PHP 静态分析（PHPStan）
-          image: php:8.2-cli
-          script: |
-            set -e
-            curl -fsSL -o /tmp/phpstan.phar https://github.com/phpstan/phpstan/releases/download/2.4.0/phpstan.phar
-            php /tmp/phpstan.phar analyse -c phpstan.neon --no-progress --memory-limit=1G
-
-        # --- Content-Type 改写行为断言 ---------------------------------------
-        # api_proxy.php 的白名单是一段单引号字符串里的正则字面量。转义写错
-        # （例如把 \' 写成会让字符串提前终止的形式）时语法完全合法，php -l
-        # 抓不到，但运行时 pattern 会变——合法含 '+' 的类型被静默改坏、可渲染
-        # 类型漏拦。这类坑只能靠行为断言守住，见脚本内注释。
-        - name: Content-Type 改写行为断言
-          image: php:8.2-cli
-          script: |
-            set -e
-            php deploy/test_api_proxy_content_type.php
 
         # --- 安全配置断言 -----------------------------------------------------
         # XFF 必须使用覆盖式赋值。追加式（$proxy_add_x_forwarded_for）会把
@@ -421,6 +361,7 @@
             node ops/check_version_sync.mjs
             node ops/check_api_docs.mjs
             node ops/check_api_artifacts.mjs
+            node ops/build_assets.mjs --check
             node ops/build_public_i18n.mjs --check
             node --test tests/sdk/sdk_test.mjs tests/integrations/webhook_relay_test.mjs
             cd frontend
@@ -710,7 +651,7 @@ master:
             bash ../ops/check_go_coverage.sh coverage.out
             # Go SDK（sdk/go 独立模块，仅标准库）单测
             (cd ../sdk/go && go test ./...)
-            # openapi.json 与生成器输出必须一致：路由、PHP 入口或版本号改了却忘记
+            # openapi.json 与生成器输出必须一致：路由、历史兼容入口或版本号改了却忘记
             # 重新生成时直接红，避免机读规范与实际接口漂移。
             go run ./cmd/openapi > /tmp/openapi.generated.json
             diff -u ../openapi.json /tmp/openapi.generated.json
@@ -720,63 +661,6 @@ master:
             # 二进制放在仓库根的 verify-bin/（.gitignore 已忽略）。
             mkdir -p ../verify-bin
             CGO_ENABLED=0 go build -o ../verify-bin/migrate ./cmd/migrate
-
-        # PHP lint 用 8.2 对齐运行时（#60，理由见 PR 分支同名 stage）。
-        - name: PHP 语法检查
-          image: php:8.2-cli
-          script: |
-            set -e
-            php -v
-            fail=0
-            # 逐个文件校验；find 排除依赖与产物目录，避免检查第三方代码。
-            # 注意：CNB 阶段脚本默认由 /bin/sh(dash) 执行，不能用 <(...) 这类
-            # bash 专有进程替换（会报 Syntax error: redirection unexpected，
-            # 返回码 2，导致后续阶段全部跳过）。因此先把文件列表写入临时文件，
-            # 再用普通重定向逐行读取。
-            files=$(mktemp)
-            find . -name '*.php' \
-              -not -path './node_modules/*' \
-              -not -path './frontend/node_modules/*' \
-              -not -path './vendor/*' > "$files"
-            while IFS= read -r f; do
-              [ -n "$f" ] || continue
-              if ! out=$(php -l "$f" 2>&1); then
-                echo "$out"
-                fail=1
-              fi
-            done < "$files"
-            rm -f "$files"
-            if [ "$fail" -ne 0 ]; then
-              echo "PHP 语法检查失败"
-              exit 1
-            fi
-            echo "PHP 语法检查通过"
-
-        # --- PHP 公共函数单测（纯函数，零外部依赖）----------------------------
-        - name: PHP 公共函数单测
-          image: php:8.2-cli
-          script: |
-            set -e
-            php tests/php/function_test.php
-
-        # --- PHP 静态分析（PHPStan 级别 5 + 历史基线，v1.20）------------------
-        - name: PHP 静态分析（PHPStan）
-          image: php:8.2-cli
-          script: |
-            set -e
-            curl -fsSL -o /tmp/phpstan.phar https://github.com/phpstan/phpstan/releases/download/2.4.0/phpstan.phar
-            php /tmp/phpstan.phar analyse -c phpstan.neon --no-progress --memory-limit=1G
-
-        # --- Content-Type 改写行为断言 ---------------------------------------
-        # api_proxy.php 的白名单是一段单引号字符串里的正则字面量。转义写错
-        # （例如把 \' 写成会让字符串提前终止的形式）时语法完全合法，php -l
-        # 抓不到，但运行时 pattern 会变——合法含 '+' 的类型被静默改坏、可渲染
-        # 类型漏拦。这类坑只能靠行为断言守住，见脚本内注释。
-        - name: Content-Type 改写行为断言
-          image: php:8.2-cli
-          script: |
-            set -e
-            php deploy/test_api_proxy_content_type.php
 
         # --- 安全配置断言 -----------------------------------------------------
         # XFF 必须使用覆盖式赋值。追加式（$proxy_add_x_forwarded_for）会把
@@ -859,6 +743,7 @@ master:
             node ops/check_version_sync.mjs
             node ops/check_api_docs.mjs
             node ops/check_api_artifacts.mjs
+            node ops/build_assets.mjs --check
             node ops/build_public_i18n.mjs --check
             node --test tests/sdk/sdk_test.mjs tests/integrations/webhook_relay_test.mjs
             cd frontend
@@ -1025,8 +910,8 @@ master:
               format: console
             CONF
 
-            # 全量真实迁移（含 php/* 公共库脚本）：单库模式下 admin/public 指向同一
-            # schema；drill 镜像已装 php83 + mysqli 供迁移脚本使用。
+            # 全量真实迁移（含 php/*.sql 与 Go 原生 legacy_schema）：单库模式下
+            # admin/public 指向同一 schema；迁移工具不再依赖 PHP 解释器。
             echo "=== 真实迁移（cmd/migrate）==="
             if ! ./verify-bin/migrate -config /tmp/verify-config.yaml -migrations backend/migrations >/tmp/migrate.log 2>&1; then
               echo "=== 迁移失败 ==="

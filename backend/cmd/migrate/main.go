@@ -17,8 +17,9 @@
 //	./migrate -baseline php/add_members.sql   # mark an out-of-band migration done
 //	./migrate -migrations ../backend/migrations
 //
-// PHP migrations (php/*.php) are executed through the php CLI and recorded in
-// the same version table; DWZ_PHP_BIN selects the interpreter.
+// One migration (php/legacy_schema.sql) needs data-dependent logic and is
+// executed by a Go-native handler in internal/migration instead of plain SQL;
+// the PHP interpreter is no longer required by the migration tool.
 //
 // Cross-database statements reference the management schema through the
 // {{ADMIN_DB}} / {{PUBLIC_DB}} placeholders, substituted from the active config
@@ -36,7 +37,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -296,11 +296,18 @@ func pendingFor(db *gorm.DB, list []migration.File) ([]migration.File, error) {
 	return pending, nil
 }
 
-// applyOne executes a single migration and records its version. PHP scripts are
-// dispatched to the php CLI.
+// applyOne executes a single migration and records its version.
 func applyOne(db *gorm.DB, m migration.File, cfg *config.Config, vars map[string]string, dryRun bool) error {
-	if !m.IsSQL() {
-		return applyPHP(db, m, cfg, dryRun)
+	if m.Key == "php/legacy_schema.sql" {
+		if dryRun {
+			return migration.ApplyLegacySchema(db, true, func(format string, args ...interface{}) {
+				fmt.Printf("  "+format+"\n", args...)
+			})
+		}
+		if err := migration.ApplyLegacySchema(db, false, nil); err != nil {
+			return fmt.Errorf("legacy schema migration failed: %w", err)
+		}
+		return recordVersion(db, m.Key)
 	}
 
 	sqlBytes, err := os.ReadFile(m.Path)
@@ -330,84 +337,6 @@ func applyOne(db *gorm.DB, m migration.File, cfg *config.Config, vars map[string
 	}
 	fmt.Println("applied", m.Key)
 	return nil
-}
-
-// phpBin returns the PHP interpreter to run PHP-side migrations with.
-func phpBin() string {
-	if v := os.Getenv("DWZ_PHP_BIN"); v != "" {
-		return v
-	}
-	return "php"
-}
-
-// preflightPHP fails fast when the configured PHP interpreter cannot run the
-// bundled PHP migrations (missing binary or missing extension). It runs before
-// ANY migration is applied so a missing ext/mysqli cannot leave the database
-// half-migrated with the version table giving no hint about where it stopped.
-// No-op when the migration set has no PHP files.
-//
-// Only migrations that will actually be applied are checked (F9): with
-// `-only admin` the PHP/public scripts never run, so requiring a php binary
-// would block admin-only runs — e.g. the CI gate that applies the real
-// migration set to a throwaway MariaDB, which has no PHP in its image.
-func preflightPHP(files []migration.File, wantAdmin, wantPublic bool) error {
-	for _, f := range files {
-		if f.IsSQL() {
-			continue
-		}
-		if f.Target == migration.TargetPublic && !wantPublic {
-			continue
-		}
-		if f.Target != migration.TargetPublic && !wantAdmin {
-			continue
-		}
-		if err := migration.CheckPHPReady(phpBin()); err != nil {
-			return fmt.Errorf("%s", migration.EnsurePHPMigrationRecordsFix(err.Error()))
-		}
-		fmt.Printf("php preflight: %s ready (extensions %s)\n",
-			phpBin(), strings.Join(migration.RequiredPHPModules, ", "))
-		return nil
-	}
-	return nil
-}
-
-// applyPHP runs a PHP migration script through the php CLI. These exist because
-// a few migrations have to read data before deciding which DDL is safe
-// (legacy_schema.php only adds the unique indexes when there are no duplicate
-// uids/hashes); running them from Go would mean reimplementing that logic.
-//
-// The script is given the resolved connection details explicitly instead of
-// relying on it finding config.php, so a deployment that only configures
-// config.yaml still migrates.
-func applyPHP(db *gorm.DB, m migration.File, cfg *config.Config, dryRun bool) error {
-	if dryRun {
-		fmt.Printf("  would run %s  (php script)\n", m.Key)
-		return nil
-	}
-
-	// PHP-side migrations operate on the public database; pass the admin name too
-	// so nothing has to hard-code it.
-	publicCfg := cfg.PublicDB
-	if publicCfg.DBName == "" {
-		publicCfg = cfg.Database
-	}
-
-	args := []string{
-		m.Path,
-		"--host=" + publicCfg.Host,
-		fmt.Sprintf("--port=%d", publicCfg.Port),
-		"--user=" + publicCfg.User,
-		"--db=" + publicCfg.DBName,
-		"--admin-db=" + cfg.Database.DBName,
-	}
-	// #57: the password goes through the environment, never argv. Anything on a
-	// command line is readable from /proc/<pid>/cmdline by any local user, and
-	// this is the same privileged account the migration runs DDL with.
-	env := []string{"DWZ_DB_PWD=" + publicCfg.Password}
-	if err := runPHP(phpBin(), args, env); err != nil {
-		return fmt.Errorf("php script failed: %w", err)
-	}
-	return recordVersion(db, m.Key)
 }
 
 // parityCheck verifies that the two databases agree on the scoped url_hash
@@ -618,14 +547,6 @@ func main() {
 		}
 	}
 
-	// Pre-flight the PHP interpreter before touching the schema: the PHP
-	// migrations need ext/mysqli, and discovering that mid-run leaves a
-	// half-migrated database behind.
-	if err := preflightPHP(migs, wantAdmin, wantPublic); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-
 	appliedAny := false
 	for _, m := range migs {
 		var (
@@ -737,17 +658,4 @@ func acquireMigrationLock(db *gorm.DB) (func(), error) {
 		_ = conn.Close()
 		cancel()
 	}, nil
-}
-
-// runPHP executes a PHP migration script. Kept as a named function so tests can
-// wrap it without spawning a real interpreter. extraEnv is appended to the
-// process environment so secrets never have to travel as arguments (#57).
-func runPHP(bin string, args, extraEnv []string) error {
-	cmd := exec.Command(bin, args...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if len(extraEnv) > 0 {
-		cmd.Env = append(os.Environ(), extraEnv...)
-	}
-	return cmd.Run()
 }

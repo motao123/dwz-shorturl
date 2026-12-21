@@ -3,9 +3,9 @@
 Deploys the stateless application tier of DWZ ShortURL to Kubernetes:
 
 - **backend** Deployment/Service (Go API + redirect gateway + cron workers + webhook workers)
-- **frontend** Deployment/Service (Nginx + PHP-FPM + prebuilt Vue admin/member assets)
+- **frontend** Deployment/Service (plain Nginx + prebuilt Vue admin/member assets; reverse-proxies all dynamic routes to the Go backend — no PHP)
 - **init** Job (Helm `post-install,post-upgrade` hook): runs all SQL migrations, generates
-  `config.yaml` / `config.php` into a shared PVC, creates the first administrator, and downloads
+  `config.yaml` into a shared PVC, creates the first administrator, and downloads
   the GeoIP database into the `geoip` PVC
 - Optional **Ingress** (`ingress.enabled=true`)
 
@@ -47,7 +47,7 @@ kubectl -n dwz get secret dwz-dwz-shorturl-env -o jsonpath='{.data.ADMIN_PASSWOR
 | `image.prefix` | Image repository prefix (images are `<prefix>-init`, `-backend`, `-web`) | `ghcr.io/motao123/dwz-shorturl` |
 | `image.tag` | Image tag; defaults to the chart `appVersion` | `""` |
 | `publicBaseUrl` | Public base URL used to build short links | `http://localhost` |
-| `trustedProxies` | JSON array of trusted proxy CIDRs (Go `SetTrustedProxies` / PHP `$trusted_proxies`) | localhost + RFC1918 + pod CIDRs |
+| `trustedProxies` | JSON array of trusted proxy CIDRs (Go `SetTrustedProxies`) | localhost + RFC1918 + pod CIDRs |
 | `database.host/port/name/user/password` | External MySQL 8 connection (password required) | `mysql:3306`, `dwz`, `dwz` |
 | `redis.host/port/password` | External Redis connection | `redis:6379` |
 | `admin.username/email/password/resetPassword` | First administrator (password required, min 8 chars) | `admin`, `admin@localhost` |
@@ -66,7 +66,7 @@ kubectl -n dwz get secret dwz-dwz-shorturl-env -o jsonpath='{.data.ADMIN_PASSWOR
   single-node scheduling; on multi-node clusters use a storage class that supports
   `ReadWriteMany` (NFS/CephFS/cloud RWX) or pin the pods with `nodeSelector`/`affinity`.
 - **Init hook**: migrations/admin creation/GeoIP download run in the `init` Job on install and
-  every upgrade. Pods wait in an init container until `config.yaml` / `config.php` exist. If a pod
+  every upgrade. The backend pod waits in an init container until `config.yaml` exists (the nginx-only frontend does not read it). If a pod
   stays in `Init:wait-config`, inspect `kubectl logs job/<release>-dwz-shorturl-init`.
 - **Upgrades**: keep `appSecretKey` stable (rotating it invalidates admin/member sessions and
   password-protected link cookies) and keep the `config`/`geoip` PVCs (do not `helm uninstall`

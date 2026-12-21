@@ -8,9 +8,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DWZ ShortURL · 高性能企业级短链接平台</title>
-<meta name="description" content="DWZ 短网址平台：PHP 前台 + Go 核心 + Vue3 管理台的混合架构短链接服务，企业级安全、多维分析、自动化运维。">
+<meta name="description" content="DWZ 短网址平台：Go 单栈公网前台/API/跳转 + Vue3 管理台与会员中心的短链接服务，企业级安全、多维分析、自动化运维。">
 <meta property="og:title" content="DWZ ShortURL · 高性能企业级短链接平台">
-<meta property="og:description" content="PHP + Go + Vue3 混合架构短链接服务：SSRF 防护、2FA、GeoIP 分析、RBAC、Webhook、自动化运维。">
+<meta property="og:description" content="Go 单栈 + Vue3 架构短链接服务：SSRF 防护、2FA、GeoIP 分析、RBAC、Webhook、自动化运维。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://motao123.github.io/dwz-shorturl/">
 <meta property="og:image" content="https://1.xk7.cn/assets/og-cover.png">
@@ -19,7 +19,7 @@
 <meta property="og:image:alt" content="DWZ ShortURL · 高性能企业级短链接平台">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="DWZ ShortURL · 高性能企业级短链接平台">
-<meta name="twitter:description" content="PHP + Go + Vue3 混合架构短链接服务：SSRF 防护、2FA、GeoIP 分析、RBAC、Webhook、自动化运维。">
+<meta name="twitter:description" content="Go 单栈 + Vue3 架构短链接服务：SSRF 防护、2FA、GeoIP 分析、RBAC、Webhook、自动化运维。">
 <meta name="twitter:image" content="https://motao123.github.io/dwz-shorturl/assets/og-cover.png">
 <meta name="color-scheme" content="light">
 <!-- 字体：优先国内镜像（fonts.googleapis.cn，大陆可达），失败回退官方源；
@@ -83,7 +83,7 @@
 <section class="hero">
   <div class="hero-mesh" aria-hidden="true"></div>
   <div class="container hero-copy">
-    <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>PHP · Go · Vue3</p>
+    <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Go · Vue3</p>
     <h1>一次生成，随处链接。</h1>
     <p class="lead">
       DWZ 短网址平台 —— 三引擎驱动的企业级短链接服务，
@@ -164,9 +164,9 @@
 
     <div class="card-grid">
       <article class="card reveal">
-        <div class="tags"><span class="tag">do.php</span><span class="tag">/r/:code</span><span class="tag">302</span></div>
+        <div class="tags"><span class="tag">/r/:code</span><span class="tag">/do.php</span><span class="tag">302</span></div>
         <h3>双引擎跳转</h3>
-        <p>PHP 轻量前台与 Go 高性能网关双路径，Nginx 智能分流。短链创建、解析、重定向各司其职，P99 毫秒级响应。</p>
+        <p>Go 单栈统一承接首页、历史 .php 入口与 /r/:code 跳转，Nginx 只做静态托管与反代。短链创建、解析、重定向同源实现，P99 毫秒级响应。</p>
       </article>
       <article class="card reveal">
         <div class="tags"><span class="tag">SSRF</span><span class="tag">2FA</span><span class="tag">JWT</span><span class="tag">HMAC</span></div>
@@ -238,7 +238,7 @@
     <div class="arch reveal" role="img" aria-label="DWZ 短网址平台三层架构图">
       <pre>                  ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
                   │ <b>访客浏览器</b>   │   │ <b>管理后台</b>    │   │ <b>会员中心</b>    │
-                  │  PHP 首页     │   │  Vue3 + EP   │   │  Vue3 SPA   │
+                  │  Go 前台      │   │  Vue3 + EP   │   │  Vue3 SPA   │
                   └──────┬──────┘   └──────┬──────┘   └──────┬──────┘
                          │                  │                  │
                          ▼                  ▼                  ▼
@@ -248,7 +248,7 @@
                       │ /do.php      │ /admin/api     │ /r/:code
                       ▼              ▼                ▼
                ┌────────────┐  ┌──────────────────────────┐  ┌──────────────┐
-               │ <b>PHP 前台</b>   │  │  <b>Go 后端</b> (Gin+GORM)   │  │ <b>跳转网关</b>     │
+               │ <b>Go 单栈前台</b> │  │  <b>Go 后端</b> (Gin+GORM)   │  │ <b>跳转网关</b>     │
                │ 限流/SSRF  │  │ JWT/RBAC/2FA/Cron/Wbhk  │  │ GeoIP/Referer│
                └─────┬──────┘  └────┬────┬────┬────┬──────┘  └──────┬───────┘
                      │              │    │    │    │                │

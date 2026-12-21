@@ -13,8 +13,8 @@
 # 与 deploy/docker-compose.yml 的区别：
 #   1. 只有一个 MySQL 库：管理表（short_urls/users/...）与公共表
 #      （wjoy_log/members/...）同库，不需要建两个库、也没有跨库权限问题
-#   2. init 容器自动完成「建表 + 迁移 + 生成配置 + 创建管理员」，
-#      不需要再手工跑 setup.php / go run ./cmd/migrate
+#   2. init 容器（Go 初始化器）自动完成「建表 + 迁移 + 生成配置 + 创建管理员」，
+#      不需要再手工跑 go run ./cmd/migrate
 #   3. 令牌等密钥自动生成并写进卷，只有数据库密码和管理员密码必须你提供
 # ============================================================
 
@@ -106,9 +106,8 @@ services:
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-短网址}
       SMTP_SSL: ${SMTP_SSL:-true}
     volumes:
-      # 迁移工具生成的 config.yaml 与前台 config.php 都落在共享卷：
-      # backend 复用前者，frontend 软链后者，保证「初始化生成的配置」与
-      # 「运行时读到的配置」永远是同一份，不会出现两边不一致。
+      # 初始化器生成的 config.yaml 落在共享卷 /app/configs，backend 直接读取，
+      # 保证「初始化生成的配置」与「运行时读到的配置」永远是同一份。
       - app_config:/app/configs
       - geoip_data:/app/data
     restart: "no"
@@ -150,10 +149,6 @@ services:
         condition: service_started
       init:
         condition: service_completed_successfully
-    volumes:
-      - app_config:/app/configs:ro
-      # GeoIP 数据库（v1.16 条件重定向 country 条件使用；与 backend 共用只读卷）
-      - geoip_data:/app/data:ro
     tmpfs:
       - /run/nginx
     ports:

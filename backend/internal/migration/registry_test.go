@@ -136,8 +136,10 @@ func TestKeyNamespacingAvoidsCollision(t *testing.T) {
 	}
 }
 
-// A PHP migration declaring its anchor inside a docblock must be picked up too.
-func TestPHPOverrideInDocblock(t *testing.T) {
+// The single-stack cleanup removed the last PHP migration script: discovery
+// must ignore stray .php files instead of trying to run them through a PHP
+// interpreter that no longer exists.
+func TestDiscoveryIgnoresPHPFiles(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "backend/migrations/php/a.sql", "SELECT 1;")
 	write(t, root, "backend/migrations/php/b.php", "<?php\n/**\n * -- migrate: after php/a.sql\n */\n")
@@ -146,11 +148,8 @@ func TestPHPOverrideInDocblock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := keys(files); !equal(got, []string{"php/a.sql", "php/b.php"}) {
-		t.Fatalf("order = %v, want [php/a.sql php/b.php]", got)
-	}
-	if files[1].IsSQL() {
-		t.Fatalf("a .php migration must not be reported as SQL")
+	if got := keys(files); !equal(got, []string{"php/a.sql"}) {
+		t.Fatalf("order = %v, want [php/a.sql]", got)
 	}
 }
 
@@ -174,7 +173,7 @@ func TestRealRepoDiscoversEverything(t *testing.T) {
 		"schema.sql", "public_schema.sql",
 		"php/scope_url_hash.sql", "php/add_webhook_queue.sql",
 		"php/add_violation_reviews.sql", "php/add_members.sql",
-		"php/legacy_schema.php", "php/migrate_wjoy_log.sql",
+		"php/legacy_schema.sql", "php/migrate_wjoy_log.sql",
 		"add_violation_report_fields.sql",
 	} {
 		if !seen[want] {
@@ -217,10 +216,10 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		// anchor on and the schema.sql baseline does not guarantee on old DBs.
 		{"add_missing_columns.sql", "add_domains.sql"},
 		// public_schema.sql creates wjoy_log, which everything PHP-side touches.
-		{"public_schema.sql", "php/legacy_schema.php"},
-		// legacy_schema.php backfills wjoy_log.url_hash, which scope_url_hash
+		{"public_schema.sql", "php/legacy_schema.sql"},
+		// legacy_schema.sql backfills wjoy_log.url_hash, which scope_url_hash
 		// then rewrites; without it the rewrite fails on an unknown column.
-		{"php/legacy_schema.php", "php/scope_url_hash.sql"},
+		{"php/legacy_schema.sql", "php/scope_url_hash.sql"},
 		// migrate_wjoy_log copies legacy rows into short_urls; scope_url_hash
 		// must run after so those copied rows also get scoped hashes.
 		{"php/migrate_wjoy_log.sql", "php/scope_url_hash.sql"},
@@ -326,6 +325,8 @@ func TestLegacyKeysCoverHistoricalNames(t *testing.T) {
 		"140_migrate_wjoy_log.sql":    "php/migrate_wjoy_log.sql",
 		"070_add_domains.sql":         "add_domains.sql",
 		"100_add_missing_columns.sql": "add_missing_columns.sql",
+		"php/legacy_schema.php":       "php/legacy_schema.sql",
+		"legacy_schema.php":           "php/legacy_schema.sql",
 	}
 	for legacy, current := range cases {
 		found := false

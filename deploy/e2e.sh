@@ -41,11 +41,10 @@ dc() {
 reset_rate_limits() {
   # 套件共用同一来源 IP（127.0.0.1）：集成/浏览器用例会按设计耗尽举报提交、
   # 管理员登录、会员登录等限流额度，而这些限流是产品正确行为、不应放宽。
-  # 这里只在一次性隔离栈上清空两类限流桶，让下一阶段从干净配额开始。
+  # 单栈化后所有限流桶都在 Redis 的 rl:* 键里；这里只在一次性隔离栈上清空它们，
+  # 让下一阶段从干净配额开始。
   dc exec -T redis \
     sh -c 'for k in $(REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --scan --pattern "rl:*"); do REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli DEL "$k" >/dev/null; done'
-  dc exec -T frontend \
-    sh -c 'rm -f /var/www/dwz/logs/ratelimit/*.rl'
 }
 
 cleanup_e2e() {
@@ -226,6 +225,13 @@ reset_rate_limits
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
   python3 tests/integration/v128_test.py
 
+# Go 单栈化（v1.29）：历史 PHP 入口（/、/index.php、/sitemap.*、/rum.php、/stats.php 等）
+# 全部由 Go 处理后端；验证首页渲染、sitemap、RUM、方法门控与建链双路径。
+echo "== E2E: 重置隔离栈限流额度（Go 单栈化套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/v129_test.py
+
 # 实时分析 SSE（v1.17）：未登录 401、管理员收到 ready、Go/PHP 双路径点击推送、机器人不推送。
 echo "== E2E: 重置隔离栈限流额度（实时分析流套件） =="
 reset_rate_limits
@@ -233,7 +239,7 @@ BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="$
   python3 tests/integration/realtime_stream_test.py
 
 # P3-4：真实后端栈的浏览器端到端测试（Playwright）。
-# 跑在真实 nginx + PHP + Go + MySQL + Redis 上：管理台登录建链并跟一次 302、
+# 跑在真实 nginx + Go + MySQL + Redis（v1.29 起无 PHP）上：管理台登录建链并跟一次 302、
 # 会员注册登录建链看概览、举报提交与查询、以及收紧后的 CSP 下零控制台错误。
 # 缺 Playwright 时脚本以 2 退出并打印安装命令 —— 这里**不静默跳过**：
 # 端到端门禁"看起来通过"比"红"更危险（见 .cnb.yml 里同类教训）。
@@ -246,7 +252,7 @@ else
     exit 2
   fi
   # 套件共用同一来源 IP（127.0.0.1）：前面的集成测试会按设计耗尽举报提交（10 次/小时）、
-  # 管理员登录（10 次/分钟，Redis 桶）、会员登录（20 次/分钟，PHP 文件桶）等限流额度，
+  # 管理员登录（10 次/分钟）、会员登录（20 次/分钟）等限流额度（全部在 Redis 桶），
   # 而这些限流是产品正确行为、不应放宽。这里只在一次性隔离栈上清空两类限流桶，
   # 让浏览器 E2E 从干净配额开始；生产部署不受影响。
   echo "== E2E: 重置隔离栈限流额度（跨套件 IP 隔离） =="

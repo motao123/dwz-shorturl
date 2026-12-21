@@ -104,8 +104,8 @@ public_db:
 CONF
 
 echo "--- 真实 migrate（顺序由迁移注册表决定）"
-# 跑全量：管理库 + php/* 公共库脚本。drill 镜像已装 php83 + mysqli，
-# 所以能走完与生产同一条路径（缺 php 时 preflight 会明确报错而不是半迁移）。
+# 跑全量：管理库 + php/* 公共库脚本（v1.29 起全部是 SQL，legacy_schema 由
+# Go 原生实现执行，不再需要 PHP 解释器）。
 # 单库模式下 admin 与 public 指向同一个 schema，php/* 的跨库占位符也一起被覆盖。
 "$MIGRATE_BIN" -config "$CONF" -migrations backend/migrations
 
@@ -135,7 +135,7 @@ assert_col short_urls visit_count
 assert_col domains ssl_expire_at
 assert_col api_keys allowed_ips
 assert_col short_urls group_name
-# php/* 侧（公共库）的表：全量迁移才会被建出来
+# php/* 侧（公共库）的表与 Go 原生 legacy_schema 迁移：全量迁移才会被建出来
 assert_col members token_version
 assert_col members totp_secret
 assert_col members totp_enabled

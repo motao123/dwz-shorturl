@@ -28,11 +28,10 @@ redis:
 jwt:
   secret: "change-me-to-random-32-bytes!!"
   # HMAC key for member JWTs and password-protected-link unlock cookies.
-  # MUST be byte-for-byte identical to `$member_secret` in the PHP config.php,
-  # otherwise the member center returns 401 and password links cannot unlock.
-  # Generate a matching pair with: cd backend && go run ./cmd/genkeys
+  # v1.29 removed the PHP runtime, so this single value covers the whole stack.
+  # Generate one with: cd backend && go run ./cmd/genkeys
   # Source deployments: a non-empty value is REQUIRED (the server refuses to
-  # boot with it empty). Docker Compose fills this in automatically.
+  # boot with it empty or with a placeholder). Docker Compose fills it in.
   member_secret: ""
   # Previous secrets still accepted during key rotation (tokens signed with an
   # old secret remain valid). Keep empty unless rotating.
@@ -95,3 +94,9 @@ backup:
   drill_status_file: ""
   max_age_hours: 48
   drill_max_age_days: 30
+
+# Optional token-protected public statistics page on the legacy /stats.php URL
+# (disabled by default; also configurable via DWZ_STATS_ENABLED / DWZ_STATS_TOKEN).
+stats:
+  enabled: false
+  token: ""

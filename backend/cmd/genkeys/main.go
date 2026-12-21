@@ -1,9 +1,8 @@
-// Command genkeys prints a matching PHP/Go secret pair for source deployments.
+// Command genkeys prints the random JWT secrets for a source deployment.
 //
-// The PHP frontend signs member JWTs and password-link unlock cookies with
-// $member_secret; the Go backend verifies them with jwt.member_secret. The two
-// must be byte-for-byte identical, but there was no documented way to generate
-// both sides together. This command makes the pairing explicit and copy-pasteable.
+// The Go backend signs admin tokens with jwt.secret and member JWTs /
+// password-link unlock cookies with jwt.member_secret. v1.29 removed the PHP
+// runtime, so both values now live in backend/configs/config.yaml only.
 //
 // Usage (run from the backend dir):
 //
@@ -55,7 +54,5 @@ func main() {
 
 	fmt.Println("# Paste into backend/configs/config.yaml (under jwt:):")
 	fmt.Printf("secret: %q\n", adminSecret)
-	fmt.Printf("member_secret: %q\n\n", memberSecret)
-	fmt.Println("# Paste into config.php (replace the empty placeholder):")
-	fmt.Printf("$member_secret = %q;\n", memberSecret)
+	fmt.Printf("member_secret: %q\n", memberSecret)
 }

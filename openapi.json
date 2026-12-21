@@ -156,10 +156,63 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html (Chinese) / api.en.html (English); machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.28.1"
+    "version": "1.29.0"
   },
   "openapi": "3.0.3",
   "paths": {
+    "/": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "list": {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "分页列表"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/admin/api/api-keys": {
       "get": {
         "description": "需要权限点 `api_keys.read`。",

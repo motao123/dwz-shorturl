@@ -193,7 +193,7 @@
 
     urlInput.value = normalized;
     var domain = domainSelect.value || '';
-    // #47：密码保护的建链能力此前只在 api.php 与文档里存在，前台没地方填。
+    // #47：密码保护的建链能力 API 与文档里已有，前台也需提供入口。
     var password = passwordInput && typeof passwordInput.value === 'string' ? passwordInput.value : '';
     return { url: normalized, custom: custom, expire: expireSelect.value, domain: domain, password: password };
   }
@@ -277,7 +277,7 @@
     return [];
   }
 
-  // 与 PHP stats.php 的 redactUrl() 行为对齐：隐藏 userinfo、query、fragment，
+  // 与统计页 /stats.php 的 redactUrl() 行为对齐：隐藏 userinfo、query、fragment，
   // 避免把长链中的 access_token / 签名等敏感参数渲染到页面（会进入浏览器
   // tooltip、截图与分享）。
   function redactUrl(value) {
@@ -596,7 +596,7 @@
   }
 
   // 「仅注册使用」开关开启时，匿名访客的建链表单切换为登录引导
-  // （服务端 api.php 同步 401 兜底，这里只是体验层前置）。
+  // （服务端 /api.php 同步 401 兜底，这里只是体验层前置）。
   function setSingleGate() {
     if (!singleGate || !singleForm) return;
     var gated = memberState.requireReg && !memberState.loggedIn;

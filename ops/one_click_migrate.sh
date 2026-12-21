@@ -6,7 +6,7 @@
 # schema_migrations 版本表），本脚本只负责运维外围：
 #   1) 备份两个库中受影响的表
 #   2) 调用统一工具执行全部待应用迁移
-#      （url_hash 作用域化 / webhook_queue / members / violation_reviews ...）
+#      （url_hash 作用域化 / members / violation_reviews / 各版本增量迁移 ...）
 #   3) 静态资源构建 + 内容哈希版本号注入
 #
 # 用法：
@@ -42,7 +42,7 @@ WEB_ROOT="${DWZ_WEB_ROOT:-$ROOT}"
 BACKUP_DIR="${DWZ_BACKUP_DIR:-$ROOT/backups}"
 MYSQL_BIN="${DWZ_MYSQL_BIN:-mysql}"
 MYSQLDUMP_BIN="${DWZ_MYSQLDUMP_BIN:-mysqldump}"
-PHP_BIN="${DWZ_PHP_BIN:-php}"
+NODE_BIN="${DWZ_NODE_BIN:-node}"
 
 DO_BACKUP=1
 DO_ASSETS=1
@@ -77,19 +77,8 @@ warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[ERR]\033[0m %s\n' "$*" >&2; exit 1; }
 
 # --- 参数推导 -------------------------------------------------------------
-# 未显式指定库名时，从 PHP 的 config.php / Go 的 config.yaml 读取，
-# 避免运维必须手工抄一遍库名。
-if [ -z "$PUBLIC_DB" ] || [ -z "$ADMIN_DB" ]; then
-  if [ -f "$ROOT/config.php" ]; then
-    [ -n "$PUBLIC_DB" ] || PUBLIC_DB="$("$PHP_BIN" -r '
-      include $argv[1];
-      echo isset($dbname) ? $dbname : "";' "$ROOT/config.php" 2>/dev/null || true)"
-    [ -n "$ADMIN_DB" ] || ADMIN_DB="$("$PHP_BIN" -r '
-      include $argv[1];
-      echo isset($admin_db_name) && $admin_db_name !== "" ? $admin_db_name : (isset($dbname) ? $dbname : "");' "$ROOT/config.php" 2>/dev/null || true)"
-    [ -n "$DB_USER" ] && [ "$DB_USER" = "root" ] || true
-  fi
-fi
+# 未显式指定库名时，从 Go 的 backend/configs/config.yaml 读取，
+# 避免运维必须手工抄一遍库名（v1.29 单栈化后不再有 PHP config.php）。
 if [ -z "$PUBLIC_DB" ] || [ -z "$ADMIN_DB" ]; then
   if [ -f "$ROOT/backend/configs/config.yaml" ]; then
     [ -n "$ADMIN_DB" ] || ADMIN_DB="$(awk '/^[[:space:]]*dbname:/{print $2; exit}' "$ROOT/backend/configs/config.yaml" | tr -d '"' || true)"
@@ -212,12 +201,14 @@ fi
 # --- 5. 静态资源 ----------------------------------------------------------
 if [ "$DO_ASSETS" = "1" ]; then
   log "3/3 构建静态资源（压缩 + 内容哈希版本号注入）"
+  ASSET_ROOT="$WEB_ROOT"
+  [ -f "$ASSET_ROOT/ops/build_assets.mjs" ] || ASSET_ROOT="$ROOT"
   if [ "$DRY_RUN" = "1" ]; then
-    echo "  [dry-run] php migrations/build_assets.php"
-  elif command -v "$PHP_BIN" >/dev/null 2>&1; then
-    ( cd "$WEB_ROOT" && "$PHP_BIN" migrations/build_assets.php ) || warn "静态资源构建失败（不影响跳转，可稍后手动执行）"
+    echo "  [dry-run] node ops/build_assets.mjs (in $ASSET_ROOT)"
+  elif command -v "$NODE_BIN" >/dev/null 2>&1; then
+    ( cd "$ASSET_ROOT" && "$NODE_BIN" ops/build_assets.mjs ) || warn "静态资源构建失败（不影响跳转，可稍后手动执行）"
   else
-    warn "找不到 php，跳过静态资源构建"
+    warn "找不到 node，跳过静态资源构建（可在有 Node 的环境执行 node ops/build_assets.mjs）"
   fi
 else
   log "3/3 已跳过静态资源构建（--skip-assets）"
@@ -227,10 +218,8 @@ echo
 log "全部完成 ✅"
 cat <<'TIP'
 
-上线后建议确认两件事（不影响本次迁移结果）：
-  1) webhook worker 加入 cron（不配置也能跑，只是退化为同步投递）：
-       * * * * * php /网站根目录/migrations/webhook_worker.php
-  2) PHP 的 config.php 里 $member_secret 必须与 Go 的
-     backend/configs/config.yaml 中 jwt.member_secret 保持一致，
-     否则密码保护短链在两条跳转路径上互不认可。
+上线后建议确认一件事（不影响本次迁移结果）：
+  - Web 层按 nginx.example.conf 把所有动态入口（/、历史 .php URL、/r/、/<短码>
+    与后端 API）反代到 Go 后端；v1.29 起 PHP 已移除，Webhook 投递 worker
+    已内置在 Go 后端进程内，不再需要 cron 或单独的 PHP worker。
 TIP

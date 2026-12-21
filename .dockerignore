@@ -17,13 +17,10 @@
 deploy/.env
 deploy/.env.*
 !deploy/.env.example
-config.php
 config.yaml
 backend/configs/config.yaml
 backend/configs/config.yml
-config.sample.php
-deploy/config.php
-
+deploy/
 # --- 版本控制 ---
 .git
 .gitignore

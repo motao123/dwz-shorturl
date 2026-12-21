@@ -13,6 +13,9 @@
 #   3. bash + gzip + **GNU findutils** —— 两个脚本依赖；findutils 是跨平台兜底，见下
 #   4. docker CLI / git / coreutils —— 流水线在默认环境里拉代码、跑通用命令
 #
+# v1.29 单栈化后迁移工具不再需要 PHP 解释器：php/* 现在全是 SQL，唯一的数据
+# 依赖迁移 legacy_schema 已移植为 Go 原生实现，故本镜像不再安装 php83。
+#
 # 直接装 mysql 客户端 + 服务端，而不是拉 docker:mysql 镜像跑容器：容器化后
 # MySQL 落在**别的 netns**，脚本从本容器连 127.0.0.1:3306 永远连不上
 # （详见 .cnb.yml 「备份→恢复演练」stage 的多轮实测结论）。
@@ -37,17 +40,17 @@
 # ============================================================
 FROM docker:27-cli
 
-# DRILL_ENV_REV: 7 —— 依赖有变必须 +1，便于在 CI 日志里确认跑的是哪一版镜像。
+# DRILL_ENV_REV: 8 —— 依赖有变必须 +1，便于在 CI 日志里确认跑的是哪一版镜像。
+#   7 → 8：移除 php83 + php83-mysqli（单栈化后 migrate 不再调用 PHP）
 #   6 → 7：补 php83 + php83-mysqli，供「真实迁移顺序」门禁跑完整 migrate
-#          （php/* 迁移脚本要 php CLI 与 ext/mysqli，缺了只能跑管理库那一半）
 #   1 → 2：补 mariadb 服务端
 #   2 → 3：补 mariadb-install-db 预检（MariaDB 不能照抄 MySQL 的 --initialize-insecure）
 #   3 → 4：补 findutils（backup.sh 轮转曾用 find -printf，BusyBox find 不支持）
 #   4 → 5：补 docker CLI 预检
 #   5 → 6：合并 findutils 与 docker 预检（PR #49 分支 × master 双线修复归一）
-LABEL cnb.drill.env.rev="7"
+LABEL cnb.drill.env.rev="8"
 
-RUN apk add --no-cache bash gzip mariadb-client mariadb findutils coreutils git php83 php83-mysqli \
+RUN apk add --no-cache bash gzip mariadb-client mariadb findutils coreutils git \
     # 构建期预检：装完立刻验证命令真的存在，把"包内容与预期不符"拦在构建期，
     # 而不是留到运行期才发现（第一轮 CI 红灯的根因就是 mysql-client 不含 mysqldump）。
     && command -v mysql >/dev/null \
@@ -61,10 +64,6 @@ RUN apk add --no-cache bash gzip mariadb-client mariadb findutils coreutils git 
     && command -v mariadb-install-db >/dev/null \
     && command -v gzip >/dev/null \
     && command -v docker >/dev/null \
-    # php CLI + ext/mysqli：cmd/migrate 跑 php/* 迁移脚本要靠它（CI 门禁里
-    # 真实 migrate 必须能跑全量，只跑管理库一半就漏掉 php 侧的失败）。
-    && command -v php >/dev/null \
-    && php -m | grep -qi 'mysqli' \
     # GNU find 才认 -printf；这里用真实的 -printf 调用做预检，而不是只看
     # `command -v find`（BusyBox 的 find 也存在，但功能不全，查不出来）。
     && find / -maxdepth 0 -printf '' >/dev/null

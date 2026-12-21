@@ -24,7 +24,7 @@
 *.br    binary
 
 # 生成物与第三方库：内容不动，只在 code review 里折叠起来。
-# assets/*.min.css|js 由 php migrations/build_assets.php 生成，手改会被 --check 判为漂移；
+# assets/*.min.css|js 由 node ops/build_assets.mjs 生成，手改会被 --check 判为漂移；
 # assets/qrcode.min.js 是外部 vendored 库，不随本项目格式化。
 *.min.js linguist-generated
 *.min.css linguist-generated

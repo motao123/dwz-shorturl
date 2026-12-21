@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="generator" content="DWZ ShortURL">
+  <meta name="theme-color" content="#f6f7f9">
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="./assets/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="manifest" href="./site.webmanifest">
+  <title>短网址生成 - 免费在线缩短链接</title>
+  <meta name="keywords" content="缩短网址,网址压缩,网址缩短,短网址,短域名,短地址,短URL,免费缩短网址,短链接生成器,短网址生成,免费缩址,域名伪装,域名转向,网站推广,短链接,长网址变短网址">
+  <meta name="description" content="免费专业的网址缩短服务，支持自定义短码、有效期、访问密码、二维码与批量生成。注册即用，秒级生成，永久有效。">
+  <link rel="canonical" href="/">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="短网址生成 - 免费在线缩短链接">
+  <meta property="og:description" content="免费专业的网址缩短服务，支持自定义短码、有效期、访问密码、二维码与批量生成。">
+  <meta property="og:url" content="/">
+  <meta property="og:site_name" content="DWZ 短网址">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:image" content="/assets/og-cover.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="短网址生成 - 免费在线缩短链接">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="/assets/og-cover.png">
+  <meta name="twitter:title" content="短网址生成 - 免费在线缩短链接">
+  <meta name="twitter:description" content="免费专业的网址缩短服务，支持自定义短码、有效期、访问密码、二维码与批量生成。">
+
+  <!-- 结构化数据 -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "DWZ 短网址",
+    "url": "/",
+    "description": "免费专业的网址缩短服务，支持自定义短码、有效期、访问密码、二维码与批量生成。",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "CNY"
+    },
+    "featureList": [
+      "自定义短码",
+      "短链有效期管理",
+      "访问密码保护",
+      "批量生成",
+      "二维码生成",
+      "点击统计"
+    ]
+  }
+  </script>
+
+  <!-- 百度站长验证 -->
+  <meta name="baidu-site-verification" content="codeva-PLACEHOLDER">
+
+  <!-- Google Search Console 验证 -->
+  <meta name="google-site-verification" content="PLACEHOLDER">
+
+  <!-- Bing Webmaster 验证 -->
+  <meta name="msvalidate.01" content="PLACEHOLDER">
+
+  <link rel="stylesheet" href="./assets/tokens.min.css?v=65e66ea8">
+  <link rel="stylesheet" href="./assets/app.min.css?v=16c5a387">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <a class="brand" href="./" aria-label="短网址首页">
+          <span class="brand-mark" aria-hidden="true">↗</span>
+          <span>短网址<span class="brand-sub">DWZ SHORT URL</span></span>
+        </a>
+        <nav class="header-nav" id="headerNav" aria-label="主导航">
+          <a href="#top">首页</a>
+          <a href="#features">功能</a>
+          <a href="#cases">场景</a>
+          <a href="#batch">批量工具</a>
+          <a href="./api.html">API</a>
+          <a href="#contact">联系我们</a>
+          <a href="member/login" class="header-nav-member">登录 / 注册</a>
+        </nav>
+      </div>
+      <div class="header-right">
+        <span class="header-note" data-state="up"><span class="status-dot" aria-hidden="true"></span><span class="status-label">在线</span></span>
+        <div class="member-bar" id="memberBar">
+          <a class="member-link" href="member/login" id="memberLoginBtn">登录 / 注册</a>
+          <a class="member-user" href="member/" id="memberUser" hidden title="进入用户中心"></a>
+          <a class="member-link" href="#" id="memberLogoutBtn" hidden>退出</a>
+        </div>
+        <button class="nav-toggle" type="button" id="navToggle" aria-label="展开导航菜单" aria-expanded="false" aria-controls="headerNav">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="page-shell">
+    <!-- 首屏主视觉区 -->
+    <section class="hero" id="top" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <span class="hero-badge"><span class="dot" aria-hidden="true"></span>FREE · 无需安装</span>
+        <p class="eyebrow">SHORT URL SERVICE</p>
+        <h1 id="page-title">把长链接，变成<br><span class="hl">一眼记住</span>的短地址</h1>
+        <p>免费、安全、可追踪的短网址服务。粘贴长链接，立即获得简洁短链，支持自定义短码、访问密码、有效期与本地二维码。</p>
+        <ul class="hero-points">
+          <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10.5l3.5 3.5L16 5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>永久免费 · 注册即用</li>
+          <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10.5l3.5 3.5L16 5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>自定义短码与访问密码</li>
+          <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10.5l3.5 3.5L16 5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>二维码本地生成，隐私无忧</li>
+        </ul>
+        <div class="hero-metrics" aria-label="服务指标">
+          <div><b>&lt;100ms</b><span>秒级生成</span></div>
+          <div><b>1–3 段</b><span>自定义短码</span></div>
+          <div><b>0 依赖</b><span>本地二维码</span></div>
+        </div>
+      </div>
+
+      <section class="tool-card" aria-labelledby="single-title">
+        <div class="tool-card__head">
+          <div>
+            <p class="section-kicker">生成短链</p>
+            <h2 id="single-title" class="tool-card__title">粘贴网址，立即缩短</h2>
+          </div>
+          <span class="privacy-note"><span aria-hidden="true">●</span> 注册即用</span>
+        </div>
+
+        <!-- 「仅注册使用」开关开启时显示（后端 api.php 同步 401 兜底） -->
+        <p id="single-gate" class="batch-gate" hidden>
+          当前站点已开启「仅注册使用」：<a href="member/login?redirect=./">登录 / 注册</a> 后即可生成短链。
+        </p>
+
+        <form id="shorten-form" novalidate>
+          <div class="field-group">
+            <label for="inputContent">目标网址</label>
+            <div class="url-control">
+              <span class="url-icon" aria-hidden="true">⌁</span>
+              <input type="url" id="inputContent" name="url" inputmode="url" autocomplete="url" maxlength="2048" required placeholder="粘贴长网址，例如 https://example.com/very/long/path" aria-describedby="url-help">
+            </div>
+            <p class="field-help" id="url-help">支持 http:// 和 https://，未填写协议时会自动补全。</p>
+          </div>
+
+          <div class="options-grid">
+            <div class="field-group">
+              <label for="customCode">自定义短码 <span>可选</span></label>
+              <div class="prefix-control">
+                <span aria-hidden="true">/</span>
+                <input type="text" id="customCode" name="custom" maxlength="50" minlength="3" pattern="[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="例如 promo/2026" aria-describedby="custom-help">
+              </div>
+              <p class="field-help" id="custom-help">1–3 段、每段 3–16 位小写字母、数字、连字符或下划线（如 promo/2026），首字符须为字母或数字。</p>
+            </div>
+
+            <div class="field-group">
+              <label for="linkPassword">访问密码 <span>可选</span></label>
+              <input type="password" id="linkPassword" name="password" maxlength="72" autocomplete="new-password" spellcheck="false" placeholder="设置后访问需先输密码" aria-describedby="password-help">
+              <p class="field-help" id="password-help">访客需输入此密码才能跳转。留空表示不设密码。</p>
+            </div>
+
+            <div class="field-group">
+              <label for="expireDays">有效期</label>
+              <select id="expireDays" name="expire">
+                <option value="0">永久有效</option>
+                <option value="1">1 天</option>
+                <option value="7">7 天</option>
+                <option value="30">30 天</option>
+                <option value="365">1 年</option>
+              </select>
+            </div>
+
+            <div class="field-group" id="domain-field" hidden>
+              <label for="domainSelect">短链域名</label>
+              <select id="domainSelect" name="domain"></select>
+            </div>
+          </div>
+
+          <button class="button button-primary button-wide" type="submit" id="shortify">
+            <span>生成短链接</span><span aria-hidden="true">→</span>
+          </button>
+        </form>
+      </section>
+    </section>
+
+    <!-- 最近生成 -->
+    <section class="tool-card" id="recentPanel" hidden aria-labelledby="recent-title">
+      <div class="section-heading compact">
+        <div>
+          <p class="section-kicker">本机记录</p>
+          <h2 id="recent-title">最近生成</h2>
+        </div>
+        <button class="button button-secondary button-sm" type="button" id="clearRecent">清空</button>
+      </div>
+      <p class="field-help">记录保存在本机浏览器里，关掉页面也能找回；清空或换设备后即不可见。</p>
+      <ul class="recent-list" id="recentList"></ul>
+    </section>
+
+    <!-- 功能特性 -->
+    <section class="content-section" id="features" aria-labelledby="features-title">
+      <div class="section-head">
+        <p class="section-kicker">CORE FEATURES</p>
+        <h2 id="features-title">为分享而生的每个细节</h2>
+        <p>从生成到追踪，把短链接真正会用到的能力一次配齐。</p>
+      </div>
+      <div class="feature-grid" aria-label="核心能力">
+        <div class="feature-card">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" stroke-linejoin="round"/></svg></div>
+          <strong>秒级生成</strong>
+          <small>粘贴即缩短，响应速度 &lt;100ms，不等待、不刷新。</small>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3" stroke-linecap="round"/></svg></div>
+          <strong>访问密码</strong>
+          <small>为敏感链接设置访问口令，访客输入密码后才能跳转。</small>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h10M4 17h7" stroke-linecap="round"/><circle cx="18" cy="17" r="2.5"/></svg></div>
+          <strong>自定义短码</strong>
+          <small>1–3 段专属后缀（如 promo/2026），让短链更好记，也更像你的品牌。</small>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01" stroke-linecap="round"/></svg></div>
+          <strong>批量生成 <span class="feature-badge">需注册</span></strong>
+          <small>一次处理最多 100 条链接，适合活动投放与内容迁移。</small>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2" stroke-linecap="round"/></svg></div>
+          <strong>数据统计</strong>
+          <small>查看点击趋势、来源与地域分布，让每次分享都有据可查。</small>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <strong>安全防护</strong>
+          <small>SSRF 双向防护、违规链接拦截与访问限流，默认开启。</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- 场景 / 案例 -->
+    <section class="content-section" id="cases" aria-labelledby="cases-title">
+      <div class="section-head">
+        <p class="section-kicker">USE CASES</p>
+        <h2 id="cases-title">一套短链，覆盖常见分享场景</h2>
+        <p>无论是活动投放、社媒内容还是短信触达，短链都让表达更干净。</p>
+      </div>
+      <div class="cases-grid">
+        <article class="case-card">
+          <span class="case-num">01 / MARKETING</span>
+          <span class="case-tag">营销活动</span>
+          <h3>让落地页链接更短、更可信</h3>
+          <p>投放素材、海报与短信里的长链接不再折断，配合自定义短码强化品牌记忆。</p>
+          <ul class="case-list">
+            <li>为不同渠道生成专属短码</li>
+            <li>按有效期自动下线活动链接</li>
+            <li>导出点击数据复盘投放效果</li>
+          </ul>
+          <div class="case-foot"><span>示例短链</span><b>dwz.cn/summer25</b></div>
+        </article>
+        <article class="case-card case-card--coral">
+          <span class="case-num">02 / SOCIAL</span>
+          <span class="case-tag">社媒与内容</span>
+          <h3>把复杂链接放进简介和评论区</h3>
+          <p>小红书、微博、公众号等场景对链接长度和可读性敏感，短链让分享更自然。</p>
+          <ul class="case-list">
+            <li>一键复制短链与二维码</li>
+            <li>为不同内容设置独立短码</li>
+            <li>随时修改目标地址而不换码</li>
+          </ul>
+          <div class="case-foot"><span>示例短链</span><b>dwz.cn/read7</b></div>
+        </article>
+        <article class="case-card case-card--green">
+          <span class="case-num">03 / OPS</span>
+          <span class="case-tag">团队与运维</span>
+          <h3>批量处理与统一管理入口</h3>
+          <p>市场、运营与开发共用一套短链后台，权限、审计与 API 密钥清晰可控。</p>
+          <ul class="case-list">
+            <li>CSV 批量导入与导出</li>
+            <li>API 密钥按权限范围调用</li>
+            <li>操作审计与违规链接拦截</li>
+          </ul>
+          <div class="case-foot"><span>示例短链</span><b>dwz.cn/team-api</b></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 批量工具 -->
+    <section class="content-section" id="batch" aria-labelledby="batch-title">
+      <div class="batch-section">
+        <div class="batch-intro">
+          <p class="section-kicker">BATCH TOOL</p>
+          <div class="batch-head">
+            <h2 id="batch-title">一次处理多个网址</h2>
+            <span class="count-badge">最多 100 条</span>
+          </div>
+          <p>每行粘贴一个网址，登录会员后可一次生成多条短链，结果逐条展示，成功链接自动进入「最近生成」。</p>
+          <ul class="batch-points">
+            <li><span>01</span>登录会员账号后使用，输入内容会自动暂存</li>
+            <li><span>02</span>批量生成使用随机短码且永久有效</li>
+            <li><span>03</span>结果支持逐条复制与错误原因回显</li>
+          </ul>
+        </div>
+
+        <div class="batch-form-col">
+          <p id="batch-gate" class="batch-gate" hidden>
+            批量生成需要登录：<a href="member/login?redirect=./%23batch">登录 / 注册</a> 后可使用（输入内容会保留）。
+          </p>
+          <form id="batch-form" class="batch-form" novalidate>
+            <div class="field-group">
+              <label for="batchInput">网址列表 <span>每行一个</span></label>
+              <textarea id="batchInput" name="urls" rows="10" maxlength="210000" required placeholder="每行粘贴一个网址" aria-describedby="batch-help"></textarea>
+              <div class="field-meta">
+                <span id="batch-help">批量生成使用随机短码且永久有效，需登录后使用。</span>
+                <span id="batch-count" aria-live="polite">0 / 100</span>
+              </div>
+            </div>
+            <button class="button button-secondary" type="submit" id="batchBtn">批量生成</button>
+          </form>
+        </div>
+
+        <div id="batchResult" class="batch-results" hidden aria-labelledby="batch-result-title">
+          <div class="results-heading">
+            <h3 id="batch-result-title">生成结果</h3>
+            <span id="batch-summary"></span>
+          </div>
+          <ol id="batch-list" class="result-list"></ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 开发者 API -->
+    <section class="content-section" id="api" aria-labelledby="api-title">
+      <div class="dev-section">
+        <div>
+          <p class="section-kicker">DEVELOPER API</p>
+          <h2 id="api-title">一行请求，接入你的业务</h2>
+          <p>提供 RESTful 接口与 API 密钥认证，支持单条、批量生成与用量统计，适合脚本、自动化和业务系统集成。</p>
+          <a class="button button-primary" href="./api.html">查看 API 文档 <span aria-hidden="true">→</span></a>
+        </div>
+        <pre class="code-block" aria-label="API 调用示例"><code><span class="c-cm"># 使用 API 密钥创建短链</span>
+curl -X POST <span class="c-str">'https://your-domain/public/api/short-urls'</span> \
+  -H <span class="c-str">'X-API-Key: dwz_xxx'</span> \
+  -H <span class="c-str">'Content-Type: application/json'</span> \
+  -d <span class="c-str">'{"url":"https://example.com/very/long/path"}'</span>
+
+<span class="c-cm"># 响应</span>
+{ <span class="c-key">"short_url"</span>: <span class="c-str">"https://dwz.cn/aB3xK9"</span> }</code></pre>
+      </div>
+    </section>
+
+    <!-- 联系区 -->
+    <section class="content-section" id="contact" aria-labelledby="contact-title">
+      <div class="contact-section">
+        <div class="contact-inner">
+          <div>
+            <p class="section-kicker">CONTACT</p>
+            <h2 id="contact-title">遇到问题，或想一起改进？</h2>
+            <p>我们通过开源仓库与举报通道保持联系。功能建议、使用问题或违规信息反馈，都可以从这里找到入口。</p>
+          </div>
+          <div class="contact-links">
+            <a class="contact-link" href="https://github.com/motao123/dwz-shorturl/issues" target="_blank" rel="noopener">
+              <b>GitHub Issues</b><span>反馈问题与功能建议</span>
+            </a>
+            <a class="contact-link" href="./report.html">
+              <b>违法信息举报</b><span>48 小时内人工复核</span>
+            </a>
+            <a class="contact-link" href="./api.html">
+              <b>API 文档</b><span>接入参数、示例与错误码</span>
+            </a>
+            <a class="contact-link" href="https://github.com/motao123/dwz-shorturl" target="_blank" rel="noopener">
+              <b>开源仓库</b><span>查看源码与更新记录</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="./" aria-label="短网址首页">
+          <span class="brand-mark" aria-hidden="true">↗</span>
+          <span>短网址<span class="brand-sub">DWZ SHORT URL</span></span>
+        </a>
+        <p>免费、安全、可追踪的短网址服务。短网址由用户生成，目标网站内容与本站无关。</p>
+      </div>
+      <div class="footer-col">
+        <h4>产品</h4>
+        <a href="#features">功能特性</a>
+        <a href="#cases">适用场景</a>
+        <a href="#batch">批量生成</a>
+        <a href="./api.html">API 文档</a>
+      </div>
+      <div class="footer-col">
+        <h4>账户</h4>
+        <a href="member/login">登录 / 注册</a>
+        <a href="member/">会员中心</a>
+        <a href="./site/">产品介绍</a>
+      </div>
+      <div class="footer-col">
+        <h4>关于</h4>
+        <a href="./privacy.html">隐私政策</a>
+        <a href="./terms.html">用户协议</a>
+        <a href="./report.html">违法信息举报</a>
+        <a href="https://github.com/motao123/dwz-shorturl">获取源码</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p id="seo-copyright">© 2020–2026 DWZ ShortURL</p>
+      <!-- 备案与联系信息：由 Go 后端首页渲染按后台「站点信息」配置替换；静态直出时保留占位提示 -->
+      <p id="seo-filing"><a href="https://beian.miit.gov.cn/" rel="nofollow noopener" target="_blank">ICP 备案号：待备案补充</a></p>
+    </div>
+  </footer>
+
+  <!-- Cookie 告知横幅：首次访问显示，同意后 localStorage 记忆（逻辑在 app.js） -->
+  <div id="cookie-banner" class="cookie-banner" role="region" aria-label="Cookie 使用告知" hidden>
+    <p>
+      本站使用必要的会话 Cookie 保障登录与安全功能，不使用第三方追踪 Cookie。
+      继续访问即表示同意，详见<a href="./privacy.html">隐私政策</a>。
+    </p>
+    <button type="button" id="cookie-accept" class="cookie-banner-btn">我知道了</button>
+  </div>
+
+  <!-- 常驻 live region：屏幕阅读器在页面加载时即注册 role，避免 hidden 切换导致公告丢失 -->
+  <div id="status" class="status-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+    <span class="status-toast-text" id="status-text"></span>
+    <button class="status-toast-close" type="button" id="status-close" aria-label="关闭提示">×</button>
+  </div>
+  <!-- 错误态独立 live region（assertive） -->
+  <div id="status-alert" class="status-toast is-error" role="alert" aria-live="assertive" aria-atomic="true" hidden>
+    <span class="status-toast-text" id="status-alert-text"></span>
+    <button class="status-toast-close" type="button" id="status-alert-close" aria-label="关闭提示">×</button>
+  </div>
+
+  <div id="result-wrap" class="dialog-backdrop" hidden>
+    <section class="result-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-description" tabindex="-1">
+      <button class="dialog-close" type="button" id="dialog-close" aria-label="关闭结果弹窗">×</button>
+      <div class="success-mark" aria-hidden="true">✓</div>
+      <p class="section-kicker">创建成功</p>
+      <h2 id="dialog-title">你的短链接已就绪</h2>
+      <p id="dialog-description">复制链接开始分享，或生成二维码用于手机扫码。</p>
+
+      <div class="result-url-row">
+        <input type="text" id="gen_result_url" readonly aria-label="生成的短链接">
+        <button class="button button-copy button-primary" type="button" id="copyBtn">复制</button>
+      </div>
+
+      <div class="dialog-actions">
+        <button class="button button-secondary" type="button" id="qrBtn" aria-expanded="true" aria-controls="qrcode">隐藏二维码</button>
+        <button class="button button-secondary" type="button" id="qrDownloadBtn" hidden>下载二维码</button>
+        <button class="button button-secondary" type="button" id="againBtn">再生成一条</button>
+        <a class="button button-primary" target="_blank" rel="noopener noreferrer" id="preViewBtn" href="./" title="预览会计入点击统计">访问短链 ↗</a>
+      </div>
+      <p class="dialog-hint">提示：「访问短链」会打开一次跳转，将计入点击统计。</p>
+
+      <div id="qrcode" class="qr-box" hidden></div>
+    </section>
+  </div>
+
+  <script src="./assets/qrcode.min.js?v=2.6.0"></script>
+  <script src="./assets/app.min.js?v=d8dcc99a"></script>
+  <!-- 公开前台语言切换运行时（v1.20）：必须在统计脚本块之前，Go 首页渲染在未配置
+       统计 ID 时会删除「百度统计/Google Analytics 注释 → </body>」整段，放在后面会被一并移除。 -->
+  <script src="./assets/public-i18n.js" defer></script>
+
+  <!-- 百度统计 -->
+  <script>
+  var _hmt = _hmt || [];
+  (function() {
+    var hm = document.createElement("script");
+    hm.src = "https://hm.baidu.com/hm.js?PLACEHOLDER_BAIDU_TONGJI_ID";
+    hm.async = true;
+    var s = document.getElementsByTagName("script")[0];
+    s.parentNode.insertBefore(hm, s);
+  })();
+  </script>
+
+  <!-- Google Analytics -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-PLACEHOLDER"></script>
+  <script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-PLACEHOLDER');
+  </script>
+</body>
+</html>

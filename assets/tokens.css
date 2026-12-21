@@ -1,5 +1,5 @@
 /* DWZ 短链平台 · 统一设计令牌（Design Tokens）
- * 单一数据源：主站 index.html / API 文档 api.html / 统计页 stats.php / 隐私与举报页。
+ * 单一数据源：主站 index.html / API 文档 api.html / 统计页 /stats.php（Go 单栈）/ 隐私与举报页。
  * 视觉方向：纸感工作台（Editorial Utility）——暖白纸面、深墨文字、钴蓝主操作、珊瑚橙信号色。
  * 仅包含变量与极少量基础重置，不含组件样式。
  */

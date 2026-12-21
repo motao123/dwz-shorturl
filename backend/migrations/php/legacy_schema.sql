@@ -1,0 +1,16 @@
+-- migrate: after public_schema.sql
+--
+-- Legacy wjoy_log schema/data repair (v1.29 single-stack port).
+--
+-- This migration used to be the PHP script php/legacy_schema.php because it
+-- inspects existing data before deciding which DDL is safe:
+--   1. add the url_hash / clicks / created_at / expire_at columns when missing
+--   2. decode legacy base64-encoded targets and backfill url_hash = MD5(longurl)
+--   3. add uniq_uid / uniq_hash only when there are no duplicate or empty rows
+--
+-- The logic now lives in Go (internal/migration/legacy_schema.go) and
+-- cmd/migrate dispatches this version key to it; the file is kept so the
+-- migration registry still discovers the key, keeps its declared position and
+-- lets -dry-run / -status report it. schema_migrations rows written by the old
+-- PHP script ("php/legacy_schema.php" / "legacy_schema.php") are recognised as
+-- aliases of this key, so existing databases do not re-run it.

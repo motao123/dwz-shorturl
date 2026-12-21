@@ -1,6 +1,6 @@
 -- Public frontend database initialisation for Docker.
 -- Creates the public schema and the tables the admin backend manages via
--- public_db (members, violation_reviews) plus the PHP-facing wjoy_log.
+-- public_db (members, violation_reviews) plus the legacy-compatible wjoy_log.
 CREATE DATABASE IF NOT EXISTS `1_xk7_cn` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Grant the app user (default: dwz) access to the public schema. This runs as
@@ -10,7 +10,7 @@ FLUSH PRIVILEGES;
 
 USE `1_xk7_cn`;
 
--- Public short links (PHP-era write path)
+-- Public short links (legacy-compatible mirror written by the Go front)
 CREATE TABLE IF NOT EXISTS `wjoy_log` (
   `Id` int unsigned NOT NULL AUTO_INCREMENT,
   `uid` varchar(16) NOT NULL,

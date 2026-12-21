@@ -7,8 +7,8 @@
 #   COMPOSE_PROJECT=xxx COMPOSE_FILE=... ENV_FILE=... BASE_URL=... bash deploy/selfcheck.sh
 #
 # 覆盖：容器状态、HTTP 健康与关键页面、安全响应头（HSTS 条件输出）、
-#       API Cache-Control: no-store、数据库迁移与新增列、Redis、PHP config.php
-#       的可选 Redis/会员密钥配置、SMTP 配置、备份目录与最近备份时间。
+#       API Cache-Control: no-store、数据库迁移与新增列、Redis、后端 config.yaml
+#       的会员密钥/Redis 配置、SMTP 配置、备份目录与最近备份时间。
 # 输出 PASS / WARN / FAIL；仅存在 FAIL 时退出码为 1（WARN 不阻断，例如未配置
 # SMTP 或尚未产生备份）。不输出任何口令、密钥或连接串。
 # ============================================================
@@ -328,23 +328,28 @@ else
   warn "未找到 redis 容器，跳过 Redis 检查"
 fi
 
-# ---------- 6. PHP config.php 可选配置 ----------
-if cid=$(dc ps -q frontend 2>/dev/null | head -1) && [ -n "$cid" ]; then
-  cfg=$(dc exec -T frontend php -r 'include "/var/www/dwz/config.php"; echo json_encode(["redis_host"=>!empty($redis_host),"redis_port"=>isset($redis_port)?(int)$redis_port:0,"member_secret"=>!empty($member_secret)]);' 2>/dev/null | tr -d '\r\n' || true)
-  if printf '%s' "$cfg" | grep -q '"member_secret":true'; then
-    pass "config.php 已配置 member_secret"
-  elif [ -n "$cfg" ]; then
-    fail "config.php 缺少 member_secret（密码短链解锁 Cookie 将无法签发）"
+# ---------- 6. 后端 config.yaml 关键配置（v1.29 单栈化后 PHP 已移除） ----------
+if cid=$(dc ps -q backend 2>/dev/null | head -1) && [ -n "$cid" ]; then
+  member_secret_line=$(dc exec -T backend sh -c 'grep -m1 -E "^[[:space:]]+member_secret:" /app/configs/config.yaml 2>/dev/null' 2>/dev/null | tr -d '\r' || true)
+  member_secret_val=${member_secret_line#*:}
+  member_secret_val=$(printf '%s' "$member_secret_val" | tr -d ' "[:space:]')
+  if [ -n "$member_secret_val" ]; then
+    pass "config.yaml 已配置 jwt.member_secret"
+  elif [ -n "$member_secret_line" ]; then
+    fail "config.yaml 缺少 jwt.member_secret（会员 JWT 与密码短链解锁 Cookie 将无法签发）"
   else
-    warn "无法读取容器内 /var/www/dwz/config.php（非一键部署可忽略）"
+    warn "无法读取后端 /app/configs/config.yaml（非一键部署可忽略）"
   fi
-  if printf '%s' "$cfg" | grep -q '"redis_host":true'; then
-    pass "config.php 已配置 Redis（会员注销可立即清 Go 跳转缓存）"
-  elif [ -n "$cfg" ]; then
-    warn "config.php 未配置 \$redis_host：会员在 PHP 入口注销后，Go 跳转缓存最长需等 1 小时 TTL 失效（见 config.sample.php）"
+  redis_addr_line=$(dc exec -T backend sh -c 'awk "/^redis:/{f=1;next} f&&/^[^ ]/{f=0} f&&/^[[:space:]]+addr:/{print; exit}" /app/configs/config.yaml 2>/dev/null' 2>/dev/null | tr -d '\r' || true)
+  redis_addr_val=${redis_addr_line#*:}
+  redis_addr_val=$(printf '%s' "$redis_addr_val" | tr -d ' "[:space:]')
+  if [ -n "$redis_addr_val" ]; then
+    pass "config.yaml 已配置 Redis（限流/跳转缓存/实时流可用）"
+  elif [ -n "$redis_addr_line" ]; then
+    warn "config.yaml 的 redis.addr 为空：限流与跳转缓存将退化"
   fi
 else
-  warn "未找到 frontend 容器，跳过 PHP 配置检查"
+  warn "未找到 backend 容器，跳过后端配置检查"
 fi
 
 # ---------- 7. SMTP ----------

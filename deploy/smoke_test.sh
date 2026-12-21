@@ -85,7 +85,7 @@ if [ -n "$uid" ]; then
   check "$([ "$redirect" = "$target" ] && echo 1 || echo 0)" "GET /$uid redirects to target"
   r_redirect=$(curl -sS -o /dev/null -D - "$BASE/r/$uid" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}' | head -1)
   check "$([ "$r_redirect" = "$target" ] && echo 1 || echo 0)" "GET /r/$uid redirects to target"
-  # PHP front-end path must also work (config.php has to be readable by php-fpm).
+  # Legacy /do.php path must also work (now served by the Go single stack).
   php_redirect=$(curl -sS -o /dev/null -D - "$BASE/do.php?uid=$uid" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}' | head -1)
   check "$([ "$php_redirect" = "$target" ] && echo 1 || echo 0)" "GET /do.php?uid=$uid redirects to target"
 else

@@ -61,9 +61,9 @@ func main() {
 	// which made source deployments look broken for no visible reason. Fail fast.
 	if isInsecureMemberSecret(cfg.JWT.MemberSecret) {
 		fmt.Fprintf(os.Stderr, "FATAL: jwt.member_secret is empty or an insecure placeholder.\n"+
-			"Set the SAME random value in configs/config.yaml (jwt.member_secret) and\n"+
-			"PHP config.php ($member_secret). Generate a matching pair with:\n"+
-			"  cd backend && go run ./cmd/genkeys\n")
+			"Set a random value in configs/config.yaml (jwt.member_secret); the single\n"+
+			"Go stack uses it for member JWTs and password-link unlock cookies.\n"+
+			"Generate one with: cd backend && go run ./cmd/genkeys\n")
 		os.Exit(1)
 	}
 
@@ -218,7 +218,7 @@ func main() {
 		webhookSvc.Dispatch(workspaceID, event, payload)
 	})
 	workspaceSvc := service.NewWorkspaceService(workspaceRepo, userRepo)
-	// Fresh installs create the first administrator from init.php / createadmin
+	// Fresh installs create the first administrator from cmd/initdb / createadmin
 	// after the migrations have run, so add_workspaces.sql's backfill cannot
 	// see that account and the default workspace ends up with zero members.
 	// Repair that once at boot; it never touches a workspace that has members.
@@ -371,6 +371,20 @@ func main() {
 		SCIM:       handler.NewSCIMHandler(db, userSvc, workspaceSvc, runtimeCfg.SCIMSettings).WithLogger(zapLogger),
 		Bio:        handler.NewBioHandler(db, auditSvc),
 		Conversion: handler.NewConversionHandler(db).WithAnalyticsPolicy(runtimeCfg),
+		Legacy: handler.NewLegacyFrontHandler(handler.LegacyFrontDeps{
+			AdminDB:     db,
+			PublicDB:    publicDB,
+			MemberRepo:  memberRepo,
+			WjoyLogRepo: wjoyLogRepo,
+			RuntimeCfg:  runtimeCfg,
+			Limiter:     rateLimiter,
+			Redis:       rdb,
+			WebhookSvc:  webhookSvc,
+			Redirect:    redirectHandler,
+			Logger:      zapLogger,
+			BaseURL:     cfg.Public.BaseURL,
+			Stats:       cfg.Stats,
+		}),
 	}
 
 	// Permission loader function for RBAC middleware

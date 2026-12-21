@@ -21,6 +21,15 @@ type Config struct {
 	SMTP      SMTPConfig      `mapstructure:"smtp"`
 	GeoIP     GeoIPConfig     `mapstructure:"geoip"`
 	Backup    BackupConfig    `mapstructure:"backup"`
+	Stats     StatsConfig     `mapstructure:"stats"`
+}
+
+// StatsConfig controls the optional token-protected public stats page that
+// replaced the legacy stats.php (disabled by default; enabling without a token
+// still refuses to serve, matching the old fail-closed behaviour).
+type StatsConfig struct {
+	Enabled bool   `mapstructure:"enabled"`
+	Token   string `mapstructure:"token"`
 }
 
 // BackupConfig locates the deployment's backup output directory and the restore
@@ -162,6 +171,8 @@ func Init(path string) error {
 		v.SetDefault("backup.drill_status_file", "")
 		v.SetDefault("backup.max_age_hours", 48)
 		v.SetDefault("backup.drill_max_age_days", 30)
+		v.SetDefault("stats.enabled", false)
+		v.SetDefault("stats.token", "")
 
 		v.AutomaticEnv()
 		v.SetEnvPrefix("DWZ")

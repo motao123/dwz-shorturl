@@ -234,8 +234,8 @@ ON DUPLICATE KEY UPDATE `role_id` = `role_id`;
 -- 长期存在于公开仓库中，可离线爆破。
 --
 -- 正确的做法是让管理员账号由安装流程按操作者提供的密码创建：
---   * 命令行安装：php setup.php … 之后由 backend/cmd/migrate + 运维流程建号
---   * 一键部署：deploy/docker/init.php 读取 ADMIN_PASSWORD 建号（bcrypt 哈希）
+--   * 命令行安装：cd backend && go run ./cmd/migrate 之后用 cmd/createadmin 建号
+--   * 一键部署：Go init 镜像（cmd/initdb）读取 ADMIN_PASSWORD 建号（bcrypt 哈希）
 --   * 手工部署：cd backend && go run ./cmd/createadmin -username=… -password=…
 --
 -- 仍然需要 super_admin 角色及其全量权限，否则首个管理员无法被授予权限。
