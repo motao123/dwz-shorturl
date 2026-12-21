@@ -73,7 +73,7 @@ def request(method, path, jar=None, body=None, headers=None, raw=None):
     req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
     handlers = [NoRedirect()]
     if jar is not None:
-        handlers.append(urllib.cookiejar.HTTPCookieProcessor(jar))
+        handlers.append(urllib.request.HTTPCookieProcessor(jar))
     opener = urllib.request.build_opener(*handlers)
     try:
         with opener.open(req, timeout=25) as r:
