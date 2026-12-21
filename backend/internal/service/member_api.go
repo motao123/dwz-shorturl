@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"regexp"
 	"sort"
@@ -25,6 +26,10 @@ import (
 
 var ErrMemberLinkNotFound = errors.New("member link not found")
 var ErrEmailNotVerified = errors.New("邮箱未验证")
+
+// ErrInvalidOverviewRange marks invalid from/to query parameters on the member
+// data center overview (v1.26); handlers map it to HTTP 400.
+var ErrInvalidOverviewRange = errors.New("统计区间不合法")
 
 // MemberLinkStat is the per-link click analytics for a member's own short link.
 type MemberLinkStat struct {
@@ -64,16 +69,23 @@ type MemberTopLink struct {
 // MemberOverview aggregates the member's own click analytics across all of
 // their links: daily trend, top links, referrer types, devices and countries.
 type MemberOverview struct {
-	Days          int                `json:"days"`
-	TotalLinks    int64              `json:"total_links"`
-	TotalClicks   int64              `json:"total_clicks"`
-	PeriodClicks  int64              `json:"period_clicks"`
-	Trend         []MemberTrendPoint `json:"trend"`
-	Top           []MemberTopLink    `json:"top"`
-	ReferrerTypes []MemberDevice     `json:"referrer_types"`
-	Devices       []MemberDevice     `json:"devices"`
-	Browsers      []MemberDevice     `json:"browsers"`
-	Countries     []MemberDevice     `json:"countries"`
+	Days         int    `json:"days"`
+	From         string `json:"from"`
+	To           string `json:"to"`
+	TotalLinks   int64  `json:"total_links"`
+	TotalClicks  int64  `json:"total_clicks"`
+	PeriodClicks int64  `json:"period_clicks"`
+	// PreviousClicks is the click count of the equally long period directly
+	// before [From, To]; ChangePercent is nil when that period had no clicks
+	// (showing "+100%" from zero is misleading), otherwise rounded to 0.1.
+	PreviousClicks int64              `json:"previous_clicks"`
+	ChangePercent  *float64           `json:"change_percent"`
+	Trend          []MemberTrendPoint `json:"trend"`
+	Top            []MemberTopLink    `json:"top"`
+	ReferrerTypes  []MemberDevice     `json:"referrer_types"`
+	Devices        []MemberDevice     `json:"devices"`
+	Browsers       []MemberDevice     `json:"browsers"`
+	Countries      []MemberDevice     `json:"countries"`
 }
 
 type MemberApiService interface {
@@ -101,6 +113,10 @@ type MemberApiService interface {
 	GetOwnedLink(memberID, linkID uint64) (*model.ShortUrl, error)
 	Summary(memberID uint64) (*MemberSummary, error)
 	Overview(memberID uint64, days int) (*MemberOverview, error)
+	// OverviewRange is Overview with an optional inclusive [from, to] date
+	// range (YYYY-MM-DD, max 366 days). When from/to are empty it behaves
+	// exactly like Overview(days).
+	OverviewRange(memberID uint64, days int, from, to string) (*MemberOverview, error)
 	ExportLinks(memberID uint64) ([]byte, error)
 	// ExportLinkQRCodes renders a zip of PNG QR codes for the member's own links.
 	ExportLinkQRCodes(memberID uint64, ids []uint64, style pkg.QRCodeStyle) ([]byte, error)
@@ -506,19 +522,66 @@ func (s *memberApiService) Summary(memberID uint64) (*MemberSummary, error) {
 	return res, nil
 }
 
-// Overview builds the member data center: click trend over the last `days`
-// days, top links, referrer types, devices, browsers and countries. Every
-// query is scoped to the member's own short_url ids.
-func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview, error) {
-	if days != 30 {
+// parseMemberOverviewRange resolves the inclusive day range for the member
+// data center. days accepts 7 / 30 / 90 (anything else falls back to 7, the
+// pre-v1.26 contract); an explicit from/to pair overrides days and must be two
+// valid YYYY-MM-DD dates, ordered, not in the future and at most 366 days.
+func parseMemberOverviewRange(days int, from, to string, now time.Time) (time.Time, time.Time, error) {
+	loc := now.Location()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	from, to = strings.TrimSpace(from), strings.TrimSpace(to)
+	if from != "" || to != "" {
+		if from == "" || to == "" {
+			return time.Time{}, time.Time{}, fmt.Errorf("%w：from 与 to 必须同时提供", ErrInvalidOverviewRange)
+		}
+		f, fErr := time.ParseInLocation("2006-01-02", from, loc)
+		t, tErr := time.ParseInLocation("2006-01-02", to, loc)
+		if fErr != nil || tErr != nil {
+			return time.Time{}, time.Time{}, fmt.Errorf("%w：日期格式需为 YYYY-MM-DD", ErrInvalidOverviewRange)
+		}
+		if f.After(t) {
+			return time.Time{}, time.Time{}, fmt.Errorf("%w：开始日期不能晚于结束日期", ErrInvalidOverviewRange)
+		}
+		if t.After(today) {
+			return time.Time{}, time.Time{}, fmt.Errorf("%w：结束日期不能晚于今天", ErrInvalidOverviewRange)
+		}
+		span := int(t.Sub(f).Hours()/24) + 1
+		if span > 366 {
+			return time.Time{}, time.Time{}, fmt.Errorf("%w：统计区间不能超过 366 天", ErrInvalidOverviewRange)
+		}
+		return f, t, nil
+	}
+	if days != 30 && days != 90 {
 		days = 7
 	}
+	return today.AddDate(0, 0, -(days - 1)), today, nil
+}
+
+// Overview builds the member data center for the legacy days parameter.
+func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview, error) {
+	return s.OverviewRange(memberID, days, "", "")
+}
+
+// OverviewRange builds the member data center over the selected day range:
+// click trend, previous-period comparison, top links, referrer types, devices,
+// browsers and countries. Every query is scoped to the member's own short_url
+// ids and excludes bot clicks (is_bot = 0).
+func (s *memberApiService) OverviewRange(memberID uint64, days int, from, to string) (*MemberOverview, error) {
+	now := time.Now()
+	fromDay, toDay, err := parseMemberOverviewRange(days, from, to, now)
+	if err != nil {
+		return nil, err
+	}
+	span := int(toDay.Sub(fromDay).Hours()/24) + 1
+	loc := now.Location()
 	// 每个切片都先初始化为空切片而不是 nil：Go 的 nil 切片序列化成 JSON 的
 	// `null`，前端 `overview.trend.length` / `v-for="p in overview.trend"` 会直接
 	// TypeError 把整个数据中心页面打成白屏（数据为空的新会员必现）。
 	// 契约上这些字段是「数组」，空的时候必须是 []。
 	res := &MemberOverview{
-		Days:          days,
+		Days:          span,
+		From:          fromDay.Format("2006-01-02"),
+		To:            toDay.Format("2006-01-02"),
 		Trend:         []MemberTrendPoint{},
 		Top:           []MemberTopLink{},
 		ReferrerTypes: []MemberDevice{},
@@ -551,33 +614,13 @@ func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview,
 		return res, nil
 	}
 
-	since := time.Now().AddDate(0, 0, -(days - 1)).Truncate(24 * time.Hour)
+	// selected range [rangeStart, rangeEnd) and the equally long period right
+	// before it [prevStart, rangeStart).
+	rangeStart := fromDay
+	rangeEnd := toDay.AddDate(0, 0, 1)
+	prevStart := fromDay.AddDate(0, 0, -span)
 
-	// Daily trend over the window.
-	type dayRow struct {
-		Date   string
-		Clicks int64
-	}
-	var dayRows []dayRow
-	if err := s.db.Model(&model.ClickLog{}).
-		Select("DATE_FORMAT(created_at, '%Y-%m-%d') as date, COUNT(*) as clicks").
-		Where("short_url_id IN ? AND created_at >= ? AND is_bot = 0", ids, since).
-		Group("date").Order("date ASC").
-		Scan(&dayRows).Error; err != nil {
-		return nil, err
-	}
-	byDate := make(map[string]int64, len(dayRows))
-	for _, r := range dayRows {
-		byDate[r.Date] = r.Clicks
-	}
-	for i := days - 1; i >= 0; i-- {
-		d := time.Now().AddDate(0, 0, -i).Format("2006-01-02")
-		c := byDate[d]
-		res.Trend = append(res.Trend, MemberTrendPoint{Date: d, Clicks: c})
-		res.PeriodClicks += c
-	}
-
-	// Top links by clicks in the window.
+	// Top links by clicks in the selected range.
 	type topRow struct {
 		ShortURLID uint64
 		Clicks     int64
@@ -585,7 +628,7 @@ func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview,
 	var topRows []topRow
 	if err := s.db.Model(&model.ClickLog{}).
 		Select("short_url_id, COUNT(*) as clicks").
-		Where("short_url_id IN ? AND created_at >= ? AND is_bot = 0", ids, since).
+		Where("short_url_id IN ? AND created_at >= ? AND created_at < ? AND is_bot = 0", ids, rangeStart, rangeEnd).
 		Group("short_url_id").Order("clicks DESC").Limit(10).
 		Scan(&topRows).Error; err != nil {
 		return nil, err
@@ -599,7 +642,9 @@ func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview,
 		}
 	}
 	if len(records) > 0 {
-		s.shortUrlSvc.FillShortURLs(records)
+		if s.shortUrlSvc != nil {
+			s.shortUrlSvc.FillShortURLs(records)
+		}
 		for _, l := range records {
 			res.Top = append(res.Top, MemberTopLink{
 				UID: l.UID, Title: l.Title, ShortURL: l.ShortURL, Clicks: clickByID[l.ID],
@@ -607,24 +652,38 @@ func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview,
 		}
 	}
 
-	// Breakdowns over the window.
+	// Previous period click count for the period-over-period comparison.
+	var prevClicks int64
+	if err := s.db.Model(&model.ClickLog{}).
+		Where("short_url_id IN ? AND created_at >= ? AND created_at < ? AND is_bot = 0", ids, prevStart, rangeStart).
+		Count(&prevClicks).Error; err != nil {
+		return nil, err
+	}
+	res.PreviousClicks = prevClicks
+
+	// Breakdowns + daily trend over the selected range. Trend buckets are
+	// computed in Go from created_at so the same query works on MySQL and the
+	// SQLite handler test database without dialect-specific date formatting.
 	type clickRow struct {
+		CreatedAt time.Time
 		Referer   string
 		Country   string
 		UserAgent string
 	}
 	var rows []clickRow
 	if err := s.db.Model(&model.ClickLog{}).
-		Select("referer, country, user_agent").
-		Where("short_url_id IN ? AND created_at >= ? AND is_bot = 0", ids, since).
+		Select("created_at, referer, country, user_agent").
+		Where("short_url_id IN ? AND created_at >= ? AND created_at < ? AND is_bot = 0", ids, rangeStart, rangeEnd).
 		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
+	byDate := make(map[string]int64, span)
 	refTypes := map[string]int64{}
 	devices := map[string]int64{}
 	browsers := map[string]int64{}
 	countries := map[string]int64{}
 	for _, r := range rows {
+		byDate[r.CreatedAt.In(loc).Format("2006-01-02")]++
 		refTypes[pkg.ClassifyReferer(r.Referer)]++
 		devices[classifyDevice(r.UserAgent)]++
 		browsers[classifyBrowser(r.UserAgent)]++
@@ -633,6 +692,16 @@ func (s *memberApiService) Overview(memberID uint64, days int) (*MemberOverview,
 			cc = "UNKNOWN"
 		}
 		countries[cc]++
+	}
+	for i := 0; i < span; i++ {
+		d := fromDay.AddDate(0, 0, i).Format("2006-01-02")
+		c := byDate[d]
+		res.Trend = append(res.Trend, MemberTrendPoint{Date: d, Clicks: c})
+		res.PeriodClicks += c
+	}
+	if prevClicks > 0 {
+		pct := math.Round((float64(res.PeriodClicks-prevClicks)/float64(prevClicks))*1000) / 10
+		res.ChangePercent = &pct
 	}
 	res.ReferrerTypes = sortedDevices(refTypes)
 	res.Devices = sortedDevices(devices)

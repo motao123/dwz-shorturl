@@ -7,12 +7,15 @@ import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDialog.vue'
 import LinkRulesDialog from '@/components/LinkRulesDialog.vue'
 import QRCodeBatchDialog, { type QRBatchPayload } from '@/components/QRCodeBatchDialog.vue'
+import BioPagesManager from '@/components/BioPagesManager.vue'
 import SecurityPanel from '../components/SecurityPanel.vue'
 import { Link, Refresh, Delete, CopyDocument, Sunny, Moon, ArrowDown } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import { useThemeStore } from '@/stores/theme'
+import { translateMemberText } from '../i18n'
 import { copyText } from '@/utils/clipboard'
 import { buildImportErrorCsv } from '@/utils/importErrors'
+import { buildUTMUrl } from '@/utils/utm'
 import { useListPage } from '@/composables/useListPage'
 import type { ConversionEvent, ConversionSummaryResult } from '@/api/conversions'
 import {
@@ -30,6 +33,7 @@ import {
   batchCreateLinks,
   getSummary,
   getOverview,
+  exportMemberStatsCsv,
   exportLinksCsv,
   exportMemberLinkQRCodes,
   renewExpiring,
@@ -44,6 +48,14 @@ import {
   previewMemberImport,
   listMemberConversions,
   getMemberConversionSummary,
+  listMemberUTMPresets,
+  createMemberUTMPreset,
+  deleteMemberUTMPreset,
+  listMemberBioPages,
+  getMemberBioPage,
+  createMemberBioPage,
+  updateMemberBioPage,
+  deleteMemberBioPage,
   sendVerification,
   buildShortUrl,
   listActiveDomains,
@@ -54,20 +66,41 @@ import {
   type LinkStat,
   type MemberBatchResult,
   type MemberSummary,
-  type MemberOverview
+  type MemberOverview,
+  type MemberOverviewQuery,
+  type MemberUTMPreset
 } from '../api'
 
 const themeStore = useThemeStore()
-const activeTab = ref<'overview' | 'links' | 'data' | 'conversions' | 'account'>('overview')
+const activeTab = ref<'overview' | 'links' | 'data' | 'conversions' | 'bio' | 'account'>('overview')
+
+/** 运行时词典翻译 + {var} 插值：用于带动态值的文案与共享组件注入（v1.26） */
+function mt(text: string, vars?: Record<string, string | number>): string {
+  let out = translateMemberText(text)
+  if (vars) {
+    out = out.replace(/\{(\w+)\}/g, (_, key: string) => (vars[key] !== undefined ? String(vars[key]) : `{${key}}`))
+  }
+  return out
+}
+const memberTranslate = (text: string, vars?: Record<string, string | number>) => mt(text, vars)
 
 const overview = ref<MemberOverview | null>(null)
 const overviewLoading = ref(false)
-const overviewDays = ref<7 | 30>(7)
+const overviewDays = ref<7 | 30 | 90>(7)
+const overviewCustomRange = ref<[string, string] | null>(null)
+const exportingStats = ref(false)
+
+function currentOverviewQuery(): MemberOverviewQuery {
+  if (overviewCustomRange.value && overviewCustomRange.value.length === 2) {
+    return { from: overviewCustomRange.value[0], to: overviewCustomRange.value[1] }
+  }
+  return overviewDays.value
+}
 
 async function loadOverview() {
   overviewLoading.value = true
   try {
-    overview.value = await getOverview(overviewDays.value)
+    overview.value = await getOverview(currentOverviewQuery())
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '加载数据失败')
   } finally {
@@ -75,11 +108,53 @@ async function loadOverview() {
   }
 }
 
-function switchOverviewDays(days: 7 | 30) {
-  if (overviewDays.value === days) return
+function switchOverviewDays(days: 7 | 30 | 90) {
+  if (!overviewCustomRange.value && overviewDays.value === days) return
   overviewDays.value = days
+  overviewCustomRange.value = null
   loadOverview()
 }
+
+function onOverviewRangeChange(value: [string, string] | null) {
+  overviewCustomRange.value = value && value.length === 2 ? value : null
+  loadOverview()
+}
+
+/** 结束日期晚于今天时禁止选择（与后端校验保持一致） */
+function disableFutureDate(date: Date): boolean {
+  const end = new Date()
+  end.setHours(23, 59, 59, 999)
+  return date.getTime() > end.getTime()
+}
+
+async function handleExportStats() {
+  exportingStats.value = true
+  try {
+    await exportMemberStatsCsv(currentOverviewQuery())
+    ElMessage.success(mt('已导出统计 CSV'))
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : mt('导出失败'))
+  } finally {
+    exportingStats.value = false
+  }
+}
+
+const overviewChangeText = computed(() => {
+  const pct = overview.value?.change_percent
+  if (pct === null || pct === undefined) return '—'
+  return `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`
+})
+const overviewChangeClass = computed(() => {
+  const pct = overview.value?.change_percent
+  if (pct === null || pct === undefined || pct === 0) return ''
+  return pct > 0 ? 'is-up' : 'is-down'
+})
+const overviewChangeHint = computed(() => {
+  const o = overview.value
+  if (!o) return ''
+  if (!o.previous_clicks) return mt('上期无点击')
+  return mt('上期 {n} 次', { n: o.previous_clicks.toLocaleString() })
+})
 
 /** 趋势柱状图：以周期内最大值归一化高度 */
 const trendMax = computed(() => {
@@ -88,6 +163,12 @@ const trendMax = computed(() => {
 })
 function trendHeight(clicks: number): string {
   return `${Math.max(4, Math.round((clicks / trendMax.value) * 100))}%`
+}
+/** 超过 14 天时只间隔显示日期标签（首尾始终保留），避免柱状图下方文字相互挤压 */
+function showTrendLabel(index: number): boolean {
+  const total = overview.value?.trend.length ?? 0
+  const step = Math.max(1, Math.ceil(total / 14))
+  return index % step === 0 || index === total - 1
 }
 
 const router = useRouter()
@@ -152,6 +233,147 @@ const showCreateOg = ref(false)
 const domains = ref<ActiveDomain[]>([])
 const domainsLoaded = ref(false)
 const creating = ref(false)
+
+/* ---------------- v1.26 UTM 构建器与会员级预设 ---------------- */
+const showCreateUtm = ref(false)
+const utmSource = ref('')
+const utmMedium = ref('')
+const utmCampaign = ref('')
+const utmTerm = ref('')
+const utmContent = ref('')
+const utmPresets = ref<MemberUTMPreset[]>([])
+const utmPresetSel = ref<number | null>(null)
+const utmPresetLoading = ref(false)
+const utmSaving = ref(false)
+
+async function loadUtmPresets() {
+  utmPresetLoading.value = true
+  try {
+    const rows = await listMemberUTMPresets()
+    utmPresets.value = Array.isArray(rows) ? rows : []
+  } catch {
+    utmPresets.value = []
+  } finally {
+    utmPresetLoading.value = false
+  }
+}
+
+function applyUtmPreset(id: number | null) {
+  if (!id) return
+  const preset = utmPresets.value.find((item) => item.id === id)
+  if (!preset) return
+  utmSource.value = preset.source || ''
+  utmMedium.value = preset.medium || ''
+  utmCampaign.value = preset.campaign || ''
+  utmTerm.value = preset.term || ''
+  utmContent.value = preset.content || ''
+  ElMessage.success(mt('已套用 UTM 预设：{name}', { name: preset.name }))
+}
+
+function applyUtmToUrl() {
+  if (
+    !utmSource.value.trim() &&
+    !utmMedium.value.trim() &&
+    !utmCampaign.value.trim() &&
+    !utmTerm.value.trim() &&
+    !utmContent.value.trim()
+  ) {
+    ElMessage.warning(mt('请先填写至少一个 UTM 参数'))
+    return
+  }
+  try {
+    createForm.url = buildUTMUrl(createForm.url, {
+      source: utmSource.value,
+      medium: utmMedium.value,
+      campaign: utmCampaign.value,
+      term: utmTerm.value,
+      content: utmContent.value
+    })
+    ElMessage.success(mt('已把 UTM 参数写入目标 URL'))
+  } catch (err) {
+    ElMessage.warning(err instanceof Error ? err.message : mt('无法生成 UTM 链接'))
+  }
+}
+
+async function saveUtmPreset() {
+  if (
+    !utmSource.value.trim() &&
+    !utmMedium.value.trim() &&
+    !utmCampaign.value.trim() &&
+    !utmTerm.value.trim() &&
+    !utmContent.value.trim()
+  ) {
+    ElMessage.warning(mt('请先填写至少一个 UTM 参数'))
+    return
+  }
+  let name = ''
+  try {
+    const res = await ElMessageBox.prompt(
+      mt('给当前 UTM 参数组合起个名字，保存为仅自己可见的预设'),
+      mt('保存 UTM 预设'),
+      {
+        confirmButtonText: mt('保存'),
+        cancelButtonText: mt('取消'),
+        inputPlaceholder: mt('例如：双十二邮件活动'),
+        inputValidator: (v: string) => {
+          const trimmed = (v || '').trim()
+          if (!trimmed) return mt('请填写预设名称')
+          if ([...trimmed].length > 64) return mt('预设名称不能超过 64 个字符')
+          return true
+        }
+      }
+    )
+    name = String(res.value || '').trim()
+  } catch {
+    return
+  }
+  if (!name) return
+  utmSaving.value = true
+  try {
+    const created = await createMemberUTMPreset({
+      name,
+      source: utmSource.value.trim(),
+      medium: utmMedium.value.trim(),
+      campaign: utmCampaign.value.trim(),
+      term: utmTerm.value.trim(),
+      content: utmContent.value.trim()
+    })
+    utmPresets.value = [created, ...utmPresets.value]
+    utmPresetSel.value = created.id
+    ElMessage.success(mt('UTM 预设已保存：{name}', { name }))
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : mt('保存 UTM 预设失败'))
+  } finally {
+    utmSaving.value = false
+  }
+}
+
+async function removeUtmPreset() {
+  const id = utmPresetSel.value
+  if (!id) return
+  const target = utmPresets.value.find((item) => item.id === id)
+  try {
+    await ElMessageBox.confirm(
+      mt('确定删除 UTM 预设「{name}」吗？', { name: target?.name || '' }),
+      mt('删除 UTM 预设'),
+      {
+        confirmButtonText: mt('删除'),
+        cancelButtonText: mt('取消'),
+        type: 'warning'
+      }
+    )
+  } catch {
+    return
+  }
+  try {
+    await deleteMemberUTMPreset(id)
+    utmPresets.value = utmPresets.value.filter((item) => item.id !== id)
+    utmPresetSel.value = null
+    ElMessage.success(mt('UTM 预设已删除'))
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : mt('删除 UTM 预设失败'))
+  }
+}
 
 const expireOptions = [
   { label: '永久有效', value: 0 },
@@ -222,6 +444,13 @@ async function handleCreate() {
     createForm.og_description = ''
     createForm.og_image = ''
     showCreateOg.value = false
+    utmPresetSel.value = null
+    utmSource.value = ''
+    utmMedium.value = ''
+    utmCampaign.value = ''
+    utmTerm.value = ''
+    utmContent.value = ''
+    showCreateUtm.value = false
     createdResult.value = created.short_url || buildShortUrl(created.uid)
     createdVisible.value = true
     load()
@@ -905,7 +1134,7 @@ async function handleExport() {
     await exportLinksCsv()
     ElMessage.success('已导出 CSV')
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '导出失败')
+    ElMessage.error(err instanceof Error ? err.message : mt('导出失败'))
   }
 }
 
@@ -1289,6 +1518,7 @@ onMounted(async () => {
   void list.load()
   void loadSummary()
   void loadDomains()
+  void loadUtmPresets()
 })
 </script>
 
@@ -1332,6 +1562,15 @@ onMounted(async () => {
           @click="openConversionsTab"
         >
           转化
+        </button>
+        <button
+          type="button"
+          class="member-tab"
+          :class="{ on: activeTab === 'bio' }"
+          data-testid="member-tab-bio"
+          @click="activeTab = 'bio'"
+        >
+          个人主页
         </button>
         <button
           type="button"
@@ -1472,6 +1711,9 @@ onMounted(async () => {
           <el-button link type="primary" data-testid="member-og-toggle" @click="showCreateOg = !showCreateOg">
             {{ showCreateOg ? '收起链接预览' : '链接预览（可选）' }}
           </el-button>
+          <el-button link type="primary" data-testid="member-utm-toggle" @click="showCreateUtm = !showCreateUtm">
+            {{ showCreateUtm ? '收起 UTM 参数' : 'UTM 参数（可选）' }}
+          </el-button>
         </div>
         <div v-if="showCreateOg" class="og-grid" data-testid="member-og-panel">
           <el-input
@@ -1508,6 +1750,73 @@ onMounted(async () => {
             >配置后，聊天软件 / 搜索引擎的链接预览爬虫会抓取这些 Open Graph 信息；普通访客仍直接 302 跳转；可上传 ≤512
             KB 的 PNG / JPEG / WebP / GIF 图片</span
           >
+        </div>
+        <div v-if="showCreateUtm" class="utm-builder" data-testid="member-utm-panel">
+          <div class="utm-preset-row">
+            <el-select
+              v-model="utmPresetSel"
+              clearable
+              :loading="utmPresetLoading"
+              placeholder="套用我的 UTM 预设"
+              aria-label="套用 UTM 预设"
+              class="utm-preset-select"
+              data-testid="member-utm-preset"
+              @change="applyUtmPreset"
+            >
+              <el-option v-for="p in utmPresets" :key="p.id" :label="p.name" :value="p.id" />
+            </el-select>
+            <el-button size="small" :loading="utmSaving" data-testid="member-utm-preset-save" @click="saveUtmPreset">
+              存为预设
+            </el-button>
+            <el-button
+              v-if="utmPresetSel"
+              size="small"
+              type="danger"
+              plain
+              data-testid="member-utm-preset-delete"
+              @click="removeUtmPreset"
+              >删除预设</el-button
+            >
+            <span class="growth-hint">预设仅自己可见，最多 100 个</span>
+          </div>
+          <div class="utm-grid">
+            <el-input
+              v-model="utmSource"
+              size="small"
+              placeholder="utm_source 来源（如 newsletter）"
+              data-testid="member-utm-source"
+            />
+            <el-input
+              v-model="utmMedium"
+              size="small"
+              placeholder="utm_medium 渠道（如 email）"
+              data-testid="member-utm-medium"
+            />
+            <el-input
+              v-model="utmCampaign"
+              size="small"
+              placeholder="utm_campaign 活动（如 spring-sale）"
+              data-testid="member-utm-campaign"
+            />
+            <el-input
+              v-model="utmTerm"
+              size="small"
+              placeholder="utm_term 关键词（可选）"
+              data-testid="member-utm-term"
+            />
+            <el-input
+              v-model="utmContent"
+              size="small"
+              placeholder="utm_content 内容（可选）"
+              data-testid="member-utm-content"
+            />
+          </div>
+          <div class="utm-actions">
+            <el-button size="small" type="primary" plain data-testid="member-utm-apply" @click="applyUtmToUrl">
+              写入目标网址
+            </el-button>
+            <span class="growth-hint">把参数合并进上方目标网址（已有同名参数会被覆盖），再点击「创建」</span>
+          </div>
         </div>
       </section>
 
@@ -1713,53 +2022,102 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- 数据中心 -->
-      <section v-if="activeTab === 'data'" class="card data-card">
-        <div class="card-head">
+      <!-- 数据中心（v1.26：7/30/90 天与自定义日期范围、上期对比、浏览器分布、CSV 导出） -->
+      <section v-if="activeTab === 'data'" class="card data-card" data-testid="member-data-center">
+        <div class="card-head data-head">
           <div>
             <h2>数据中心</h2>
-            <p class="card-desc">本人全部短链的点击趋势、来源与地域分布</p>
+            <p class="card-desc">本人全部短链的点击趋势、来源、设备、浏览器与地域分布</p>
           </div>
-          <!-- 这里是二选一的时间范围按钮组，不是 tab 面板（没有 tabpanel 对应），
-               标成 role=tablist 会被 axe 判 aria-required-children；用 radiogroup
-               如实表达「一组互斥选项」的语义。 -->
-          <div class="data-range" role="radiogroup" aria-label="统计周期">
-            <button
-              type="button"
-              class="range-btn"
-              role="radio"
-              :aria-checked="overviewDays === 7"
-              :class="{ on: overviewDays === 7 }"
-              @click="switchOverviewDays(7)"
+          <div class="data-controls">
+            <!-- 这里是互斥的时间范围按钮组，不是 tab 面板（没有 tabpanel 对应），
+                 标成 role=tablist 会被 axe 判 aria-required-children；用 radiogroup
+                 如实表达「一组互斥选项」的语义。自定义日期范围生效时三枚预设按钮都不选中。 -->
+            <div class="data-range" role="radiogroup" aria-label="统计周期">
+              <button
+                type="button"
+                class="range-btn"
+                role="radio"
+                :aria-checked="!overviewCustomRange && overviewDays === 7"
+                :class="{ on: !overviewCustomRange && overviewDays === 7 }"
+                data-testid="member-data-days-7"
+                @click="switchOverviewDays(7)"
+              >
+                近 7 天
+              </button>
+              <button
+                type="button"
+                class="range-btn"
+                role="radio"
+                :aria-checked="!overviewCustomRange && overviewDays === 30"
+                :class="{ on: !overviewCustomRange && overviewDays === 30 }"
+                data-testid="member-data-days-30"
+                @click="switchOverviewDays(30)"
+              >
+                近 30 天
+              </button>
+              <button
+                type="button"
+                class="range-btn"
+                role="radio"
+                :aria-checked="!overviewCustomRange && overviewDays === 90"
+                :class="{ on: !overviewCustomRange && overviewDays === 90 }"
+                data-testid="member-data-days-90"
+                @click="switchOverviewDays(90)"
+              >
+                近 90 天
+              </button>
+            </div>
+            <el-date-picker
+              v-model="overviewCustomRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              aria-label="自定义统计日期范围"
+              class="data-range-picker"
+              :disabled-date="disableFutureDate"
+              data-testid="member-data-range"
+              @change="onOverviewRangeChange"
+            />
+            <el-button
+              size="small"
+              :loading="exportingStats"
+              data-testid="member-data-export"
+              @click="handleExportStats"
+              >导出统计 CSV</el-button
             >
-              近 7 天
-            </button>
-            <button
-              type="button"
-              class="range-btn"
-              role="radio"
-              :aria-checked="overviewDays === 30"
-              :class="{ on: overviewDays === 30 }"
-              @click="switchOverviewDays(30)"
-            >
-              近 30 天
-            </button>
           </div>
         </div>
         <div v-if="overviewLoading && !overview" class="data-loading">加载中…</div>
         <template v-else-if="overview">
+          <p class="data-range-tip mono" data-testid="member-data-range-tip">
+            {{
+              mt('统计区间 {from} ~ {to}（共 {days} 天）', {
+                from: overview.from,
+                to: overview.to,
+                days: overview.days
+              })
+            }}
+          </p>
           <div class="data-kpis">
             <div class="data-kpi">
-              <b class="mono">{{ overview.total_clicks.toLocaleString() }}</b
-              ><span>累计点击</span>
+              <b class="mono">{{ overview.total_clicks.toLocaleString() }}</b>
+              <span>累计点击</span>
             </div>
             <div class="data-kpi">
-              <b class="mono">{{ overview.period_clicks.toLocaleString() }}</b
-              ><span>周期内点击</span>
+              <b class="mono" data-testid="member-data-period-clicks">{{ overview.period_clicks.toLocaleString() }}</b>
+              <span>周期内点击</span>
             </div>
             <div class="data-kpi">
-              <b class="mono">{{ overview.total_links.toLocaleString() }}</b
-              ><span>短链总数</span>
+              <b class="mono" :class="overviewChangeClass" data-testid="member-data-change">{{ overviewChangeText }}</b>
+              <span>环比变化</span>
+              <small class="data-kpi-hint">{{ overviewChangeHint }}</small>
+            </div>
+            <div class="data-kpi">
+              <b class="mono">{{ overview.total_links.toLocaleString() }}</b>
+              <span>短链总数</span>
             </div>
           </div>
 
@@ -1769,11 +2127,16 @@ onMounted(async () => {
               v-if="overview.period_clicks > 0"
               class="trend-bars"
               role="img"
-              :aria-label="`近 ${overviewDays} 天点击趋势`"
+              :aria-label="mt('统计区间 {from} 至 {to} 点击趋势', { from: overview.from, to: overview.to })"
             >
-              <div v-for="p in overview.trend" :key="p.date" class="trend-col" :title="`${p.date}：${p.clicks} 次点击`">
+              <div
+                v-for="(p, idx) in overview.trend"
+                :key="p.date"
+                class="trend-col"
+                :title="mt('{date}：{clicks} 次点击', { date: p.date, clicks: p.clicks })"
+              >
                 <div class="trend-bar" :style="{ height: trendHeight(p.clicks) }"></div>
-                <span class="trend-label mono">{{ p.date.slice(5) }}</span>
+                <span class="trend-label mono">{{ showTrendLabel(idx) ? p.date.slice(5) : '' }}</span>
               </div>
             </div>
             <el-empty v-else description="该周期内还没有点击数据" :image-size="60" />
@@ -1806,6 +2169,16 @@ onMounted(async () => {
               <h3>访问设备</h3>
               <ul v-if="overview.devices.length" class="rank-list">
                 <li v-for="item in overview.devices" :key="item.device">
+                  <span>{{ item.device }}</span
+                  ><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
+                </li>
+              </ul>
+              <el-empty v-else description="暂无数据" :image-size="54" />
+            </div>
+            <div class="data-block" data-testid="member-data-browsers">
+              <h3>浏览器</h3>
+              <ul v-if="overview.browsers.length" class="rank-list">
+                <li v-for="item in overview.browsers" :key="item.device">
                   <span>{{ item.device }}</span
                   ><span class="rank-count mono">{{ item.count.toLocaleString() }}</span>
                 </li>
@@ -1964,6 +2337,19 @@ onMounted(async () => {
       </section>
 
       <!-- 账户设置 -->
+      <!-- 个人主页（v1.26：会员只能看到并管理自己创建的个人主页） -->
+      <section v-if="activeTab === 'bio'" class="member-bio" data-testid="member-bio">
+        <BioPagesManager
+          :load-pages="listMemberBioPages"
+          :get="getMemberBioPage"
+          :create="createMemberBioPage"
+          :update="updateMemberBioPage"
+          :remove="deleteMemberBioPage"
+          :upload-avatar="uploadMemberOGImage"
+          :translate="memberTranslate"
+        />
+      </section>
+
       <section v-if="activeTab === 'account'" class="card account-card">
         <div class="card-head">
           <div>
@@ -3011,7 +3397,7 @@ html.dark .brand-mark {
 }
 .data-kpis {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin: 16px 0;
 }
@@ -3317,6 +3703,88 @@ html.dark .brand-mark {
   font-size: 12px;
   line-height: 1.6;
   color: var(--el-text-color-secondary);
+}
+
+/* ---------------- v1.26 UTM 构建器与数据中心增强 ---------------- */
+.utm-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 10px;
+  background: var(--dwz-surface-2);
+}
+
+.utm-preset-row,
+.utm-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.utm-preset-select {
+  width: 220px;
+}
+
+.utm-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.data-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+:deep(.data-range-picker.el-date-editor) {
+  width: 250px;
+}
+
+.data-range-tip {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
+
+.data-kpi-hint {
+  font-size: 11px;
+  color: var(--dwz-text-dim);
+}
+
+.data-kpi b.is-up {
+  color: var(--dwz-good);
+}
+
+.data-kpi b.is-down {
+  color: var(--dwz-bad);
+}
+
+.member-bio {
+  margin-bottom: 16px;
+}
+
+@media (max-width: 900px) {
+  .utm-grid {
+    grid-template-columns: 1fr;
+  }
+  .utm-preset-select {
+    width: 100%;
+  }
+  .data-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .data-kpis {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------------- v1.25 会员导入向导与转化数据 ---------------- */

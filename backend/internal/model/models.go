@@ -531,17 +531,20 @@ func (ReportSchedule) TableName() string { return "report_schedules" }
 // UTMPreset is a workspace-scoped reusable UTM template (v1.20) that the admin
 // short-link form can apply to the UTM builder in one click.
 type UTMPreset struct {
-	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
-	WorkspaceID uint64    `gorm:"not null;default:1" json:"workspace_id"`
-	Name        string    `gorm:"size:64;not null" json:"name"`
-	Source      string    `gorm:"size:128;not null;default:''" json:"source"`
-	Medium      string    `gorm:"size:128;not null;default:''" json:"medium"`
-	Campaign    string    `gorm:"size:128;not null;default:''" json:"campaign"`
-	Term        string    `gorm:"size:128;not null;default:''" json:"term"`
-	Content     string    `gorm:"size:128;not null;default:''" json:"content"`
-	CreatedBy   *uint64   `json:"created_by"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64 `gorm:"not null;default:1" json:"workspace_id"`
+	// MemberID scopes member-center presets to their owner (v1.26). Admin
+	// workspace presets keep member_id = 0 so the two pools never mix.
+	MemberID  uint64    `gorm:"not null;default:0;index:idx_utm_presets_member" json:"member_id,omitempty"`
+	Name      string    `gorm:"size:64;not null" json:"name"`
+	Source    string    `gorm:"size:128;not null;default:''" json:"source"`
+	Medium    string    `gorm:"size:128;not null;default:''" json:"medium"`
+	Campaign  string    `gorm:"size:128;not null;default:''" json:"campaign"`
+	Term      string    `gorm:"size:128;not null;default:''" json:"term"`
+	Content   string    `gorm:"size:128;not null;default:''" json:"content"`
+	CreatedBy *uint64   `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 func (UTMPreset) TableName() string { return "utm_presets" }
@@ -605,18 +608,21 @@ func (Conversion) TableName() string { return "conversions" }
 // BioPage is a public link-in-bio profile page (v1.21) served at /bio/:slug.
 // Each page belongs to a workspace and owns an ordered list of BioLinks.
 type BioPage struct {
-	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
-	WorkspaceID uint64    `gorm:"not null;default:1;index:idx_bio_pages_workspace" json:"workspace_id"`
-	Slug        string    `gorm:"size:48;not null;uniqueIndex:uk_bio_pages_slug" json:"slug"`
-	Title       string    `gorm:"size:100;not null" json:"title"`
-	Bio         string    `gorm:"size:500;not null;default:''" json:"bio"`
-	AvatarURL   string    `gorm:"column:avatar_url;size:2048;not null;default:''" json:"avatar_url"`
-	Theme       string    `gorm:"size:16;not null;default:'light'" json:"theme"`
-	Published   bool      `gorm:"not null;default:true" json:"published"`
-	Views       uint64    `gorm:"not null;default:0" json:"views"`
-	CreatedBy   *uint64   `json:"created_by"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64 `gorm:"not null;default:1;index:idx_bio_pages_workspace" json:"workspace_id"`
+	// MemberID marks a page created from the member center (v1.26). Admin
+	// workspace pages keep member_id = 0; public /bio/:slug ignores ownership.
+	MemberID  uint64    `gorm:"not null;default:0;index:idx_bio_pages_member" json:"member_id,omitempty"`
+	Slug      string    `gorm:"size:48;not null;uniqueIndex:uk_bio_pages_slug" json:"slug"`
+	Title     string    `gorm:"size:100;not null" json:"title"`
+	Bio       string    `gorm:"size:500;not null;default:''" json:"bio"`
+	AvatarURL string    `gorm:"column:avatar_url;size:2048;not null;default:''" json:"avatar_url"`
+	Theme     string    `gorm:"size:16;not null;default:'light'" json:"theme"`
+	Published bool      `gorm:"not null;default:true" json:"published"`
+	Views     uint64    `gorm:"not null;default:0" json:"views"`
+	CreatedBy *uint64   `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 	// Links / LinkCount / ClickTotal are read-only projections for the UI.
 	Links      []BioLink `gorm:"-" json:"links,omitempty"`
 	LinkCount  int64     `gorm:"-" json:"link_count,omitempty"`

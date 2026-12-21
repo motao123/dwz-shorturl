@@ -182,11 +182,39 @@ func validateBioPageInput(in BioPageInput) (BioPageInput, error) {
 	return in, nil
 }
 
+// bioScope separates admin workspace pages (member_id = 0) from member-center
+// pages owned by a single member (v1.26). Every query applies the scope so
+// neither side can list, read, edit or delete the other side's pages.
+type bioScope struct {
+	workspaceID uint64
+	memberID    uint64
+	byMember    bool
+}
+
+const bioMemberWorkspaceID uint64 = 1 // members live in the default workspace
+
+func adminBioScope(c *gin.Context) bioScope { return bioScope{workspaceID: workspaceID(c)} }
+
+func memberBioScope(c *gin.Context) bioScope {
+	return bioScope{memberID: c.GetUint64("member_id"), byMember: true}
+}
+
+func (s bioScope) filter(q *gorm.DB) *gorm.DB {
+	if s.byMember {
+		return q.Where("member_id = ?", s.memberID)
+	}
+	return q.Where("workspace_id = ? AND member_id = 0", s.workspaceID)
+}
+
 // List returns the workspace's bio pages with link count + click totals.
-func (h *BioHandler) List(c *gin.Context) {
-	ws := workspaceID(c)
-	var pages []model.BioPage
-	if err := h.db.Where("workspace_id = ?", ws).Order("id DESC").Find(&pages).Error; err != nil {
+func (h *BioHandler) List(c *gin.Context) { h.listPages(c, adminBioScope(c)) }
+
+// MemberList returns the signed-in member's own bio pages (v1.26).
+func (h *BioHandler) MemberList(c *gin.Context) { h.listPages(c, memberBioScope(c)) }
+
+func (h *BioHandler) listPages(c *gin.Context, scope bioScope) {
+	pages := make([]model.BioPage, 0)
+	if err := scope.filter(h.db.Model(&model.BioPage{})).Order("id DESC").Find(&pages).Error; err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "查询个人主页失败")
 		return
 	}
@@ -225,14 +253,19 @@ func (h *BioHandler) List(c *gin.Context) {
 }
 
 // Get returns one page and its ordered links.
-func (h *BioHandler) Get(c *gin.Context) {
+func (h *BioHandler) Get(c *gin.Context) { h.getPage(c, adminBioScope(c)) }
+
+// MemberGet returns one page owned by the signed-in member (others -> 404).
+func (h *BioHandler) MemberGet(c *gin.Context) { h.getPage(c, memberBioScope(c)) }
+
+func (h *BioHandler) getPage(c *gin.Context, scope bioScope) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil || id == 0 {
 		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "个人主页不存在")
 		return
 	}
 	var page model.BioPage
-	if err := h.db.Where("id = ? AND workspace_id = ?", id, workspaceID(c)).First(&page).Error; err != nil {
+	if err := scope.filter(h.db.Model(&model.BioPage{})).Where("id = ?", id).First(&page).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "个人主页不存在")
 			return
@@ -266,7 +299,12 @@ func bioSlugTaken(db *gorm.DB, slug string, excludeID uint64) (bool, error) {
 }
 
 // Create adds a bio page and its links in one transaction.
-func (h *BioHandler) Create(c *gin.Context) {
+func (h *BioHandler) Create(c *gin.Context) { h.createPage(c, adminBioScope(c)) }
+
+// MemberCreate adds a bio page owned by the signed-in member (v1.26).
+func (h *BioHandler) MemberCreate(c *gin.Context) { h.createPage(c, memberBioScope(c)) }
+
+func (h *BioHandler) createPage(c *gin.Context, scope bioScope) {
 	var in BioPageInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, "请求体不是合法 JSON")
@@ -286,20 +324,25 @@ func (h *BioHandler) Create(c *gin.Context) {
 		pkg.Fail(c, http.StatusConflict, pkg.CodeValidation, "该主页短路径已被占用，请更换")
 		return
 	}
-	uid := c.GetUint64("user_id")
 	published := true
 	if in.Published != nil {
 		published = *in.Published
 	}
 	page := model.BioPage{
-		WorkspaceID: workspaceID(c),
+		WorkspaceID: scope.workspaceID,
+		MemberID:    scope.memberID,
 		Slug:        in.Slug,
 		Title:       in.Title,
 		Bio:         in.Bio,
 		AvatarURL:   in.AvatarURL,
 		Theme:       in.Theme,
 		Published:   published,
-		CreatedBy:   &uid,
+	}
+	if scope.byMember {
+		page.WorkspaceID = bioMemberWorkspaceID
+	} else {
+		uid := c.GetUint64("user_id")
+		page.CreatedBy = &uid
 	}
 	links := make([]model.BioLink, 0, len(in.Links))
 	for i, l := range in.Links {
@@ -329,20 +372,27 @@ func (h *BioHandler) Create(c *gin.Context) {
 	}
 	page.Links = links
 	page.LinkCount = int64(len(links))
-	auditLog(c, h.audit, "bio_page", "bio_page_create", page.ID, `{"slug":`+strconv.Quote(page.Slug)+`}`)
+	if !scope.byMember {
+		auditLog(c, h.audit, "bio_page", "bio_page_create", page.ID, `{"slug":`+strconv.Quote(page.Slug)+`}`)
+	}
 	pkg.Success(c, page)
 }
 
 // Update edits a page and reconciles its links (preserving click counts for
 // links whose id is kept).
-func (h *BioHandler) Update(c *gin.Context) {
+func (h *BioHandler) Update(c *gin.Context) { h.updatePage(c, adminBioScope(c)) }
+
+// MemberUpdate edits one page owned by the signed-in member (v1.26).
+func (h *BioHandler) MemberUpdate(c *gin.Context) { h.updatePage(c, memberBioScope(c)) }
+
+func (h *BioHandler) updatePage(c *gin.Context, scope bioScope) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil || id == 0 {
 		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "个人主页不存在")
 		return
 	}
 	var page model.BioPage
-	if err := h.db.Where("id = ? AND workspace_id = ?", id, workspaceID(c)).First(&page).Error; err != nil {
+	if err := scope.filter(h.db.Model(&model.BioPage{})).Where("id = ?", id).First(&page).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "个人主页不存在")
 			return
@@ -449,19 +499,26 @@ func (h *BioHandler) Update(c *gin.Context) {
 	for _, l := range links {
 		page.ClickTotal += l.Clicks
 	}
-	auditLog(c, h.audit, "bio_page", "bio_page_update", page.ID, `{"slug":`+strconv.Quote(page.Slug)+`}`)
+	if !scope.byMember {
+		auditLog(c, h.audit, "bio_page", "bio_page_update", page.ID, `{"slug":`+strconv.Quote(page.Slug)+`}`)
+	}
 	pkg.Success(c, page)
 }
 
 // Delete removes a page and all of its links.
-func (h *BioHandler) Delete(c *gin.Context) {
+func (h *BioHandler) Delete(c *gin.Context) { h.deletePage(c, adminBioScope(c)) }
+
+// MemberDelete removes one page owned by the signed-in member (v1.26).
+func (h *BioHandler) MemberDelete(c *gin.Context) { h.deletePage(c, memberBioScope(c)) }
+
+func (h *BioHandler) deletePage(c *gin.Context, scope bioScope) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil || id == 0 {
 		pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "个人主页不存在")
 		return
 	}
 	var page model.BioPage
-	if err := h.db.Where("id = ? AND workspace_id = ?", id, workspaceID(c)).First(&page).Error; err != nil {
+	if err := scope.filter(h.db.Model(&model.BioPage{})).Where("id = ?", id).First(&page).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "个人主页不存在")
 			return
@@ -479,7 +536,9 @@ func (h *BioHandler) Delete(c *gin.Context) {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "删除个人主页失败")
 		return
 	}
-	auditLog(c, h.audit, "bio_page", "bio_page_delete", page.ID, `{"slug":`+strconv.Quote(page.Slug)+`}`)
+	if !scope.byMember {
+		auditLog(c, h.audit, "bio_page", "bio_page_delete", page.ID, `{"slug":`+strconv.Quote(page.Slug)+`}`)
+	}
 	pkg.Success(c, gin.H{"deleted": true})
 }
 

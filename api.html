@@ -722,6 +722,15 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>集成模板</strong>：新增 iOS 快捷指令配置指南、Alfred Workflow（<code>integrations/alfred</code>）、n8n 可导入 Workflow（<code>integrations/n8n/dwz-shorturl-create.json</code>）与 Zapier 模板说明。</li>
   </ul>
 
+  <h2>会员中心体验对齐：会员个人主页、UTM 预设与数据中心增强（v1.26）</h2>
+  <p>会员中心补齐与管理台 / 工作区对齐的三项体验：会员个人主页（Link-in-bio）、会员级 UTM 预设，以及支持自定义区间、上期对比、浏览器分布与 CSV 导出的数据中心。</p>
+  <ul>
+    <li><strong>会员个人主页</strong>：<code>GET/POST /member/api/bio-pages</code>、<code>GET/PUT/DELETE /member/api/bio-pages/{id}</code>（会员会话 + 同源校验 + 会员限流），仅可列出、读取、编辑、删除本人创建的个人主页（<code>bio_pages.member_id</code>）；他人主页与不存在的主页统一返回 <code>404</code>。主页短路径在全站范围唯一（与管理台主页共享命名空间，冲突返回 <code>409</code>），链接目标经 SSRF 校验（每页最多 50 条）；头像仅接受会员通过 <code>POST /member/api/og-images</code> 上传的本站图片地址。公网 <code>GET /bio/{slug}</code> 与 <code>GET /bio/{slug}/go/{id}</code> 行为不变（仅发布状态可访问、SSR 转义、链接点击与主页访问计数）。管理台 <code>/admin/api/bio-pages</code> 仅管理工作区主页（<code>member_id = 0</code>），与会员主页互相不可见、不可修改。</li>
+    <li><strong>会员级 UTM 预设</strong>：<code>GET/POST /member/api/utm-presets</code>、<code>PUT/DELETE /member/api/utm-presets/{id}</code>（会员会话）。仅本人可见（按 <code>utm_presets.member_id</code> 隔离），每人最多 100 个；同名检查在本人范围内进行，不同会员与管理台工作区可各自使用相同名称（唯一约束调整为 <code>(workspace_id, member_id, name)</code>）。管理台 <code>/admin/api/utm-presets</code> 仅返回 <code>member_id = 0</code> 的工作区预设，跨会员 / 跨作用域的修改与删除统一返回 <code>404</code>。会员中心创建区新增 UTM 构建器：填写五个参数、保存 / 套用 / 删除个人预设，并把参数写入目标网址后再创建。</li>
+    <li><strong>数据中心范围与对比</strong>：<code>GET /member/api/overview</code> 在原有 <code>days=7|30</code> 之外支持 <code>days=90</code> 与自定义闭区间 <code>from</code>/<code>to</code>（<code>YYYY-MM-DD</code>，必须同时提供、开始不晚于结束、结束不晚于今天、最长 366 天，否则返回 <code>400</code>）。响应新增 <code>from</code>、<code>to</code>、<code>previous_clicks</code>（紧邻的等长上一周期点击）与 <code>change_percent</code>（上期为 0 时为 <code>null</code>，否则为保留 0.1 的百分比）；<code>trend</code> 按所选区间逐日返回，<code>browsers</code> 与来源类型 / 设备 / 国家地区一同聚合且均排除机器人点击。会员中心数据中心新增近 90 天、日期范围选择、环比 KPI、浏览器分布与标签自适应显示。</li>
+    <li><strong>统计 CSV 导出</strong>：<code>GET /member/api/stats/export</code> 使用与概览相同的 <code>days</code>/<code>from</code>/<code>to</code> 参数，返回 <code>text/csv</code> 附件（UTF-8 BOM），包含统计区间、短链总数、累计 / 周期 / 上期点击、环比变化、逐日趋势、点击 Top 10 以及来源类型、访问设备、浏览器、国家 / 地区四个分布；文本单元格经 CSV 公式注入转义；仅包含当前会员名下短链的数据。</li>
+  </ul>
+
   <h2>会员中心收尾：导入预览与转化数据（v1.25）</h2>
   <p>会员中心补齐两项收尾能力：CSV 导入升级为「填写内容 → 预览校验 → 导入结果」三步向导，并可查看本人短链的转化归因数据。</p>
   <ul>
