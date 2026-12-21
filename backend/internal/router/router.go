@@ -377,6 +377,9 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				shortUrls.POST("", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.Create)
 				shortUrls.POST("/batch-create", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.BatchCreate)
 				shortUrls.POST("/import", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.Import)
+				// Dry-run validation for the admin import wizard (v1.23): same input
+				// as /import, returns per-row status without writing anything.
+				shortUrls.POST("/import/preview", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.ImportPreview)
 				// 远端 API 导入（v1.20）：从 Shlink / Kutt / Bitly 的 REST API 直接拉取短链。
 				shortUrls.POST("/import-remote", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.ImportRemote)
 				shortUrls.POST("/batch-delete", middleware.RequirePermission("short_urls", "delete"), stepUp, h.ShortUrl.BatchDelete)

@@ -722,6 +722,13 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>集成模板</strong>：新增 iOS 快捷指令配置指南、Alfred Workflow（<code>integrations/alfred</code>）、n8n 可导入 Workflow（<code>integrations/n8n/dwz-shorturl-create.json</code>）与 Zapier 模板说明。</li>
   </ul>
 
+  <h2>导入向导与预览校验（v1.23）</h2>
+  <p>管理台「短链管理 → 导入」的文件导入升级为三步向导：填写内容 → 预览校验 → 导入结果；结果页可一键下载失败明细 CSV（UTF-8 BOM，包含序号、目标网址、标题、自定义短码、错误信息，由浏览器本地生成）。</p>
+  <ul>
+    <li><strong>预览校验</strong>：<code>POST /admin/api/short-urls/import/preview</code>（权限 <code>short_urls.create</code>）接收与 <code>POST /admin/api/short-urls/import</code> 完全相同的请求体（<code>format</code>、<code>content</code>、可选 <code>source</code>、<code>domain_id</code>；<code>source</code> 非 <code>generic</code> 时 <code>format</code> 可省略自动识别），使用同一套解析与 500 行上限，但<b>不写入任何数据</b>。响应 <code>data</code> 为 <code>{total,valid,invalid,duplicate,rows}</code>，每行 <code>{index,url,title,custom,status,message,warning,existing_uid}</code>：<code>status</code> 取 <code>ok</code>（可导入）/ <code>duplicate</code>（目标 URL 已存在或与批内较早行重复，正式导入将复用已有短链，<code>existing_uid</code> 为被复用的短码）/ <code>error</code>（失败原因与正式导入一致：URL/SSRF 校验、自定义短码策略与格式、短码占用、批内自定义短码重复、命中违规词库等）；<code>warning</code> 用于提示命中人工复核规则（导入后进入违规审核队列）。</li>
+    <li><strong>口径一致性</strong>：预览与正式导入共用请求解析、逐行校验与去重语义——同一 URL 在批内重复出现时复用首次结果（首次失败则后续同 URL 行返回相同错误）；URL 已存在且自定义短码为空或相同视为 <code>duplicate</code>，不同则报错；自定义短码被已有短链或较早可导入行占用时返回「自定义短码已被占用」。</li>
+  </ul>
+
   <h2>收尾完善（v1.22）</h2>
   <ul>
     <li><strong>SAML HTTP-POST 绑定回退</strong>：当 IdP 元数据仅提供 HTTP-POST 的 <code>SingleSignOnService</code> 时，<code>GET /admin/api/auth/saml/login</code> 不再报错，而是返回一个自动提交的 HTML 表单页（SAMLRequest + RelayState，严格 CSP：逐响应脚本 nonce，<code>form-action</code> 限定为 IdP 源）。HTTPS 下 SAML 状态 Cookie 使用 <code>SameSite=None; Secure</code>，确保 IdP 跨站 POST 回调到 <code>/acs</code> 时能携带该 Cookie。</li>

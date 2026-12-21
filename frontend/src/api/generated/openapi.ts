@@ -107,6 +107,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "GET", path: "/admin/api/short-urls/export", tag: "short-urls", summary: "GET /admin/api/short-urls/export", deprecated: false, auth: "adminCookie", permission: "short_urls.export" },
   { method: "POST", path: "/admin/api/short-urls/import", tag: "short-urls", summary: "POST /admin/api/short-urls/import", deprecated: false, auth: "adminCookie", permission: "short_urls.create" },
   { method: "POST", path: "/admin/api/short-urls/import-remote", tag: "short-urls", summary: "POST /admin/api/short-urls/import-remote", deprecated: false, auth: "adminCookie", permission: "short_urls.create" },
+  { method: "POST", path: "/admin/api/short-urls/import/preview", tag: "short-urls", summary: "POST /admin/api/short-urls/import/preview", deprecated: false, auth: "adminCookie", permission: "short_urls.create" },
   { method: "POST", path: "/admin/api/short-urls/qrcodes", tag: "short-urls", summary: "POST /admin/api/short-urls/qrcodes", deprecated: false, auth: "adminCookie", permission: "short_urls.read" },
   { method: "GET", path: "/admin/api/short-urls/{id}", tag: "short-urls", summary: "GET /admin/api/short-urls/{id}", deprecated: false, auth: "adminCookie", permission: "short_urls.read" },
   { method: "PUT", path: "/admin/api/short-urls/{id}", tag: "short-urls", summary: "PUT /admin/api/short-urls/{id}", deprecated: false, auth: "adminCookie", permission: "short_urls.update" },
@@ -255,7 +256,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "DELETE", path: "/scim/v2/Users/{id}", tag: "scim/v2", summary: "DELETE /scim/v2/Users/{id}", deprecated: false, auth: "scimBearer", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 238
+export const API_OPERATION_COUNT = 239
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {

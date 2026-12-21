@@ -156,7 +156,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html (Chinese) / api.en.html (English); machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.22.1"
+    "version": "1.23.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -10035,6 +10035,261 @@
           }
         ],
         "summary": "POST /admin/api/short-urls/import-remote",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/import/preview": {
+      "post": {
+        "description": "需要权限点 `short_urls.create`。 请求体：ImportRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "content": {
+                    "type": "string"
+                  },
+                  "domain_id": {
+                    "description": "绑定域名 ID（可选）",
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "format": {
+                    "description": "Format: 通用导入（source 为空/generic）时必填 csv 或 json；三方导出器可省略， 由后端按内容自动识别（[ 或 { 开头视为 JSON，SQL 语句开头且 source=yourls 视为 SQL 导出文件，否则 CSV）。YOURLS 另支持格式 sql（mysqldump 导出文件）。",
+                    "enum": [
+                      "csv",
+                      "json",
+                      "sql"
+                    ],
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Source: 导入来源。generic（默认）走通用 CSV/JSON；bitly / yourls / kutt / shlink 按对应平台导出文件的表头或字段别名解析（v1.18）。",
+                    "enum": [
+                      "generic",
+                      "bitly",
+                      "yourls",
+                      "kutt",
+                      "shlink"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "content"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "api_key_id": {
+                          "description": "APIKeyID records which API key created the link, so the public API can scope list/read/delete/renew to the key that owns the record.",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "category_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "clicks": {
+                          "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "domain_id": {
+                          "description": "绑定域名 ID（可选）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "expire_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
+                        "group_name": {
+                          "description": "会员端分组名",
+                          "type": "string"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "is_demo": {
+                          "description": "IsDemo marks links created by the one-click demo data generator (v1.20). The cleanup endpoint only removes rows with is_demo=1 in the caller's workspace, so seeded examples can always be removed without touching real links.",
+                          "type": "boolean"
+                        },
+                        "long_url": {
+                          "description": "目标长网址",
+                          "type": "string"
+                        },
+                        "max_visits": {
+                          "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "member_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
+                        },
+                        "reminder_sent_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "short_url": {
+                          "description": "ShortURL is the absolute, copy-ready address of this link. A link may live on its own bound domain, which the client cannot know from uid alone, so the service fills it in (see ShortUrlService.FillShortURLs). It is never guessed on the client: the admin UI used to fall back to a hard-coded third-party host, which made every copied link point at someone else's domain (#30).",
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "start_at": {
+                          "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "title": {
+                          "description": "标题 / 备注",
+                          "type": "string"
+                        },
+                        "uid": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url_hash": {
+                          "description": "URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner instead of globally unique, so the same URL can back one link per member (each with its own expiry/password) while dedup no longer depends on a bare MD5 of the URL.",
+                          "type": "string"
+                        },
+                        "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "POST /admin/api/short-urls/import/preview",
         "tags": [
           "short-urls"
         ]

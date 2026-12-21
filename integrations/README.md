@@ -39,6 +39,11 @@
   导入后把 Service URL 与 `X-API-Key` 替换为你的地址与密钥即可，可继续接任意 n8n 节点。
 - `zapier/README.md`：Webhooks by Zapier → POST 的零代码配置步骤、批量 / 统计 / Catch Hook 扩展与密钥安全建议。
 
+## Webhook 官方食谱与转发器（v1.23）
+
+见 `webhooks/README.md` 与 `webhooks/relay.mjs`：事件信封、`X-Webhook-Signature` 校验示例（Node / Python），以及零依赖转发器
+（把 DWZ 事件转发到 Slack / Discord / 飞书 / 钉钉 / 企业微信 / ntfy，支持签名校验与本地 stdout 调试）。
+
 ## 其他官方客户端
 
 - Python SDK：`sdk/python/dwz_shorturl.py`

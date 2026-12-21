@@ -27,6 +27,7 @@ import {
   exportShortUrlsCsv,
   importShortUrls,
   importShortUrlsRemote,
+  previewImportShortUrls,
   getShortUrlStats,
   checkShortUrl,
   restoreShortUrl,
@@ -34,11 +35,13 @@ import {
   type ShortUrl,
   type ShortUrlQuery,
   type ShortUrlStatus,
-  type LinkStat
+  type LinkStat,
+  type ImportPreviewResult
 } from '@/api/short-urls'
 import { listDomains, type Domain } from '@/api/domains'
 import { SHORT_URL_STATUS, URL_CATEGORIES, categoryName, shortUrlOf } from '@/utils/constants'
 import { copyText } from '@/utils/clipboard'
+import { buildImportErrorCsv } from '@/utils/importErrors'
 import { useListPage } from '@/composables/useListPage'
 import { useResponsive } from '@/composables/useResponsive'
 import { notifySyncResult, useBatchAction } from '@/composables/useBatchAction'
@@ -420,6 +423,10 @@ const importSource = ref<'generic' | 'bitly' | 'yourls' | 'kutt' | 'shlink'>('ge
 const importContent = ref('')
 const importFileName = ref('')
 const importFileInput = ref<HTMLInputElement | null>(null)
+// 文件导入三步向导（v1.23）：0 填写内容 → 1 预览校验 → 2 导入结果；远端 API 拉取保持直连导入
+const importStep = ref<0 | 1 | 2>(0)
+const importPreview = ref<ImportPreviewResult | null>(null)
+const previewing = ref(false)
 const importResult = ref<{ ok: number; fail: number; errors: string[] } | null>(null)
 const importErrorEl = ref<HTMLElement | null>(null)
 
@@ -504,6 +511,8 @@ async function copyImportErrors() {
 
 function openImport() {
   importResult.value = null
+  importPreview.value = null
+  importStep.value = 0
   importContent.value = ''
   importFileName.value = ''
   importSource.value = 'generic'
@@ -516,41 +525,81 @@ function openImport() {
   importVisible.value = true
 }
 
+function handleImportModeChange() {
+  importStep.value = 0
+  importPreview.value = null
+  importResult.value = null
+}
+
 const REMOTE_IMPORT_HINTS: Record<string, string> = {
   shlink: '直连 Shlink REST API（GET /rest/v3/short-urls，X-Api-Key），自动分页拉取，最多 500 条。',
   kutt: '直连 Kutt REST API（GET /api/v2/links，X-API-Key），自动分页拉取，最多 500 条。',
   bitly: '直连 Bitly API（GET /v4/bitlinks，Bearer Token，服务地址默认 https://api-ssl.bitly.com），最多 500 条。'
 }
 
+/** 第 1 步 → 第 2 步：调用预览接口校验（不落库） */
+async function handleImportPreview() {
+  if (!importContent.value.trim()) {
+    ElMessage.warning('请输入要导入的内容')
+    return
+  }
+  previewing.value = true
+  importResult.value = null
+  try {
+    importPreview.value = await previewImportShortUrls({
+      format: importFormat.value,
+      content: importContent.value,
+      source: importSource.value
+    })
+    importStep.value = 1
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '预览校验失败')
+  } finally {
+    previewing.value = false
+  }
+}
+
+/** 第 2 步 → 第 3 步：确认后执行真正的导入 */
 async function handleImport() {
+  if (!importContent.value.trim()) {
+    ElMessage.warning('请输入要导入的内容')
+    importStep.value = 0
+    return
+  }
   importing.value = true
   importResult.value = null
   try {
-    let res
-    if (importMode.value === 'remote') {
-      if (!importRemoteUrl.value.trim() || !importRemoteKey.value.trim()) {
-        ElMessage.warning('请填写远端服务地址与 API 密钥')
-        importing.value = false
-        return
-      }
-      res = await importShortUrlsRemote({
-        source: importRemoteSource.value,
-        base_url: importRemoteUrl.value.trim(),
-        api_key: importRemoteKey.value.trim(),
-        max_items: Math.max(1, Math.min(500, Number(importRemoteMax.value) || 500))
-      })
-    } else {
-      if (!importContent.value.trim()) {
-        ElMessage.warning('请输入要导入的内容')
-        importing.value = false
-        return
-      }
-      res = await importShortUrls({
-        format: importFormat.value,
-        content: importContent.value,
-        source: importSource.value
-      })
-    }
+    const res = await importShortUrls({
+      format: importFormat.value,
+      content: importContent.value,
+      source: importSource.value
+    })
+    importResult.value = { ok: res.total, fail: res.errors.length, errors: res.errors }
+    importStep.value = 2
+    ElMessage.success(`导入完成：成功 ${res.total} 条，失败 ${res.errors.length} 条`)
+    void loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '导入失败')
+  } finally {
+    importing.value = false
+  }
+}
+
+/** 远端 API 拉取：保持一步直连导入（formats 由服务端自动解析） */
+async function handleImportRemote() {
+  if (!importRemoteUrl.value.trim() || !importRemoteKey.value.trim()) {
+    ElMessage.warning('请填写远端服务地址与 API 密钥')
+    return
+  }
+  importing.value = true
+  importResult.value = null
+  try {
+    const res = await importShortUrlsRemote({
+      source: importRemoteSource.value,
+      base_url: importRemoteUrl.value.trim(),
+      api_key: importRemoteKey.value.trim(),
+      max_items: Math.max(1, Math.min(500, Number(importRemoteMax.value) || 500))
+    })
     importResult.value = { ok: res.total, fail: res.errors.length, errors: res.errors }
     ElMessage.success(`导入完成：成功 ${res.total} 条，失败 ${res.errors.length} 条`)
     void loadData()
@@ -559,6 +608,28 @@ async function handleImport() {
   } finally {
     importing.value = false
   }
+}
+
+/** 结果页：下载失败明细 CSV（客户端生成，带 BOM，可直接用 Excel 打开） */
+function downloadImportErrors() {
+  const errs = importResult.value?.errors ?? []
+  if (!errs.length) return
+  const csv = buildImportErrorCsv(errs, importPreview.value?.rows ?? [])
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `import-errors-${dayjs().format('YYYYMMDD-HHmmss')}.csv`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+/** 结果页：返回编辑（保留原内容与预览，重新校验后覆盖） */
+function resetImportToEdit() {
+  importStep.value = 0
+  importResult.value = null
 }
 
 function formatExpire(row: ShortUrl): string {
@@ -884,58 +955,112 @@ function formatExpire(row: ShortUrl): string {
 
     <ShortUrlForm v-model="formVisible" :editing="editingRow" @saved="loadData" />
 
-    <!-- 导入弹窗 -->
-    <el-dialog v-model="importVisible" title="批量导入短链" width="580px" :close-on-click-modal="false">
+    <!-- 导入弹窗：文件导入三步向导（v1.23：填写内容 → 预览校验 → 导入结果），远端 API 拉取保持一步直连 -->
+    <el-dialog v-model="importVisible" title="批量导入短链" width="720px" :close-on-click-modal="false">
       <el-form label-position="top">
         <el-form-item label="导入方式">
-          <el-radio-group v-model="importMode" data-testid="import-mode">
+          <el-radio-group v-model="importMode" data-testid="import-mode" @change="handleImportModeChange">
             <el-radio-button value="file">导出文件</el-radio-button>
             <el-radio-button value="remote">远端 API 拉取</el-radio-button>
           </el-radio-group>
         </el-form-item>
         <template v-if="importMode === 'file'">
-          <el-form-item label="导入来源">
-            <el-select
-              v-model="importSource"
-              data-testid="import-source"
-              class="import-source-select"
-              @change="handleImportSourceChange"
-            >
-              <el-option v-for="s in IMPORT_SOURCES" :key="s.value" :label="s.label" :value="s.value" />
-            </el-select>
-            <p class="import-source-hint">{{ importSourceHint }}</p>
-          </el-form-item>
-          <el-form-item label="格式">
-            <el-radio-group v-model="importFormat" data-testid="import-format">
-              <el-radio value="csv">CSV</el-radio>
-              <el-radio value="json">JSON</el-radio>
-              <el-radio v-if="importSource === 'yourls'" value="sql">SQL 导出文件</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="内容">
-            <div class="import-content-wrap">
-              <div class="import-file-row">
-                <el-button size="small" data-testid="import-file-btn" @click="triggerImportFile"
-                  >选择本地文件</el-button
-                >
-                <span v-if="importFileName" class="import-file-name">{{ importFileName }}</span>
-                <input
-                  ref="importFileInput"
-                  type="file"
-                  accept=".csv,.json,.sql,.txt"
-                  class="import-file-input"
-                  data-testid="import-file-input"
-                  @change="handleImportFileChange"
+          <el-steps
+            :active="importStep"
+            align-center
+            finish-status="success"
+            class="import-steps"
+            data-testid="import-steps"
+          >
+            <el-step title="填写内容" />
+            <el-step title="预览校验" />
+            <el-step title="导入结果" />
+          </el-steps>
+          <template v-if="importStep === 0">
+            <el-form-item label="导入来源">
+              <el-select
+                v-model="importSource"
+                data-testid="import-source"
+                class="import-source-select"
+                @change="handleImportSourceChange"
+              >
+                <el-option v-for="s in IMPORT_SOURCES" :key="s.value" :label="s.label" :value="s.value" />
+              </el-select>
+              <p class="import-source-hint">{{ importSourceHint }}</p>
+            </el-form-item>
+            <el-form-item label="格式">
+              <el-radio-group v-model="importFormat" data-testid="import-format">
+                <el-radio value="csv">CSV</el-radio>
+                <el-radio value="json">JSON</el-radio>
+                <el-radio v-if="importSource === 'yourls'" value="sql">SQL 导出文件</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item label="内容">
+              <div class="import-content-wrap">
+                <div class="import-file-row">
+                  <el-button size="small" data-testid="import-file-btn" @click="triggerImportFile"
+                    >选择本地文件</el-button
+                  >
+                  <span v-if="importFileName" class="import-file-name">{{ importFileName }}</span>
+                  <input
+                    ref="importFileInput"
+                    type="file"
+                    accept=".csv,.json,.sql,.txt"
+                    class="import-file-input"
+                    data-testid="import-file-input"
+                    @change="handleImportFileChange"
+                  />
+                </div>
+                <el-input
+                  v-model="importContent"
+                  type="textarea"
+                  :rows="10"
+                  placeholder='CSV 每行一条：url,title,custom,expire_days&#10;示例：https://example.com/a,标题A,,7&#10;&#10;JSON 数组：&#10;[{"url":"https://example.com/a","title":"标题A","expire_days":7}]&#10;&#10;YOURLS 导出可直接粘贴 .sql 数据库导出的 INSERT 语句，或点击上方选择本地文件'
                 />
               </div>
-              <el-input
-                v-model="importContent"
-                type="textarea"
-                :rows="10"
-                placeholder='CSV 每行一条：url,title,custom,expire_days&#10;示例：https://example.com/a,标题A,,7&#10;&#10;JSON 数组：&#10;[{"url":"https://example.com/a","title":"标题A","expire_days":7}]&#10;&#10;YOURLS 导出可直接粘贴 .sql 数据库导出的 INSERT 语句，或点击上方选择本地文件'
-              />
+            </el-form-item>
+          </template>
+          <template v-else-if="importStep === 1 && importPreview">
+            <div class="import-preview" data-testid="import-preview">
+              <div class="import-preview__summary">
+                <el-tag type="info" effect="plain">共 {{ importPreview.total }} 条</el-tag>
+                <el-tag type="success" effect="plain">可导入 {{ importPreview.valid }} 条</el-tag>
+                <el-tag v-if="importPreview.duplicate" type="warning" effect="plain"
+                  >复用已有 {{ importPreview.duplicate }} 条</el-tag
+                >
+                <el-tag v-if="importPreview.invalid" type="danger" effect="plain"
+                  >失败 {{ importPreview.invalid }} 条</el-tag
+                >
+              </div>
+              <el-table :data="importPreview.rows" size="small" max-height="320" class="import-preview__table">
+                <el-table-column type="index" label="#" width="46" />
+                <el-table-column label="状态" width="82">
+                  <template #default="{ row }">
+                    <el-tag
+                      size="small"
+                      :type="row.status === 'ok' ? 'success' : row.status === 'duplicate' ? 'warning' : 'danger'"
+                    >
+                      {{ row.status === 'ok' ? '可导入' : row.status === 'duplicate' ? '已存在' : '失败' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="url" label="目标网址" min-width="180" show-overflow-tooltip />
+                <el-table-column label="短码" width="112">
+                  <template #default="{ row }">
+                    {{ row.existing_uid ? '→ ' + row.existing_uid : row.custom || '自动生成' }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="校验说明" min-width="170" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span :class="row.status === 'error' ? 'import-preview__err' : ''">{{
+                      row.message || row.warning || '—'
+                    }}</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <p class="import-preview__tip">预览不会写入数据；点击「确认导入」后才会真正创建短链。</p>
             </div>
-          </el-form-item>
+          </template>
         </template>
         <template v-else>
           <el-form-item label="远端平台">
@@ -974,23 +1099,32 @@ function formatExpire(row: ShortUrl): string {
             />
           </el-form-item>
         </template>
-        <div v-if="importResult" class="import-result">
+        <div
+          v-if="importResult && (importMode === 'remote' || importStep === 2)"
+          class="import-result"
+          data-testid="import-result"
+        >
           <div class="import-result__head">
             <p>
               成功 {{ importResult.ok }} 条，失败 {{ importResult.fail }} 条<template v-if="importResult.errors.length"
                 >（下方可滚动查看全部错误）</template
               >
             </p>
-            <el-button
-              v-if="importResult.errors.length"
-              link
-              type="primary"
-              size="small"
-              aria-label="复制全部导入错误"
-              @click="copyImportErrors"
-            >
-              复制全部错误
-            </el-button>
+            <div v-if="importResult.errors.length" class="import-result__actions">
+              <el-button
+                link
+                type="primary"
+                size="small"
+                aria-label="下载失败明细 CSV"
+                data-testid="import-errors-download"
+                @click="downloadImportErrors"
+              >
+                下载失败明细 CSV
+              </el-button>
+              <el-button link type="primary" size="small" aria-label="复制全部导入错误" @click="copyImportErrors">
+                复制全部错误
+              </el-button>
+            </div>
           </div>
           <!-- 完整错误列表（可滚动），不再截断为前 20 条，便于定位失败行 -->
           <ol v-if="importResult.errors.length" ref="importErrorEl" class="import-error-list mono">
@@ -1002,8 +1136,33 @@ function formatExpire(row: ShortUrl): string {
         </div>
       </el-form>
       <template #footer>
-        <el-button @click="importVisible = false">取消</el-button>
-        <el-button type="primary" :loading="importing" @click="handleImport">开始导入</el-button>
+        <template v-if="importMode === 'remote'">
+          <el-button @click="importVisible = false">取消</el-button>
+          <el-button type="primary" :loading="importing" data-testid="import-remote-submit" @click="handleImportRemote"
+            >开始导入</el-button
+          >
+        </template>
+        <template v-else-if="importStep === 0">
+          <el-button @click="importVisible = false">取消</el-button>
+          <el-button type="primary" :loading="previewing" data-testid="import-preview-btn" @click="handleImportPreview"
+            >下一步：预览校验</el-button
+          >
+        </template>
+        <template v-else-if="importStep === 1">
+          <el-button @click="importStep = 0">上一步</el-button>
+          <el-button
+            type="primary"
+            :loading="importing"
+            :disabled="!importPreview || importPreview.valid === 0"
+            data-testid="import-confirm-btn"
+            @click="handleImport"
+            >确认导入 {{ importPreview?.valid ?? 0 }} 条</el-button
+          >
+        </template>
+        <template v-else>
+          <el-button @click="resetImportToEdit">返回修改</el-button>
+          <el-button type="primary" data-testid="import-done-btn" @click="importVisible = false">完成</el-button>
+        </template>
       </template>
     </el-dialog>
 
@@ -1275,5 +1434,37 @@ function formatExpire(row: ShortUrl): string {
 
 .import-file-input {
   display: none;
+}
+
+.import-steps {
+  margin: 4px 0 18px;
+}
+
+.import-preview__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.import-preview__table {
+  width: 100%;
+}
+
+.import-preview__err {
+  color: var(--el-color-danger);
+}
+
+.import-preview__tip {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.import-result__actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
 }
 </style>

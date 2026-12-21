@@ -13,14 +13,12 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.22.1 更新摘要
+## 🆕 v1.23.0 更新摘要
 
-- **修复：SAML HTTP-POST 回退页在 Web Nginx 下被 server 级 CSP 拦截**：`deploy/docker/web/nginx.conf` 为 `/admin/api/auth/saml/login` 增加精确匹配 location，断开 server 级 `add_header` 继承，由 Go 输出逐响应 CSP（nonce 脚本 + `form-action` 限定 IdP 源）；旧版已废弃，请使用 v1.22.1。
-- **SAML HTTP-POST 绑定回退与跨站 Cookie 修复**：IdP 元数据只提供 HTTP-POST 单点登录端点时，登录接口改为返回带逐响应 nonce CSP 的自动提交表单页（`form-action` 限定 IdP 源），不再报错；HTTPS 下状态 Cookie 改为 `SameSite=None; Secure`，真实 IdP 的跨站 POST 回调能正常携带，修复此前仅同站/测试 IdP 才能完成登录的问题。
-- **YOURLS SQL 导出文件导入**：「短链管理 → 导入」选择 YOURLS 来源后新增「SQL 导出文件」格式与本地文件选择，直接解析 mysqldump / phpMyAdmin 导出的 `yourls_url` 表（兼容显式列清单与标准列顺序、转义与 `NULL`，自动跳过其他表）；`POST /admin/api/short-urls/import` 支持 `source=yourls` + `format=sql`，省略 `format` 时自动识别。
-- **完整英文 API 参考**：新增 `api.en.html`，与 `api.html` 章节和端点一一对应（门禁校验中英文端点集合一致且英文正文无中文残留），双向 `hreflang` 与顶栏互链，右下角语言切换在两页之间直接跳转；`sitemap.xml` 同步收录并标注语言替代页。
-- **文档与门禁**：`api.html` 新增 v1.22 章节；新增 `tests/integration/v122_test.py` 并接入全栈 E2E；浏览器回归新增 YOURLS SQL 格式与文件选择断言；版本号 1.22.1，无新增数据库迁移。
-- **部署备注**：按常规更新 `init` / `backend` / `web` 镜像到 `v1.22.1` 即可（无需新迁移）；`api.en.html` 已加入部署清单与 Web 镜像，裸机或自定义部署请确认已上传。
+- **导入向导弹窗（预览校验 → 确认导入 → 失败明细下载）**：管理台「短链管理 → 导入」文件导入升级为三步向导。新增 `POST /admin/api/short-urls/import/preview` 在与正式导入完全相同的解析/500 行上限下逐行校验（不写库），返回 `ok` / `duplicate`（已有短链或批内复用，附 `existing_uid`）/ `error`（URL/SSRF、短码策略与占用、违规词库等，口径与正式导入一致）；确认导入后展示成功/失败汇总，并可一键下载失败明细 CSV（UTF-8 BOM，含序号、目标网址、标题、自定义短码、错误信息）。
+- **Webhook 官方食谱与零依赖转发器**：新增 `integrations/webhooks/`（事件信封与 `X-Webhook-Signature` 校验示例、`relay.mjs` 将事件转发到 Slack / Discord / 飞书 / 钉钉 / 企业微信 / ntfy，先响应再异步转发，附 Node 单测）。
+- **测试与门禁**：Go 新增 `service/import_preview_test.go`；集成测试新增 `tests/integration/v123_test.py`（11 项）接入全栈 E2E；浏览器回归 228→231（预览汇总、确认结果、失败 CSV 下载）；vitest 123→125（`importErrors`）；OpenAPI 192 路径 / 239 操作；Webhook 转发器单测 4 项接入双 CI；版本号 1.23.0，无新增数据库迁移。
+- **部署备注**：按常规更新 `init` / `backend` / `web` 镜像到 `v1.23.0` 即可（无新迁移）。
 
 ## 📸 界面预览
 
@@ -112,7 +110,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.22.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.23.0`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -129,10 +127,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.22.1
+  --url=https://s.example.com --tag=v1.23.0
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.22.1`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.23.0`。
 
 **等价手动步骤：**
 
@@ -261,7 +259,7 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 - **企业单点登录（OIDC / SSO）**：管理端支持标准 OIDC 授权码 + PKCE 登录（发现文档 / JWKS 验签、RS/PS/ES 系列算法、密钥轮换自动刷新、issuer/audience/expiry/nonce 校验、`email_verified` 要求、state Cookie HMAC 签名与站内跳转白名单）。在「系统配置 → 安全与访问」填写 Issuer、Client ID / Secret 并开启后，登录页出现 SSO 按钮；回调地址为 `${PUBLIC_BASE_URL}/admin/api/auth/oidc/callback`。账号映射幂等：已绑定 (issuer, subject) 直接登录；同邮箱本地管理员自动绑定（已绑定其他身份则拒绝）；未匹配可选自动建号并授予默认角色（默认 `viewer`）；支持允许的邮箱域名白名单。接口：`GET /admin/api/auth/oidc/status`、`GET /admin/api/auth/oidc/login`、`GET /admin/api/auth/oidc/callback`。
 - **实时分析（SSE）**：「统计分析」页顶部「实时访问」卡片通过 `GET /admin/api/stats/stream`（`stats.read`，按当前工作区隔离）实时展示新的非机器人点击与本次会话计数，支持暂停/继续；Go `/r/:code` 与 PHP `do.php` 两条跳转路径的点击都会经 Redis Pub/Sub 频道 `dwz:clicks` 推送，断线自动重连。
 - **SDK、CLI 与在线调试**：除 JS SDK 外，新增零依赖的 Python SDK（`sdk/python/dwz_shorturl.py`）、Go SDK（独立模块 `sdk/go`）与命令行工具 `cli/dwz.py`（`create / batch / list / get / renew / delete / analytics overview|trend|top|countries|referrers|link`，支持 `--json` 与 `DWZ_BASE_URL` / `DWZ_API_KEY` 环境变量）；「API 文档」页底部提供**在线调试（Try it）**卡片，可选择公开 API v1 端点、填写 API 密钥后直接发起请求并查看 HTTP 状态与格式化响应。
-- **三方短链导入器**：「短链管理 → 导入」支持按来源解析 Bitly / YOURLS / Kutt / Shlink 导出文件（CSV 或 JSON，字段别名与 Shlink `shortUrls.data` 嵌套结构兼容；YOURLS 另支持 mysqldump / phpMyAdmin 的 SQL 导出文件与本地文件选择），与通用 CSV/JSON 共用同一套校验、去重、限流与逐行错误报告；后端接口为 `POST /admin/api/short-urls/import`（可选 `source` 字段，`format` 可省略自动识别）。
+- **三方短链导入器**：「短链管理 → 导入」支持按来源解析 Bitly / YOURLS / Kutt / Shlink 导出文件（CSV 或 JSON，字段别名与 Shlink `shortUrls.data` 嵌套结构兼容；YOURLS 另支持 mysqldump / phpMyAdmin 的 SQL 导出文件与本地文件选择），与通用 CSV/JSON 共用同一套校验、去重、限流与逐行错误报告；文件导入为「填写内容 → 预览校验（`POST /admin/api/short-urls/import/preview`，不写库）→ 导入结果（可下载失败明细 CSV）」三步向导；后端接口为 `POST /admin/api/short-urls/import`（可选 `source` 字段，`format` 可省略自动识别）。
 - **查询参数透传与 Open Graph 自定义预览**：短链表单/接口支持 `forward_query`（把访客链接中的 `?` 参数合并进跳转目标，目标已有同名参数优先；PHP 路径排除路由参数 `uid`）以及 `og_title` / `og_description` / `og_image`（图片地址经 SSRF 校验）；配置后聊天软件与搜索引擎的链接预览爬虫会收到带 `og:*` / Twitter Card 的 HTML 预览页，普通访客仍 302 跳转，预览抓取不计点击也不消耗访问次数上限。
 - **增长与运营体验**：新建/编辑短链表单内置 **UTM 构建器**（一键写入 `utm_source/medium/campaign/term/content`）；仪表盘新增可关闭的**新装引导**清单（建链、域名、两步验证、SMTP、API 密钥）；统计分析页支持**保存筛选 / 自定义报表**（命名保存粒度与日期范围，一键回填并导出 CSV）；提供 ShareX 预设 `integrations/sharex/dwz-shorturl.sxcu` 与 Chrome/Edge 浏览器扩展 `integrations/browser-extension/`。
 - **国际化扩展**：管理台全视图接入运行时 DOM 翻译器（同一份英文词典覆盖全部业务页面的导航、按钮、表头、状态与表单常用文案，切换 English 后整页生效；`<code>`/`<pre>` 等代码块保持原样），词典累计 400+ 条。
