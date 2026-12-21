@@ -581,7 +581,7 @@ if custom_code:
               f"php={r_php.status} go={r_go.status} body={r_php.text()[:80]}")
 
 # do.php 畸形短码
-for bad in ["", "abc", "../etc/passwd", "ABCDEF", "zzzzzzz", "abc12345"]:
+for bad in ["", "ab", "../etc/passwd", "ABCDEF", "zzzzzzz", "abc12345"]:
     rr = req("GET", "/do.php?uid=" + urllib.parse.quote(bad))
     check(f"do.php 畸形短码 {bad!r} 返回 404 品牌错误页", rr.status == 404 and "text/html" in rr.h("Content-Type").lower() and "短链不存在" in rr.text(),
           f"{rr.status} {rr.text()[:80]}")
@@ -649,7 +649,7 @@ if guest_uid:
     r = req("POST", "/report.php", form=report_payload, extra={"Origin": "https://evil.example", "Accept": "application/json"})
     check("举报：跨站 Origin 提交被拒 403", r.status == 403 and isinstance(r.json, dict) and r.json.get("result") == 10020, f"{r.status} {r.text()[:140]}")
 
-    r = req("POST", "/report.php", form={"target": "not-a-short-link", "reason": "诈骗钓鱼"}, extra={"Accept": "application/json"})
+    r = req("POST", "/report.php", form={"target": "not a short link!", "reason": "诈骗钓鱼"}, extra={"Accept": "application/json"})
     check("举报：非法短链格式 -> 400", r.status == 400 and isinstance(r.json, dict) and r.json.get("result") == 10002, f"{r.status} {r.text()[:140]}")
 
     r = req("POST", "/report.php", form={"target": "zzzzzz", "reason": "诈骗钓鱼"}, extra={"Accept": "application/json"})
