@@ -20,7 +20,6 @@ deploy/.env.*
 config.yaml
 backend/configs/config.yaml
 backend/configs/config.yml
-deploy/
 # --- 版本控制 ---
 .git
 .gitignore
