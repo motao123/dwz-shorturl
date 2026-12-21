@@ -3,7 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
-## v1.27.2 — 2026-12-21
+## v1.27.3 — 2026-12-21
+
+**修复：v1.27.2 标签全栈 E2E 中新增 v127_test.py 的管理端导入预览样例误带表头行（v1.27.2 已废弃，请使用 v1.27.3）**
+
+- **现象**：v1.27.2 标签全栈 E2E 中其余套件全部通过（含 selfcheck、迁移演练、`php_entry_test.py` 153/0、v121~v126），仅新增 `v127_test.py` 的「导入预览：新规则短码可导入、保留路径与非法短码逐行报错」一项失败（42 passed / 1 failed）：管理端通用 CSV 导入与预览按行解析、不跳过表头（只有会员端 `parseMemberImportRows` 跳过模板表头），样例多写了一行 `url,title,custom,expire_days` 表头，于是返回 total=5 / valid=1 / invalid=4。产品接口行为正确。
+- **修复**：`tests/integration/v127_test.py` 的管理端导入预览与正式导入样例移除表头行，改为纯数据行（与 `v123_test.py` 的管理端 CSV 写法一致）；版本号同步 1.27.3（`frontend/package.json` / `package-lock.json` / `openapi.json` / Helm Chart / 浏览器回归断言 / README），无功能与迁移变化。
+- **验证**：标签全栈 E2E（含 `v127_test.py`、`php_entry_test.py`、selfcheck、迁移演练、恢复演练与 k6）、GHCR 多架构镜像、CNB 构建与预览全部重跑。
+
+## v1.27.2 — 2026-12-21（已废弃，请使用 v1.27.3）
 
 **修复：v1.27.1 标签全栈 E2E 中 PHP 入口测试的「举报：非法短链格式」样例在新规则下已属合法格式（v1.27.1 已废弃，请使用 v1.27.2）**
 
