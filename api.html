@@ -128,7 +128,7 @@
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>url</code></td><td>是</td><td>目标网址。仅接受 http/https，最长 2048 字节，不可含控制字符或 URL 凭据</td></tr>
-      <tr><td><code>custom</code></td><td>否</td><td>自定义短码，3–16 位小写字母、数字、连字符或下划线（<code>[a-z0-9][a-z0-9_-]{2,15}</code>，以字母或数字开头；系统保留路径除外）。留空则自动生成</td></tr>
+      <tr><td><code>custom</code></td><td>否</td><td>自定义短码，1–3 段、每段 3–16 位小写字母、数字、连字符或下划线（<code>[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}</code>，每段以字母或数字开头，如 <code>promo/2026</code>；首段不能是系统保留路径）。留空则自动生成</td></tr>
       <tr><td><code>expire</code></td><td>否</td><td>有效天数：<code>0</code>(永久) / <code>1</code> / <code>7</code> / <code>30</code> / <code>365</code>，默认 <code>0</code></td></tr>
       <tr><td><code>password</code></td><td>否</td><td>访问密码。设置后访客打开短链需先输入密码解锁（解锁状态通过 HMAC Cookie 记忆 30 天）</td></tr>
       <tr><td><code>start_at</code></td><td>否</td><td>生效时间（<code>YYYY-MM-DD HH:MM:SS</code> 或 RFC3339）。未到时间两条跳转路径均返回 <code>403</code>「这个短链尚未生效」；为空立即生效；必须早于过期时间。仅新建时生效，重复提交同一 URL 不改写已有短链策略</td></tr>
@@ -242,7 +242,7 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>url</code></td><td>是</td><td>目标网址，仅接受 http/https</td></tr>
-      <tr><td><code>custom</code></td><td>否</td><td>自定义短码，3–16 位小写字母、数字、连字符或下划线（<code>[a-z0-9][a-z0-9_-]{2,15}</code>，以字母或数字开头；系统保留路径除外）</td></tr>
+      <tr><td><code>custom</code></td><td>否</td><td>自定义短码，1–3 段、每段 3–16 位小写字母、数字、连字符或下划线（<code>[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}</code>，每段以字母或数字开头；首段不能是系统保留路径）</td></tr>
       <tr><td><code>expire_days</code></td><td>否</td><td><strong>数字天数</strong>（与 PHP 版 <code>expire</code> 的枚举语义不同），<code>0</code> 表示永久</td></tr>
       <tr><td><code>domain_id</code></td><td>否</td><td>域名池中的域名 ID，不传则用默认域名</td></tr>
       <tr><td><code>password</code></td><td>否</td><td>访问密码</td></tr>
@@ -341,7 +341,7 @@ const link = await client.createShortUrl('https://example.com/long-page', { cust
     <thead><tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>url</code> / <code>long_url</code></td><td>string</td><td>创建必填</td><td>目标长网址（http/https，≤2048 字节）</td></tr>
-      <tr><td><code>custom</code></td><td>string</td><td>否</td><td>自定义短码，3–16 位 <code>[a-z0-9][a-z0-9_-]{2,15}</code>（首字符为字母或数字，系统保留路径除外）</td></tr>
+      <tr><td><code>custom</code></td><td>string</td><td>否</td><td>自定义短码，1–3 段、每段 3–16 位 <code>[a-z0-9][a-z0-9_-]{2,15}</code>（如 promo/2026；每段首字符为字母或数字，首段不能是系统保留路径）</td></tr>
       <tr><td><code>title</code></td><td>string</td><td>否</td><td>标题 / 备注</td></tr>
       <tr><td><code>expire_days</code></td><td>int</td><td>否</td><td>有效期天数，<code>0</code> 表示永久</td></tr>
       <tr><td><code>domain_id</code></td><td>int</td><td>否</td><td>域名池中的域名 ID（不传用默认域名）</td></tr>
@@ -417,7 +417,7 @@ Referrer-Policy: no-referrer</code></pre>
 <table>
     <thead><tr><th>参数</th><th>必填</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td><code>target</code></td><td>是</td><td>被举报短链地址（如 <code>https://s.example.com/abc123</code>、<code>/r/abc123</code>）或 3-16 位短码</td></tr>
+      <tr><td><code>target</code></td><td>是</td><td>被举报短链地址（如 <code>https://s.example.com/abc123</code>、<code>/r/abc123</code>）或 1–3 段短码</td></tr>
       <tr><td><code>reason</code></td><td>是</td><td>赌博博彩 / 色情低俗 / 暴恐内容 / 诈骗钓鱼 / 木马病毒 / 盗版侵权 / 其他违法</td></tr>
       <tr><td><code>detail</code></td><td>否</td><td>补充说明，最多 500 字</td></tr>
       <tr><td><code>contact</code></td><td>否</td><td>联系方式，最多 128 字（用于反馈处理结果）</td></tr>
@@ -720,6 +720,15 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>跳转层收敛</strong>：配置 <code>$redirect_delegate_url</code>（Docker 初始化默认 <code>http://backend:8080</code>）后，<code>do.php</code> 将跳转请求代理至 Go <code>/r/:code</code> 统一处理（保留 uid 之外的查询串与 POST 密码表单）；Go 不可用或超时自动回落本地 PHP 逻辑。双栈行为由 <code>tests/contracts/dual_stack_cases.json</code> 共享契约逐条验证。</li>
     <li><strong>CLI 增强</strong>：<code>dwz.py</code> 新增 <code>export</code>（全量分页导出 CSV/JSON）、<code>import</code>（CSV/JSON 文件按 100 条分批）、<code>health</code>（无需密钥）、<code>analytics clicks</code> 与 <code>config get/set/unset/list</code>（本机 CLI 配置，密钥脱敏；优先级 参数 &gt; 环境变量 &gt; 配置文件）。</li>
     <li><strong>集成模板</strong>：新增 iOS 快捷指令配置指南、Alfred Workflow（<code>integrations/alfred</code>）、n8n 可导入 Workflow（<code>integrations/n8n/dwz-shorturl-create.json</code>）与 Zapier 模板说明。</li>
+  </ul>
+
+  <h2>多段短码、额外路径转发与跨浏览器冒烟（v1.28）</h2>
+  <p>自定义短码支持 1–3 段（如 <code>promo/2026</code>），并为短链新增 <code>forward_path</code> 开关：开启后短码之后的额外路径会追加到跳转目标；浏览器回归与真实后端 E2E 增加 Firefox / WebKit 冒烟。</p>
+  <ul>
+    <li><strong>多段短码</strong>：匹配 <code>^[a-z0-9][a-z0-9_-]{2,15}(/[a-z0-9][a-z0-9_-]{2,15}){0,2}$</code>（1–3 段、每段 3–16 位小写字母 / 数字 / <code>-</code> / <code>_</code>、每段首字符字母或数字，总长 ≤ 50）。系统保留路径名单只检查<strong>第一段</strong>：<code>admin</code>、<code>member</code>、<code>api</code>、<code>bio</code>、<code>public</code>、<code>scim</code>、<code>assets</code>、<code>media</code>、<code>site</code>、<code>health</code>、<code>metrics</code>、<code>includes</code>、<code>migrations</code>、<code>logs</code>、<code>backend</code>、<code>frontend</code>、<code>deploy</code>、<code>docs</code>、<code>ops</code> 不能作为首段（<code>admin/promo</code> 同样被拒绝）。原有的单段 3–16 位短码与自动生成短码均满足新格式，无需迁移。迁移 <code>add_v128_multiseg_paths.sql</code> 把 <code>short_urls.uid</code>、<code>wjoy_log.uid</code>、<code>violation_reviews.uid</code>、<code>conversions.uid</code> 放宽到 <code>VARCHAR(64)</code>。</li>
+    <li><strong>额外路径转发 forward_path</strong>：短链可选布尔字段 <code>forward_path</code>（默认 false），管理台创建 / 编辑、<code>POST /public/api/v1/short-urls</code>、会员端 <code>POST /member/api/links</code> 与 <code>PUT /member/api/links/{id}</code> 均支持（更新为三态：省略=不修改，显式 true/false 设置）。开启后访问 <code>/&lt;短码&gt;/&lt;额外路径&gt;</code> 或 <code>/r/&lt;短码&gt;/&lt;额外路径&gt;</code> 会把额外路径追加到跳转目标的路径部分（保留目标原有查询串与 fragment），例如短码 <code>promo</code> 目标 <code>https://e.test/base?x=1</code>，访问 <code>/promo/2026/report</code> 跳转到 <code>https://e.test/base/2026/report?x=1</code>；随后按 <code>forward_query</code> 合并访客查询串、按 <code>conv_track</code> 追加 <code>dwz_cid</code>。解析顺序：先精确匹配完整短码（<code>/promo/2026</code> 命中同名多段短码）；未命中再按最长 <code>/</code> 前缀查找启用 <code>forward_path</code> 的短码并把剩余路径作为额外路径；未开启转发时额外路径返回 <code>404</code> 品牌错误页。密码保护的多段短码解锁 Cookie 名称以 <code>~</code> 替代 <code>/</code>（如 <code>dwz_plink_pw~2026</code>）。</li>
+    <li><strong>管理台 / 会员端</strong>：管理台「新建 / 编辑短链」表单的短码校验支持多段（<code>如 spring-sale 或 promo/2026</code>，最长 50 字符）并新增「额外路径转发」开关；会员中心创建区与编辑弹窗同样新增该开关，会员 API 请求 / 响应新增 <code>forward_path</code>。公开首页（<code>index.html</code> + <code>assets/app.min.js</code>）与 PHP <code>api.php</code> 支持多段自定义短码。</li>
+    <li><strong>跨浏览器冒烟</strong>：<code>tests/ui/browser_regression.py</code> 支持 <code>UI_BROWSER=firefox|webkit</code> 与 <code>UI_SMOKE=1</code>，<code>tests/e2e/real_backend_e2e.py</code> 支持 <code>E2E_BROWSER</code> 与 <code>E2E_SMOKE=1</code>；GitHub Actions（<code>test-gate</code> / <code>e2e</code>）与 CNB 浏览器回归阶段在 Chromium 完整回归之外运行 Firefox / WebKit 核心渲染冒烟（管理台仪表盘、短链列表、会员中心、登录页与举报页）。</li>
   </ul>
 
   <h2>统一短码规则与迁移指南（v1.27）</h2>

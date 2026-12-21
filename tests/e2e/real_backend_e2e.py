@@ -32,6 +32,12 @@ BASE = os.environ.get('BASE_URL', 'http://localhost:18088').rstrip('/')
 ADMIN_USER = os.environ.get('ADMIN_USERNAME', 'admin')
 ADMIN_PASS = os.environ.get('ADMIN_PASSWORD', '')
 CHROME = os.environ.get('CHROME', '')
+# 跨浏览器冒烟（v1.28）：E2E_BROWSER=firefox|webkit 切换引擎，E2E_SMOKE=1 只跑核心冒烟。
+E2E_BROWSER = os.environ.get('E2E_BROWSER', 'chromium').strip().lower() or 'chromium'
+E2E_SMOKE = os.environ.get('E2E_SMOKE', '') == '1'
+if E2E_BROWSER not in ('chromium', 'firefox', 'webkit'):
+    print(f'不支持的 E2E_BROWSER={E2E_BROWSER}', file=sys.stderr)
+    raise SystemExit(2)
 
 # 每次运行唯一：时间戳 + 随机串，避免与上一次运行的数据冲突
 SUFFIX = '%d%s' % (int(time.time()), ''.join(random.choices(string.ascii_lowercase + string.digits, k=4)))
@@ -182,10 +188,46 @@ def goto_member_tab(page, text):
 
 
 with sync_playwright() as p:
-    launch_args = {'headless': True, 'args': ['--no-sandbox', '--disable-dev-shm-usage']}
-    if CHROME:
-        launch_args['executable_path'] = CHROME
-    browser = p.chromium.launch(**launch_args)
+    engine = getattr(p, E2E_BROWSER)
+    launch_args = {'headless': True}
+    if E2E_BROWSER == 'chromium':
+        launch_args['args'] = ['--no-sandbox', '--disable-dev-shm-usage']
+        if CHROME:
+            launch_args['executable_path'] = CHROME
+    browser = engine.launch(**launch_args)
+
+    # ============================================================
+    # 跨浏览器冒烟（v1.28）：真实栈下用 Firefox / WebKit 走一遍核心路径——
+    # 登录页 → 管理员登录 → 仪表盘 → 短链列表 → 会员中心登录页；不建数据。
+    # ============================================================
+    if E2E_SMOKE:
+        sctx = browser.new_context(viewport={'width': 1440, 'height': 1000})
+        sp = sctx.new_page()
+        watch(sp, f'{E2E_BROWSER}-smoke-admin')
+        sp.goto(BASE + '/admin/login', wait_until='networkidle')
+        check(f'[{E2E_BROWSER}] 冒烟: 管理台登录页可用', sp.locator('input[placeholder="用户名"]').count() == 1, sp.url)
+        login_admin(sp)
+        check(f'[{E2E_BROWSER}] 冒烟: 管理员登录成功进入仪表盘', '/admin/dashboard' in sp.url, sp.url)
+        check(f'[{E2E_BROWSER}] 冒烟: 仪表盘侧栏与卡片渲染',
+              sp.locator('.layout__aside').count() == 1 and sp.locator('.layout__menu .el-menu-item').count() >= 10,
+              f"menu={sp.locator('.layout__menu .el-menu-item').count()}")
+        sp.goto(BASE + '/admin/short-urls', wait_until='networkidle')
+        check(f'[{E2E_BROWSER}] 冒烟: 短链列表页渲染', sp.locator('.app-page__head').count() >= 1, sp.url)
+        sp.goto(BASE + '/member/login', wait_until='networkidle')
+        check(f'[{E2E_BROWSER}] 冒烟: 会员中心登录页可用', sp.locator('.login-card').count() == 1, sp.url)
+        sp.goto(BASE + '/report.html', wait_until='domcontentloaded')
+        check(f'[{E2E_BROWSER}] 冒烟: 公开举报页渲染', sp.locator('#report-target').count() == 1, sp.url)
+        sctx.close()
+        browser.close()
+        print('\nSUMMARY passed=%d failed=%d (browser=%s smoke=1)' % (passed, failed, E2E_BROWSER))
+        if failures:
+            print('FAILURES:')
+            for f in failures:
+                print(' -', f)
+        print('CONSOLE_ERRORS', console_errors)
+        if failed or console_errors:
+            raise SystemExit(1)
+        raise SystemExit(0)
 
     # ============================================================
     # 1. 管理台：登录 → 创建短链 → 列表可见 → 跳转生效

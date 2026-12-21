@@ -223,6 +223,8 @@ const createForm = reactive({
   max_visits: '',
   // v1.24 增长能力：与管理台 / 公开 API 对齐
   forward_query: false,
+  // v1.28 额外路径转发
+  forward_path: false,
   conv_track: false,
   og_title: '',
   og_description: '',
@@ -422,6 +424,7 @@ async function handleCreate() {
         startAt: createForm.start_at,
         maxVisits: visitsRaw ? Number(visitsRaw) : undefined,
         forwardQuery: createForm.forward_query,
+        forwardPath: createForm.forward_path,
         ogTitle: createForm.og_title.trim(),
         ogDescription: createForm.og_description.trim(),
         ogImage: createForm.og_image.trim(),
@@ -439,6 +442,7 @@ async function handleCreate() {
     createForm.start_at = ''
     createForm.max_visits = ''
     createForm.forward_query = false
+    createForm.forward_path = false
     createForm.conv_track = false
     createForm.og_title = ''
     createForm.og_description = ''
@@ -748,6 +752,7 @@ const editForm = reactive({
   password_mode: 'keep' as 'keep' | 'set' | 'clear',
   password: '',
   forward_query: false,
+  forward_path: false,
   conv_track: false,
   og_title: '',
   og_description: '',
@@ -774,6 +779,7 @@ async function openEdit(row: MemberLink) {
   editForm.password_mode = 'keep'
   editForm.password = ''
   editForm.forward_query = Boolean(row.forward_query)
+  editForm.forward_path = Boolean(row.forward_path)
   editForm.conv_track = Boolean(row.conv_track)
   editForm.og_title = row.og_title || ''
   editForm.og_description = row.og_description || ''
@@ -798,6 +804,7 @@ async function saveEdit() {
       title: editForm.title.trim(),
       expire_days: editForm.expire_days < 0 ? undefined : editForm.expire_days,
       forward_query: editForm.forward_query,
+      forward_path: editForm.forward_path,
       conv_track: editForm.conv_track,
       og_title: editForm.og_title.trim(),
       og_description: editForm.og_description.trim(),
@@ -1650,7 +1657,7 @@ onMounted(async () => {
         </div>
         <div class="create-row create-row-options">
           <el-input v-model="createForm.group_name" placeholder="分组（可选）" maxlength="32" class="group-input" />
-          <el-input v-model="createForm.custom" placeholder="自定义短码（可选，3–16 位）" class="custom-input" />
+          <el-input v-model="createForm.custom" placeholder="自定义短码（可选，如 promo/2026）" class="custom-input" />
           <el-input
             v-model="createForm.password"
             type="password"
@@ -1703,6 +1710,10 @@ onMounted(async () => {
               data-testid="member-forward-query"
             />
             <span>查询参数透传</span>
+          </div>
+          <div class="growth-toggle">
+            <el-switch v-model="createForm.forward_path" aria-label="额外路径转发" data-testid="member-forward-path" />
+            <span>额外路径转发</span>
           </div>
           <div class="growth-toggle">
             <el-switch v-model="createForm.conv_track" aria-label="转化追踪" data-testid="member-conv-track" />
@@ -2814,6 +2825,10 @@ onMounted(async () => {
             <div class="growth-toggle">
               <el-switch v-model="editForm.forward_query" aria-label="查询参数透传" data-testid="edit-forward-query" />
               <span>查询参数透传</span>
+            </div>
+            <div class="growth-toggle">
+              <el-switch v-model="editForm.forward_path" aria-label="额外路径转发" data-testid="edit-forward-path" />
+              <span>额外路径转发</span>
             </div>
             <div class="growth-toggle">
               <el-switch v-model="editForm.conv_track" aria-label="转化追踪" data-testid="edit-conv-track" />

@@ -42,6 +42,11 @@ BASE = f'http://127.0.0.1:{PORT}'
 # CI 由 `python -m playwright install chromium` 安装；本地可用 CHROME 指向已有浏览器。
 CHROME = os.environ.get('CHROME', '')
 SHOT_DIR = os.environ.get('UI_SHOT_DIR', tempfile.gettempdir())
+# 跨浏览器冒烟（v1.28）：UI_BROWSER=firefox|webkit 切换引擎，UI_SMOKE=1 只跑核心冒烟路径。
+BROWSER = os.environ.get('UI_BROWSER', 'chromium').strip().lower() or 'chromium'
+SMOKE = os.environ.get('UI_SMOKE', '') == '1'
+if BROWSER not in ('chromium', 'firefox', 'webkit'):
+    raise SystemExit(f'不支持的 UI_BROWSER={BROWSER}（可选 chromium / firefox / webkit）')
 
 passed = 0
 failed = 0
@@ -143,7 +148,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.27.3',
+    'update_tag': 'v1.28.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -1066,11 +1071,75 @@ def axe_check(page, label):
 
 
 errors = []
+
+
+def run_smoke(browser):
+    """跨浏览器冒烟（v1.28）：在 Firefox / WebKit 上跑管理台与会员端的核心渲染路径。
+
+    完整回归（256+ 项）仍只在 Chromium 上跑——跨浏览器目标是用最小成本挡住
+    「某个浏览器下页面直接白屏 / 路由崩 / 关键控件缺失」这类引擎级回归。
+    调用方传入已经选好引擎的 browser 实例。
+    """
+    tag = f'[{BROWSER}]'
+    # 管理台：仪表盘（壳层/菜单/引导）+ 短链列表渲染
+    ctx = browser.new_context(viewport={'width': 1440, 'height': 1000})
+    ctx.add_init_script(CSP_WATCH)
+    page = ctx.new_page()
+    page.on('console', lambda msg: errors.append(f'[{BROWSER}] admin console: ' + msg.text) if msg.type == 'error' else None)
+    page.on('pageerror', lambda e: errors.append(f'[{BROWSER}] admin pageerror: ' + str(e)))
+    page.route('**/admin/api/**', admin_route)
+    page.route('**/public/api/v1/**', public_tryit_route)
+    page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    check(f'{tag}-冒烟: 管理台仪表盘壳层、菜单与引导渲染',
+          page.locator('.layout__menu .el-menu-item').count() >= 10
+          and page.locator('[data-testid="onboarding-card"]').count() == 1,
+          f"menu={page.locator('.layout__menu .el-menu-item').count()}")
+    page.goto(BASE + '/admin/short-urls', wait_until='networkidle')
+    page.wait_for_timeout(800)
+    check(f'{tag}-冒烟: 管理台短链列表渲染数据行',
+          'abc123' in page.locator('.el-table').inner_text(), page.locator('.el-table').inner_text()[:120])
+    ctx.close()
+
+    # 会员端：概览渲染
+    mctx = browser.new_context(viewport={'width': 1280, 'height': 1000})
+    mctx.add_init_script(CSP_WATCH)
+    mp = mctx.new_page()
+    mp.on('console', lambda msg: errors.append(f'[{BROWSER}] member console: ' + msg.text) if msg.type == 'error' else None)
+    mp.on('pageerror', lambda e: errors.append(f'[{BROWSER}] member pageerror: ' + str(e)))
+    mp.route('**/member.php', member_route)
+    mp.route('**/member/api/**', member_route)
+    mp.route('**/admin/api/**', member_route)
+    mp.goto(BASE + '/member/', wait_until='networkidle')
+    mp.wait_for_timeout(900)
+    mp.locator('.member-tab', has_text='数据中心').click()
+    mp.wait_for_timeout(700)
+    check(f'{tag}-冒烟: 会员中心概览与数据中心页签渲染',
+          mp.locator('.member-shell').count() == 1 and mp.locator('.data-kpi').count() == 4,
+          f"shell={mp.locator('.member-shell').count()} kpi={mp.locator('.data-kpi').count()}")
+    mctx.close()
+
+
 with sync_playwright() as p:
-    launch_kwargs = {'headless': True, 'args': ['--no-sandbox']}
-    if CHROME:
-        launch_kwargs['executable_path'] = CHROME
-    browser = p.chromium.launch(**launch_kwargs)
+    engine = getattr(p, BROWSER)
+    launch_kwargs = {'headless': True}
+    if BROWSER == 'chromium':
+        launch_kwargs['args'] = ['--no-sandbox']
+        if CHROME:
+            launch_kwargs['executable_path'] = CHROME
+    browser = engine.launch(**launch_kwargs)
+
+    if SMOKE:
+        run_smoke(browser)
+        browser.close()
+        srv.shutdown()
+        print('\nSUMMARY passed=%d failed=%d (browser=%s smoke=1)' % (passed, failed, BROWSER))
+        if failures:
+            print('FAILURES:')
+            for f in failures:
+                print(' -', f)
+        print('ERRORS', errors)
+        raise SystemExit(1 if failed or errors else 0)
 
     # ============================================================
     # Admin desktop
@@ -1303,7 +1372,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.27.3' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.28.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1323,7 +1392,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.27.3'
+    state['update_tag'] = 'v1.28.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1533,8 +1602,8 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     url_input = form_dialog.locator('input[placeholder="https://example.com/very/long/path"]')
     url_input.fill('https://example.com/utm-demo')
-    # v1.27 短码规则统一：3-16 位小写字母/数字/连字符/下划线，保留路径拒绝
-    uid_input = form_dialog.locator('input[placeholder="如 my-link"]')
+    # v1.28 短码规则：1-3 段、每段 3-16 位（如 spring-sale / promo/2026），保留路径拒绝
+    uid_input = form_dialog.locator('input[placeholder="如 spring-sale 或 promo/2026"]')
     uid_input.fill('member')
     uid_input.press('Tab')
     uid_error = form_dialog.locator('.el-form-item__error')
@@ -1551,6 +1620,28 @@ with sync_playwright() as p:
             cleared = True
             break
     check('管理台-短链表单: 新规则连字符短码通过前端校验', cleared, form_dialog.inner_text()[:220])
+    # v1.28 多段短码：promo/2026 通过，4 段（abc/def/ghi/jkl）被拒
+    uid_input.fill('promo/2026')
+    uid_input.press('Tab')
+    multi_cleared = False
+    for _ in range(12):
+        page.wait_for_timeout(150)
+        if form_dialog.locator('.el-form-item__error').count() == 0:
+            multi_cleared = True
+            break
+    check('管理台-短链表单: 多段短码 promo/2026 通过前端校验', multi_cleared, form_dialog.inner_text()[:220])
+    uid_input.fill('abc/def/ghi/jkl')
+    uid_input.press('Tab')
+    seg_error = form_dialog.locator('.el-form-item__error')
+    seg_error.first.wait_for(state='visible')
+    check('管理台-短链表单: 超过 3 段的短码给出格式提示',
+          '1-3 段' in seg_error.first.inner_text(), seg_error.first.inner_text()[:140])
+    uid_input.fill('spring-sale')
+    uid_input.press('Tab')
+    for _ in range(12):
+        page.wait_for_timeout(150)
+        if form_dialog.locator('.el-form-item__error').count() == 0:
+            break
     form_dialog.locator('[data-testid="utm-toggle"]').click()
     form_dialog.locator('[data-testid="utm-source"]').fill('newsletter')
     form_dialog.locator('[data-testid="utm-apply"]').click()
@@ -1558,8 +1649,9 @@ with sync_playwright() as p:
     url_val = url_input.input_value()
     check('管理台-短链表单: UTM 构建器把参数写入目标 URL',
           'utm_source=newsletter' in url_val and 'utm-demo' in url_val, url_val)
-    check('管理台-短链表单: 提供查询参数透传开关与 Open Graph 预览字段',
+    check('管理台-短链表单: 提供查询参数透传/额外路径转发开关与 Open Graph 预览字段',
           form_dialog.locator('[data-testid="forward-query-switch"]').count() == 1
+          and form_dialog.locator('[data-testid="forward-path-switch"]').count() == 1
           and form_dialog.locator('[data-testid="conv-track-switch"]').count() == 1
           and form_dialog.locator('[data-testid="og-title"]').count() == 1
           and form_dialog.locator('[data-testid="og-description"]').count() == 1
@@ -2100,7 +2192,8 @@ with sync_playwright() as p:
     mp.locator('.create-row input[placeholder="粘贴长网址"]').fill('https://example.com/regression-create')
     mp.locator('.create-row input[placeholder="标题（可选）"]').fill('回归测试链接')
     mp.locator('.create-row input[placeholder="分组（可选）"]').fill('活动')
-    mp.locator('.create-row input[placeholder="自定义短码（可选，3–16 位）"]').fill('reg-2026')
+    mp.locator('.create-row input[placeholder="自定义短码（可选，如 promo/2026）"]').fill('promo/2026')
+    mp.locator('[data-testid="member-forward-path"]').click()
     mp.locator('.create-row input[placeholder="访问密码（可选）"]').fill('pass1234')
     # v1.26：会员端 UTM 构建器与个人预设（保存预设 → 写入目标网址）
     mp.locator('[data-testid="member-utm-toggle"]').click()
@@ -2138,7 +2231,8 @@ with sync_playwright() as p:
     mp.wait_for_timeout(900)
     body = state['last_create_body'] or {}
     check('会员端-创建: 请求携带分组与密码', body.get('group_name') == '活动' and body.get('password') == 'pass1234', str(body))
-    check('会员端-创建: 请求携带新规则连字符自定义短码', body.get('custom') == 'reg-2026', str(body)[:220])
+    check('会员端-创建: 请求携带多段自定义短码', body.get('custom') == 'promo/2026', str(body)[:220])
+    check('会员端-创建: 请求携带额外路径转发开关', body.get('forward_path') is True, str(body)[:260])
     check('会员端-创建: 请求携带透传/转化/OG 字段',
           body.get('forward_query') is True and body.get('conv_track') is True
           and body.get('og_title') == '会员预览标题' and body.get('og_description') == '会员预览描述'

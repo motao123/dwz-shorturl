@@ -150,14 +150,20 @@ jobs:
           node ../ops/check_bundle_size.mjs
           node --test ../tests/sdk/sdk_test.mjs ../tests/integrations/webhook_relay_test.mjs
           npm audit
-      - name: 安装 Playwright Chromium
+      - name: 安装 Playwright Chromium / Firefox / WebKit
         run: |
           python3 -m pip install --user playwright
-          python3 -m playwright install --with-deps chromium
+          python3 -m playwright install --with-deps chromium firefox webkit
       - name: 浏览器回归（管理台 + 会员端，含移动端/无障碍断言）
         # 含 P3-4 的 axe 无障碍扫描（critical/serious 违规必须为 0），
         # 依赖 frontend/node_modules/axe-core（离线 devDependency，不拉 CDN）。
         run: python3 tests/ui/browser_regression.py
+      - name: 跨浏览器冒烟（Firefox / WebKit）
+        # v1.28：完整回归只在 Chromium 跑；Firefox / WebKit 跑核心渲染冒烟，
+        # 挡住引擎级白屏 / 路由崩 / 关键控件缺失。
+        run: |
+          UI_BROWSER=firefox UI_SMOKE=1 python3 tests/ui/browser_regression.py
+          UI_BROWSER=webkit UI_SMOKE=1 python3 tests/ui/browser_regression.py
 
   # ---------- Lighthouse 质量门禁（P3-4）----------
   # 独立成 job：它要和上面的前端构建产物共用同一份 dist，但依赖（lighthouse）

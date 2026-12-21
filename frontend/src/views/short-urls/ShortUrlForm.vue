@@ -71,6 +71,8 @@ interface FormState {
   max_visits: string
   /** 查询参数透传（v1.19） */
   forward_query: boolean
+  /** 额外路径转发（v1.28）：/<短码>/<额外路径> 追加到目标 */
+  forward_path: boolean
   /** Open Graph 链接预览（v1.19） */
   og_title: string
   og_description: string
@@ -91,6 +93,7 @@ const form = reactive<FormState>({
   start_at: '',
   max_visits: '',
   forward_query: false,
+  forward_path: false,
   og_title: '',
   og_description: '',
   og_image: '',
@@ -307,10 +310,11 @@ const rules: FormRules = {
         // 编辑态短码不可改（也不提交），历史短链可能沿用旧版合法但与保留路径同名的短码，
         // 因此只校验新建场景。
         if (isEdit.value || !v) return callback()
-        if (!/^[a-z0-9][a-z0-9_-]{2,15}$/.test(v)) {
-          return callback(new Error('短码需为 3-16 位小写字母、数字、连字符或下划线，且以字母或数字开头'))
+        // v1.28：1-3 段、每段 3-16 位，如 spring-sale 或 promo/2026
+        if (!/^[a-z0-9][a-z0-9_-]{2,15}(\/[a-z0-9][a-z0-9_-]{2,15}){0,2}$/.test(v)) {
+          return callback(new Error('短码需为 1-3 段、每段 3-16 位小写字母、数字、连字符或下划线，且以字母或数字开头'))
         }
-        if (RESERVED_SHORT_CODES.has(v)) {
+        if (RESERVED_SHORT_CODES.has(v.split('/')[0])) {
           return callback(new Error('该短码为系统保留路径，请更换'))
         }
         callback()
@@ -346,6 +350,7 @@ function resetForm() {
   form.start_at = ''
   form.max_visits = ''
   form.forward_query = false
+  form.forward_path = false
   form.og_title = ''
   form.og_description = ''
   form.og_image = ''
@@ -390,6 +395,7 @@ watch(visible, (v) => {
     form.start_at = props.editing.start_at ? dayjs(props.editing.start_at).format('YYYY-MM-DD HH:mm:ss') : ''
     form.max_visits = props.editing.max_visits ? String(props.editing.max_visits) : ''
     form.forward_query = Boolean(props.editing.forward_query)
+    form.forward_path = Boolean(props.editing.forward_path)
     form.og_title = props.editing.og_title ?? ''
     form.og_description = props.editing.og_description ?? ''
     form.og_image = props.editing.og_image ?? ''
@@ -416,6 +422,7 @@ async function handleSubmit() {
       title: form.title.trim() || undefined,
       category_id: form.category_id,
       forward_query: form.forward_query,
+      forward_path: form.forward_path,
       og_title: form.og_title.trim(),
       og_description: form.og_description.trim(),
       og_image: form.og_image.trim(),
@@ -541,9 +548,9 @@ async function handleSubmit() {
             <el-input
               v-model="form.uid"
               :disabled="isEdit"
-              placeholder="如 my-link"
+              placeholder="如 spring-sale 或 promo/2026"
               clearable
-              :maxlength="16"
+              :maxlength="50"
               class="mono"
             />
           </el-form-item>
@@ -648,6 +655,16 @@ async function handleSubmit() {
           <el-switch v-model="form.forward_query" data-testid="forward-query-switch" />
           <span class="growth-hint"
             >开启后，访客访问短链时携带的 ? 参数会合并到跳转目标（目标已有同名参数时保留目标值）</span
+          >
+        </div>
+      </el-form-item>
+
+      <el-form-item label="额外路径转发">
+        <div class="growth-switch">
+          <el-switch v-model="form.forward_path" data-testid="forward-path-switch" />
+          <span class="growth-hint"
+            >开启后，短码后面的额外路径会追加到跳转目标：例如短码 promo 访问 /promo/2026/report 会跳转到
+            目标地址/2026/report（多段短码本身优先精确匹配）</span
           >
         </div>
       </el-form-item>

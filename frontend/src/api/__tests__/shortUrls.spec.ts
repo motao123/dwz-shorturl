@@ -29,3 +29,15 @@ describe('buildAdminCreatePayload', () => {
     expect(body.custom).toBe('abc')
   })
 })
+
+describe('buildAdminCreatePayload forward_path (v1.28)', () => {
+  it('maps forward_path on create', () => {
+    const body = buildAdminCreatePayload({
+      long_url: 'https://example.com',
+      uid: 'promo/2026',
+      forward_path: true
+    }) as Record<string, unknown>
+    expect(body.forward_path).toBe(true)
+    expect(body.custom).toBe('promo/2026')
+  })
+})

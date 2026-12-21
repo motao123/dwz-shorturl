@@ -136,6 +136,16 @@ func deriveForeignCustom(raw string) string {
 	if raw == "" {
 		return ""
 	}
+	// v1.28: a bare slug may itself contain slashes (multi-segment codes such
+	// as "promo/2026"). Try it literally first when the value is neither a URL
+	// (no scheme) nor host-like (no dot, e.g. "s.test/my-01").
+	literal := strings.ToLower(strings.Trim(raw, " \t/"))
+	if !strings.Contains(raw, "://") && !strings.Contains(literal, ".") && !strings.ContainsAny(literal, "?#") {
+		if pkg.IsValidCustomCode(literal) {
+			return literal
+		}
+		return ""
+	}
 	if strings.Contains(raw, "://") || strings.ContainsAny(raw, "/?") {
 		trimmed := raw
 		if i := strings.IndexAny(trimmed, "?#"); i >= 0 {

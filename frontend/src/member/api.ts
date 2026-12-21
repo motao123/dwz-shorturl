@@ -206,6 +206,8 @@ export interface MemberLink {
   group_name?: string | null
   /** v1.24 增长能力：查询参数透传 / Open Graph 预览 / 转化追踪 */
   forward_query?: boolean
+  /** v1.28 额外路径转发 */
+  forward_path?: boolean
   og_title?: string
   og_description?: string
   og_image?: string
@@ -375,6 +377,7 @@ export interface MemberLinkCreateLimits {
   startAt?: string
   maxVisits?: number
   forwardQuery?: boolean
+  forwardPath?: boolean
   ogTitle?: string
   ogDescription?: string
   ogImage?: string
@@ -404,6 +407,7 @@ export async function createLink(
       start_at: limits.startAt || '',
       ...(limits.maxVisits ? { max_visits: limits.maxVisits } : {}),
       forward_query: Boolean(limits.forwardQuery),
+      forward_path: Boolean(limits.forwardPath),
       og_title: limits.ogTitle || '',
       og_description: limits.ogDescription || '',
       og_image: limits.ogImage || '',
@@ -591,6 +595,7 @@ export interface MemberLinkUpdate {
   password?: string
   /** v1.24 增长字段（三态：省略=不修改，空串/false 之外显式值才修改） */
   forward_query?: boolean
+  forward_path?: boolean
   og_title?: string
   og_description?: string
   og_image?: string

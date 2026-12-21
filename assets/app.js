@@ -7,7 +7,8 @@
   var REQUEST_TIMEOUT = 20000;
   // 自定义短码规则（v1.27，与后端/pkg 及 includes/function.php 一致）：
   // 3-16 位小写字母、数字、连字符或下划线，以字母或数字开头；顶层保留路径不可用。
-  var CUSTOM_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{2,15}$/;
+  // v1.28：1-3 段、每段 3-16 位；额外路径由短链的 forward_path 开关决定是否转发（app.js 不处理）
+  var CUSTOM_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{2,15}(\/[a-z0-9][a-z0-9_-]{2,15}){0,2}$/;
   var RESERVED_SHORT_CODES = ['admin', 'api', 'assets', 'backend', 'bio', 'deploy', 'docs', 'frontend', 'health', 'includes', 'logs', 'media', 'member', 'metrics', 'migrations', 'ops', 'public', 'scim', 'site'];
   function isValidCustomCode(code) {
     return code === '' || (CUSTOM_CODE_PATTERN.test(code) && RESERVED_SHORT_CODES.indexOf(code) === -1);
@@ -185,7 +186,7 @@
     var customValid = isValidCustomCode(custom);
     customInput.setAttribute('aria-invalid', customValid ? 'false' : 'true');
     if (!customValid) {
-      announce('自定义短码需为 3–16 位小写字母、数字、连字符或下划线，以字母或数字开头，且不能是系统保留路径', true);
+      announce('自定义短码需为 1–3 段、每段 3–16 位小写字母、数字、连字符或下划线，以字母或数字开头，且不能是系统保留路径', true);
       customInput.focus();
       return null;
     }
@@ -437,7 +438,7 @@
   });
   urlInput.addEventListener('input', function () { urlInput.removeAttribute('aria-invalid'); });
   customInput.addEventListener('input', function () {
-    customInput.value = customInput.value.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16);
+    customInput.value = customInput.value.toLowerCase().replace(/[^a-z0-9_\/-]/g, '').slice(0, 50);
     customInput.removeAttribute('aria-invalid');
   });
 

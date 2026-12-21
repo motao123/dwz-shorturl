@@ -68,8 +68,8 @@ func TestSetupRegistersSecuritySensitiveRoutes(t *testing.T) {
 	}
 	want := []string{
 		"GET /health",
-		"GET /r/:code",
-		"POST /r/:code",
+		"GET /r/*code",
+		"POST /r/*code",
 		"POST /public/api/short-urls",
 		"GET /public/api/short-urls",
 		"GET /public/api/short-urls/:uid",

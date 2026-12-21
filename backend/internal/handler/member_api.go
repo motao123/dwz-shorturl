@@ -35,6 +35,7 @@ type MemberCreateLinkRequest struct {
 	// v1.24 增长能力（与管理台 / 公开 API 对齐）：查询参数透传、Open Graph
 	// 链接预览与转化追踪。
 	ForwardQuery  bool   `json:"forward_query"`
+	ForwardPath   bool   `json:"forward_path"`
 	OGTitle       string `json:"og_title"`
 	OGDescription string `json:"og_description"`
 	OGImage       string `json:"og_image"`
@@ -181,6 +182,7 @@ func (h *MemberApiHandler) CreateLink(c *gin.Context) {
 	}
 	if growthErr := applyGrowthCreate(&linkOpts, growthFields{
 		ForwardQuery:  req.ForwardQuery,
+		ForwardPath:   req.ForwardPath,
 		OGTitle:       req.OGTitle,
 		OGDescription: req.OGDescription,
 		OGImage:       req.OGImage,
@@ -418,6 +420,7 @@ type MemberUpdateLinkRequest struct {
 	Password *string `json:"password"`
 	// v1.24 增长能力（三态：nil=不修改；空串/false 之外的显式值才修改）。
 	ForwardQuery  *bool   `json:"forward_query"`
+	ForwardPath   *bool   `json:"forward_path"`
 	OGTitle       *string `json:"og_title"`
 	OGDescription *string `json:"og_description"`
 	OGImage       *string `json:"og_image"`
@@ -438,7 +441,7 @@ func (h *MemberApiHandler) UpdateLink(c *gin.Context) {
 	}
 	var updateOpts []service.LinkUpdateOptions
 	var growth service.LinkUpdateOptions
-	changed, growthErr := mergeGrowthUpdate(&growth, req.ForwardQuery, req.OGTitle, req.OGDescription, req.OGImage, req.ConvTrack)
+	changed, growthErr := mergeGrowthUpdate(&growth, req.ForwardQuery, req.ForwardPath, req.OGTitle, req.OGDescription, req.OGImage, req.ConvTrack)
 	if growthErr != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, growthErr.Error())
 		return

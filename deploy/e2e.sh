@@ -219,6 +219,13 @@ reset_rate_limits
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
   python3 tests/integration/v127_test.py
 
+# 多段短码与额外路径转发（v1.28）：seg/xxxxxx 与 sale/xxxxxx/launch 双路径 302、forward_path 路径追加、
+# 精确多段优先、多段密码解锁、会员端与导入预览、结束清理。
+echo "== E2E: 重置隔离栈限流额度（多段短码与路径转发套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/v128_test.py
+
 # 实时分析 SSE（v1.17）：未登录 401、管理员收到 ready、Go/PHP 双路径点击推送、机器人不推送。
 echo "== E2E: 重置隔离栈限流额度（实时分析流套件） =="
 reset_rate_limits
@@ -248,6 +255,17 @@ else
   echo "== E2E: 真实后端 Playwright 端到端 =="
   BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
     python3 tests/e2e/real_backend_e2e.py
+
+  # 跨浏览器冒烟（v1.28）：Firefox / WebKit 各跑一遍真实栈核心路径（登录/仪表盘/列表/会员登录页/举报页）。
+  # 由 e2e.yml 置 E2E_CROSS_BROWSER=1 开启（需要已安装 firefox / webkit 浏览器）。
+  if [ "${E2E_CROSS_BROWSER:-0}" = "1" ]; then
+    for _browser in firefox webkit; do
+      echo "== E2E: 真实后端跨浏览器冒烟（$_browser） =="
+      reset_rate_limits
+      BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" \
+        E2E_BROWSER="$_browser" E2E_SMOKE=1 python3 tests/e2e/real_backend_e2e.py || exit 1
+    done
+  fi
 fi
 
 # 备份→恢复演练（可选；GitHub Actions e2e.yml 置 E2E_RESTORE_DRILL=1）：

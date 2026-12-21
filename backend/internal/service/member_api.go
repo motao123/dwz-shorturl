@@ -395,6 +395,7 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 			StartAt:       options.StartAt,
 			MaxVisits:     options.MaxVisits,
 			ForwardQuery:  options.ForwardQuery,
+			ForwardPath:   options.ForwardPath,
 			OGTitle:       options.OGTitle,
 			OGDescription: options.OGDescription,
 			OGImage:       options.OGImage,
@@ -878,6 +879,10 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 		if upd.ForwardQuerySet {
 			record.ForwardQuery = upd.ForwardQuery
 			updates["forward_query"] = upd.ForwardQuery
+		}
+		if upd.ForwardPathSet {
+			record.ForwardPath = upd.ForwardPath
+			updates["forward_path"] = upd.ForwardPath
 		}
 		if upd.OGTitleSet {
 			record.OGTitle = upd.OGTitle

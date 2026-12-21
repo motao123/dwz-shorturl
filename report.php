@@ -200,16 +200,16 @@ report_respond(200, 1, '举报已提交，我们将在 48 小时内复核', arra
  */
 function report_extract_uid($target) {
     $target = trim((string)$target);
-    if (preg_match('/^[a-z0-9][a-z0-9_-]{2,15}$/', $target)) return $target;
+    if (preg_match('/^[a-z0-9][a-z0-9_-]{2,15}(\/[a-z0-9][a-z0-9_-]{2,15}){0,2}$/', $target)) return $target;
     $parts = @parse_url($target);
     if (!is_array($parts)) return '';
     $path = isset($parts['path']) ? (string)$parts['path'] : '';
     if (!empty($parts['query'])) {
         parse_str((string)$parts['query'], $q);
-        if (isset($q['uid']) && preg_match('/^[a-z0-9][a-z0-9_-]{2,15}$/', (string)$q['uid'])) return (string)$q['uid'];
+        if (isset($q['uid']) && preg_match('/^[a-z0-9][a-z0-9_-]{2,15}(\/[a-z0-9][a-z0-9_-]{2,15}){0,2}$/', (string)$q['uid'])) return (string)$q['uid'];
     }
-    if (preg_match('~/r/([a-z0-9][a-z0-9_-]{2,15})/?$~', $path, $m)) return $m[1];
-    if (preg_match('~/([a-z0-9][a-z0-9_-]{2,15})/?$~', $path, $m)) return $m[1];
+    if (preg_match('~/r/((?:[a-z0-9][a-z0-9_-]{2,15})(?:/[a-z0-9][a-z0-9_-]{2,15}){0,2})/?$~', $path, $m)) return $m[1];
+    if (preg_match('~/((?:[a-z0-9][a-z0-9_-]{2,15})(?:/[a-z0-9][a-z0-9_-]{2,15}){0,2})/?$~', $path, $m)) return $m[1];
     return '';
 }
 

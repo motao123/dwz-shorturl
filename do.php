@@ -6,7 +6,7 @@
 include __DIR__ . '/includes/api.inc.php';
 
 $uid = isset($_GET['uid']) && is_string($_GET['uid']) ? trim($_GET['uid']) : '';
-if ($uid === '' || !preg_match('/^[a-z0-9][a-z0-9_-]{2,15}$/', $uid)) redirect_error(404, 'Not Found');
+if ($uid === '' || !preg_match('/^[a-z0-9][a-z0-9_-]{2,15}(\/[a-z0-9][a-z0-9_-]{2,15}){0,2}$/', $uid)) redirect_error(404, 'Not Found');
 
 // 跳转层收敛（v1.20）：配置 $redirect_delegate_url 后，do.php 不再自行执行跳转
 // 求值与计数，而是把请求代理给 Go 后端的 /r/:code（统一跳转实现、缓存、点击

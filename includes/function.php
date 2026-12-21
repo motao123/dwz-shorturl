@@ -199,8 +199,11 @@ function reserved_short_codes() {
 // 以字母或数字开头，且不能是系统保留的顶层路径；空字符串表示由系统生成。
 function validate_custom_code($custom) {
     if ($custom === '') return true;
-    return preg_match('/^[a-z0-9][a-z0-9_-]{2,15}$/', $custom) === 1
-        && !in_array($custom, reserved_short_codes(), true);
+    // v1.28：1-3 段、每段 3-16 位小写字母/数字/连字符/下划线，首字符字母或数字；
+    // 多段短码（如 promo/2026）只对第一段做保留路径校验。
+    if (preg_match('/^[a-z0-9][a-z0-9_-]{2,15}(\/[a-z0-9][a-z0-9_-]{2,15}){0,2}$/', $custom) !== 1) return false;
+    $first = explode('/', $custom)[0];
+    return !in_array($first, reserved_short_codes(), true);
 }
 
 function validate_expire_days($value) {
@@ -405,7 +408,7 @@ function renew_short_expiry($DB, $hash, $expire_at) {
 // Create or renew a short URL. Generated-code collisions are retried with the existing alphabet.
 function create_short_url($DB, $longurl, $custom = null, $expire_days = 0, $domain_id = null, $password = '', $member_id = null, $known_hash = null) {
     $custom = $custom === null ? '' : trim((string)$custom);
-    if (!validate_custom_code($custom)) return array('code' => 0, 'short_url' => '', 'msg' => '自定义短码格式错误（需 3-16 位小写字母、数字、连字符或下划线，且以字母或数字开头；不能使用系统保留路径）', 'result' => 10006);
+    if (!validate_custom_code($custom)) return array('code' => 0, 'short_url' => '', 'msg' => '自定义短码格式错误（需为 1-3 段、每段 3-16 位小写字母、数字、连字符或下划线，且以字母或数字开头；不能使用系统保留路径）', 'result' => 10006);
     $expire_days = validate_expire_days($expire_days);
     if ($expire_days === false) return array('code' => 0, 'short_url' => '', 'msg' => '有效期仅支持 0、1、7、30 或 365 天', 'result' => 10008);
     $password = is_string($password) ? trim($password) : '';
