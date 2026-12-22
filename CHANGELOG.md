@@ -3,6 +3,15 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.29.2 — 2026-12-22
+
+**修复：夜间定时 E2E 在 `v126_test.py` 的「今天」统计断言跨 UTC / Asia-Shanghai 日界失败**
+
+- **现象**：v1.29.1 发布后首晚定时回归（run `50929617193`，`e2e` schedule，master `9549145`）在 `v126_test.py` 失败 3 项（54 passed / 3 failed）：会员概览自定义 `from/to`（今天，含点击）返回 `period_clicks=0`、上期对比与浏览器分布为空、统计 CSV 导出缺少当天数据；此前 14 个套件全部通过（含 v125），失败后整套件中止，后续 v127~v129 / 真实浏览器等未执行。
+- **根因**：测试用 `datetime.date.today()` 取「今天」——GitHub runner 为 UTC（当时 23:57 UTC 得到 `2026-12-21`），而服务端容器时区为 `Asia/Shanghai`（Dockerfile 固定 TZ，实际已是 `2026-12-22` 07:57），点击落库日期是 12-22；测试传 `from=2026-12-21&to=2026-12-21` 自然查不到当天点击。夜跑 cron 为 UTC 18:00（北京时间次日 02:00），UTC 与上海日期必然差一天，因此每次夜跑都会命中；标签 E2E 在白天两地同一天，所以发布时通过。非产品回归。
+- **修复**：`tests/integration/v126_test.py` 的 `today` 改为按 UTC+8（`Asia/Shanghai`）计算当天日期，与容器时区对齐；其余断言不变，无产品代码与数据库迁移变化。版本号同步 1.29.2（package / lock / OpenAPI / Helm Chart / 浏览器回归断言 / README）。
+- **验证**：本地门禁、PR 六项检查、标签全栈 E2E（含 `v126_test.py` 57/57、`v127`~`v129`、真实后端与浏览器冒烟）、GHCR 多架构镜像、CNB verify/master 构建、CNB 预览环境全套集成测试重跑。
+
 ## v1.29.1 — 2026-12-21
 
 **修复：v1.29.0 单栈化后 link_rules 集成测试仍按旧 PHP `real_ip()` 断言 `/do.php` 的精确访客 IP 分流**

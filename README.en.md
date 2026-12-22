@@ -72,7 +72,7 @@ See [media/architecture.svg](media/architecture.svg) for the full diagram. In sh
 ```bash
 # In any empty directory (Docker Engine + Compose v2 only)
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.29.1
+  --url=https://s.example.com --tag=v1.29.2
 ```
 
 The script downloads `docker-compose.deploy.yml` and a `.env` template, generates random DB/Redis/admin passwords and a stable `APP_SECRET_KEY`, pulls the `ghcr.io` images and starts the stack, then prints the admin credentials and URL.

@@ -13,7 +13,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 > 英文文档：[README.en.md](README.en.md)。管理台一体化（短链、域名、工作区、Webhook 队列、可信统计、账号安全与审计），支持 Docker Compose 一键部署与 Kubernetes Helm Chart，镜像支持 `linux/amd64` + `linux/arm64`。
 
-## 🆕 v1.29.1 更新摘要
+## 🆕 v1.29.2 更新摘要
 
 - **Go 彻底单栈化（移除 PHP 运行时）**：`api.php`、`batch.php`、`member.php`、`report.php`、`do.php`、`index.php`、`sitemap.php`、`rum.php`、`stats.php` 与 `includes/*` 的全部行为在 Go 侧等价重写，历史 URL 保持不变（书签、首页静态脚本与外部集成无需改动）；`do.php` 与 `/r/:code` 共用同一条跳转管线（密码页/解锁 Cookie/访问上限/条件规则/查询透传/OG 预览/错误页/点击统计完全一致）。会员会话（签名 Cookie + CSRF + 设备 `member_sessions` + JWT `jti`）、2FA/恢复码、一次性 `claim_token`、限流桶与错误码文案均按旧契约实现；`/` 与 `/index.php` 由 Go 读取 `system_configs` 渲染首页 SEO/统计/备案，`/sitemap.xml` 动态生成，`/rum.php` 聚合 Core Web Vitals，`/stats.php` 默认禁用并保留令牌校验开关（`stats.enabled` / `stats.token` 或 `DWZ_STATS_*`）。
 - **初始化、迁移与镜像全链路 Go 化**：`deploy/docker/init.php` 移植为 Go 命令 `backend/cmd/initdb`（等待 MySQL、建库、生成 `config.yaml`、下载 GeoIP、调用统一迁移、创建管理员），init 镜像改为纯 Alpine + Go 二进制；`backend/migrations/php/legacy_schema.php` 的数据依赖逻辑移植为 Go 原生迁移（版本键 `php/legacy_schema.sql`，兼容旧键别名 `php/legacy_schema.php` / `legacy_schema.php`，既有库不会重跑）；Web 镜像改为纯 `nginx:alpine`，不再安装 PHP-FPM、supervisord、`config.php` 或 PHP webhook worker；Nginx 将 `/`、历史 `.php` 入口、`/sitemap.xml`、`/r/*` 与 API 全部反代到 Go 后端。
@@ -131,7 +131,7 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 
 ## 🛠️ 自建部署（安装 / 更新 / 迁移）
 
-> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.29.1`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
+> 普通用户可跳过本节。生产环境请使用发布标签（当前 `v1.29.2`），勿直接部署 `master`；迁移只向前，升级前先阅读 [CHANGELOG.md](CHANGELOG.md) 并备份数据库。
 
 ### 📋 环境准备
 
@@ -148,10 +148,10 @@ DWZ ShortURL 是一个把长网址变成短链接的在线服务。浏览器中�
 ```bash
 # 在任意空目录执行（仅需 Docker Engine + Docker Compose v2）
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.29.1
+  --url=https://s.example.com --tag=v1.29.2
 ```
 
-脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.29.1`。
+脚本会自动下载 `docker-compose.deploy.yml` 与 `.env` 模板，生成随机数据库 / Redis / 管理员密码和固定 `APP_SECRET_KEY`，拉取 `ghcr.io` 预构建镜像并启动服务，完成后打印管理员账号密码与访问地址。已克隆仓库时可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.29.2`。
 
 **等价手动步骤：**
 
