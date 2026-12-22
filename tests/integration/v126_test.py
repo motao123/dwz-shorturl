@@ -349,7 +349,11 @@ try:
         rc = request("GET", "/r/" + stat_uid)
         if rc.status != 302:
             break
-    today = datetime.date.today().strftime("%Y-%m-%d")
+    # 服务端容器时区固定为 Asia/Shanghai（见 Dockerfile.entrypoint / Dockerfile.web）。
+    # GitHub 夜间 runner 是 UTC，UTC 16:00 之后 date.today() 会取到上海的前一天，
+    # 导致「今天」的统计查询漏掉当天点击（v1.29.1 夜跑失败）；统一按 UTC+8 计算。
+    server_tz = datetime.timezone(datetime.timedelta(hours=8))
+    today = datetime.datetime.now(server_tz).strftime("%Y-%m-%d")
     ov = {}
     r = None
     for _ in range(20):
