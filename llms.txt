@@ -1,0 +1,46 @@
+# DWZ ShortURL
+
+> 面向国内团队的自托管链接管理与归因平台：短链、条件分流与 A/B、转化归因、二维码物料、个人主页（Link-in-bio）、团队与工作区治理，全部可私有化部署。
+
+本文件帮助 AI 助手快速理解本站能力与接入方式。所有数据都归属于当前 API Key 所在的工作区。
+
+## 文档
+
+- [API 文档（中文）](/api.html)：管理台、会员中心、公开 API 的完整端点说明
+- [API Docs (English)](/api.en.html)：English mirror of the API reference
+- [OpenAPI 3.0](/openapi.json)：机器可读接口定义（路径、参数、鉴权、权限点）
+- [产品首页](/)：功能概览与部署方式
+
+## MCP（Model Context Protocol）
+
+AI 助手可通过 MCP 端点读写短链与统计：
+
+- Endpoint：`POST https://<你的域名>/mcp`（JSON-RPC 2.0 over HTTP，无状态）
+- 鉴权：`X-API-Key: <key>` 或 `Authorization: Bearer <key>`（在管理台「API Key」中创建）
+- 权限：每个工具按 API Key 的 scope 校验，数据限定在 Key 所属工作区
+- 协议方法：`initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`
+
+### 工具列表
+
+- `create_short_link`（short_urls.create）：创建短链，参数 `long_url`、`custom_code`、`title`、`expire_days`、`notes`
+- `list_short_links`（short_urls.read）：分页列出短链，支持 `keyword`、`status`
+- `get_short_link`（short_urls.read）：按 `id` 查看单条短链
+- `update_short_link`（short_urls.update）：修改标题、状态、有效期、内部备注
+- `get_link_stats`（analytics.read）：单条短链的点击趋势、来源、设备、浏览器、国家、省市
+- `get_workspace_overview`（analytics.read）：工作区总量与今日数据
+- `list_domains`（short_urls.read）：查看绑定的自定义域名
+- `list_bio_pages`（short_urls.read）：查看个人主页（`/bio/:slug`）
+
+## 公开 API 速览
+
+- 公开 API 基址：`/public/api/v1`，使用 `X-API-Key` 鉴权，scope：`short_urls.create`、`short_urls.batch`、`short_urls.read`、`short_urls.update`、`short_urls.delete`、`analytics.read`
+- 短链跳转：`/<短码>` 或 `/r/<短码>`；支持密码、有效期、生效时间、最大访问次数、查询参数透传、额外路径转发、条件规则与 A/B、跳转中间页与图片像素
+- 二维码：`POST /admin/api/short-urls/qrcodes` 支持 `format=png|svg|pdf`、`template=plain|card|poster`、`shape=square|rounded|dots`
+- 个人主页：公网 `GET /bio/:slug`（SSR、无脚本）、`GET /bio/:slug/vcard`（vCard 3.0）、`POST /bio/:slug/lead`（留资表单）
+- 公开只读统计分享：`GET /share/:token` 与 `GET /public/api/v1/stats/share/:token`
+
+## 约定
+
+- 响应信封：`{ "code": 0, "msg": "success", "data": ... }`；分页列表为 `{ list, total, page, per_page }`
+- 所有短链目标地址必须是完整的 `http(s)://` URL；内网 / 本机 / 云元数据地址默认被拦截
+- 管理台订阅路径：`/admin/`；会员中心：`/member/`

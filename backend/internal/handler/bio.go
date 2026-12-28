@@ -87,6 +87,18 @@ type BioPageInput struct {
 	Theme     string         `json:"theme"`
 	Published *bool          `json:"published"`
 	Links     []BioLinkInput `json:"links"`
+	// v1.32 Bio 2.0: appearance, contact card, social icons, lead form.
+	AccentColor     string           `json:"accent_color"`
+	ButtonStyle     string           `json:"button_style"`
+	Company         string           `json:"company"`
+	Role            string           `json:"role"`
+	Location        string           `json:"location"`
+	ContactEmail    string           `json:"contact_email"`
+	ContactPhone    string           `json:"contact_phone"`
+	Socials         []BioSocialInput `json:"socials"`
+	LeadFormEnabled *bool            `json:"lead_form_enabled"`
+	LeadFormTitle   string           `json:"lead_form_title"`
+	LeadFormNote    string           `json:"lead_form_note"`
 }
 
 func validateBioSlug(slug string) (string, error) {
@@ -177,9 +189,73 @@ func validateBioPageInput(in BioPageInput) (BioPageInput, error) {
 			links = append(links, BioLinkInput{ID: l.ID, Title: lt, URL: lu, Description: ld})
 		}
 	}
+	accent, err := normalizeBioAccent(in.AccentColor)
+	if err != nil {
+		return in, err
+	}
+	buttonStyle, err := normalizeBioButtonStyle(in.ButtonStyle)
+	if err != nil {
+		return in, err
+	}
+	company, err := normalizeBioContactText("公司/组织", in.Company)
+	if err != nil {
+		return in, err
+	}
+	role, err := normalizeBioContactText("职位/头衔", in.Role)
+	if err != nil {
+		return in, err
+	}
+	location, err := normalizeBioContactText("所在地", in.Location)
+	if err != nil {
+		return in, err
+	}
+	contactEmail, err := normalizeBioContactEmail(in.ContactEmail)
+	if err != nil {
+		return in, err
+	}
+	contactPhone, err := normalizeBioContactPhone(in.ContactPhone)
+	if err != nil {
+		return in, err
+	}
+	socials, err := normalizeBioSocials(in.Socials)
+	if err != nil {
+		return in, err
+	}
+	leadTitle := strings.TrimSpace(in.LeadFormTitle)
+	if utf8.RuneCountInString(leadTitle) > bioLeadFormTitleMax {
+		return in, fmt.Errorf("留资表单标题不能超过 %d 个字符", bioLeadFormTitleMax)
+	}
+	leadNote := strings.TrimSpace(in.LeadFormNote)
+	if utf8.RuneCountInString(leadNote) > bioLeadFormNoteMax {
+		return in, fmt.Errorf("留资表单说明不能超过 %d 个字符", bioLeadFormNoteMax)
+	}
 	in.Slug, in.Title, in.Bio, in.AvatarURL, in.Theme = slug, title, bio, avatar, theme
 	in.Links = links
+	in.AccentColor, in.ButtonStyle = accent, buttonStyle
+	in.Company, in.Role, in.Location = company, role, location
+	in.ContactEmail, in.ContactPhone = contactEmail, contactPhone
+	// Reset Socials to nil when empty so GORM stores the canonical "[]".
+	if len(socials) > 0 {
+		in.Socials = make([]BioSocialInput, 0, len(socials))
+		for _, s := range socials {
+			in.Socials = append(in.Socials, BioSocialInput{Platform: s.Platform, URL: s.URL})
+		}
+	} else {
+		in.Socials = nil
+	}
+	in.LeadFormTitle, in.LeadFormNote = leadTitle, leadNote
 	return in, nil
+}
+
+func bioSocialsToModel(in []BioSocialInput) model.BioSocialList {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(model.BioSocialList, 0, len(in))
+	for _, s := range in {
+		out = append(out, model.BioSocial{Platform: s.Platform, URL: s.URL})
+	}
+	return out
 }
 
 // bioScope separates admin workspace pages (member_id = 0) from member-center
@@ -248,6 +324,21 @@ func (h *BioHandler) listPages(c *gin.Context, scope bioScope) {
 				pages[i].ClickTotal = a.clickTotal
 			}
 		}
+		var leadRows []struct {
+			BioPageID uint64
+			LeadCount int64
+		}
+		_ = h.db.Model(&model.BioLead{}).
+			Select("bio_page_id, COUNT(*) AS lead_count").
+			Where("bio_page_id IN ?", ids).
+			Group("bio_page_id").Scan(&leadRows).Error
+		leadAgg := make(map[uint64]int64, len(leadRows))
+		for _, r := range leadRows {
+			leadAgg[r.BioPageID] = r.LeadCount
+		}
+		for i := range pages {
+			pages[i].LeadCount = leadAgg[pages[i].ID]
+		}
 	}
 	pkg.Success(c, pages)
 }
@@ -283,6 +374,9 @@ func (h *BioHandler) getPage(c *gin.Context, scope bioScope) {
 	for _, l := range links {
 		page.ClickTotal += l.Clicks
 	}
+	var leadCount int64
+	_ = h.db.Model(&model.BioLead{}).Where("bio_page_id = ?", page.ID).Count(&leadCount).Error
+	page.LeadCount = leadCount
 	pkg.Success(c, page)
 }
 
@@ -328,15 +422,30 @@ func (h *BioHandler) createPage(c *gin.Context, scope bioScope) {
 	if in.Published != nil {
 		published = *in.Published
 	}
+	leadFormEnabled := false
+	if in.LeadFormEnabled != nil {
+		leadFormEnabled = *in.LeadFormEnabled
+	}
 	page := model.BioPage{
-		WorkspaceID: scope.workspaceID,
-		MemberID:    scope.memberID,
-		Slug:        in.Slug,
-		Title:       in.Title,
-		Bio:         in.Bio,
-		AvatarURL:   in.AvatarURL,
-		Theme:       in.Theme,
-		Published:   published,
+		WorkspaceID:     scope.workspaceID,
+		MemberID:        scope.memberID,
+		Slug:            in.Slug,
+		Title:           in.Title,
+		Bio:             in.Bio,
+		AvatarURL:       in.AvatarURL,
+		Theme:           in.Theme,
+		Published:       published,
+		AccentColor:     in.AccentColor,
+		ButtonStyle:     in.ButtonStyle,
+		Company:         in.Company,
+		Role:            in.Role,
+		Location:        in.Location,
+		ContactEmail:    in.ContactEmail,
+		ContactPhone:    in.ContactPhone,
+		Socials:         bioSocialsToModel(in.Socials),
+		LeadFormEnabled: leadFormEnabled,
+		LeadFormTitle:   in.LeadFormTitle,
+		LeadFormNote:    in.LeadFormNote,
 	}
 	if scope.byMember {
 		page.WorkspaceID = bioMemberWorkspaceID
@@ -429,14 +538,30 @@ func (h *BioHandler) updatePage(c *gin.Context, scope bioScope) {
 	if in.Published != nil {
 		published = *in.Published
 	}
+	leadFormEnabled := page.LeadFormEnabled
+	if in.LeadFormEnabled != nil {
+		leadFormEnabled = *in.LeadFormEnabled
+	}
+	socials := bioSocialsToModel(in.Socials)
 	err = h.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&model.BioPage{}).Where("id = ?", page.ID).Updates(map[string]interface{}{
-			"slug":       in.Slug,
-			"title":      in.Title,
-			"bio":        in.Bio,
-			"avatar_url": in.AvatarURL,
-			"theme":      in.Theme,
-			"published":  published,
+			"slug":              in.Slug,
+			"title":             in.Title,
+			"bio":               in.Bio,
+			"avatar_url":        in.AvatarURL,
+			"theme":             in.Theme,
+			"published":         published,
+			"accent_color":      in.AccentColor,
+			"button_style":      in.ButtonStyle,
+			"company":           in.Company,
+			"role":              in.Role,
+			"location":          in.Location,
+			"contact_email":     in.ContactEmail,
+			"contact_phone":     in.ContactPhone,
+			"socials":           socials,
+			"lead_form_enabled": leadFormEnabled,
+			"lead_form_title":   in.LeadFormTitle,
+			"lead_form_note":    in.LeadFormNote,
 		}).Error; err != nil {
 			return err
 		}
@@ -492,6 +617,11 @@ func (h *BioHandler) updatePage(c *gin.Context, scope bioScope) {
 		return
 	}
 	page.Slug, page.Title, page.Bio, page.AvatarURL, page.Theme, page.Published = in.Slug, in.Title, in.Bio, in.AvatarURL, in.Theme, published
+	page.AccentColor, page.ButtonStyle = in.AccentColor, in.ButtonStyle
+	page.Company, page.Role, page.Location = in.Company, in.Role, in.Location
+	page.ContactEmail, page.ContactPhone = in.ContactEmail, in.ContactPhone
+	page.Socials = socials
+	page.LeadFormEnabled, page.LeadFormTitle, page.LeadFormNote = leadFormEnabled, in.LeadFormTitle, in.LeadFormNote
 	links := make([]model.BioLink, 0)
 	_ = h.db.Where("bio_page_id = ?", page.ID).Order("sort_order ASC, id ASC").Find(&links).Error
 	page.Links = links
@@ -581,6 +711,14 @@ func (h *BioHandler) View(c *gin.Context) {
 	if desc == "" {
 		desc = title + " 的个人主页"
 	}
+	classes := "bio bio--" + page.Theme
+	if cls := bioAccentClass(page.AccentColor); cls != "" {
+		classes += " bio--accent-" + cls
+	}
+	switch page.ButtonStyle {
+	case "pill", "square":
+		classes += " bio--btn-" + page.ButtonStyle
+	}
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">`)
 	b.WriteString(`<meta name="viewport" content="width=device-width,initial-scale=1">`)
@@ -594,8 +732,10 @@ func (h *BioHandler) View(c *gin.Context) {
 		b.WriteString(`<meta property="og:image" content="` + html.EscapeString(base+page.AvatarURL) + `">`)
 	}
 	b.WriteString(`<link rel="canonical" href="` + html.EscapeString(canonical) + `">`)
-	b.WriteString(`<link rel="stylesheet" href="` + html.EscapeString(base+"/assets/bio.css") + `">`)
-	b.WriteString(`</head><body class="bio bio--` + html.EscapeString(page.Theme) + `"><main class="bio-card">`)
+	// Cache-busting query: /assets/ is served with a 30-day immutable policy, so
+	// a style refresh (v1.32 Bio 2.0) needs a new URL for returning visitors.
+	b.WriteString(`<link rel="stylesheet" href="` + html.EscapeString(base+"/assets/bio.css?v=132") + `">`)
+	b.WriteString(`</head><body class="` + html.EscapeString(classes) + `"><main class="bio-card">`)
 	if page.AvatarURL != "" {
 		b.WriteString(`<img class="bio-avatar" src="` + html.EscapeString(page.AvatarURL) + `" alt="">`)
 	} else {
@@ -608,6 +748,50 @@ func (h *BioHandler) View(c *gin.Context) {
 	b.WriteString(`<h1 class="bio-title">` + html.EscapeString(page.Title) + `</h1>`)
 	if page.Bio != "" {
 		b.WriteString(`<p class="bio-desc">` + html.EscapeString(page.Bio) + `</p>`)
+	}
+	// v1.32 Bio 2.0: contact card (role · company / location / email / phone).
+	if page.Role != "" || page.Company != "" {
+		line := strings.TrimSpace(page.Role)
+		if page.Company != "" {
+			if line != "" {
+				line += " · "
+			}
+			line += page.Company
+		}
+		b.WriteString(`<p class="bio-role">` + html.EscapeString(line) + `</p>`)
+	}
+	if page.Location != "" {
+		b.WriteString(`<p class="bio-meta">` + html.EscapeString(page.Location) + `</p>`)
+	}
+	if page.ContactEmail != "" || page.ContactPhone != "" {
+		b.WriteString(`<p class="bio-contact">`)
+		if page.ContactEmail != "" {
+			b.WriteString(`<a class="bio-contact-link" href="mailto:` + html.EscapeString(page.ContactEmail) + `">` + html.EscapeString(page.ContactEmail) + `</a>`)
+		}
+		if page.ContactPhone != "" {
+			b.WriteString(`<a class="bio-contact-link" href="tel:` + html.EscapeString(strings.ReplaceAll(page.ContactPhone, " ", "")) + `">` + html.EscapeString(page.ContactPhone) + `</a>`)
+		}
+		b.WriteString(`</p>`)
+	}
+	if len(page.Socials) > 0 {
+		b.WriteString(`<nav class="bio-socials" aria-label="社交与联系方式">`)
+		for _, s := range page.Socials {
+			def, ok := bioSocialPlatformByKey(s.Platform)
+			if !ok {
+				continue
+			}
+			icon := `<svg class="bio-social-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` + def.Icon + `</svg>`
+			switch def.Kind {
+			case "text":
+				tip := def.Label + "：" + s.URL
+				b.WriteString(`<span class="bio-social bio-social--text" role="img" aria-label="` + html.EscapeString(tip) + `" title="` + html.EscapeString(tip) + `">` + icon + `<span class="bio-social-handle">` + html.EscapeString(s.URL) + `</span></span>`)
+			case "email":
+				b.WriteString(`<a class="bio-social" href="` + html.EscapeString(s.URL) + `" aria-label="` + html.EscapeString(def.Label) + `" title="` + html.EscapeString(def.Label) + `">` + icon + `</a>`)
+			default:
+				b.WriteString(`<a class="bio-social" href="` + html.EscapeString(s.URL) + `" target="_blank" rel="noopener noreferrer" aria-label="` + html.EscapeString(def.Label) + `" title="` + html.EscapeString(def.Label) + `">` + icon + `</a>`)
+			}
+		}
+		b.WriteString(`</nav>`)
 	}
 	b.WriteString(`<nav class="bio-links" aria-label="链接列表">`)
 	for _, l := range links {
@@ -622,7 +806,37 @@ func (h *BioHandler) View(c *gin.Context) {
 	if len(links) == 0 {
 		b.WriteString(`<p class="bio-empty">还没有添加链接</p>`)
 	}
-	b.WriteString(`</nav><footer class="bio-foot">Powered by DWZ 短网址</footer></main></body></html>`)
+	b.WriteString(`</nav>`)
+	hasContact := page.Company != "" || page.Role != "" || page.Location != "" || page.ContactEmail != "" || page.ContactPhone != ""
+	if hasContact || len(links) > 0 {
+		b.WriteString(`<div class="bio-actions"><a class="bio-vcard" href="` + html.EscapeString(base+"/bio/"+page.Slug+"/vcard") + `" rel="nofollow">保存联系人</a></div>`)
+	}
+	if page.LeadFormEnabled {
+		leadTitle := page.LeadFormTitle
+		if leadTitle == "" {
+			leadTitle = "联系我"
+		}
+		b.WriteString(`<section class="bio-lead" id="lead">`)
+		b.WriteString(`<h2 class="bio-lead-title">` + html.EscapeString(leadTitle) + `</h2>`)
+		if page.LeadFormNote != "" {
+			b.WriteString(`<p class="bio-lead-note">` + html.EscapeString(page.LeadFormNote) + `</p>`)
+		}
+		switch c.Query("lead") {
+		case "ok":
+			b.WriteString(`<p class="bio-lead-msg bio-lead-msg--ok" role="status">已收到，感谢联系！</p>`)
+		case "error":
+			b.WriteString(`<p class="bio-lead-msg bio-lead-msg--err" role="alert">请填写称呼以及邮箱或电话后再提交。</p>`)
+		}
+		action := base + "/bio/" + page.Slug + "/lead"
+		b.WriteString(`<form class="bio-lead-form" method="post" action="` + html.EscapeString(action) + `">`)
+		b.WriteString(`<label class="bio-field"><span class="bio-field-label">称呼</span><input class="bio-input" type="text" name="name" maxlength="100" required autocomplete="name"></label>`)
+		b.WriteString(`<label class="bio-field"><span class="bio-field-label">邮箱</span><input class="bio-input" type="email" name="email" maxlength="120" autocomplete="email"></label>`)
+		b.WriteString(`<label class="bio-field"><span class="bio-field-label">电话</span><input class="bio-input" type="tel" name="phone" maxlength="40" autocomplete="tel"></label>`)
+		b.WriteString(`<label class="bio-field"><span class="bio-field-label">留言</span><textarea class="bio-input bio-textarea" name="message" rows="3" maxlength="1000"></textarea></label>`)
+		b.WriteString(`<div class="bio-hp" aria-hidden="true"><label>网站<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>`)
+		b.WriteString(`<button class="bio-submit" type="submit">提交</button></form></section>`)
+	}
+	b.WriteString(`<footer class="bio-foot">Powered by DWZ 短网址</footer></main></body></html>`)
 	c.Header("Cache-Control", "no-store, private, max-age=0")
 	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(b.String()))
 }

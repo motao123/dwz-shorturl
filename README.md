@@ -22,10 +22,11 @@
 - **部署省心**：预构建多架构镜像（`linux/amd64` / `linux/arm64`），一条一键脚本或 `docker compose up -d` 即可上线；也提供 Helm Chart 与源码部署。init 容器自动建库、执行迁移、创建管理员并下载 GeoIP，开箱即用。
 - **Go 彻底单栈**：v1.29 起移除 PHP 运行时——短链、跳转、首页、历史 `.php` 兼容入口（`do.php` / `api.php` / `member.php` 等）、定时任务、Webhook worker 全部运行在一个 Go 服务里，Web 容器只跑 Nginx。
 - **跳转能力拉满**：1–3 段自定义短码、额外路径转发、密码保护、生效时间、有效期、最大访问次数（`1` 即一次性）、查询参数透传、Open Graph 预览；条件规则支持设备/语言/国家/访客 IP/查询参数，以及 **v1.31 新增**的系统/浏览器/星期/时间段/日期范围/来源域名/省份/城市，并可做加权 A/B 分流；还可选开启**跳转中间页与图片像素**（Meta / GA4 / 百度统计 / 自定义图片）。
-- **增长闭环**：转化事件（事件名/金额/币种/元数据）、UTM 构建器与预设、个人主页（`/bio/:slug`）、实时访问 SSE、定时邮件报表、CSV 导出与只读统计 API。
+- **增长闭环**：转化事件（事件名/金额/币种/元数据）、UTM 构建器与预设、个人主页（`/bio/:slug`，v1.32 支持配色与按钮样式、社交图标、vCard 名片下载与无脚本留资表单）、实时访问 SSE、定时邮件报表、CSV 导出与只读统计 API。
+- **AI 与协作**：MCP 端点 `POST /mcp` 让 AI 助手按 API Key 权限建链、查统计；链接支持内部备注、变更历史与批量查找替换（先预览后执行、单事务回滚）。
 - **团队级治理**：多工作区隔离、角色权限（RBAC）、审计日志、两步验证与恢复码、登录设备管理、高风险操作二次验证、OIDC / SAML 单点登录与 SCIM 2.0 用户/组同步。
 - **安全与合规**：SSRF 防护、防伪造 `X-Forwarded-For`、限流桶、Bot 过滤、访客 IP 三档隐私模式（截断/哈希/不存）、违规举报与审核、链接健康巡检（只提示不自动停用）。
-- **开发者友好**：203 条 OpenAPI 路径（256 个操作）、中英双语 API 文档、JS/Python/Go SDK、CLI、Webhook 持久化投递队列、Prometheus 指标与 Grafana 面板。
+- **开发者友好**：223 条 OpenAPI 路径（277 个操作）、中英双语 API 文档、JS/Python/Go SDK、CLI、Webhook 持久化投递队列、Prometheus 指标与 Grafana 面板。
 - **中文优先**：完整的简体中文界面与文档，支持 简体中文 / English 切换；支持 YOURLS / Kutt / Shlink / Bitly 文件导入，以及 Shlink / Kutt / Bitly 远端 API 拉取。
 
 **三大场景**：
@@ -39,15 +40,15 @@
 
 | 模块 | 主要能力 |
 | --- | --- |
-| 短链与跳转 | 1–3 段自定义短码（如 `promo/2026`）、额外路径转发 `forward_path`、多域名、密码保护、生效时间、有效期、最大访问次数、查询参数透传、OG/Twitter 预览、二维码自定义（尺寸/颜色/容错级别/Logo，v1.31 支持 SVG 矢量 / PDF 打印 / 卡片与海报模板 / 方角·圆角·圆点样式）与批量 ZIP 导出；`/r/:code`、`/<短码>` 与历史 `.php` 入口共用同一跳转管线；可选跳转中间页（倒计时 + 立即继续，无脚本）与图片像素信标。 |
+| 短链与跳转 | 1–3 段自定义短码（如 `promo/2026`）、额外路径转发 `forward_path`、多域名、密码保护、生效时间、有效期、最大访问次数、查询参数透传、OG/Twitter 预览、二维码自定义（尺寸/颜色/容错级别/Logo，v1.31 支持 SVG 矢量 / PDF 打印 / 卡片与海报模板 / 方角·圆角·圆点样式）与批量 ZIP 导出；`/r/:code`、`/<短码>` 与历史 `.php` 入口共用同一跳转管线；可选跳转中间页（倒计时 + 立即继续，无脚本）与图片像素信标；v1.32 新增内部备注（可搜索）、变更历史与批量查找替换（dry-run 预览 + 单事务执行）。 |
 | 条件跳转与 A/B | 设备（手机/平板/桌面）、语言、国家/地区、访客 IP 或 CIDR 网段、查询参数（等于/不等于/包含/存在/不存在）；v1.31 新增操作系统（iOS/Android/HarmonyOS 等）、浏览器与内置浏览器（微信/微博/QQ/支付宝/抖音/百度…）、星期 / 时间段（可跨午夜）/ 日期范围、来源域名、GeoIP 省份 / 城市；多条规则按优先级匹配；命中后可跳转到固定地址或按权重做 A/B 分流（确定性、同一访客稳定命中）；保存前 SSRF 校验，改动即时失效跳转缓存。 |
 | 转化与增长 | 转化事件 API（事件名、金额、币种、元数据、URL、来源）、会员与管理员转化归因视图、UTM 构建器与个人/管理员预设、自定义 OG 预览图（支持本地上传）、社交分享预览、查询透传。 |
 | 数据分析 | 点击明细（时间、来源、设备、浏览器、操作系统、国家/地区）、Bot 过滤、访客 IP 隐私模式、GeoIP 开箱即用（国家 + 省份 / 城市）、AI 来源识别（ChatGPT / Perplexity / Claude / 豆包 / Kimi / DeepSeek 等）、近 7/30/90 天与自定义日期区间环比、实时访问（SSE）、保存筛选与自定义报表、CSV 导出、定时邮件报表、只读开放分析 API、**公开只读统计分享页**（链接级开关，`/share/:token` 与 JSON 接口）。 |
-| 个人主页 | `/bio/:slug` 公网主页：头像、简介、链接卡片与点击统计、`light` / `dark` / `auto` 主题；管理台与会员中心均可创建管理。 |
+| 个人主页 | `/bio/:slug` 公网主页（SSR、无脚本）：头像、简介、链接卡片与点击统计、`light` / `dark` / `auto` 主题；v1.32 新增 8 套配色色板与 3 种按钮样式、职位/公司/所在地/邮箱/电话名片、14 个平台社交图标（内联 SVG）、`/bio/:slug/vcard` 联系人下载、留资表单（蜜罐 + 限流，管理台/会员中心查看与 CSV 导出）；管理台与会员中心均可创建管理。 |
 | 会员中心 | 游客短链、我的短链（复制、编辑、二维码、点击统计、批量改分组/续期/删除、CSV 导入导出）、导入预览三步向导、数据中心、个人主页、两步验证与恢复码、登录设备、修改密码/邮箱、注销账号。 |
 | 团队与企业 | 多工作区（短链、域名、API 密钥、Webhook、审计与统计按工作区隔离）、RBAC 角色权限、管理员与会员双体系、审计日志、全局搜索（`Ctrl+K`）、通知中心、OIDC / SAML 单点登录、SCIM 2.0、管理员两步验证与高风险操作 step-up。 |
 | 安全与治理 | 违规词库拦截、举报页（16 位查询编号）、违规审核、URL 分类、目标健康巡检（每 2 小时检查，失效仅提示不自动停用）、短链停用、敏感配置脱敏、速率限制、CSRF 与签名会话、账号锁定。 |
-| 开放与集成 | OpenAPI 203 条路径 / 256 个操作（`/public/api/v1/*`）、API Key 权限与工作区隔离、Webhook 持久化队列、JS/Python/Go SDK、CLI、在线 Try it、ShareX 预设、Chrome/Edge 浏览器扩展、Prometheus `/metrics`、Grafana 面板与告警规则。 |
+| 开放与集成 | OpenAPI 223 条路径 / 277 个操作（`/public/api/v1/*`）、API Key 权限与工作区隔离、**MCP 端点 `/mcp`**（JSON-RPC 2.0，8 个工具：建链 / 查询 / 更新 / 统计 / 域名 / 个人主页）与 `llms.txt`、Webhook 持久化队列、JS/Python/Go SDK、CLI、在线 Try it、ShareX 预设、Chrome/Edge 浏览器扩展、Prometheus `/metrics`、Grafana 面板与告警规则。 |
 | 部署与运维 | Docker Compose 一键/手动部署、Helm Chart、源码部署；Go `initdb` 自动建库/迁移/GeoIP/管理员；AES-256 加密备份与校验、每日自动备份、恢复脚本与恢复演练、迁移只向前（支持 `-status` / `-dry-run` / `-baseline`）。 |
 
 ## 界面预览
@@ -69,7 +70,7 @@
 ```bash
 # 在任意空目录执行；脚本会下载 compose 与 .env 模板、生成随机密码并启动服务
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.31.2
+  --url=https://s.example.com --tag=v1.32.0
 ```
 
 脚本结束会打印管理员账号密码与访问地址。启动后可访问：
@@ -79,7 +80,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master
 - `/member/` 会员中心
 - `/health` 健康检查，`/api.html` / `/api.en.html` 中英文 API 文档
 
-> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.31.2`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
+> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.32.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
 
 ### 2. 三分钟体验路径
 
@@ -252,6 +253,12 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 
 - **Webhook**：支持订阅 `link.created`、`link.clicked`、`link.updated`、`link.deleted`、`link.expired`、`link.health_broken`、`workspace.member_changed`；事件先落库再由后台 worker 投递（默认 4 并发、最多 4 次尝试、30 秒/2 分钟/10 分钟退避），管理台「Webhook 投递队列」可查看状态并手动重试。
 - **浏览器与桌面集成**：ShareX 预设 [integrations/sharex/dwz-shorturl.sxcu](integrations/sharex/dwz-shorturl.sxcu)、Chrome/Edge 浏览器扩展 [integrations/browser-extension](integrations/browser-extension)。
+- **MCP（AI 助手）**：`POST /mcp` 提供 JSON-RPC 2.0 over HTTP 的 MCP 端点（无状态），复用 API Key 鉴权（`X-API-Key` 或 `Authorization: Bearer`）与按 Key 限流，工具按 scope 校验并限定在 Key 所属工作区；支持的客户端把 `https://<你的域名>/mcp` 与 API Key 填入 MCP 配置即可。AI 可读摘要见 [`llms.txt`](llms.txt)。
+
+  ```bash
+  curl -s https://s.example.com/mcp -H "X-API-Key: $DWZ_API_KEY" -H 'Content-Type: application/json' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_short_link","arguments":{"long_url":"https://example.com/promo"}}}'
+  ```
 
 ## 会员中心与访客功能
 
@@ -288,7 +295,7 @@ CI 在 GitHub Actions 与 CNB 双平台运行：Go 竞态测试、覆盖率棘�
 
 ## 版本与发布
 
-当前发布版本：`v1.31.2`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+当前发布版本：`v1.32.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 相关链接
 

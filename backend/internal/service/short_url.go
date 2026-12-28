@@ -90,6 +90,8 @@ type LinkOptions struct {
 	InterstitialMessage string
 	InterstitialDelay   int
 	Pixels              model.LinkPixelList
+	// v1.32 internal memo shown only in the console.
+	Notes string
 }
 
 // LinkUpdateOptions uses explicit Set flags so an edit can distinguish
@@ -125,6 +127,9 @@ type LinkUpdateOptions struct {
 	InterstitialDelay      int
 	PixelsSet              bool
 	Pixels                 model.LinkPixelList
+	// v1.32 internal memo (three-state: NotesSet=false leaves it unchanged)
+	NotesSet bool
+	Notes    string
 }
 
 type ShortUrlService interface {
@@ -151,6 +156,11 @@ type ShortUrlService interface {
 	// SetPublicStatsShare enables (generating a token when absent) or disables
 	// the link's public read-only statistics share page (v1.31).
 	SetPublicStatsShare(id uint64, enabled bool) (*model.ShortUrl, error)
+	// BatchReplace rewrites every occurrence of oldStr in the target URL of the
+	// given links (workspace-scoped). dryRun previews without writing (v1.32).
+	BatchReplace(ids []uint64, oldStr, newStr string, dryRun bool) (*BatchReplaceResult, error)
+	// LinkHistory returns the audit trail for one link, newest first (v1.32).
+	LinkHistory(id uint64, limit int) ([]model.AuditLog, error)
 	Delete(id uint64) error
 	BatchDelete(ids []uint64) error
 	BatchUpdate(ids []uint64, status *int8, expireDays *int) (int64, error)
@@ -477,6 +487,7 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 			InterstitialMessage: opt.InterstitialMessage,
 			InterstitialDelay:   opt.InterstitialDelay,
 			Pixels:              opt.Pixels,
+			Notes:               opt.Notes,
 			PasswordHash:        passwordHash,
 			CreatedBy:           createdBy,
 			Source:              source,
@@ -1060,6 +1071,9 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 	}
 	if uopt.PixelsSet {
 		record.Pixels = uopt.Pixels
+	}
+	if uopt.NotesSet {
+		record.Notes = uopt.Notes
 	}
 	if err := pkg.ValidateLinkWindow(record.StartAt, record.ExpireAt); err != nil {
 		return nil, err

@@ -86,6 +86,8 @@ interface FormState {
   interstitial_message: string
   interstitial_delay: number
   pixels: LinkPixel[]
+  /** 内部备注（v1.32）：仅管理台可见 */
+  notes: string
 }
 
 const form = reactive<FormState>({
@@ -109,7 +111,8 @@ const form = reactive<FormState>({
   interstitial_title: '',
   interstitial_message: '',
   interstitial_delay: 3,
-  pixels: []
+  pixels: [],
+  notes: ''
 })
 
 function addPixel() {
@@ -424,6 +427,7 @@ function resetForm() {
   form.interstitial_message = ''
   form.interstitial_delay = 3
   form.pixels = []
+  form.notes = ''
   showUtm.value = false
   origStartAt.value = ''
   origMaxVisits.value = ''
@@ -482,6 +486,7 @@ watch(visible, (v) => {
     form.interstitial_delay =
       Number(props.editing.interstitial_delay) > 0 ? Number(props.editing.interstitial_delay) : 3
     form.pixels = (props.editing.pixels ?? []).map((px) => ({ ...px }))
+    form.notes = props.editing.notes ?? ''
     origStartAt.value = form.start_at
     origMaxVisits.value = form.max_visits
   } else {
@@ -517,7 +522,8 @@ async function handleSubmit() {
         px.type === 'custom'
           ? { type: px.type, url: (px.url ?? '').trim() }
           : { type: px.type, id: (px.id ?? '').trim() }
-      )
+      ),
+      notes: form.notes.trim()
     }
     // 编辑模式未改动有效期时省略 expire_days，后端保持原有效期不变
     if (!(isEdit.value && !expireChanged.value)) {
@@ -720,6 +726,18 @@ async function handleSubmit() {
           </el-form-item>
         </el-col>
       </el-row>
+
+      <el-form-item label="内部备注">
+        <el-input
+          v-model="form.notes"
+          type="textarea"
+          :rows="2"
+          maxlength="500"
+          show-word-limit
+          placeholder="仅管理台可见的协作备注，例如投放负责人、合作方或使用场景（访客不可见）"
+          data-testid="short-url-notes"
+        />
+      </el-form-item>
 
       <el-form-item label="短链域名">
         <el-select

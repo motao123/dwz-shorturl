@@ -23,7 +23,7 @@ Options -Indexes
     RewriteRule ^$ http://127.0.0.1:8080/ [P,L,QSA]
     RewriteRule ^index\.html$ http://127.0.0.1:8080/index.php [P,L,QSA]
     RewriteRule ^(?:index\.php|do\.php|api\.php|batch\.php|member\.php|report\.php|rum\.php|stats\.php|sitemap\.php|sitemap\.xml)$ http://127.0.0.1:8080%{REQUEST_URI} [P,L,QSA]
-    RewriteRule ^(?:admin/api|member/api|public/api|public/og-images|scim|bio|share|conv\.js|health|metrics|r)(?:/.*)?$ http://127.0.0.1:8080%{REQUEST_URI} [P,L,QSA]
+    RewriteRule ^(?:admin/api|member/api|public/api|public/og-images|scim|bio|share|mcp|conv\.js|health|metrics|r)(?:/.*)?$ http://127.0.0.1:8080%{REQUEST_URI} [P,L,QSA]
 
     # Existing static files/directories (api.html, assets/, site/, admin/,
     # member/, report.html, robots.txt ...) are served directly.

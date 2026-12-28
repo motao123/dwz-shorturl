@@ -204,6 +204,263 @@ body.bio {
   color: var(--bio-muted);
 }
 
+/* ---- v1.32 Bio 2.0: contact card / social icons / vCard / lead form ---- */
+.bio-role {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--bio-ink);
+}
+
+.bio-meta {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--bio-muted);
+}
+
+.bio-contact {
+  margin: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.bio-contact-link {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--bio-link-line);
+  background: var(--bio-link-bg);
+  color: var(--bio-accent);
+  font-size: 12.5px;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.bio-contact-link:hover,
+.bio-contact-link:focus-visible {
+  border-color: var(--bio-accent);
+  outline: none;
+}
+
+.bio-socials {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+}
+
+.bio-social {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--bio-link-line);
+  background: var(--bio-link-bg);
+  color: var(--bio-muted);
+  text-decoration: none;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ease;
+}
+
+.bio-social:hover,
+.bio-social:focus-visible {
+  color: var(--bio-accent);
+  border-color: var(--bio-accent);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.bio-social--text {
+  width: auto;
+  max-width: 100%;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 999px;
+}
+
+.bio-social-handle {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--bio-ink);
+}
+
+.bio-actions {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+}
+
+.bio-vcard {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--bio-link-line);
+  background: var(--bio-link-bg);
+  color: var(--bio-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.bio-vcard:hover,
+.bio-vcard:focus-visible {
+  color: var(--bio-accent);
+  border-color: var(--bio-accent);
+  outline: none;
+}
+
+.bio-lead {
+  margin-top: 26px;
+  padding: 20px 18px 18px;
+  border: 1px solid var(--bio-link-line);
+  border-radius: 18px;
+  background: var(--bio-link-bg);
+  box-shadow: var(--bio-link-shadow);
+  text-align: left;
+}
+
+.bio-lead-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--bio-ink);
+}
+
+.bio-lead-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--bio-muted);
+}
+
+.bio-lead-msg {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.bio-lead-msg--ok {
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+}
+
+.bio-lead-msg--err {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+.bio-lead-form {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bio-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bio-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bio-muted);
+}
+
+.bio-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--bio-link-line);
+  background: var(--bio-page);
+  color: var(--bio-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.bio-input:focus {
+  outline: none;
+  border-color: var(--bio-accent);
+}
+
+.bio-textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.bio-hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.bio-submit {
+  margin-top: 2px;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bio-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bio-submit:hover,
+.bio-submit:focus-visible {
+  filter: brightness(1.06);
+  outline: none;
+}
+
+/* button shape variants */
+body.bio--btn-pill .bio-link {
+  border-radius: 999px;
+  padding-left: 22px;
+}
+
+body.bio--btn-pill .bio-link::after {
+  right: 20px;
+}
+
+body.bio--btn-pill .bio-input,
+body.bio--btn-pill .bio-submit {
+  border-radius: 999px;
+}
+
+body.bio--btn-square .bio-link {
+  border-radius: 8px;
+}
+
+body.bio--btn-square .bio-input,
+body.bio--btn-square .bio-submit,
+body.bio--btn-square .bio-lead,
+body.bio--btn-square .bio-vcard {
+  border-radius: 8px;
+}
+
 /* ---- dark theme ---- */
 body.bio--dark {
   --bio-page: #0a1018;
@@ -262,7 +519,102 @@ body.bio--dark {
 
 @media (prefers-reduced-motion: reduce) {
   .bio-link,
-  .bio-link::after {
+  .bio-link::after,
+  .bio-social {
     transition: none;
+  }
+}
+
+/* ---- v1.32 accent palette (whitelisted in handler/bio_meta.go) ---- */
+body.bio--accent-blue {
+  --bio-accent: #155eef;
+}
+body.bio--accent-violet {
+  --bio-accent: #6d28d9;
+}
+body.bio--accent-rose {
+  --bio-accent: #db2777;
+}
+body.bio--accent-amber {
+  --bio-accent: #d97706;
+}
+body.bio--accent-emerald {
+  --bio-accent: #059669;
+}
+body.bio--accent-teal {
+  --bio-accent: #0d9488;
+}
+body.bio--accent-slate {
+  --bio-accent: #475569;
+}
+body.bio--accent-crimson {
+  --bio-accent: #dc2626;
+}
+
+body.bio--dark.bio--accent-blue {
+  --bio-accent: #7aa5ff;
+}
+body.bio--dark.bio--accent-violet {
+  --bio-accent: #a78bfa;
+}
+body.bio--dark.bio--accent-rose {
+  --bio-accent: #f472b6;
+}
+body.bio--dark.bio--accent-amber {
+  --bio-accent: #fbbf24;
+}
+body.bio--dark.bio--accent-emerald {
+  --bio-accent: #34d399;
+}
+body.bio--dark.bio--accent-teal {
+  --bio-accent: #2dd4bf;
+}
+body.bio--dark.bio--accent-slate {
+  --bio-accent: #94a3b8;
+}
+body.bio--dark.bio--accent-crimson {
+  --bio-accent: #f87171;
+}
+
+body.bio--dark .bio-submit,
+body.bio--dark .bio-lead-msg--ok {
+  color: #0a1018;
+}
+
+body.bio--dark .bio-lead-msg--err {
+  color: #fecaca;
+}
+
+@media (prefers-color-scheme: dark) {
+  body.bio--auto.bio--accent-blue {
+    --bio-accent: #7aa5ff;
+  }
+  body.bio--auto.bio--accent-violet {
+    --bio-accent: #a78bfa;
+  }
+  body.bio--auto.bio--accent-rose {
+    --bio-accent: #f472b6;
+  }
+  body.bio--auto.bio--accent-amber {
+    --bio-accent: #fbbf24;
+  }
+  body.bio--auto.bio--accent-emerald {
+    --bio-accent: #34d399;
+  }
+  body.bio--auto.bio--accent-teal {
+    --bio-accent: #2dd4bf;
+  }
+  body.bio--auto.bio--accent-slate {
+    --bio-accent: #94a3b8;
+  }
+  body.bio--auto.bio--accent-crimson {
+    --bio-accent: #f87171;
+  }
+  body.bio--auto .bio-submit,
+  body.bio--auto .bio-lead-msg--ok {
+    color: #0a1018;
+  }
+  body.bio--auto .bio-lead-msg--err {
+    color: #fecaca;
   }
 }

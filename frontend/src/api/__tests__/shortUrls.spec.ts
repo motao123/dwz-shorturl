@@ -41,3 +41,23 @@ describe('buildAdminCreatePayload forward_path (v1.28)', () => {
     expect(body.custom).toBe('promo/2026')
   })
 })
+
+describe('buildAdminCreatePayload interstitial / pixels / notes (v1.31–v1.32)', () => {
+  it('keeps the interstitial, pixel and notes fields on create', () => {
+    const body = buildAdminCreatePayload({
+      long_url: 'https://example.com/landing',
+      interstitial_enabled: true,
+      interstitial_title: '即将前往',
+      interstitial_message: '请稍候',
+      interstitial_delay: 5,
+      pixels: [{ type: 'meta', id: '123456' }],
+      notes: '投放负责人：小王'
+    }) as Record<string, unknown>
+    expect(body.interstitial_enabled).toBe(true)
+    expect(body.interstitial_title).toBe('即将前往')
+    expect(body.interstitial_message).toBe('请稍候')
+    expect(body.interstitial_delay).toBe(5)
+    expect(body.pixels).toEqual([{ type: 'meta', id: '123456' }])
+    expect(body.notes).toBe('投放负责人：小王')
+  })
+})

@@ -156,7 +156,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html (Chinese) / api.en.html (English); machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.31.2"
+    "version": "1.32.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -2586,6 +2586,161 @@
           }
         ],
         "summary": "PUT /admin/api/bio-pages/{id}",
+        "tags": [
+          "bio-pages"
+        ]
+      }
+    },
+    "/admin/api/bio-pages/{id}/leads": {
+      "get": {
+        "description": "需要权限点 `short_urls.read`。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/bio-pages/{id}/leads",
+        "tags": [
+          "bio-pages"
+        ]
+      }
+    },
+    "/admin/api/bio-pages/{id}/leads/export": {
+      "get": {
+        "description": "需要权限点 `short_urls.export`。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/bio-pages/{id}/leads/export",
+        "tags": [
+          "bio-pages"
+        ]
+      }
+    },
+    "/admin/api/bio-pages/{id}/leads/{leadId}": {
+      "delete": {
+        "description": "需要权限点 `short_urls.delete`。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "leadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "DELETE /admin/api/bio-pages/{id}/leads/{leadId}",
         "tags": [
           "bio-pages"
         ]
@@ -7909,6 +8064,10 @@
                                 "nullable": true,
                                 "type": "integer"
                               },
+                              "notes": {
+                                "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                                "type": "string"
+                              },
                               "og_description": {
                                 "type": "string"
                               },
@@ -8086,6 +8245,10 @@
                     "nullable": true,
                     "type": "integer"
                   },
+                  "notes": {
+                    "description": "v1.32 internal memo",
+                    "type": "string"
+                  },
                   "og_description": {
                     "type": "string"
                   },
@@ -8240,6 +8403,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -8524,6 +8691,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -8802,6 +8973,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -8911,6 +9086,278 @@
           }
         ],
         "summary": "POST /admin/api/short-urls/batch-delete",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/batch-replace": {
+      "post": {
+        "description": "需要权限点 `short_urls.update`。 请求体：BatchReplaceRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "dry_run": {
+                    "type": "boolean"
+                  },
+                  "ids": {
+                    "description": "目标记录 ID 数组",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minLength": 1,
+                    "type": "array"
+                  },
+                  "new": {
+                    "type": "string"
+                  },
+                  "old": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ids",
+                  "old"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "api_key_id": {
+                          "description": "APIKeyID records which API key created the link, so the public API can scope list/read/delete/renew to the key that owns the record.",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "category_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "clicks": {
+                          "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "domain_id": {
+                          "description": "绑定域名 ID（可选）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "expire_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "forward_path": {
+                          "description": "额外路径转发（v1.28）：开启后 /\u003c短码\u003e/\u003c额外路径\u003e 会把额外路径追加到跳转目标",
+                          "type": "boolean"
+                        },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
+                        "group_name": {
+                          "description": "会员端分组名",
+                          "type": "string"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "interstitial_delay": {
+                          "type": "integer"
+                        },
+                        "interstitial_enabled": {
+                          "description": "v1.31 marketing loop: interstitial page (countdown + pixels) and optional public read-only statistics share token.",
+                          "type": "boolean"
+                        },
+                        "interstitial_message": {
+                          "type": "string"
+                        },
+                        "interstitial_title": {
+                          "type": "string"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "is_demo": {
+                          "description": "IsDemo marks links created by the one-click demo data generator (v1.20). The cleanup endpoint only removes rows with is_demo=1 in the caller's workspace, so seeded examples can always be removed without touching real links.",
+                          "type": "boolean"
+                        },
+                        "long_url": {
+                          "description": "目标长网址",
+                          "type": "string"
+                        },
+                        "max_visits": {
+                          "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "member_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
+                        },
+                        "pixels": {
+                          "type": "object"
+                        },
+                        "public_stats_token": {
+                          "type": "string"
+                        },
+                        "reminder_sent_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "short_url": {
+                          "description": "ShortURL is the absolute, copy-ready address of this link. A link may live on its own bound domain, which the client cannot know from uid alone, so the service fills it in (see ShortUrlService.FillShortURLs). It is never guessed on the client: the admin UI used to fall back to a hard-coded third-party host, which made every copied link point at someone else's domain (#30).",
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "start_at": {
+                          "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "title": {
+                          "description": "标题 / 备注",
+                          "type": "string"
+                        },
+                        "uid": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url_hash": {
+                          "description": "URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner instead of globally unique, so the same URL can back one link per member (each with its own expiry/password) while dedup no longer depends on a bare MD5 of the URL.",
+                          "type": "string"
+                        },
+                        "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "POST /admin/api/short-urls/batch-replace",
         "tags": [
           "short-urls"
         ]
@@ -9069,6 +9516,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -9400,6 +9851,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -9678,6 +10133,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -9947,6 +10406,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -10225,6 +10688,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -10521,6 +10988,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -10854,6 +11325,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -11048,6 +11523,11 @@
                     "nullable": true,
                     "type": "integer"
                   },
+                  "notes": {
+                    "description": "v1.32 内部备注（三态：nil=不修改；空串=清除）",
+                    "nullable": true,
+                    "type": "string"
+                  },
                   "og_description": {
                     "nullable": true,
                     "type": "string"
@@ -11210,6 +11690,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -11456,6 +11940,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -11575,6 +12063,275 @@
           }
         ],
         "summary": "GET /admin/api/short-urls/{id}/check",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/{id}/history": {
+      "get": {
+        "description": "需要权限点 `short_urls.read`。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "api_key_id": {
+                          "description": "APIKeyID records which API key created the link, so the public API can scope list/read/delete/renew to the key that owns the record.",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "category_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "clicks": {
+                          "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "domain_id": {
+                          "description": "绑定域名 ID（可选）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "expire_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "forward_path": {
+                          "description": "额外路径转发（v1.28）：开启后 /\u003c短码\u003e/\u003c额外路径\u003e 会把额外路径追加到跳转目标",
+                          "type": "boolean"
+                        },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
+                        "group_name": {
+                          "description": "会员端分组名",
+                          "type": "string"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "interstitial_delay": {
+                          "type": "integer"
+                        },
+                        "interstitial_enabled": {
+                          "description": "v1.31 marketing loop: interstitial page (countdown + pixels) and optional public read-only statistics share token.",
+                          "type": "boolean"
+                        },
+                        "interstitial_message": {
+                          "type": "string"
+                        },
+                        "interstitial_title": {
+                          "type": "string"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "is_demo": {
+                          "description": "IsDemo marks links created by the one-click demo data generator (v1.20). The cleanup endpoint only removes rows with is_demo=1 in the caller's workspace, so seeded examples can always be removed without touching real links.",
+                          "type": "boolean"
+                        },
+                        "long_url": {
+                          "description": "目标长网址",
+                          "type": "string"
+                        },
+                        "max_visits": {
+                          "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "member_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
+                        },
+                        "pixels": {
+                          "type": "object"
+                        },
+                        "public_stats_token": {
+                          "type": "string"
+                        },
+                        "reminder_sent_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "short_url": {
+                          "description": "ShortURL is the absolute, copy-ready address of this link. A link may live on its own bound domain, which the client cannot know from uid alone, so the service fills it in (see ShortUrlService.FillShortURLs). It is never guessed on the client: the admin UI used to fall back to a hard-coded third-party host, which made every copied link point at someone else's domain (#30).",
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "start_at": {
+                          "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "title": {
+                          "description": "标题 / 备注",
+                          "type": "string"
+                        },
+                        "uid": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url_hash": {
+                          "description": "URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner instead of globally unique, so the same URL can back one link per member (each with its own expiry/password) while dedup no longer depends on a bare MD5 of the URL.",
+                          "type": "string"
+                        },
+                        "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "资源不存在（code 40400）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/short-urls/{id}/history",
         "tags": [
           "short-urls"
         ]
@@ -11777,6 +12534,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -12033,6 +12794,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -12277,6 +13042,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -12558,6 +13327,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -13375,6 +14148,10 @@
                             "nullable": true,
                             "type": "integer"
                           },
+                          "notes": {
+                            "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                            "type": "string"
+                          },
                           "og_description": {
                             "type": "string"
                           },
@@ -13764,6 +14541,10 @@
                           "member_id": {
                             "nullable": true,
                             "type": "integer"
+                          },
+                          "notes": {
+                            "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                            "type": "string"
                           },
                           "og_description": {
                             "type": "string"
@@ -19237,6 +20018,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "lead",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -19283,6 +20071,60 @@
           {}
         ],
         "summary": "GET /bio/{slug}/go/{id}",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/bio/{slug}/lead": {
+      "post": {
+        "description": "公开端点，无需鉴权。",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "POST /bio/{slug}/lead",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/bio/{slug}/vcard": {
+      "get": {
+        "description": "公开端点，无需鉴权。",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "GET /bio/{slug}/vcard",
         "tags": [
           "public"
         ]
@@ -19362,6 +20204,47 @@
           {}
         ],
         "summary": "GET /health",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/mcp": {
+      "post": {
+        "description": "公开端点，无需鉴权。 请求体：mcpRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "type": "object"
+                  },
+                  "jsonrpc": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "POST /mcp",
         "tags": [
           "public"
         ]
@@ -19785,6 +20668,170 @@
           }
         ],
         "summary": "PUT /member/api/bio-pages/{id}",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/bio-pages/{id}/leads": {
+      "get": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "GET /member/api/bio-pages/{id}/leads",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/bio-pages/{id}/leads/export": {
+      "get": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "GET /member/api/bio-pages/{id}/leads/export",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/bio-pages/{id}/leads/{leadId}": {
+      "delete": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "leadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "DELETE /member/api/bio-pages/{id}/leads/{leadId}",
         "tags": [
           "member/api"
         ]
@@ -24265,6 +25312,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -24439,6 +25490,10 @@
                     "nullable": true,
                     "type": "integer"
                   },
+                  "notes": {
+                    "description": "v1.32 internal memo",
+                    "type": "string"
+                  },
                   "og_description": {
                     "type": "string"
                   },
@@ -24593,6 +25648,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -24867,6 +25926,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -25202,6 +26265,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -25477,6 +26544,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -26312,6 +27383,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -26485,6 +27560,10 @@
                     "nullable": true,
                     "type": "integer"
                   },
+                  "notes": {
+                    "description": "v1.32 internal memo",
+                    "type": "string"
+                  },
                   "og_description": {
                     "type": "string"
                   },
@@ -26639,6 +27718,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -26912,6 +27995,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"
@@ -27245,6 +28332,10 @@
                           "nullable": true,
                           "type": "integer"
                         },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
                         "og_description": {
                           "type": "string"
                         },
@@ -27519,6 +28610,10 @@
                         "member_id": {
                           "nullable": true,
                           "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
                         },
                         "og_description": {
                           "type": "string"

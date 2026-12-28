@@ -50,6 +50,9 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "GET", path: "/admin/api/bio-pages/{id}", tag: "bio-pages", summary: "GET /admin/api/bio-pages/{id}", deprecated: false, auth: "adminCookie", permission: "short_urls.read" },
   { method: "PUT", path: "/admin/api/bio-pages/{id}", tag: "bio-pages", summary: "PUT /admin/api/bio-pages/{id}", deprecated: false, auth: "adminCookie", permission: "short_urls.update" },
   { method: "DELETE", path: "/admin/api/bio-pages/{id}", tag: "bio-pages", summary: "DELETE /admin/api/bio-pages/{id}", deprecated: false, auth: "adminCookie", permission: "short_urls.delete" },
+  { method: "GET", path: "/admin/api/bio-pages/{id}/leads", tag: "bio-pages", summary: "GET /admin/api/bio-pages/{id}/leads", deprecated: false, auth: "adminCookie", permission: "short_urls.read" },
+  { method: "GET", path: "/admin/api/bio-pages/{id}/leads/export", tag: "bio-pages", summary: "GET /admin/api/bio-pages/{id}/leads/export", deprecated: false, auth: "adminCookie", permission: "short_urls.export" },
+  { method: "DELETE", path: "/admin/api/bio-pages/{id}/leads/{leadId}", tag: "bio-pages", summary: "DELETE /admin/api/bio-pages/{id}/leads/{leadId}", deprecated: false, auth: "adminCookie", permission: "short_urls.delete" },
   { method: "GET", path: "/admin/api/configs", tag: "configs", summary: "GET /admin/api/configs", deprecated: false, auth: "adminCookie", permission: "configs.read" },
   { method: "PUT", path: "/admin/api/configs", tag: "configs", summary: "PUT /admin/api/configs", deprecated: false, auth: "adminCookie", permission: "configs.update" },
   { method: "GET", path: "/admin/api/configs/history", tag: "configs", summary: "GET /admin/api/configs/history", deprecated: false, auth: "adminCookie", permission: "configs.read" },
@@ -104,6 +107,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/admin/api/short-urls", tag: "short-urls", summary: "POST /admin/api/short-urls", deprecated: false, auth: "adminCookie", permission: "short_urls.create" },
   { method: "POST", path: "/admin/api/short-urls/batch-create", tag: "short-urls", summary: "POST /admin/api/short-urls/batch-create", deprecated: false, auth: "adminCookie", permission: "short_urls.create" },
   { method: "POST", path: "/admin/api/short-urls/batch-delete", tag: "short-urls", summary: "POST /admin/api/short-urls/batch-delete", deprecated: false, auth: "adminCookie", permission: "short_urls.delete" },
+  { method: "POST", path: "/admin/api/short-urls/batch-replace", tag: "short-urls", summary: "POST /admin/api/short-urls/batch-replace", deprecated: false, auth: "adminCookie", permission: "short_urls.update" },
   { method: "POST", path: "/admin/api/short-urls/batch-update", tag: "short-urls", summary: "POST /admin/api/short-urls/batch-update", deprecated: false, auth: "adminCookie", permission: "short_urls.update" },
   { method: "GET", path: "/admin/api/short-urls/export", tag: "short-urls", summary: "GET /admin/api/short-urls/export", deprecated: false, auth: "adminCookie", permission: "short_urls.export" },
   { method: "POST", path: "/admin/api/short-urls/import", tag: "short-urls", summary: "POST /admin/api/short-urls/import", deprecated: false, auth: "adminCookie", permission: "short_urls.create" },
@@ -114,6 +118,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "PUT", path: "/admin/api/short-urls/{id}", tag: "short-urls", summary: "PUT /admin/api/short-urls/{id}", deprecated: false, auth: "adminCookie", permission: "short_urls.update" },
   { method: "DELETE", path: "/admin/api/short-urls/{id}", tag: "short-urls", summary: "DELETE /admin/api/short-urls/{id}", deprecated: false, auth: "adminCookie", permission: "short_urls.delete" },
   { method: "GET", path: "/admin/api/short-urls/{id}/check", tag: "short-urls", summary: "GET /admin/api/short-urls/{id}/check", deprecated: false, auth: "adminCookie", permission: "short_urls.read" },
+  { method: "GET", path: "/admin/api/short-urls/{id}/history", tag: "short-urls", summary: "GET /admin/api/short-urls/{id}/history", deprecated: false, auth: "adminCookie", permission: "short_urls.read" },
   { method: "POST", path: "/admin/api/short-urls/{id}/public-stats", tag: "short-urls", summary: "POST /admin/api/short-urls/{id}/public-stats", deprecated: false, auth: "adminCookie", permission: "short_urls.update" },
   { method: "DELETE", path: "/admin/api/short-urls/{id}/public-stats", tag: "short-urls", summary: "DELETE /admin/api/short-urls/{id}/public-stats", deprecated: false, auth: "adminCookie", permission: "short_urls.update" },
   { method: "POST", path: "/admin/api/short-urls/{id}/restore", tag: "short-urls", summary: "POST /admin/api/short-urls/{id}/restore", deprecated: false, auth: "adminCookie", permission: "short_urls.update" },
@@ -178,9 +183,12 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/batch.php", tag: "public", summary: "批量生成短链（需登录会员 + 邮箱已验证 + CSRF）", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/bio/{slug}", tag: "public", summary: "GET /bio/{slug}", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/bio/{slug}/go/{id}", tag: "public", summary: "GET /bio/{slug}/go/{id}", deprecated: false, auth: "public", permission: "" },
+  { method: "POST", path: "/bio/{slug}/lead", tag: "public", summary: "POST /bio/{slug}/lead", deprecated: false, auth: "public", permission: "" },
+  { method: "GET", path: "/bio/{slug}/vcard", tag: "public", summary: "GET /bio/{slug}/vcard", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/conv.js", tag: "public", summary: "GET /conv.js", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/do.php", tag: "public", summary: "PHP 跳转路径（支持密码保护短链解锁）", deprecated: false, auth: "public", permission: "" },
   { method: "GET", path: "/health", tag: "public", summary: "GET /health", deprecated: false, auth: "public", permission: "" },
+  { method: "POST", path: "/mcp", tag: "public", summary: "POST /mcp", deprecated: false, auth: "public", permission: "" },
   { method: "POST", path: "/member/api/auth/forgot-password", tag: "member/api", summary: "POST /member/api/auth/forgot-password", deprecated: false, auth: "public", permission: "" },
   { method: "POST", path: "/member/api/auth/reset-password", tag: "member/api", summary: "POST /member/api/auth/reset-password", deprecated: false, auth: "public", permission: "" },
   { method: "POST", path: "/member/api/auth/send-verification", tag: "member/api", summary: "POST /member/api/auth/send-verification", deprecated: false, auth: "public", permission: "" },
@@ -190,6 +198,9 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "GET", path: "/member/api/bio-pages/{id}", tag: "member/api", summary: "GET /member/api/bio-pages/{id}", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "PUT", path: "/member/api/bio-pages/{id}", tag: "member/api", summary: "PUT /member/api/bio-pages/{id}", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "DELETE", path: "/member/api/bio-pages/{id}", tag: "member/api", summary: "DELETE /member/api/bio-pages/{id}", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
+  { method: "GET", path: "/member/api/bio-pages/{id}/leads", tag: "member/api", summary: "GET /member/api/bio-pages/{id}/leads", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
+  { method: "GET", path: "/member/api/bio-pages/{id}/leads/export", tag: "member/api", summary: "GET /member/api/bio-pages/{id}/leads/export", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
+  { method: "DELETE", path: "/member/api/bio-pages/{id}/leads/{leadId}", tag: "member/api", summary: "DELETE /member/api/bio-pages/{id}/leads/{leadId}", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "GET", path: "/member/api/conversions", tag: "member/api", summary: "GET /member/api/conversions", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "GET", path: "/member/api/conversions/summary", tag: "member/api", summary: "GET /member/api/conversions/summary", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
   { method: "GET", path: "/member/api/links", tag: "member/api", summary: "GET /member/api/links", deprecated: false, auth: "memberCookie|memberJWT", permission: "" },
@@ -283,7 +294,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "GET", path: "/share/{token}", tag: "public", summary: "GET /share/{token}", deprecated: false, auth: "public", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 266
+export const API_OPERATION_COUNT = 277
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {
