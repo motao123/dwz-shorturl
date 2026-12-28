@@ -166,6 +166,15 @@ id_b = link_b.get("id") or 0
 uid_b = link_b.get("uid") or code_b
 check("创建规则测试短链", r.status == 200 and id_b > 0, f"{r.status} {r.text()[:180]}")
 
+# 创建接口不接收标题，标题通过更新接口写入（分享页标题断言依赖它）。
+r = request("PUT", f"/admin/api/short-urls/{id_b}", headers=auth, body={
+    "long_url": "https://example.com/v131b",
+    "title": "v131 规则与统计"
+})
+check("更新短链标题（供公开统计页展示）",
+      r.status == 200 and (r.data() or {}).get("title") == "v131 规则与统计",
+      f"{r.status} {r.text()[:180]}")
+
 tz8 = datetime.timezone(datetime.timedelta(hours=8))
 today = datetime.datetime.now(tz8).date()
 rules = [
