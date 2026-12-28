@@ -1352,7 +1352,7 @@ async function handleClaimGuest() {
   claiming.value = true
   try {
     const res = await claimLinks(guestLinks.value)
-    ElMessage.success(`已保存 ${res.claimed.length} 条游客短链到我的账号`)
+    ElMessage.success(`已保存 ${res.claimed.length} 条游客短链到我的账号，可在「数据中心」查看点击数据`)
     clearGuestUids([...res.claimed, ...res.skipped])
     guestLinks.value = []
     load()
@@ -1614,7 +1614,9 @@ onMounted(async () => {
       <!-- 游客短链认领 -->
       <div v-if="guestLinks.length && activeTab === 'overview'" class="claim-banner" role="status">
         <span
-          >发现 <strong>{{ guestLinks.length }}</strong> 条你在本机生成的游客短链，登录后可保存到账号统一管理。</span
+          >发现
+          <strong>{{ guestLinks.length }}</strong>
+          条你在本机生成的游客短链，保存到账号后可统一管理，并在数据中心查看点击趋势与来源。</span
         >
         <el-button size="small" type="primary" :loading="claiming" @click="handleClaimGuest">保存到我的短链</el-button>
       </div>
@@ -1972,7 +1974,9 @@ onMounted(async () => {
             </template>
           </el-table-column>
           <template #empty>
-            <el-empty description="还没有短链，先在上方创建一个" />
+            <el-empty description="还没有短链：回到「概览」粘贴网址即可创建，或导入已有的 CSV / TXT">
+              <el-button size="small" type="primary" @click="activeTab = 'overview'">去创建第一条短链</el-button>
+            </el-empty>
           </template>
         </el-table>
 
@@ -2017,7 +2021,9 @@ onMounted(async () => {
               >
             </div>
           </div>
-          <el-empty v-if="!loading && !rows.length" description="还没有短链，先在上方创建一个" />
+          <el-empty v-if="!loading && !rows.length" description="还没有短链：回到「概览」粘贴网址即可创建">
+            <el-button size="small" type="primary" @click="activeTab = 'overview'">去创建第一条短链</el-button>
+          </el-empty>
         </div>
         <div class="pager">
           <el-pagination
@@ -2150,7 +2156,11 @@ onMounted(async () => {
                 <span class="trend-label mono">{{ showTrendLabel(idx) ? p.date.slice(5) : '' }}</span>
               </div>
             </div>
-            <el-empty v-else description="该周期内还没有点击数据" :image-size="60" />
+            <el-empty
+              v-else
+              description="该周期内还没有点击数据：创建并分享短链后，点击会自动汇总到这里"
+              :image-size="60"
+            />
           </div>
 
           <div class="data-grid">

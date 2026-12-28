@@ -338,6 +338,50 @@ const rules: FormRules = {
   ]
 }
 
+/* ---------------- 场景模板（v1.30）：一键预填常用选项 ---------------- */
+interface LinkTemplate {
+  key: string
+  label: string
+  desc: string
+}
+
+const linkTemplates: LinkTemplate[] = [
+  {
+    key: 'campaign',
+    label: '活动投放',
+    desc: '已预填：7 天有效、参数透传、转化追踪，并打开 UTM 构建器（可补充 utm_source / campaign）'
+  },
+  { key: 'sms', label: '短信触达', desc: '已预填：30 天有效、关闭参数透传，保持短信短链干净可读' },
+  { key: 'offline', label: '线下二维码', desc: '已预填：永久有效、关闭参数透传，适合海报、桌卡等长期物料' },
+  { key: 'content', label: '内容分享', desc: '已预填：永久有效、开启参数透传，适合公众号与社媒内容' }
+]
+const activeTemplate = ref('')
+const activeTemplateDesc = computed(() => linkTemplates.find((tpl) => tpl.key === activeTemplate.value)?.desc ?? '')
+
+function applyLinkTemplate(key: string) {
+  activeTemplate.value = key
+  if (key === 'campaign') {
+    setExpireSel(7)
+    form.forward_query = true
+    form.conv_track = true
+    showUtm.value = true
+    if (!utmMedium.value) utmMedium.value = 'cpc'
+  } else if (key === 'sms') {
+    setExpireSel(30)
+    form.forward_query = false
+    form.conv_track = false
+  } else if (key === 'offline') {
+    setExpireSel(-1)
+    form.forward_query = false
+    form.conv_track = false
+  } else if (key === 'content') {
+    setExpireSel(-1)
+    form.forward_query = true
+    form.conv_track = false
+  }
+  ElMessage.success('已套用场景模板，可按需继续调整')
+}
+
 function resetForm() {
   form.long_url = ''
   form.uid = ''
@@ -361,6 +405,13 @@ function resetForm() {
   passwordMode.value = 'keep'
   expireSel.value = -1
   expireChanged.value = false
+  activeTemplate.value = ''
+  utmSource.value = ''
+  utmMedium.value = ''
+  utmCampaign.value = ''
+  utmTerm.value = ''
+  utmContent.value = ''
+  utmPresetSel.value = null
   formRef.value?.clearValidate()
 }
 
@@ -482,6 +533,27 @@ async function handleSubmit() {
     destroy-on-close
   >
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
+      <div v-if="!isEdit" class="tpl-panel" data-testid="link-templates">
+        <div class="tpl-panel__head">
+          <span class="tpl-panel__label">场景模板</span>
+          <span class="tpl-panel__hint">一键预填常用选项，仍可手动修改</span>
+        </div>
+        <div class="tpl-panel__chips">
+          <button
+            v-for="tpl in linkTemplates"
+            :key="tpl.key"
+            type="button"
+            class="tpl-chip"
+            :class="{ 'tpl-chip--active': activeTemplate === tpl.key }"
+            :data-testid="`link-tpl-${tpl.key}`"
+            @click="applyLinkTemplate(tpl.key)"
+          >
+            {{ tpl.label }}
+          </button>
+        </div>
+        <p v-if="activeTemplateDesc" class="tpl-panel__desc" data-testid="link-tpl-desc">{{ activeTemplateDesc }}</p>
+      </div>
+
       <el-form-item label="目标 URL" prop="long_url" required>
         <el-input v-model="form.long_url" placeholder="https://example.com/very/long/path" clearable :maxlength="2048">
           <template #prefix
@@ -836,5 +908,70 @@ async function handleSubmit() {
 
 .og-file-input {
   display: none;
+}
+
+/* ---------------- 场景模板（v1.30） ---------------- */
+.tpl-panel {
+  margin: 0 0 14px;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 10px;
+  background: var(--dwz-surface-2);
+}
+
+.tpl-panel__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.tpl-panel__label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dwz-text);
+}
+
+.tpl-panel__hint {
+  font-size: 11.5px;
+  color: var(--dwz-text-dim);
+}
+
+.tpl-panel__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tpl-chip {
+  appearance: none;
+  border: 1px solid var(--dwz-line);
+  background: var(--dwz-surface);
+  color: var(--dwz-text);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tpl-chip:hover {
+  border-color: var(--dwz-petrol);
+  color: var(--dwz-petrol);
+}
+
+.tpl-chip--active {
+  border-color: var(--dwz-petrol);
+  background: var(--dwz-brand-soft);
+  color: var(--dwz-petrol-strong);
+  font-weight: 600;
+}
+
+.tpl-panel__desc {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--dwz-text-dim);
 }
 </style>

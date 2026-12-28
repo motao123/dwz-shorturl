@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { Link, Sunny, Pointer, PieChart, Refresh, ArrowRight } from '@element-plus/icons-vue'
+import { Link, Sunny, Pointer, PieChart, Refresh, ArrowRight, Plus, TrendCharts } from '@element-plus/icons-vue'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -287,17 +287,32 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="app-page">
-    <div class="app-page__head">
-      <div>
-        <h1 class="app-page__title">
-          {{ t('仪表盘') }}
-        </h1>
+  <div class="app-page dash-page">
+    <!-- v1.30 首屏：定位 + 快捷入口 -->
+    <section class="dash-hero" data-testid="dash-hero">
+      <div class="dash-hero__copy">
+        <p class="dash-hero__eyebrow"><span class="dash-hero__dot" aria-hidden="true"></span>链接运营工作台</p>
+        <h1 class="app-page__title dash-hero__title">让每条链接，都成为可追踪的增长入口</h1>
+        <p class="dash-hero__sub">
+          面向国内团队的自托管链接管理与归因平台：创建短链、配置分流规则、查看点击与转化，都在这一屏完成。
+        </p>
+        <div class="dash-hero__actions">
+          <el-button type="primary" :icon="Plus" data-testid="dash-new-link" @click="router.push('/short-urls')"
+            >新建短链</el-button
+          >
+          <el-button :icon="TrendCharts" data-testid="dash-go-stats" @click="router.push('/stats')">查看数据</el-button>
+          <el-button :icon="Refresh" circle :aria-label="t('刷新数据')" :title="t('刷新数据')" @click="reload" />
+        </div>
       </div>
-      <el-button :icon="Refresh" circle :aria-label="t('刷新数据')" @click="reload" :title="t('刷新数据')" />
-    </div>
+      <div class="dash-hero__art" aria-hidden="true">
+        <span class="dash-hero__ring"></span>
+        <span class="dash-hero__pill dash-hero__pill--one">/promo/2026</span>
+        <span class="dash-hero__pill dash-hero__pill--two">条件分流 · 加权 A/B</span>
+        <span class="dash-hero__pill dash-hero__pill--three">+128 clicks</span>
+      </div>
+    </section>
 
-    <!-- 新装引导（v1.19）：首次使用展示初始化清单，可一键不再提示 -->
+    <!-- 新装引导（v1.19，v1.30 视觉刷新）：首次使用展示初始化清单，可一键不再提示 -->
     <section v-if="onboardingVisible" class="onboarding-card app-card" data-testid="onboarding-card">
       <header class="onboarding-head">
         <div>
@@ -324,7 +339,7 @@ onMounted(() => {
       </div>
       <div class="onboarding-demo">
         <span class="onboarding-demo__hint"
-          >想先看看效果？可一键生成 4 条带「示例」标记的短链体验统计与列表，随时清理且不影响真实数据。</span
+          >想先看看效果？可一键生成 4 条带演示点击的示例短链，立即体验趋势图与数据分布；随时清理，不影响真实数据。</span
         >
         <div class="onboarding-demo__actions">
           <el-button
@@ -753,5 +768,202 @@ onMounted(() => {
 .onboarding-demo__actions {
   display: flex;
   gap: 8px;
+}
+
+/* ---------------- v1.30 视觉刷新：首屏与引导 ---------------- */
+.dash-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 16px;
+  padding: 24px 26px;
+  overflow: hidden;
+  border: 1px solid var(--dwz-line);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(21, 94, 239, 0.1), transparent 46%),
+    linear-gradient(135deg, var(--dwz-surface) 0%, var(--dwz-surface-2) 100%);
+  box-shadow: 0 10px 30px rgba(16, 24, 40, 0.05);
+}
+
+.dash-hero__copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.dash-hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--dwz-petrol-strong);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.dash-hero__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dwz-petrol);
+}
+
+.dash-hero__title {
+  margin: 8px 0;
+  font-size: clamp(22px, 2.3vw, 29px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--dwz-ink);
+}
+
+.dash-hero__sub {
+  max-width: 640px;
+  margin: 0;
+  color: var(--dwz-text-dim-strong);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.dash-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.dash-hero__art {
+  position: relative;
+  flex: none;
+  width: 230px;
+  height: 134px;
+}
+
+.dash-hero__ring {
+  position: absolute;
+  top: 16px;
+  left: 6px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(21, 94, 239, 0.16), transparent 72%);
+}
+
+.dash-hero__pill {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 13px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 999px;
+  background: var(--dwz-surface);
+  box-shadow: 0 8px 22px rgba(16, 24, 40, 0.08);
+  color: var(--dwz-ink);
+  font-family: var(--dwz-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dash-hero__pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--dwz-petrol);
+}
+
+.dash-hero__pill--one {
+  top: 4px;
+  right: 10px;
+}
+
+.dash-hero__pill--two {
+  top: 52px;
+  right: 44px;
+}
+
+.dash-hero__pill--two::before {
+  background: var(--dwz-amber);
+}
+
+.dash-hero__pill--three {
+  right: 4px;
+  bottom: 4px;
+}
+
+.dash-hero__pill--three::before {
+  background: var(--dwz-good);
+}
+
+.onboarding-steps {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.onboarding-card {
+  padding: 18px 22px;
+  border-radius: 16px;
+}
+
+.onboarding-step {
+  border-radius: 12px;
+  background: var(--dwz-surface-2);
+  padding: 11px 12px;
+}
+
+.onboarding-num {
+  border-radius: 9px;
+}
+
+.onboarding-demo {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 12px;
+  background: var(--dwz-surface-2);
+}
+
+.stats-grid {
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.stat {
+  border-radius: 16px;
+}
+
+.stat__value {
+  font-size: 30px;
+}
+
+.chart-card,
+.todo-card {
+  border-radius: 16px;
+}
+
+.chart-card__sub {
+  font-size: 12px;
+  letter-spacing: normal;
+}
+
+@media (max-width: 960px) {
+  .dash-hero__art {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .dash-hero {
+    padding: 18px 16px;
+    border-radius: 14px;
+  }
+}
+
+:global(html.dark) .dash-hero {
+  box-shadow: none;
 }
 </style>

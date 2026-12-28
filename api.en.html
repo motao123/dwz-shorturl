@@ -19,7 +19,7 @@
   <link rel="icon" href="./assets/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="stylesheet" href="./assets/tokens.min.css?v=65e66ea8">
-  <link rel="stylesheet" href="./assets/api.min.css?v=41eb3da7">
+  <link rel="stylesheet" href="./assets/api.min.css?v=d8341c67">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"/"},{"@type":"ListItem","position":2,"name":"API Reference","item":"/api.en.html"}]}
   </script>
@@ -33,8 +33,26 @@
   </div>
 
   <h1>API Reference</h1>
-  <p class="intro">The short URL service exposes RESTful HTTP APIs for single creation, batch creation, short-link redirects, abuse reports and analytics queries.</p>
+  <p class="intro">DWZ ShortURL is a self-hosted link management and attribution platform for teams. This page is the open API reference covering single and batch creation, short-link redirects, analytics, abuse reports and webhooks.</p>
   <p class="intro">Machine-readable contract (OpenAPI 3.0, generated from the Go router and the legacy-compatible public entry points): <a href="./openapi.json"><code>openapi.json</code></a>. This page is the authoritative field-level guide. The member API lives under <code>/member/api/*</code> and the admin API under <code>/admin/api/*</code> (JWT / HttpOnly cookie authentication).</p>
+
+  <div class="scenario-grid" aria-label="Common scenarios">
+    <div class="scenario-card">
+      <span class="scenario-kicker">01 · Campaigns</span>
+      <strong>Short links, routing rules and conversion attribution</strong>
+      <p>Route by device, region, language or query parameters, run weighted A/B tests, and review campaigns with UTM tags and conversion events.</p>
+    </div>
+    <div class="scenario-card">
+      <span class="scenario-kicker">02 · SMS and offline material</span>
+      <strong>Branded codes, QR codes and bulk tools</strong>
+      <p>Readable 1–3 segment codes and styled QR codes for SMS, posters and packaging, with bulk import/export and expiry management.</p>
+    </div>
+    <div class="scenario-card">
+      <span class="scenario-kicker">03 · Team governance</span>
+      <strong>Workspaces, SSO and audit</strong>
+      <p>Isolate links, keys and analytics per workspace with OIDC / SAML single sign-on, SCIM provisioning and audit logs.</p>
+    </div>
+  </div>
 
   <h2>Choosing an integration method</h2>
 

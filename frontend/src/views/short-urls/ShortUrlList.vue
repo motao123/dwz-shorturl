@@ -32,6 +32,7 @@ import {
   checkShortUrl,
   restoreShortUrl,
   exportShortUrlQRCodes,
+  seedDemoData,
   listShortUrlRules,
   saveShortUrlRules,
   type ShortUrl,
@@ -53,6 +54,7 @@ import QRCodeBatchDialog, { type QRBatchPayload } from '@/components/QRCodeBatch
 import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDialog.vue'
 import LinkRulesDialog from '@/components/LinkRulesDialog.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
+import EmptyState from '@/components/EmptyState.vue'
 
 const tableRef = ref<TableInstance>()
 
@@ -242,6 +244,21 @@ function toggleCardSelect(row: ShortUrl, checked: boolean) {
 function openCreate() {
   editingRow.value = null
   formVisible.value = true
+}
+
+const emptyDemoBusy = ref(false)
+async function handleEmptySeedDemo() {
+  emptyDemoBusy.value = true
+  try {
+    const res = await seedDemoData()
+    if (res.created > 0) ElMessage.success(`已生成 ${res.created} 条示例短链，带有演示点击数据`)
+    else ElMessage.info(`当前工作区已有 ${res.existing} 条示例短链`)
+    await loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '生成示例数据失败')
+  } finally {
+    emptyDemoBusy.value = false
+  }
 }
 
 function openEdit(row: ShortUrl) {
@@ -881,7 +898,24 @@ function formatExpire(row: ShortUrl): string {
             </template>
           </el-table-column>
           <template #empty>
-            <el-empty description="暂无短链数据，点击右上角「新建」创建第一条短链" />
+            <EmptyState
+              title="还没有短链数据"
+              description="创建第一条短链、导入已有数据，或者一键载入示例数据（带演示点击，可随时清理）快速体验完整流程。"
+            >
+              <template #actions>
+                <el-button type="primary" size="small" data-testid="empty-create" @click="openCreate"
+                  >新建短链</el-button
+                >
+                <el-button
+                  size="small"
+                  :loading="emptyDemoBusy"
+                  data-testid="empty-demo-seed"
+                  @click="handleEmptySeedDemo"
+                  >载入示例数据</el-button
+                >
+                <el-button size="small" @click="openImport">导入已有短链</el-button>
+              </template>
+            </EmptyState>
           </template>
         </el-table>
       </div>
@@ -935,7 +969,16 @@ function formatExpire(row: ShortUrl): string {
               <el-button v-else size="small" type="danger" plain @click="handleRemove(row as ShortUrl)">删除</el-button>
             </div>
           </div>
-          <el-empty v-if="!loading && !rows.length" description="暂无短链数据，点击右上角「新建」创建第一条短链" />
+          <EmptyState
+            v-if="!loading && !rows.length"
+            compact
+            title="还没有短链数据"
+            description="点击「新建短链」开始，或去页面顶部使用导入 / 示例数据。"
+          >
+            <template #actions>
+              <el-button type="primary" size="small" @click="openCreate">新建短链</el-button>
+            </template>
+          </EmptyState>
         </template>
       </div>
 
