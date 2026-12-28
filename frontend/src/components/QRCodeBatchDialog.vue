@@ -20,6 +20,12 @@ export interface QRBatchPayload {
   background: string
   level: 'L' | 'M' | 'Q' | 'H'
   logo?: string
+  /** v1.31 二维码 2.0：格式 / 模板 / 模块样式 / 模板文案 */
+  format?: 'png' | 'svg' | 'pdf'
+  template?: 'plain' | 'card' | 'poster'
+  shape?: 'square' | 'rounded' | 'dots'
+  title?: string
+  caption?: string
 }
 
 const props = withDefaults(
@@ -56,6 +62,27 @@ const LEVEL_OPTIONS = [
 const MAX_LOGO_BYTES = 256 * 1024
 const ALLOWED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/gif']
 
+const FORMAT_OPTIONS = [
+  { label: 'PNG 位图', value: 'png' as const },
+  { label: 'SVG 矢量', value: 'svg' as const },
+  { label: 'PDF 打印', value: 'pdf' as const }
+]
+const TEMPLATE_OPTIONS = [
+  { label: '纯二维码', value: 'plain' as const },
+  { label: '卡片', value: 'card' as const },
+  { label: '海报', value: 'poster' as const }
+]
+const SHAPE_OPTIONS = [
+  { label: '方形', value: 'square' as const },
+  { label: '圆角', value: 'rounded' as const },
+  { label: '圆点', value: 'dots' as const }
+]
+
+const format = ref<'png' | 'svg' | 'pdf'>('png')
+const template = ref<'plain' | 'card' | 'poster'>('plain')
+const shape = ref<'square' | 'rounded' | 'dots'>('square')
+const title = ref('')
+const caption = ref('')
 const size = ref(320)
 const margin = ref(2)
 const foreground = ref('#000000')
@@ -83,7 +110,14 @@ function buildPayload(): QRBatchPayload {
     margin: margin.value,
     foreground: foreground.value,
     background: background.value,
-    level: level.value
+    level: level.value,
+    format: format.value,
+    template: template.value,
+    shape: shape.value
+  }
+  if (format.value === 'svg' && (template.value === 'card' || template.value === 'poster')) {
+    if (title.value.trim()) payload.title = title.value.trim()
+    if (caption.value.trim()) payload.caption = caption.value.trim()
   }
   if (logoDataUrl.value) payload.logo = logoDataUrl.value
   return payload
@@ -235,6 +269,42 @@ function close() {
 
       <div class="qr-batch__form">
         <div class="qr-row">
+          <label>导出格式</label>
+          <el-radio-group v-model="format" size="small" data-testid="qr-format">
+            <el-radio-button v-for="o in FORMAT_OPTIONS" :key="o.value" :value="o.value">
+              {{ o.label }}
+            </el-radio-button>
+          </el-radio-group>
+        </div>
+        <template v-if="format === 'svg'">
+          <div class="qr-row">
+            <label>模块样式</label>
+            <el-radio-group v-model="shape" size="small" data-testid="qr-shape">
+              <el-radio-button v-for="o in SHAPE_OPTIONS" :key="o.value" :value="o.value">
+                {{ o.label }}
+              </el-radio-button>
+            </el-radio-group>
+          </div>
+          <div class="qr-row">
+            <label>模板</label>
+            <el-radio-group v-model="template" size="small" data-testid="qr-template">
+              <el-radio-button v-for="o in TEMPLATE_OPTIONS" :key="o.value" :value="o.value">
+                {{ o.label }}
+              </el-radio-button>
+            </el-radio-group>
+          </div>
+          <template v-if="template === 'card' || template === 'poster'">
+            <div class="qr-row">
+              <label>标题</label>
+              <el-input v-model="title" size="small" maxlength="60" placeholder="如：扫码访问活动页（可选）" />
+            </div>
+            <div class="qr-row">
+              <label>说明文字</label>
+              <el-input v-model="caption" size="small" maxlength="120" placeholder="卡片/海报底部说明（可选）" />
+            </div>
+          </template>
+        </template>
+        <div class="qr-row">
           <label>尺寸</label>
           <el-radio-group v-model="size" size="small">
             <el-radio-button v-for="o in SIZE_OPTIONS" :key="o.value" :value="o.value">
@@ -275,7 +345,10 @@ function close() {
           Logo 会遮挡部分模块，建议将纠错级别设为 H，导出后请先扫码验证。
         </p>
         <p v-if="colorConflict" class="qr-batch__err">前景色与背景色不能相同</p>
-        <p class="qr-batch__note">Logo 仅在本机读取，不会上传到第三方；服务端不接受远程 Logo 地址。</p>
+        <p class="qr-batch__note">
+          Logo 仅在本机读取，不会上传到第三方；服务端不接受远程 Logo 地址。SVG 支持矢量模板（卡片/海报），PDF
+          为单页打印版二维码图像；左侧预览仅示意二维码本身。
+        </p>
       </div>
     </div>
     <template #footer>

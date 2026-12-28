@@ -52,6 +52,17 @@ func (f *fakePublicStats) Countries(limit int) ([]service.TrendPoint, error) {
 	f.lastLimit = limit
 	return []service.TrendPoint{{Label: "CN", Clicks: 3}}, nil
 }
+func (f *fakePublicStats) Provinces(limit int) ([]service.TrendPoint, error) {
+	f.lastLimit = limit
+	return []service.TrendPoint{{Label: "广东省", Clicks: 2}}, nil
+}
+func (f *fakePublicStats) Cities(limit int) ([]service.TrendPoint, error) {
+	f.lastLimit = limit
+	return []service.TrendPoint{{Label: "深圳市", Clicks: 1}}, nil
+}
+func (f *fakePublicStats) SharedLinkStats(string) (*service.SharedLinkStatsResult, error) {
+	return &service.SharedLinkStatsResult{UID: "abc123", Title: "首页", Total: 5}, nil
+}
 func (f *fakePublicStats) ReferrerTypes(limit int) ([]service.TrendPoint, error) {
 	f.lastLimit = limit
 	return []service.TrendPoint{{Label: "direct", Clicks: 3}}, nil

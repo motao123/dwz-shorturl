@@ -64,6 +64,42 @@ const COUNTRY_OPTIONS = [
   { value: 'FR', label: '法国 (FR)' }
 ]
 
+const OS_OPTIONS = [
+  { value: 'ios', label: 'iOS' },
+  { value: 'android', label: 'Android' },
+  { value: 'harmonyos', label: 'HarmonyOS' },
+  { value: 'windows', label: 'Windows' },
+  { value: 'macos', label: 'macOS' },
+  { value: 'linux', label: 'Linux' },
+  { value: 'other', label: '其他' }
+]
+
+const BROWSER_OPTIONS = [
+  { value: 'wechat', label: '微信内置浏览器' },
+  { value: 'weibo', label: '微博' },
+  { value: 'qq', label: 'QQ / QQ 浏览器' },
+  { value: 'alipay', label: '支付宝' },
+  { value: 'douyin', label: '抖音' },
+  { value: 'baidu', label: '百度 App' },
+  { value: 'chrome', label: 'Chrome' },
+  { value: 'safari', label: 'Safari' },
+  { value: 'edge', label: 'Edge' },
+  { value: 'firefox', label: 'Firefox' },
+  { value: 'opera', label: 'Opera' },
+  { value: 'ie', label: 'IE / Trident' },
+  { value: 'other', label: '其他' }
+]
+
+const WEEKDAY_OPTIONS = [
+  { value: 1, label: '周一' },
+  { value: 2, label: '周二' },
+  { value: 3, label: '周三' },
+  { value: 4, label: '周四' },
+  { value: 5, label: '周五' },
+  { value: 6, label: '周六' },
+  { value: 0, label: '周日' }
+]
+
 const QUERY_OP_OPTIONS = [
   { value: 'eq', label: '等于' },
   { value: 'ne', label: '不等于' },
@@ -89,7 +125,18 @@ function normalizeRule(raw: Partial<LinkRule>): LinkRule {
         key: q.key ?? '',
         op: q.op ?? 'eq',
         value: q.value ?? ''
-      }))
+      })),
+      os: [...(cond.os ?? [])],
+      browsers: [...(cond.browsers ?? [])],
+      weekdays: [...(cond.weekdays ?? [])],
+      time_ranges: (cond.time_ranges ?? []).map((r) => ({ start: r.start ?? '09:00', end: r.end ?? '18:00' })),
+      date_range:
+        cond.date_range && (cond.date_range.start || cond.date_range.end)
+          ? { start: cond.date_range.start ?? '', end: cond.date_range.end ?? '' }
+          : undefined,
+      referers: [...(cond.referers ?? [])],
+      provinces: [...(cond.provinces ?? [])],
+      cities: [...(cond.cities ?? [])]
     },
     action: raw.action === 'ab' ? 'ab' : 'redirect',
     target_url: raw.target_url ?? '',
@@ -103,7 +150,21 @@ function newRule(): LinkRule {
     name: '',
     priority: Math.min(nextPriority, 1000),
     enabled: true,
-    conditions: { devices: [], languages: [], countries: [], ips: [], query: [] },
+    conditions: {
+      devices: [],
+      languages: [],
+      countries: [],
+      ips: [],
+      query: [],
+      os: [],
+      browsers: [],
+      weekdays: [],
+      time_ranges: [],
+      date_range: undefined,
+      referers: [],
+      provinces: [],
+      cities: []
+    },
     action: 'redirect',
     target_url: '',
     targets: []
@@ -148,6 +209,27 @@ function removeQuery(rule: LinkRule, index: number) {
   rule.conditions.query?.splice(index, 1)
 }
 
+function addTimeRange(rule: LinkRule) {
+  if (!rule.conditions.time_ranges) rule.conditions.time_ranges = []
+  if (rule.conditions.time_ranges.length >= 8) {
+    ElMessage.warning('时间段条件最多 8 个')
+    return
+  }
+  rule.conditions.time_ranges.push({ start: '09:00', end: '18:00' })
+}
+
+function removeTimeRange(rule: LinkRule, index: number) {
+  rule.conditions.time_ranges?.splice(index, 1)
+}
+
+function addDateRange(rule: LinkRule) {
+  rule.conditions.date_range = { start: '', end: '' }
+}
+
+function clearDateRange(rule: LinkRule) {
+  rule.conditions.date_range = undefined
+}
+
 function addTarget(rule: LinkRule) {
   if (!rule.targets) rule.targets = []
   rule.targets.push({ url: '', weight: 50 })
@@ -177,6 +259,10 @@ function validate(): string | null {
     for (const q of r.conditions.query ?? []) {
       if (!q.key.trim()) return `${no}：查询参数名不能为空`
     }
+    for (const tr of r.conditions.time_ranges ?? []) {
+      if (!tr.start || !tr.end) return `${no}：时间段需同时填写开始与结束时间`
+      if (tr.start === tr.end) return `${no}：时间段的开始与结束时间不能相同`
+    }
   }
   return null
 }
@@ -195,7 +281,18 @@ function buildPayload(): LinkRule[] {
         key: q.key.trim(),
         op: q.op,
         value: q.op === 'present' || q.op === 'absent' ? '' : (q.value ?? '')
-      }))
+      })),
+      os: r.conditions.os ?? [],
+      browsers: r.conditions.browsers ?? [],
+      weekdays: r.conditions.weekdays ?? [],
+      time_ranges: (r.conditions.time_ranges ?? []).map((tr) => ({ start: tr.start, end: tr.end })),
+      date_range:
+        r.conditions.date_range && (r.conditions.date_range.start || r.conditions.date_range.end)
+          ? { start: r.conditions.date_range.start ?? '', end: r.conditions.date_range.end ?? '' }
+          : undefined,
+      referers: r.conditions.referers ?? [],
+      provinces: r.conditions.provinces ?? [],
+      cities: r.conditions.cities ?? []
     },
     action: r.action,
     target_url: r.action === 'redirect' ? r.target_url.trim() : '',
@@ -352,6 +449,168 @@ async function save() {
               >
                 <el-option v-for="ip in rule.conditions.ips" :key="ip" :label="ip" :value="ip" />
               </el-select>
+            </div>
+            <div class="cond-item">
+              <span class="cond-label">操作系统</span>
+              <el-select
+                v-model="rule.conditions.os"
+                multiple
+                collapse-tags
+                collapse-tags-tooltip
+                placeholder="不限系统"
+                :data-testid="`rule-os-${ri}`"
+              >
+                <el-option v-for="o in OS_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+              </el-select>
+            </div>
+            <div class="cond-item">
+              <span class="cond-label">浏览器 / 内置浏览器</span>
+              <el-select
+                v-model="rule.conditions.browsers"
+                multiple
+                collapse-tags
+                collapse-tags-tooltip
+                placeholder="不限浏览器（含微信 / 抖音等内置浏览器）"
+                :data-testid="`rule-browsers-${ri}`"
+              >
+                <el-option v-for="b in BROWSER_OPTIONS" :key="b.value" :label="b.label" :value="b.value" />
+              </el-select>
+            </div>
+            <div class="cond-item">
+              <span class="cond-label">星期（服务器本地时间）</span>
+              <el-select
+                v-model="rule.conditions.weekdays"
+                multiple
+                collapse-tags
+                collapse-tags-tooltip
+                placeholder="不限星期"
+                :data-testid="`rule-weekdays-${ri}`"
+              >
+                <el-option v-for="w in WEEKDAY_OPTIONS" :key="w.value" :label="w.label" :value="w.value" />
+              </el-select>
+            </div>
+            <div class="cond-item">
+              <span class="cond-label">来源域名（Referer）</span>
+              <el-select
+                v-model="rule.conditions.referers"
+                multiple
+                filterable
+                allow-create
+                default-first-option
+                collapse-tags
+                collapse-tags-tooltip
+                placeholder="如 baidu.com、mp.weixin.qq.com（回车添加）"
+                :data-testid="`rule-referers-${ri}`"
+              >
+                <el-option v-for="r in rule.conditions.referers" :key="r" :label="r" :value="r" />
+              </el-select>
+            </div>
+            <div class="cond-item">
+              <span class="cond-label">省份（GeoIP）</span>
+              <el-select
+                v-model="rule.conditions.provinces"
+                multiple
+                filterable
+                allow-create
+                default-first-option
+                collapse-tags
+                collapse-tags-tooltip
+                placeholder="如 广东省、浙江（回车添加）"
+                :data-testid="`rule-provinces-${ri}`"
+              >
+                <el-option v-for="p in rule.conditions.provinces" :key="p" :label="p" :value="p" />
+              </el-select>
+            </div>
+            <div class="cond-item">
+              <span class="cond-label">城市（GeoIP）</span>
+              <el-select
+                v-model="rule.conditions.cities"
+                multiple
+                filterable
+                allow-create
+                default-first-option
+                collapse-tags
+                collapse-tags-tooltip
+                placeholder="如 深圳市、西安（回车添加）"
+                :data-testid="`rule-cities-${ri}`"
+              >
+                <el-option v-for="city in rule.conditions.cities" :key="city" :label="city" :value="city" />
+              </el-select>
+            </div>
+          </div>
+
+          <div class="schedule-block">
+            <div class="query-head">
+              <span class="cond-label">时间段（服务器本地时间，首尾包含，可跨午夜）</span>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :data-testid="`rule-add-time-${ri}`"
+                @click="addTimeRange(rule)"
+                >+ 添加时间段</el-button
+              >
+            </div>
+            <div v-if="!rule.conditions.time_ranges?.length" class="query-empty">未设置时间段条件</div>
+            <div v-for="(tr, tri) in rule.conditions.time_ranges" :key="tri" class="time-row">
+              <el-time-picker
+                v-model="tr.start"
+                format="HH:mm"
+                value-format="HH:mm"
+                :clearable="false"
+                placeholder="开始"
+                class="time-picker"
+                :data-testid="`rule-time-start-${ri}-${tri}`"
+              />
+              <span class="time-sep">至</span>
+              <el-time-picker
+                v-model="tr.end"
+                format="HH:mm"
+                value-format="HH:mm"
+                :clearable="false"
+                placeholder="结束"
+                class="time-picker"
+                :data-testid="`rule-time-end-${ri}-${tri}`"
+              />
+              <el-button
+                link
+                type="danger"
+                :icon="Delete"
+                aria-label="删除时间段"
+                @click="removeTimeRange(rule, tri)"
+              />
+            </div>
+            <div class="date-row">
+              <span class="cond-label">日期范围（可选，首尾包含）</span>
+              <template v-if="rule.conditions.date_range">
+                <el-date-picker
+                  v-model="rule.conditions.date_range.start"
+                  type="date"
+                  value-format="YYYY-MM-DD"
+                  placeholder="开始日期"
+                  class="date-picker"
+                  :data-testid="`rule-date-start-${ri}`"
+                />
+                <span class="time-sep">至</span>
+                <el-date-picker
+                  v-model="rule.conditions.date_range.end"
+                  type="date"
+                  value-format="YYYY-MM-DD"
+                  placeholder="结束日期"
+                  class="date-picker"
+                  :data-testid="`rule-date-end-${ri}`"
+                />
+                <el-button link type="danger" @click="clearDateRange(rule)">清除</el-button>
+              </template>
+              <el-button
+                v-else
+                link
+                type="primary"
+                size="small"
+                :data-testid="`rule-add-date-${ri}`"
+                @click="addDateRange(rule)"
+                >+ 添加日期范围</el-button
+              >
             </div>
           </div>
 
@@ -579,6 +838,32 @@ async function save() {
 
 .query-val {
   flex: 1 1 130px;
+}
+
+.schedule-block {
+  margin-top: 12px;
+}
+
+.time-row,
+.date-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.time-picker {
+  width: 128px;
+}
+
+.date-picker {
+  width: 148px;
+}
+
+.time-sep {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .action-body {

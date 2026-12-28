@@ -730,6 +730,7 @@ func isArrayResponse(rd routeDecl, full string) bool {
 		return false
 	}
 	for _, suffix := range []string{"/stats/trend", "/stats/top", "/stats/recent", "/stats/countries",
+		"/stats/provinces", "/stats/cities", "/analytics/provinces", "/analytics/cities",
 		"/stats/referrer-types", "/roles/{id}/permissions", "/permissions", "/security/sessions"} {
 		if strings.HasSuffix(full, suffix) {
 			return suffix != "/security/sessions"
@@ -787,8 +788,12 @@ func modelForRoute(full string) string {
 		return "SearchResult"
 	case strings.Contains(full, "/stats/overview"):
 		return "OverviewResult"
-	case strings.Contains(full, "/stats/trend"), strings.Contains(full, "/stats/countries"), strings.Contains(full, "/stats/referrer-types"):
+	case strings.Contains(full, "/stats/trend"), strings.Contains(full, "/stats/countries"), strings.Contains(full, "/stats/referrer-types"),
+		strings.Contains(full, "/stats/provinces"), strings.Contains(full, "/stats/cities"),
+		strings.Contains(full, "/analytics/provinces"), strings.Contains(full, "/analytics/cities"):
 		return "TrendPoint"
+	case strings.Contains(full, "/stats/share/"):
+		return "SharedLinkStatsResult"
 	case strings.Contains(full, "/stats/top"), strings.Contains(full, "/stats/recent"):
 		return "ShortUrl"
 	case strings.Contains(full, "/stats/link/"):

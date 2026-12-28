@@ -27,6 +27,13 @@ type QRExportRequest struct {
 	// Logo is optional; "data:image/png;base64,..." or bare base64. Same value
 	// the admin UI's file picker produces after size/type validation.
 	Logo string `json:"logo"`
+	// v1.31 QR 2.0：输出格式（png/svg/pdf）、SVG 模板（plain/card/poster）、
+	// 模块样式（square/rounded/dots）与模板文案。
+	Format   string `json:"format"`
+	Template string `json:"template"`
+	Shape    string `json:"shape"`
+	Title    string `json:"title"`
+	Caption  string `json:"caption"`
 }
 
 // parseQRCodeStyle turns the request into a validated style. Kept separate from
@@ -39,6 +46,11 @@ func parseQRCodeStyle(req QRExportRequest) (pkg.QRCodeStyle, error) {
 		Foreground: req.Foreground,
 		Background: req.Background,
 		Level:      req.Level,
+		Format:     req.Format,
+		Template:   req.Template,
+		Shape:      req.Shape,
+		Title:      req.Title,
+		Caption:    req.Caption,
 	}
 	if req.Margin != nil {
 		style.Margin = *req.Margin

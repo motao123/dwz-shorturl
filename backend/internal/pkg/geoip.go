@@ -139,3 +139,38 @@ func CountryCodeFromRegion(region string) string {
 	}
 	return ""
 }
+
+// GeoRegion is the parsed geographic attribution of an IP. Country is an ISO
+// 3166-1 alpha-2 code; Province and City keep the Chinese names supplied by
+// ip2region ("" when the database has no value).
+type GeoRegion struct {
+	Country  string
+	Province string
+	City     string
+}
+
+func cleanGeoField(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" || v == "0" {
+		return ""
+	}
+	return v
+}
+
+// ParseRegion splits an ip2region v1 region string ("国家|区域|省份|城市|ISP",
+// e.g. "中国|0|广东省|深圳市|电信") into country code, province and city.
+func ParseRegion(region string) GeoRegion {
+	out := GeoRegion{Country: CountryCodeFromRegion(region)}
+	parts := strings.Split(strings.TrimSpace(region), "|")
+	if len(parts) >= 5 {
+		out.Province = cleanGeoField(parts[2])
+		out.City = cleanGeoField(parts[3])
+	} else if len(parts) == 4 {
+		// Defensive fallback for 4-field legacy variants: country|province|city|isp
+		if cleanGeoField(parts[1]) != "" || cleanGeoField(parts[2]) != "" {
+			out.Province = cleanGeoField(parts[1])
+			out.City = cleanGeoField(parts[2])
+		}
+	}
+	return out
+}

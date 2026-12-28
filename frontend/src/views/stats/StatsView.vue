@@ -17,6 +17,8 @@ import {
   getTop,
   getRecent,
   getCountries,
+  getProvinces,
+  getCities,
   getReferrerTypes,
   exportStatsCsv,
   listReportSchedules,
@@ -73,6 +75,8 @@ const trendOption = ref<ECOption>({})
 const topOption = ref<ECOption>({})
 const recentRows = ref<RecentUrl[]>([])
 const countryRows = ref<TrendPoint[]>([])
+const provinceRows = ref<TrendPoint[]>([])
+const cityRows = ref<TrendPoint[]>([])
 const refTypeRows = ref<TrendPoint[]>([])
 
 /** ISO 3166-1 alpha-2 → 中文名 + 旗帜 emoji（地域分布展示） */
@@ -146,6 +150,8 @@ function refTypeIcon(type: string): string {
       return '📣'
     case '直接访问':
       return '🔗'
+    case 'AI 助手':
+      return '🤖'
     default:
       return '🌐'
   }
@@ -154,10 +160,20 @@ function refTypeIcon(type: string): string {
 async function loadGeoDistribution() {
   geoLoading.value = true
   try {
-    countryRows.value = await getCountries(12)
-    refTypeRows.value = await getReferrerTypes(8)
+    const [countries, provinces, cities, refTypes] = await Promise.all([
+      getCountries(12),
+      getProvinces(12),
+      getCities(12),
+      getReferrerTypes(8)
+    ])
+    countryRows.value = countries ?? []
+    provinceRows.value = provinces ?? []
+    cityRows.value = cities ?? []
+    refTypeRows.value = refTypes ?? []
   } catch {
     countryRows.value = []
+    provinceRows.value = []
+    cityRows.value = []
     refTypeRows.value = []
   } finally {
     geoLoading.value = false
@@ -862,7 +878,39 @@ onUnmounted(() => {
       </section>
     </div>
 
-    <!-- 定时邮件报表（v1.20）：日/周/月自动把概览 + 趋势 + Top 链接发送给指定收件人 -->
+    <div class="split">
+      <!-- 省份分布（v1.31） -->
+      <section class="app-card chart-card" data-testid="stats-provinces-card">
+        <header class="chart-card__head">
+          <h3 class="chart-card__title">省份分布</h3>
+          <span class="chart-card__sub">近 30 天 · 前 12 名</span>
+        </header>
+        <div v-loading="geoLoading" class="dist-wrap">
+          <el-table v-if="provinceRows.length" :data="provinceRows" size="small">
+            <el-table-column prop="label" label="省份" min-width="140" />
+            <el-table-column prop="clicks" label="次数" width="90" align="center" />
+          </el-table>
+          <el-empty v-else-if="!geoLoading" description="暂无省份数据（需配置 GeoIP 数据库）" />
+        </div>
+      </section>
+
+      <!-- 城市分布（v1.31） -->
+      <section class="app-card chart-card" data-testid="stats-cities-card">
+        <header class="chart-card__head">
+          <h3 class="chart-card__title">城市分布</h3>
+          <span class="chart-card__sub">近 30 天 · 前 12 名</span>
+        </header>
+        <div v-loading="geoLoading" class="dist-wrap">
+          <el-table v-if="cityRows.length" :data="cityRows" size="small">
+            <el-table-column prop="label" label="城市" min-width="140" />
+            <el-table-column prop="clicks" label="次数" width="90" align="center" />
+          </el-table>
+          <el-empty v-else-if="!geoLoading" description="暂无城市数据（需配置 GeoIP 数据库）" />
+        </div>
+      </section>
+    </div>
+
+    <!-- 定时邮件报表（v1.20）：日/周/月自动把概览 + 趋势 + Top 链接发送到指定收件人 -->
     <section class="app-card schedule-card" data-testid="report-schedules-card">
       <header class="chart-card__head">
         <div>

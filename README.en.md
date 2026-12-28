@@ -21,7 +21,7 @@ Turn long URLs into manageable, targetable, measurable short links: a single Go 
 
 - **Easy to deploy**: prebuilt multi-arch images (`linux/amd64` / `linux/arm64`), a one-liner script or `docker compose up -d`, plus a Helm chart and source install. The init container creates the database, runs migrations, creates the admin account and downloads GeoIP automatically.
 - **One Go stack**: since v1.29 the PHP runtime is gone — short links, redirects, homepage, legacy `.php` compatible entries (`do.php` / `api.php` / `member.php`, etc.), cron jobs and the webhook worker all run in one Go service; the web container is plain Nginx.
-- **Powerful redirects**: 1–3 segment custom short codes, extra path forwarding, password protection, start time, expiry, max visits (`1` = one-time), query passthrough, Open Graph previews, conditional rules on device / language / country / visitor IP / query parameters, and weighted A/B splits.
+- **Powerful redirects**: 1–3 segment custom short codes, extra path forwarding, password protection, start time, expiry, max visits (`1` = one-time), query passthrough, Open Graph previews; conditional rules on device / language / country / visitor IP / query parameters plus **v1.31** OS / browser / weekday / time window / date range / referer host / province / city, and weighted A/B splits; optional **interstitial page with image pixels** (Meta / GA4 / Baidu Tongji / custom image).
 - **Growth loop**: conversion events (event name, value, currency, metadata), UTM builder and presets, link-in-bio pages (`/bio/:slug`), realtime SSE visits, scheduled email reports, CSV export and a read-only analytics API.
 - **Team-ready governance**: isolated workspaces, role-based permissions (RBAC), audit logs, TOTP 2FA with recovery codes, login-device management, high-risk operation step-up, OIDC / SAML single sign-on and SCIM 2.0 user/group provisioning.
 - **Security & compliance**: SSRF protection, anti-spoofing `X-Forwarded-For`, rate-limit buckets, bot filtering, three visitor-IP privacy modes (truncate / hash / none), abuse reports with a review workflow, link health checks (observe only, never auto-disable).
@@ -39,10 +39,10 @@ Turn long URLs into manageable, targetable, measurable short links: a single Go 
 
 | Area | Highlights |
 | --- | --- |
-| Short links & redirects | 1–3 segment custom codes (e.g. `promo/2026`), extra path forwarding (`forward_path`), multiple domains, passwords, start time, expiry, max visits, query passthrough, OG/Twitter previews, customisable QR codes (size / colors / error correction / logo) with bulk ZIP export; `/r/:code`, `/<code>` and legacy `.php` entries share the same redirect pipeline. |
-| Conditional redirects & A/B | Match device (mobile / tablet / desktop), language, country/region, visitor IP or CIDR range, query parameters (`eq` / `ne` / `contains` / `present` / `absent`); rules are evaluated in priority order with AND across conditions; each rule redirects to one target or performs a weighted A/B split (deterministic and sticky per visitor); targets are SSRF-checked on save and changes invalidate the redirect cache immediately. |
+| Short links & redirects | 1–3 segment custom codes (e.g. `promo/2026`), extra path forwarding (`forward_path`), multiple domains, passwords, start time, expiry, max visits, query passthrough, OG/Twitter previews, customisable QR codes (size / colors / error correction / logo, plus v1.31 SVG vector / PDF print / card & poster templates / square·rounded·dot modules) with bulk ZIP export; `/r/:code`, `/<code>` and legacy `.php` entries share the same redirect pipeline; optional interstitial page (countdown + continue, script-free) with image pixel beacons. |
+| Conditional redirects & A/B | Match device (mobile / tablet / desktop), language, country/region, visitor IP or CIDR range, query parameters (`eq` / `ne` / `contains` / `present` / `absent`); v1.31 adds operating system (iOS / Android / HarmonyOS …), browser and in-app browser (WeChat / Weibo / QQ / Alipay / Douyin / Baidu …), weekday / time window (wrap across midnight) / date range, referer host and GeoIP province / city; rules are evaluated in priority order with AND across conditions; each rule redirects to one target or performs a weighted A/B split (deterministic and sticky per visitor); targets are SSRF-checked on save and changes invalidate the redirect cache immediately. |
 | Conversions & growth | Conversion events API (event name, value, currency, metadata, URL, referrer), conversion attribution views for members and admins, UTM builder with member/admin presets, custom OG preview images (local upload supported), social preview cards, query passthrough. |
-| Analytics | Click details (time, referrer, device, browser, OS, country/region), bot filtering, visitor-IP privacy modes, zero-config GeoIP, 7/30/90-day and custom range comparisons, realtime visits (SSE), saved filters and custom reports, CSV export, scheduled email reports, read-only open analytics API. |
+| Analytics | Click details (time, referrer, device, browser, OS, country/region), bot filtering, visitor-IP privacy modes, zero-config GeoIP (country plus province / city), AI assistant referrer detection (ChatGPT / Perplexity / Claude / Doubao / Kimi / DeepSeek …), 7/30/90-day and custom range comparisons, realtime visits (SSE), saved filters and custom reports, CSV export, scheduled email reports, read-only open analytics API and a **public read-only share page** (per-link toggle, `/share/:token` plus JSON API). |
 | Link-in-bio | Public `/bio/:slug` pages: avatar, bio, link cards with click counts, `light` / `dark` / `auto` themes; manageable from both the admin console and the member center. |
 | Member center | Guest links, my links (copy, edit, QR, click stats, bulk group/renew/delete, CSV import/export), three-step import preview, data center, link-in-bio pages, 2FA and recovery codes, login devices, password/email changes, account deletion. |
 | Team & enterprise | Multiple workspaces (short links, domains, API keys, webhooks, audit logs and analytics isolated per workspace), RBAC roles, separate admin/member accounts, audit logs, global search (`Ctrl+K`), notification center, OIDC / SAML SSO, SCIM 2.0, admin 2FA and high-risk operation step-up. |
@@ -69,7 +69,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.30.0
+  --url=https://s.example.com --tag=v1.31.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -79,7 +79,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.30.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.31.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -231,14 +231,16 @@ Drop `--dry-run` once satisfied; when database names are omitted the script read
 
 **Admin console highlights**: `Ctrl+K` global search (permission-filtered across links, members, domains and report tickets), a notification center (pending violations, expiring certificates, failed deliveries, unverified members, expired/broken links), account security (login devices, self-service TOTP, high-risk step-up), workspace switching, webhook delivery queue with manual retry, trust & privacy settings, conditional rule editor, realtime visits (SSE), online Try-it, saved filters/custom reports, and full-view English switching (400+ dictionary entries).
 
-**Conditional rule details** (`GET/PUT /admin/api/short-urls/:id/rules`): conditions support device, language (`Accept-Language` prefix), country/region (ISO alpha-2; ip2region ships with Docker deployments), visitor IP/CIDR and query parameters (`eq` / `ne` / `contains` / `present` / `absent`); conditions are ANDed and rules are evaluated by priority. Actions redirect to a fixed URL or perform a weighted A/B split (`crc32(uid|visitor IP)` deterministic and sticky). `/r/:code`, `/<code>` and the legacy `do.php` entry share one evaluator implementation.
+**Conditional rule details** (`GET/PUT /admin/api/short-urls/:id/rules`): conditions support device, language (`Accept-Language` prefix), country/region (ISO alpha-2; ip2region ships with Docker deployments), visitor IP/CIDR and query parameters (`eq` / `ne` / `contains` / `present` / `absent`); v1.31 adds operating system, browser / in-app browser, weekday, time window (may wrap across midnight), date range, referer host (suffix match) and province / city (administrative suffixes ignored); conditions are ANDed and rules are evaluated by priority. Actions redirect to a fixed URL or perform a weighted A/B split (`crc32(uid|visitor IP)` deterministic and sticky). `/r/:code`, `/<code>` and the legacy `do.php` entry share one evaluator implementation.
+
+**Marketing loop additions (v1.31)**: a link can opt into an **interstitial page** (`interstitial_enabled` / title / message / 1–30 second countdown) so human visitors see a script-free branded countdown page before the redirect while bots still get a direct 302; up to 10 image pixel beacons can be attached (Meta Pixel / Google Analytics / Baidu Tongji / custom image URL). Any link can also enable a **public read-only statistics share** (`POST/DELETE /admin/api/short-urls/:id/public-stats`); `/share/:token` and `GET /public/api/v1/stats/share/:token` expose sanitised statistics only and stop working as soon as it is disabled.
 
 **Enterprise login & directory sync**: OIDC (authorization code + PKCE, discovery/JWKS verification, automatic key rotation, issuer/audience/nonce checks, signed state cookie; callback `${PUBLIC_BASE_URL}/admin/api/auth/oidc/callback`), SAML (HTTP-Redirect / HTTP-POST bindings), SCIM 2.0 (`/scim/v2/Users`, `/scim/v2/Groups`), idempotent account mapping with optional email-domain allowlist and default role.
 
 ## API and integrations
 
 - **API docs**: Chinese [api.html](api.html), English [api.en.html](api.en.html), machine-readable contract [openapi.json](openapi.json), plus online **Try it** at the bottom of the API docs page.
-- **Public API**: canonical prefix `/public/api/v1/*` (`X-DWZ-API-Version: v1`); the legacy `/public/api/*` prefix stays compatible with deprecation headers. Read-only analytics endpoints live at `/public/api/v1/analytics/{overview,trend,top,countries,referrer-types,links/:id}` (requires the `analytics.read` scope, scoped to the key's workspace).
+- **Public API**: canonical prefix `/public/api/v1/*` (`X-DWZ-API-Version: v1`); the legacy `/public/api/*` prefix stays compatible with deprecation headers. Read-only analytics endpoints live at `/public/api/v1/analytics/{overview,trend,top,countries,provinces,cities,referrer-types,links/:id}` (requires the `analytics.read` scope, scoped to the key's workspace); public shared statistics are served at `/public/api/v1/stats/share/{token}` without an API key.
 - **SDKs & CLI**: zero-dependency JS SDK (`sdk/dwz-shorturl.mjs` + `sdk/dwz-shorturl.d.ts`), Python SDK (`sdk/python/dwz_shorturl.py`), Go SDK (`sdk/go`), and CLI `cli/dwz.py`:
 
   ```bash
@@ -286,7 +288,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.30.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". See [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.31.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". See [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 

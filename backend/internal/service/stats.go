@@ -1,7 +1,9 @@
 package service
 
 import (
+	"errors"
 	"sort"
+	"strings"
 	"time"
 
 	"dwz-admin/internal/config"
@@ -39,6 +41,26 @@ type LinkStatsResult struct {
 	Devices       []TrendPoint `json:"devices"`
 	Browsers      []TrendPoint `json:"browsers"`
 	Countries     []TrendPoint `json:"countries"`
+	Provinces     []TrendPoint `json:"provinces"`
+	Cities        []TrendPoint `json:"cities"`
+}
+
+// SharedLinkStatsResult is the sanitised public projection served on a link's
+// read-only statistics share page (v1.31). It carries no owner / workspace /
+// raw referer / IP data.
+type SharedLinkStatsResult struct {
+	UID           string       `json:"uid"`
+	Title         string       `json:"title"`
+	ShortURL      string       `json:"short_url"`
+	Total         int64        `json:"total"`
+	Trend         []TrendPoint `json:"trend"`
+	Countries     []TrendPoint `json:"countries"`
+	Provinces     []TrendPoint `json:"provinces"`
+	Cities        []TrendPoint `json:"cities"`
+	Devices       []TrendPoint `json:"devices"`
+	Browsers      []TrendPoint `json:"browsers"`
+	ReferrerTypes []TrendPoint `json:"referrer_types"`
+	UpdatedAt     time.Time    `json:"updated_at"`
 }
 
 type StatsService interface {
@@ -49,6 +71,13 @@ type StatsService interface {
 	LinkStats(shortURLID uint64) (*LinkStatsResult, error)
 	// Countries returns the top traffic-source countries across all links.
 	Countries(limit int) ([]TrendPoint, error)
+	// Provinces / Cities return the top Chinese province / city sources across
+	// all links (GeoIP, 30-day window, v1.31).
+	Provinces(limit int) ([]TrendPoint, error)
+	Cities(limit int) ([]TrendPoint, error)
+	// SharedLinkStats resolves a public stats share token to the sanitised
+	// statistics of that link (v1.31). gorm.ErrRecordNotFound when unknown.
+	SharedLinkStats(token string) (*SharedLinkStatsResult, error)
 	// ReferrerTypes returns the global referrer-type breakdown.
 	ReferrerTypes(limit int) ([]TrendPoint, error)
 	// Clicks returns a paginated list of human (non-bot) click records for the
@@ -81,6 +110,8 @@ type ClickRecord struct {
 	UserAgent  string    `json:"user_agent"`
 	Referer    string    `json:"referer"`
 	Country    string    `json:"country"`
+	Province   string    `json:"province,omitempty"`
+	City       string    `json:"city,omitempty"`
 }
 
 type statsService struct {
@@ -472,8 +503,126 @@ func (s *statsService) LinkStats(shortURLID uint64) (*LinkStatsResult, error) {
 	for _, r := range countryRows {
 		res.Countries = append(res.Countries, TrendPoint{Label: r.Country, Clicks: r.Clicks})
 	}
+	res.Provinces = s.linkRegionBreakdown(record.ID, "province", 12)
+	res.Cities = s.linkRegionBreakdown(record.ID, "city", 12)
 
 	return res, nil
+}
+
+// linkRegionBreakdown returns the province or city breakdown of one link.
+func (s *statsService) linkRegionBreakdown(linkID uint64, column string, limit int) []TrendPoint {
+	if column != "province" && column != "city" {
+		return nil
+	}
+	type row struct {
+		Label  string
+		Clicks int64
+	}
+	var rows []row
+	if err := s.db.Model(&model.ClickLog{}).
+		Select(column+" AS label, COUNT(*) AS clicks").
+		Where("short_url_id = ? AND is_bot = 0 AND "+column+" <> ''", linkID).
+		Group(column).
+		Order("clicks DESC").
+		Limit(limit).
+		Scan(&rows).Error; err != nil {
+		return nil
+	}
+	out := make([]TrendPoint, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, TrendPoint{Label: r.Label, Clicks: r.Clicks})
+	}
+	return out
+}
+
+// regionBreakdown returns the top province or city sources across the scoped
+// workspace's links over the last 30 days.
+func (s *statsService) regionBreakdown(column string, limit int) ([]TrendPoint, error) {
+	if column != "province" && column != "city" {
+		return []TrendPoint{}, errors.New("unsupported region column")
+	}
+	if limit <= 0 || limit > 50 {
+		limit = 12
+	}
+	since := time.Now().AddDate(0, 0, -30)
+	type row struct {
+		Label  string
+		Clicks int64
+	}
+	var rows []row
+	if err := s.workspaceClickLogs().
+		Select(column+" AS label, COUNT(*) AS clicks").
+		Where("created_at >= ? AND "+column+" <> ''", since).
+		Group(column).
+		Order("clicks DESC").
+		Limit(limit).
+		Scan(&rows).Error; err != nil {
+		return []TrendPoint{}, err
+	}
+	out := make([]TrendPoint, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, TrendPoint{Label: r.Label, Clicks: r.Clicks})
+	}
+	return out, nil
+}
+
+// Provinces returns the top province sources across all links (30 days).
+func (s *statsService) Provinces(limit int) ([]TrendPoint, error) {
+	return s.regionBreakdown("province", limit)
+}
+
+// Cities returns the top city sources across all links (30 days).
+func (s *statsService) Cities(limit int) ([]TrendPoint, error) {
+	return s.regionBreakdown("city", limit)
+}
+
+// SharedLinkStats resolves a public stats share token (32 lowercase hex chars)
+// to the sanitised statistics of the matching active link.
+func (s *statsService) SharedLinkStats(token string) (*SharedLinkStatsResult, error) {
+	token = strings.ToLower(strings.TrimSpace(token))
+	if len(token) != 32 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	for _, c := range token {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return nil, gorm.ErrRecordNotFound
+		}
+	}
+	var record model.ShortUrl
+	if err := s.db.Where("public_stats_token = ? AND deleted_at IS NULL AND status = 1", token).
+		Limit(1).Find(&record).Error; err != nil {
+		return nil, err
+	}
+	if record.ID == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	scoped := s.WithWorkspace(record.WorkspaceID)
+	ls, err := scoped.LinkStats(record.ID)
+	if err != nil {
+		return nil, err
+	}
+	title := strings.TrimSpace(record.Title)
+	if title == "" {
+		title = record.UID
+	}
+	shortURL := "/" + record.UID
+	if cfg := config.Get(); cfg != nil && strings.TrimSpace(cfg.Public.BaseURL) != "" {
+		shortURL = strings.TrimRight(cfg.Public.BaseURL, "/") + "/" + record.UID
+	}
+	return &SharedLinkStatsResult{
+		UID:           record.UID,
+		Title:         title,
+		ShortURL:      shortURL,
+		Total:         ls.Total,
+		Trend:         ls.Trend,
+		Countries:     ls.Countries,
+		Provinces:     ls.Provinces,
+		Cities:        ls.Cities,
+		Devices:       ls.Devices,
+		Browsers:      ls.Browsers,
+		ReferrerTypes: ls.ReferrerTypes,
+		UpdatedAt:     time.Now(),
+	}, nil
 }
 
 // Countries returns the top traffic-source countries across all links, ranked
@@ -581,9 +730,11 @@ func (s *statsService) Clicks(filter ClickFilter) ([]ClickRecord, int64, error) 
 		UserAgent  string
 		Referer    string
 		Country    string
+		Province   string
+		City       string
 	}
 	rows := make([]row, 0)
-	if err := build().Select("cl.id AS id, cl.short_url_id AS short_url_id, su.uid AS uid, cl.created_at AS created_at, cl.ip AS ip, cl.user_agent AS user_agent, cl.referer AS referer, cl.country AS country").
+	if err := build().Select("cl.id AS id, cl.short_url_id AS short_url_id, su.uid AS uid, cl.created_at AS created_at, cl.ip AS ip, cl.user_agent AS user_agent, cl.referer AS referer, cl.country AS country, cl.province AS province, cl.city AS city").
 		Order("cl.id DESC").
 		Limit(perPage).Offset((page - 1) * perPage).
 		Scan(&rows).Error; err != nil {
@@ -601,6 +752,8 @@ func (s *statsService) Clicks(filter ClickFilter) ([]ClickRecord, int64, error) 
 			UserAgent:  r.UserAgent,
 			Referer:    r.Referer,
 			Country:    r.Country,
+			Province:   r.Province,
+			City:       r.City,
 		})
 	}
 	return out, total, nil

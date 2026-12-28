@@ -96,7 +96,12 @@ func (f *fakeStatsForExport) Recent(int) ([]model.ShortUrl, error) { return nil,
 func (f *fakeStatsForExport) LinkStats(uint64) (*service.LinkStatsResult, error) {
 	return &service.LinkStatsResult{}, nil
 }
-func (f *fakeStatsForExport) Countries(int) ([]service.TrendPoint, error)     { return nil, nil }
+func (f *fakeStatsForExport) Countries(int) ([]service.TrendPoint, error) { return nil, nil }
+func (f *fakeStatsForExport) Provinces(int) ([]service.TrendPoint, error) { return nil, nil }
+func (f *fakeStatsForExport) Cities(int) ([]service.TrendPoint, error)    { return nil, nil }
+func (f *fakeStatsForExport) SharedLinkStats(string) (*service.SharedLinkStatsResult, error) {
+	return nil, nil
+}
 func (f *fakeStatsForExport) ReferrerTypes(int) ([]service.TrendPoint, error) { return nil, nil }
 func (f *fakeStatsForExport) Clicks(service.ClickFilter) ([]service.ClickRecord, int64, error) {
 	return nil, 0, nil

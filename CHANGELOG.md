@@ -3,6 +3,19 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.31.0 — 2026-12-28
+
+**营销闭环：规则 2.0（时间 / 来源 / 省市 / 系统浏览器）+ 跳转中间页与像素 + 二维码 2.0（SVG / PDF / 模板）+ 城市统计、AI 来源与公开只读统计页**
+
+- **规则引擎 2.0**：条件跳转新增 `os`（iOS / Android / HarmonyOS / Windows / macOS / Linux）、`browsers`（Chrome / Safari / Edge / Firefox / Opera / IE 及微信 / 微博 / QQ / 支付宝 / 抖音 / 百度等内置浏览器）、`weekdays`（0=周日…6=周六）、`time_ranges`（本地时间 HH:MM，支持跨午夜）、`date_range`（YYYY-MM-DD 首尾包含）、`referers`（来源域名 / 子域匹配）、`provinces` / `cities`（GeoIP 省市级，自动忽略「省 / 市」等后缀）；所有新条件与原设备 / 语言 / 国家 / IP / 查询参数 / 加权 A/B 组合为 AND 语义，旧规则与共享契约用例保持兼容。
+- **GeoIP 省市级**：`pkg.ParseRegion` 解析 ip2region `国家|区域|省份|城市|ISP`；`click_logs` 新增 `province` / `city`（迁移 `add_v131_marketing_loop.sql`），跳转规则与点击统计共享同一份缓存解析。
+- **跳转中间页 + 像素信标**：`short_urls` 新增 `interstitial_enabled` / `interstitial_title` / `interstitial_message` / `interstitial_delay` / `pixels`；开启后真人访客先看到品牌化倒计时中间页（`meta refresh` + 立即继续按钮，**不执行任何脚本**），再跳转目标；机器人 / 链接预览仍直接 302。支持图片类像素：Meta Pixel、Google Analytics 4、百度统计与自定义图片地址（最多 10 个，禁止 `javascript:` / 非 http(s) URL）。nginx CSP 按 `X-Dwz-Policy` 切换：中间页 `script-src 'none'` + `img-src https: http: data:`，其余响应保持严格默认策略。
+- **二维码 2.0**：批量导出支持 `format=png|svg|pdf`；SVG 支持 `shape=square|rounded|dots` 模块样式与 `template=plain|card|poster` 模板（标题 / 说明文案、中心 Logo 内嵌 data URI）；PDF 输出单页可打印版（内嵌高质量 JPEG）；ZIP 条目按格式使用 `.png` / `.svg` / `.pdf` 扩展名。
+- **城市级统计与 AI 来源**：管理端与公开 API 新增 `.../stats/provinces`、`.../stats/cities`（近 30 天，工作区隔离）；链接统计返回 `provinces` / `cities`；CSV 导出补充省份 / 城市分布；来源分类新增「AI 助手」（ChatGPT / Perplexity / Claude / Gemini / 豆包 / Kimi / DeepSeek / 元宝 / 通义 等），优先于搜索引擎归类。
+- **公开只读统计分享页**：新增 `POST /admin/api/short-urls/:id/public-stats` / `DELETE .../public-stats` 开启或关闭链接级分享（32 位十六进制随机 token，可重复开启复用）；公开访问 `GET /share/:token`（品牌化 SSR 页面，无脚本，使用原生 `<progress>` 条形图）与 `GET /public/api/v1/stats/share/:token`（脱敏 JSON）；关闭后立即 404；nginx 新增 `/share/` 反代并在短码路由中排除 `share` 前缀；分享页样式并入 `assets/brand.css`（CSP 哈希同步更新）。
+- **管理台 / 会员界面**：规则编辑器支持新条件可视化配置（系统、浏览器、星期、时间段、日期范围、来源域名、省份、城市）；新建 / 编辑短链表单新增「跳转中间页与像素」配置；短链列表新增公开统计分享操作（开启并复制链接 / 关闭分享）；二维码弹窗新增格式、模板、模块样式与文案选项；统计页新增省份 / 城市分布卡片与 AI 来源图标。
+- **测试与文档**：新增 `pkg` 规则匹配 / 客户端识别 / GeoIP / 来源分类 / 二维码 SVG·PDF 单测，服务层省市级统计、分享统计与工作区隔离单测，handler 中间页与像素校验单测；新增 `tests/integration/v131_test.py` 并接入 `deploy/e2e.sh`；同步更新 `openapi.json`、`README` / `README.en.md`、`api.html` / `api.en.html` 与 API SDK 产物。
+
 ## v1.30.0 — 2026-12-28
 
 **定位与首屏体验升级：明确「面向国内团队的自托管链接管理与归因平台」，按三大场景重写入口，新手 3 分钟闭环，视觉刷新**

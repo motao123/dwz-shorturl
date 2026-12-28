@@ -3,6 +3,7 @@ package pkg
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -171,5 +172,86 @@ func TestRenderQRCodePNGWithLogo(t *testing.T) {
 	// Invalid logo bytes are rejected at validation time, not silently ignored.
 	if _, err := RenderQRCodePNG("https://example.com/x", QRCodeStyle{Size: 256, Logo: []byte("nope")}); err == nil || !strings.Contains(err.Error(), "invalid qr style") {
 		t.Errorf("invalid logo must fail validation, got %v", err)
+	}
+}
+
+func TestRenderQRCodeSVG(t *testing.T) {
+	style := QRCodeStyle{
+		Size: 320, Margin: 2, Foreground: "#112233", Background: "#ffffff", Level: "H",
+		Format: "svg", Template: "card", Shape: "dots",
+		Title: "活动 <扫码>", Caption: "https://example.com/a?b=1&c=2",
+		Logo: testPNG(t, 32, 32),
+	}
+	out, err := RenderQRCodeSVG("https://example.com/abc123", style)
+	if err != nil {
+		t.Fatalf("svg render: %v", err)
+	}
+	svg := string(out)
+	for _, want := range []string{
+		`<svg xmlns="http://www.w3.org/2000/svg"`,
+		`viewBox="0 0 `, `<circle `, `活动 &lt;扫码&gt;`,
+		`https://example.com/a?b=1&amp;c=2`, `<image `, `data:image/png;base64,`,
+	} {
+		if !strings.Contains(svg, want) {
+			t.Errorf("svg missing %q", want)
+		}
+	}
+	if strings.Contains(svg, "<script") {
+		t.Error("svg must not contain scripts")
+	}
+
+	// rounded + poster
+	poster, err := RenderQRCodeSVG("https://example.com/abc123", QRCodeStyle{Format: "svg", Template: "poster", Shape: "rounded", Title: "海报"})
+	if err != nil {
+		t.Fatalf("poster render: %v", err)
+	}
+	if !strings.Contains(string(poster), "rx=\"0.32\"") || !strings.Contains(string(poster), "#155eef") {
+		t.Error("poster/rounded shape markers missing")
+	}
+
+	for _, st := range []QRCodeStyle{
+		{Format: "bmp"},
+		{Template: "flyer"},
+		{Shape: "triangle"},
+		{Title: strings.Repeat("长", 61)},
+		{Caption: strings.Repeat("长", 121)},
+	} {
+		if _, err := RenderQRCodeSVG("https://example.com/x", st); err == nil {
+			t.Errorf("invalid style %+v should be rejected", st)
+		}
+	}
+	if _, err := RenderQRCodeSVG("  ", QRCodeStyle{}); err == nil {
+		t.Error("empty content must be rejected")
+	}
+}
+
+func TestRenderQRCodePDF(t *testing.T) {
+	out, err := RenderQRCodePDF("https://example.com/abc123", QRCodeStyle{Size: 256, Level: "M", Format: "pdf"})
+	if err != nil {
+		t.Fatalf("pdf render: %v", err)
+	}
+	pdf := string(out)
+	for _, want := range []string{"%PDF-1.4", "/Type /Catalog", "/Subtype /Image", "/Filter /DCTDecode", "startxref", "%%EOF"} {
+		if !strings.Contains(pdf, want) {
+			t.Errorf("pdf missing %q", want)
+		}
+	}
+	if !strings.HasPrefix(pdf, "%PDF-1.4") || !strings.HasSuffix(strings.TrimSpace(pdf), "%%EOF") {
+		t.Error("pdf header/footer malformed")
+	}
+	// xref offset must point at the literal xref table.
+	idx := strings.LastIndex(pdf, "startxref")
+	if idx < 0 {
+		t.Fatal("missing startxref")
+	}
+	var off int
+	if _, err := fmt.Sscanf(pdf[idx:], "startxref\n%d", &off); err != nil {
+		t.Fatalf("parse startxref: %v", err)
+	}
+	if off <= 0 || off >= len(pdf) || !strings.HasPrefix(pdf[off:], "xref") {
+		t.Errorf("startxref offset %d does not point at xref table", off)
+	}
+	if _, err := RenderQRCodePDF("   ", QRCodeStyle{}); err == nil {
+		t.Error("empty content must be rejected")
 	}
 }
