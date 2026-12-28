@@ -1,4 +1,4 @@
--- migrate: after add_v131_marketing_loop.sql
+-- migrate: after add_v128_multiseg_paths.sql
 --
 -- v1.32 Bio 2.0 与协作能力：
 --   1) bio_pages 增加主题配色 / 按钮样式 / 名片信息 / 社交图标 / 留资表单字段；
