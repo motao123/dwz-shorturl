@@ -95,9 +95,9 @@ func renderLegacyHome(template string, configs map[string]string, publicBaseURL 
 	}
 
 	siteName := cfg("site.name", "DWZ 短网址")
-	seoTitle := cfg("seo.title", "短网址生成 - 免费在线缩短链接")
-	seoDesc := cfg("seo.description", "免费专业的网址缩短服务，支持自定义短码、有效期、访问密码、二维码与批量生成。注册即用，秒级生成，永久有效。")
-	seoKeywords := cfg("seo.keywords", "缩短网址,网址压缩,网址缩短,短网址,短域名,短地址,短URL,免费缩短网址,短链接生成器,短网址生成,免费缩址,域名伪装,域名转向,网站推广,短链接,长网址变短网址")
+	seoTitle := cfg("seo.title", "DWZ 短网址 - 自托管链接管理与归因平台")
+	seoDesc := cfg("seo.description", "面向国内团队的自托管链接管理与归因平台：短链生成、条件分流与 A/B、转化归因、二维码物料、个人主页、团队工作区与单点登录，一条命令私有化部署。")
+	seoKeywords := cfg("seo.keywords", "短链接,短网址,自托管短链,链接管理,链接归因,短链平台,条件跳转,二维码生成,个人主页,网址缩短,营销短链,私有化部署")
 	seoRobots := cfg("seo.robots", "index, follow, max-image-preview:large")
 	ogTitle := cfg("seo.og_title", seoTitle)
 	ogDesc := cfg("seo.og_description", seoDesc)

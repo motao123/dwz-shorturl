@@ -232,6 +232,12 @@ reset_rate_limits
 BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
   python3 tests/integration/v129_test.py
 
+# 定位与首屏体验（v1.30）：首页新定位与三大场景、示例数据带演示点击、清理幂等。
+echo "== E2E: 重置隔离栈限流额度（定位与体验升级套件） =="
+reset_rate_limits
+BASE_URL="http://localhost:$PORT" ADMIN_PASSWORD="$ADMIN_PASS" ADMIN_USERNAME="${ADMIN_USERNAME:-admin}" \
+  python3 tests/integration/v130_test.py
+
 # 实时分析 SSE（v1.17）：未登录 401、管理员收到 ready、Go/PHP 双路径点击推送、机器人不推送。
 echo "== E2E: 重置隔离栈限流额度（实时分析流套件） =="
 reset_rate_limits

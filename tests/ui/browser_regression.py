@@ -149,7 +149,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.29.2',
+    'update_tag': 'v1.30.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -1169,6 +1169,12 @@ with sync_playwright() as p:
     page.wait_for_timeout(700)
     page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-dashboard.png'))
 
+    check('管理台-仪表盘: 首屏展示新定位与快捷入口',
+          page.locator('[data-testid="dash-hero"]').count() == 1
+          and '链接运营工作台' in page.locator('[data-testid="dash-hero"]').inner_text()
+          and page.locator('[data-testid="dash-new-link"]').count() == 1
+          and page.locator('[data-testid="dash-go-stats"]').count() == 1,
+          page.locator('[data-testid="dash-hero"]').inner_text()[:140] if page.locator('[data-testid="dash-hero"]').count() else 'missing')
     check('管理台-仪表盘: 新装引导卡片展示 5 步初始化清单',
           page.locator('[data-testid="onboarding-card"]').count() == 1
           and page.locator('.onboarding-step').count() == 5
@@ -1377,7 +1383,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.29.2' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.30.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1397,7 +1403,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.29.2'
+    state['update_tag'] = 'v1.30.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1605,6 +1611,15 @@ with sync_playwright() as p:
     form_dialog = page.locator('.el-dialog:visible', has_text='新建短链')
     form_dialog.wait_for(state='visible')
     page.wait_for_timeout(300)
+    check('管理台-短链表单: 展示四个场景模板',
+          form_dialog.locator('[data-testid="link-templates"] .tpl-chip').count() == 4,
+          str(form_dialog.locator('[data-testid="link-templates"] .tpl-chip').count()))
+    form_dialog.locator('[data-testid="link-tpl-sms"]').click()
+    page.wait_for_timeout(250)
+    check('管理台-短链表单: 场景模板一键预填并显示说明',
+          form_dialog.locator('.tpl-chip--active').count() == 1
+          and '30 天有效' in form_dialog.locator('[data-testid="link-tpl-desc"]').inner_text(),
+          form_dialog.locator('[data-testid="link-tpl-desc"]').inner_text()[:120])
     url_input = form_dialog.locator('input[placeholder="https://example.com/very/long/path"]')
     url_input.fill('https://example.com/utm-demo')
     # v1.28 短码规则：1-3 段、每段 3-16 位（如 spring-sale / promo/2026），保留路径拒绝

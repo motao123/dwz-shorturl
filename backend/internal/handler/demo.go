@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"strconv"
+	"time"
 
 	"dwz-admin/internal/model"
 	"dwz-admin/internal/pkg"
@@ -85,8 +86,67 @@ func (h *DemoHandler) Seed(c *gin.Context) {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to create demo links")
 		return
 	}
-	auditLog(c, h.auditSvc, "short_url", "demo_seed", 0, `{"count":`+strconv.Itoa(len(created))+`}`)
-	pkg.Success(c, gin.H{"created": len(created), "existing": 0, "links": demoRows(created)})
+	// Generate lightweight demo click history so the dashboard, trend chart and
+	// geographic breakdown are immediately populated (v1.30 onboarding polish).
+	// All rows point at demo short_url_id values and are removed by Cleanup.
+	clickTotal := h.seedDemoClicks(created)
+	auditLog(c, h.auditSvc, "short_url", "demo_seed", 0, `{"count":`+strconv.Itoa(len(created))+`,"clicks":`+strconv.Itoa(clickTotal)+`}`)
+	pkg.Success(c, gin.H{"created": len(created), "existing": 0, "clicks": clickTotal, "links": demoRows(created)})
+}
+
+// seedDemoClicks inserts deterministic demo click logs across the last 7 days
+// for freshly seeded demo links, and updates each link's clicks counter so the
+// list and overview cards agree with the click-log based charts.
+func (h *DemoHandler) seedDemoClicks(created []model.ShortUrl) int {
+	now := time.Now()
+	countries := []string{"CN", "CN", "CN", "CN", "US", "SG", "JP", "DE"}
+	referers := []string{
+		"https://www.baidu.com/s?wd=demo",
+		"https://www.google.com/",
+		"https://mp.weixin.qq.com/",
+		"https://weibo.com/",
+		"",
+	}
+	agents := []string{
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+		"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+	}
+	total := 0
+	for linkIdx, record := range created {
+		logs := make([]model.ClickLog, 0, 48)
+		for dayIdx := 0; dayIdx < 7; dayIdx++ {
+			daysAgo := 6 - dayIdx
+			cnt := 4 + (linkIdx*3+dayIdx*2)%6 // 4..9 clicks per day per link
+			for j := 0; j < cnt; j++ {
+				k := linkIdx*10 + dayIdx*3 + j
+				ts := now.Add(-time.Duration(j) * time.Minute)
+				if daysAgo > 0 {
+					ts = now.AddDate(0, 0, -daysAgo).Add(-time.Duration(j*17) * time.Minute)
+				}
+				logs = append(logs, model.ClickLog{
+					ShortUrlID: record.ID,
+					IP:         "203.0.113." + strconv.Itoa(10+(k%180)),
+					UserAgent:  agents[k%len(agents)],
+					Referer:    referers[k%len(referers)],
+					Country:    countries[k%len(countries)],
+					IsBot:      false,
+					CreatedAt:  ts,
+				})
+			}
+		}
+		if len(logs) == 0 {
+			continue
+		}
+		if err := h.db.Create(&logs).Error; err != nil {
+			continue
+		}
+		_ = h.db.Model(&model.ShortUrl{}).Where("id = ?", record.ID).
+			UpdateColumn("clicks", len(logs)).Error
+		total += len(logs)
+	}
+	return total
 }
 
 func (h *DemoHandler) Cleanup(c *gin.Context) {
@@ -95,6 +155,15 @@ func (h *DemoHandler) Cleanup(c *gin.Context) {
 	if err := h.db.Where("workspace_id = ? AND is_demo = 1", wsID).Find(&rows).Error; err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to load demo data")
 		return
+	}
+	ids := make([]uint64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	if len(ids) > 0 {
+		// Demo click history is owned by the demo links; remove it first so the
+		// statistics return to their pre-demo baseline after cleanup.
+		_ = h.db.Where("short_url_id IN ?", ids).Delete(&model.ClickLog{}).Error
 	}
 	scoped := h.svc.WithWorkspace(wsID)
 	deleted := 0

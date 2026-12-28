@@ -215,7 +215,7 @@ if (checkOnly) {
 }
 
 // 把产物引用与内容哈希版本注入静态页面，消除手工维护的 ?v= 漂移。
-const htmlFiles = ['index.html', 'api.html', 'report.html', '404.html']
+const htmlFiles = ['index.html', 'api.html', 'api.en.html', 'report.html', '404.html']
 const replacements = [
   [/\.\/assets\/tokens(?:\.min)?\.css(?:\?v=[^"']*)?/g, `./assets/tokens.min.css?v=${options['tokens.css']}`],
   [/\.\/assets\/app\.min\.css(?:\?v=[^"']*)?|\.\/assets\/app\.css(?:\?v=[^"']*)?/g, `./assets/app.min.css?v=${options['app.css']}`],

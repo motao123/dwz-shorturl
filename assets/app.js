@@ -47,6 +47,8 @@
   var qrBox = document.getElementById('qrcode');
   var previewButton = document.getElementById('preViewBtn');
   var againButton = document.getElementById('againBtn');
+  var resultSaveHint = document.getElementById('resultSaveHint');
+  var resultSaveLink = document.getElementById('resultSaveLink');
 
   // 会员 / 登录相关
   var memberBar = document.getElementById('memberBar');
@@ -202,10 +204,21 @@
     return Array.prototype.slice.call(dialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'));
   }
 
+  // 游客短链的下一步：未登录时展示「登录并保存」提示，登录后隐藏。
+  function syncSaveHint() {
+    if (!resultSaveHint) return;
+    var show = !memberState.loggedIn;
+    resultSaveHint.hidden = !show;
+    if (show && resultSaveLink) {
+      resultSaveLink.href = 'member/login?redirect=' + encodeURIComponent('./member/');
+    }
+  }
+
   function openDialog(shortUrl) {
     lastFocusedElement = document.activeElement;
     resultInput.value = shortUrl;
     previewButton.href = shortUrl;
+    syncSaveHint();
     // 默认即渲染二维码（移动端扫码是核心诉求），省去一次点击
     qrBox.hidden = false;
     qrBox.replaceChildren();
@@ -580,6 +593,7 @@
       domainSelect.value = '';
     }
     setBatchGate();
+    syncSaveHint();
   }
 
   // 批量区未登录时的引导态：直接显示「登录后可用」而不是等提交才整页跳走，

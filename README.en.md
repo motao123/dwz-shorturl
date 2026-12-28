@@ -9,7 +9,7 @@ English | [简体中文](README.md)
 ![Docker amd64 / arm64](https://img.shields.io/badge/Docker-linux%2Famd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**A self-hosted short link and link management platform that does not cut corners.**
+**A self-hosted link management and attribution platform for teams.**
 
 Turn long URLs into manageable, targetable, measurable short links: a single Go binary + Vue admin console and member center + MySQL/Redis, deployable with one Docker Compose command.
 
@@ -27,6 +27,11 @@ Turn long URLs into manageable, targetable, measurable short links: a single Go 
 - **Security & compliance**: SSRF protection, anti-spoofing `X-Forwarded-For`, rate-limit buckets, bot filtering, three visitor-IP privacy modes (truncate / hash / none), abuse reports with a review workflow, link health checks (observe only, never auto-disable).
 - **Developer friendly**: 203 OpenAPI paths (256 operations), bilingual API reference, JS/Python/Go SDKs, a CLI, a persistent webhook delivery queue, Prometheus metrics and a Grafana dashboard.
 - **Chinese-first**: complete Simplified Chinese UI and docs with a 简体中文 / English switch; imports from YOURLS / Kutt / Shlink / Bitly files and remote API pull from Shlink / Kutt / Bitly.
+
+**Three core scenarios**:
+- **Campaigns**: device / region / language / query-parameter conditional routing with weighted A/B splits, UTM builder, conversion value attribution and start/expiry windows for every campaign link.
+- **SMS and offline material**: branded 1–3 segment short codes, custom-coloured QR codes with logos and bulk export, bulk import/export and expiry management for SMS, posters and packaging.
+- **Team governance**: isolated workspaces, RBAC roles, OIDC / SAML single sign-on with SCIM 2.0, audit logs, a persistent webhook queue, TOTP 2FA and high-risk operation step-up.
 
 **Who it is for**: operations and marketing teams running campaigns and SMS/ad short links, stores and creators needing QR material, enterprises centralising link governance internally, and developers who want a self-hosted link platform.
 
@@ -64,7 +69,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.29.2
+  --url=https://s.example.com --tag=v1.30.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -74,7 +79,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.29.2`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.30.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -281,7 +286,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.29.2`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". See [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.30.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". See [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 

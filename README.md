@@ -9,7 +9,7 @@
 ![Docker amd64 / arm64](https://img.shields.io/badge/Docker-linux%2Famd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**一个可以自己部署、功能不将就的短链与链接管理平台。**
+**面向国内团队的自托管链接管理与归因平台。**
 
 把长网址变成可管理、可定向、可归因的短链接：Go 单二进制 + Vue 管理台/会员中心 + MySQL/Redis，一条 Docker Compose 命令即可私有化上线。
 
@@ -27,6 +27,11 @@
 - **安全与合规**：SSRF 防护、防伪造 `X-Forwarded-For`、限流桶、Bot 过滤、访客 IP 三档隐私模式（截断/哈希/不存）、违规举报与审核、链接健康巡检（只提示不自动停用）。
 - **开发者友好**：203 条 OpenAPI 路径（256 个操作）、中英双语 API 文档、JS/Python/Go SDK、CLI、Webhook 持久化投递队列、Prometheus 指标与 Grafana 面板。
 - **中文优先**：完整的简体中文界面与文档，支持 简体中文 / English 切换；支持 YOURLS / Kutt / Shlink / Bitly 文件导入，以及 Shlink / Kutt / Bitly 远端 API 拉取。
+
+**三大场景**：
+- **运营活动投放**：按设备 / 地区 / 语言 / 查询参数配置条件分流与加权 A/B，配合 UTM 构建器、转化金额归因与活动短链的生效 / 失效时间，让每次投放可复盘。
+- **短信与线下物料**：1–3 段品牌短码、自定义颜色与 Logo 的二维码及批量导出、批量导入导出与有效期管理，短信、海报与包装共用一套链接。
+- **团队治理**：多工作区隔离、RBAC 角色权限、OIDC / SAML 单点登录与 SCIM 2.0、操作审计、Webhook 投递队列、账号两步验证与高风险操作二次验证。
 
 **适合谁**：做活动投放与短信/广告短链的运营与市场团队、需要线下二维码物料的门店与创作者、要在内网集中治理链接的企业、想自托管短链服务的开发者。
 
@@ -64,7 +69,7 @@
 ```bash
 # 在任意空目录执行；脚本会下载 compose 与 .env 模板、生成随机密码并启动服务
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.29.2
+  --url=https://s.example.com --tag=v1.30.0
 ```
 
 脚本结束会打印管理员账号密码与访问地址。启动后可访问：
@@ -74,7 +79,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master
 - `/member/` 会员中心
 - `/health` 健康检查，`/api.html` / `/api.en.html` 中英文 API 文档
 
-> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.29.2`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
+> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.30.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
 
 ### 2. 三分钟体验路径
 
@@ -281,7 +286,7 @@ CI 在 GitHub Actions 与 CNB 双平台运行：Go 竞态测试、覆盖率棘�
 
 ## 版本与发布
 
-当前发布版本：`v1.29.2`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+当前发布版本：`v1.30.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 相关链接
 
