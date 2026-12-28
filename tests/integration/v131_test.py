@@ -105,8 +105,9 @@ check("管理员登录", r.status == 200 and bool(token), f"{r.status} {r.text()
 
 # --- 1) interstitial + pixel beacons ---
 code_a = ("v131a" + SUFFIX)[:16]
+url_a = f"https://example.com/v131?x=1&run={SUFFIX}"
 r = request("POST", "/admin/api/short-urls", headers=auth, body={
-    "url": "https://example.com/v131?x=1",
+    "url": url_a,
     "custom": code_a,
     "title": "v131 中间页",
     "interstitial_enabled": True,
@@ -130,7 +131,8 @@ body = r.text()
 check("真人访问中间页返回 200 HTML（no-store + noindex）",
       r.status == 200 and "text/html" in r.header("Content-Type") and "no-store" in r.header("Cache-Control")
       and "noindex" in r.header("X-Robots-Tag"), f"{r.status} ct={r.header('Content-Type')}")
-check("中间页包含 meta refresh 倒计时目标", 'http-equiv="refresh"' in body and 'content="5;url=https://example.com/v131?x=1"' in body, body[:260])
+check("中间页包含 meta refresh 倒计时目标",
+      'http-equiv="refresh"' in body and f'content="5;url=https://example.com/v131?x=1&amp;run={SUFFIX}"' in body, body[:260])
 check("中间页包含标题、提示语与立即继续按钮",
       "即将前往活动页" in body and "点击继续访问" in body and "立即继续" in body)
 check("中间页触发 Meta / GA / 自定义图片像素",
@@ -145,7 +147,7 @@ check("内部策略标记 X-Dwz-Policy 不暴露给客户端", r.header("X-Dwz-P
 
 r = request("GET", "/" + code_a, headers={"User-Agent": BOT_UA})
 check("机器人访问仍直接 302（不显示中间页）",
-      r.status == 302 and r.header("Location") == "https://example.com/v131?x=1",
+      r.status == 302 and r.header("Location") == url_a,
       f"{r.status} {r.header('Location')}")
 
 r = request("POST", "/admin/api/short-urls", headers=auth, body={
@@ -156,8 +158,9 @@ check("非法像素地址被拒绝", r.status == 400, f"{r.status} {r.text()[:16
 
 # --- 2) rule engine 2.0 ---
 code_b = ("v131b" + SUFFIX)[:16]
+url_b = f"https://example.com/v131b?run={SUFFIX}"
 r = request("POST", "/admin/api/short-urls", headers=auth, body={
-    "url": "https://example.com/v131b",
+    "url": url_b,
     "custom": code_b,
     "title": "v131 规则与统计"
 })
@@ -165,6 +168,15 @@ link_b = r.data() or {}
 id_b = link_b.get("id") or 0
 uid_b = link_b.get("uid") or code_b
 check("创建规则测试短链", r.status == 200 and id_b > 0, f"{r.status} {r.text()[:180]}")
+
+# 创建接口不接收标题，标题通过更新接口写入（分享页标题断言依赖它）。
+r = request("PUT", f"/admin/api/short-urls/{id_b}", headers=auth, body={
+    "long_url": url_b,
+    "title": "v131 规则与统计"
+})
+check("更新短链标题（供公开统计页展示）",
+      r.status == 200 and (r.data() or {}).get("title") == "v131 规则与统计",
+      f"{r.status} {r.text()[:180]}")
 
 tz8 = datetime.timezone(datetime.timedelta(hours=8))
 today = datetime.datetime.now(tz8).date()
@@ -211,7 +223,7 @@ check("规则 2.0 命中（iOS + Safari + 时间段 + 来源域名）",
 
 r = request("GET", "/" + code_b, headers={"User-Agent": BROWSER_UA})
 check("条件不满足时回落默认长链",
-      r.status == 302 and r.header("Location") == "https://example.com/v131b",
+      r.status == 302 and r.header("Location") == url_b,
       f"{r.status} {r.header('Location')}")
 
 r = request("PUT", f"/admin/api/short-urls/{id_b}/rules", headers=auth, body={
