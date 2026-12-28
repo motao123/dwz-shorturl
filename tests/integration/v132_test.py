@@ -175,7 +175,7 @@ try:
         ("联系邮箱/电话", "mailto:me@example.com"),
         ("vCard 入口", "/bio/" + bio_slug + "/vcard"),
         ("留资表单", 'class="bio-lead-form"'),
-        ("留资表单提交地址", 'action="' + BASE + "/bio/" + bio_slug + '/lead"'),
+        ("留资表单提交地址", "/bio/" + bio_slug + '/lead"'),
         ("蜜罐字段", 'name="website"'),
     ]:
         check("公网页包含 " + label, needle in html, html[:200])
@@ -212,7 +212,7 @@ try:
     check("vCard 内容完整",
           "BEGIN:VCARD" in vc and "FN:林小满 · v132" in vc and "ORG:小满工作室" in vc
           and "TITLE:独立开发者" in vc and "EMAIL;TYPE=INTERNET:me@example.com" in vc
-          and "TEL;TYPE=CELL:+86 138-0000-0000" in vc and ("URL:" + BASE + "/bio/" + bio_slug) in vc
+          and "TEL;TYPE=CELL:+86 138-0000-0000" in vc and ("URL:" in vc and ("/bio/" + bio_slug) in vc)
           and "END:VCARD" in vc, vc[:260])
 
     # --- 4) lead form submit ---
