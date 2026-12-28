@@ -5,6 +5,7 @@ new interaction can be exercised in a real browser. Run with:
     python tests/ui/browser_regression.py
 """
 import base64
+import datetime
 import hashlib
 import http.server
 import json
@@ -219,8 +220,12 @@ CONFIGS = [
     {'id': 13, 'config_key': 'smtp.from_name', 'config_value': '短网址', 'value_type': 'string', 'description': '发件人显示名称', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
     {'id': 14, 'config_key': 'security.admin_require_2fa', 'config_value': 'false', 'value_type': 'bool', 'description': '强制管理员两步验证', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
 ]
+# 证书到期 mock 必须相对当前时间（+15 天）：固定日期过期后，前端会从
+# 「N 天后到期」变成「已过期」，导致域名临期提示断言在过期后必败。
+SSL_EXPIRE_AT = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=15)).strftime('%Y-%m-%dT%H:%M:%SZ')
+SSL_EXPIRE_DATE = SSL_EXPIRE_AT[:10]
 DOMAINS = [
-    {'id': 1, 'domain': 'verify-ssl.example.com', 'scheme': 'https', 'name': 'verify', 'project': 'verify', 'status': 1, 'priority': 1, 'dns_status': 'ok', 'ssl_status': 'expiring', 'ssl_expire_at': '2026-12-26T10:00:00Z', 'last_checked_at': '2026-12-16T10:00:00Z', 'link_count': 3, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 1, 'domain': 'verify-ssl.example.com', 'scheme': 'https', 'name': 'verify', 'project': 'verify', 'status': 1, 'priority': 1, 'dns_status': 'ok', 'ssl_status': 'expiring', 'ssl_expire_at': SSL_EXPIRE_AT, 'last_checked_at': '2026-12-16T10:00:00Z', 'link_count': 3, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z'},
 ]
 WEBHOOKS = [
     {'id': 1, 'name': '通知服务', 'url': 'https://example.com/hook', 'events': ['link.created'], 'status': 1, 'created_at': '2026-12-01T10:00:00Z', 'secret_rotated_at': None},
@@ -2082,7 +2087,7 @@ with sync_playwright() as p:
     m.goto(BASE + '/admin/domains', wait_until='networkidle')
     m.wait_for_timeout(800)
     d_text = m.locator('.domain-mobile').inner_text()
-    check('管理台-移动端: 域名卡片保留域名/健康/证书到期', 'verify-ssl.example.com' in d_text and 'DNS' in d_text and 'SSL' in d_text and '2026-12-26' in d_text, d_text[:160])
+    check('管理台-移动端: 域名卡片保留域名/健康/证书到期', 'verify-ssl.example.com' in d_text and 'DNS' in d_text and 'SSL' in d_text and SSL_EXPIRE_DATE in d_text, d_text[:160])
     check('管理台-移动端: 域名卡片保留编辑/检测/删除', all(t in d_text for t in ('编辑', '检测', '删除')), d_text[:160])
     check('管理台-移动端: 域名单选前批量按钮禁用', m.locator('.head-actions button', has_text='批量启用').is_disabled())
     m.locator('.domain-card .el-checkbox').first.click()
