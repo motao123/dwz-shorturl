@@ -249,6 +249,14 @@ type ShortUrl struct {
 	// target so the destination page can report conversion events back to
 	// /public/api/v1/conversions (v1.21).
 	ConvTrack bool `gorm:"column:conv_track;not null;default:false" json:"conv_track"`
+	// v1.31 marketing loop: interstitial page (countdown + pixels) and
+	// optional public read-only statistics share token.
+	InterstitialEnabled bool          `gorm:"column:interstitial_enabled;not null;default:false" json:"interstitial_enabled"`
+	InterstitialTitle   string        `gorm:"column:interstitial_title;size:120;not null;default:''" json:"interstitial_title"`
+	InterstitialMessage string        `gorm:"column:interstitial_message;size:255;not null;default:''" json:"interstitial_message"`
+	InterstitialDelay   int           `gorm:"column:interstitial_delay;not null;default:3" json:"interstitial_delay"`
+	Pixels              LinkPixelList `gorm:"column:pixels;size:4096;not null;default:''" json:"pixels,omitempty"`
+	PublicStatsToken    string        `gorm:"column:public_stats_token;size:64;not null;default:''" json:"public_stats_token,omitempty"`
 	// PasswordHash is the bcrypt hash of the optional access password; never
 	// serialised. HasPassword is computed for the UI (lock indicator).
 	PasswordHash string `gorm:"size:255" json:"-"`
@@ -310,6 +318,10 @@ type ClickLog struct {
 	UserAgent  string `gorm:"size:512" json:"user_agent"`
 	Referer    string `gorm:"size:512" json:"referer"`
 	Country    string `gorm:"size:2" json:"country"`
+	// Province / City are the GeoIP region names resolved from the raw IP at
+	// click time (v1.31). They stay empty when the ip2region db has no value.
+	Province string `gorm:"column:province;size:64;not null;default:''" json:"province,omitempty"`
+	City     string `gorm:"column:city;size:64;not null;default:''" json:"city,omitempty"`
 	// ClickID is the attribution token appended to conversion-tracked redirects
 	// (dwz_cid). Empty for ordinary links and legacy rows (v1.21).
 	ClickID string `gorm:"column:click_id;size:32;not null;default:''" json:"click_id,omitempty"`

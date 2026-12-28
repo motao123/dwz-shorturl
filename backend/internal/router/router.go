@@ -186,6 +186,14 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
 			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
 			h.Stats.PublicCountries)
+		public.GET("/analytics/provinces",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicProvinces)
+		public.GET("/analytics/cities",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicCities)
 		public.GET("/analytics/referrer-types",
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
 			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
@@ -243,6 +251,14 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
 			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
 			h.Stats.PublicCountries)
+		publicV1.GET("/analytics/provinces",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicProvinces)
+		publicV1.GET("/analytics/cities",
+			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
+			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
+			h.Stats.PublicCities)
 		publicV1.GET("/analytics/referrer-types",
 			middleware.RequireApiKey(apiKeyRepo, rateLimiter),
 			middleware.ScopeApiKey(middleware.ScopeAnalyticsRead),
@@ -268,6 +284,14 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 	engine.GET("/public/api/report-status",
 		middleware.RateLimitByIP(rateLimiter, "report-status", 30, 10*time.Minute),
 		h.Violation.PublicReportStatus)
+
+	// 公开只读统计分享（v1.31）：分享 token 即凭证；JSON 与品牌化只读页均无需登录。
+	engine.GET("/public/api/v1/stats/share/:token",
+		middleware.RateLimitByIP(rateLimiter, "share-stats", 60, time.Minute),
+		h.Stats.SharedStats)
+	engine.GET("/share/:token",
+		middleware.RateLimitByIP(rateLimiter, "share-stats-page", 120, time.Minute),
+		h.Stats.SharedStatsPage)
 
 	// Member API (public registered users, authenticated by member JWT)
 	member := engine.Group("/member/api")
@@ -435,6 +459,9 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				// 条件重定向规则（v1.16）：读取需 short_urls.read，保存需 short_urls.update。
 				shortUrls.GET("/:id/rules", middleware.RequirePermission("short_urls", "read"), h.LinkRule.List)
 				shortUrls.PUT("/:id/rules", middleware.RequirePermission("short_urls", "update"), h.LinkRule.Replace)
+				// 公开只读统计分享（v1.31）：启用/停用链接级分享 token。
+				shortUrls.POST("/:id/public-stats", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.EnablePublicStats)
+				shortUrls.DELETE("/:id/public-stats", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.DisablePublicStats)
 			}
 
 			// Domains
@@ -459,6 +486,8 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				stats.GET("/recent", middleware.RequirePermission("stats", "read"), h.Stats.Recent)
 				stats.GET("/link/:id", middleware.RequirePermission("stats", "read"), h.Stats.LinkStats)
 				stats.GET("/countries", middleware.RequirePermission("stats", "read"), h.Stats.Countries)
+				stats.GET("/provinces", middleware.RequirePermission("stats", "read"), h.Stats.Provinces)
+				stats.GET("/cities", middleware.RequirePermission("stats", "read"), h.Stats.Cities)
 				stats.GET("/referrer-types", middleware.RequirePermission("stats", "read"), h.Stats.ReferrerTypes)
 				// 实时分析 SSE（v1.17）：按当前工作区推送已记录的非机器人点击。
 				stats.GET("/stream", middleware.RequirePermission("stats", "read"), h.Stats.Stream)

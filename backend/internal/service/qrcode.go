@@ -47,7 +47,8 @@ func NormalizeQRTargets(ids []uint64) ([]uint64, error) {
 	return out, nil
 }
 
-// BuildQRCodeZip renders one PNG per item and packages them into a zip.
+// BuildQRCodeZip renders one file per item (PNG / SVG / PDF according to the
+// style format) and packages them into a zip.
 //
 // Every file is named after the short code (which is already restricted to
 // [a-z0-9][a-z0-9_-]{2,15}), so nothing caller-controlled ever becomes a path
@@ -60,6 +61,13 @@ func BuildQRCodeZip(items []QRExportItem, style pkg.QRCodeStyle) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
+	ext := ".png"
+	switch st.Format {
+	case "svg":
+		ext = ".svg"
+	case "pdf":
+		ext = ".pdf"
+	}
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	used := map[string]int{}
@@ -68,11 +76,32 @@ func BuildQRCodeZip(items []QRExportItem, style pkg.QRCodeStyle) ([]byte, error)
 		if url == "" {
 			continue
 		}
-		name := qrFileName(it.UID, used)
-		png, err := pkg.RenderQRCodePNG(url, st)
-		if err != nil {
+		name := qrFileName(it.UID, used, ext)
+		itemStyle := st
+		if itemStyle.Template != "plain" && itemStyle.Template != "" {
+			if itemStyle.Title == "" {
+				itemStyle.Title = "扫码访问"
+			}
+			if itemStyle.Caption == "" {
+				itemStyle.Caption = url
+				if r := []rune(itemStyle.Caption); len(r) > 60 {
+					itemStyle.Caption = string(r[:60]) + "…"
+				}
+			}
+		}
+		var data []byte
+		var rerr error
+		switch st.Format {
+		case "svg":
+			data, rerr = pkg.RenderQRCodeSVG(url, itemStyle)
+		case "pdf":
+			data, rerr = pkg.RenderQRCodePDF(url, itemStyle)
+		default:
+			data, rerr = pkg.RenderQRCodePNG(url, st)
+		}
+		if rerr != nil {
 			_ = zw.Close()
-			return nil, err
+			return nil, rerr
 		}
 		fh := &zip.FileHeader{Name: name, Method: zip.Deflate}
 		fh.Modified = time.Now()
@@ -80,7 +109,7 @@ func BuildQRCodeZip(items []QRExportItem, style pkg.QRCodeStyle) ([]byte, error)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := w.Write(png); err != nil {
+		if _, err := w.Write(data); err != nil {
 			return nil, err
 		}
 	}
@@ -94,7 +123,7 @@ func BuildQRCodeZip(items []QRExportItem, style pkg.QRCodeStyle) ([]byte, error)
 }
 
 // qrFileName derives a safe, unique zip entry name from the short code.
-func qrFileName(uid string, used map[string]int) string {
+func qrFileName(uid string, used map[string]int, ext string) string {
 	safe := make([]rune, 0, len(uid))
 	for _, r := range strings.ToLower(uid) {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
@@ -109,7 +138,10 @@ func qrFileName(uid string, used map[string]int) string {
 	if n := used[base]; n > 1 {
 		base = fmt.Sprintf("%s-%d", base, n)
 	}
-	return base + ".png"
+	if ext == "" {
+		ext = ".png"
+	}
+	return base + ext
 }
 
 // QRExportFileName is the download name offered to the browser.

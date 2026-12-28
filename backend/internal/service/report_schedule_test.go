@@ -27,6 +27,11 @@ func (f *fakeReportStats) LinkStats(uint64) (*LinkStatsResult, error) {
 func (f *fakeReportStats) Countries(int) ([]TrendPoint, error) {
 	return []TrendPoint{{Label: "中国", Clicks: 7}}, nil
 }
+func (f *fakeReportStats) Provinces(int) ([]TrendPoint, error) { return nil, nil }
+func (f *fakeReportStats) Cities(int) ([]TrendPoint, error)    { return nil, nil }
+func (f *fakeReportStats) SharedLinkStats(string) (*SharedLinkStatsResult, error) {
+	return nil, nil
+}
 func (f *fakeReportStats) ReferrerTypes(int) ([]TrendPoint, error) {
 	return []TrendPoint{{Label: "direct", Clicks: 5}}, nil
 }

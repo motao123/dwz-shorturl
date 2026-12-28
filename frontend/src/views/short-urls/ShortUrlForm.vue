@@ -13,7 +13,8 @@ import {
   uploadOGImage,
   type ShortUrl,
   type ShortUrlPayload,
-  type UTMPreset
+  type UTMPreset,
+  type LinkPixel
 } from '@/api/short-urls'
 import { getActiveDomains, type ActiveDomain } from '@/api/domains'
 import { URL_CATEGORIES } from '@/utils/constants'
@@ -79,6 +80,12 @@ interface FormState {
   og_image: string
   /** 转化追踪（v1.21） */
   conv_track: boolean
+  /** 跳转中间页与图片像素（v1.31） */
+  interstitial_enabled: boolean
+  interstitial_title: string
+  interstitial_message: string
+  interstitial_delay: number
+  pixels: LinkPixel[]
 }
 
 const form = reactive<FormState>({
@@ -97,8 +104,21 @@ const form = reactive<FormState>({
   og_title: '',
   og_description: '',
   og_image: '',
-  conv_track: false
+  conv_track: false,
+  interstitial_enabled: false,
+  interstitial_title: '',
+  interstitial_message: '',
+  interstitial_delay: 3,
+  pixels: []
 })
+
+function addPixel() {
+  if (form.pixels.length >= 10) {
+    ElMessage.warning('像素追踪最多配置 10 个')
+    return
+  }
+  form.pixels.push({ type: 'meta', id: '' })
+}
 
 /* ---------------- UTM 构建器（v1.19） ---------------- */
 const showUtm = ref(false)
@@ -399,6 +419,11 @@ function resetForm() {
   form.og_description = ''
   form.og_image = ''
   form.conv_track = false
+  form.interstitial_enabled = false
+  form.interstitial_title = ''
+  form.interstitial_message = ''
+  form.interstitial_delay = 3
+  form.pixels = []
   showUtm.value = false
   origStartAt.value = ''
   origMaxVisits.value = ''
@@ -451,6 +476,12 @@ watch(visible, (v) => {
     form.og_description = props.editing.og_description ?? ''
     form.og_image = props.editing.og_image ?? ''
     form.conv_track = Boolean(props.editing.conv_track)
+    form.interstitial_enabled = Boolean(props.editing.interstitial_enabled)
+    form.interstitial_title = props.editing.interstitial_title ?? ''
+    form.interstitial_message = props.editing.interstitial_message ?? ''
+    form.interstitial_delay =
+      Number(props.editing.interstitial_delay) > 0 ? Number(props.editing.interstitial_delay) : 3
+    form.pixels = (props.editing.pixels ?? []).map((px) => ({ ...px }))
     origStartAt.value = form.start_at
     origMaxVisits.value = form.max_visits
   } else {
@@ -477,7 +508,16 @@ async function handleSubmit() {
       og_title: form.og_title.trim(),
       og_description: form.og_description.trim(),
       og_image: form.og_image.trim(),
-      conv_track: form.conv_track
+      conv_track: form.conv_track,
+      interstitial_enabled: form.interstitial_enabled,
+      interstitial_title: form.interstitial_title.trim(),
+      interstitial_message: form.interstitial_message.trim(),
+      interstitial_delay: form.interstitial_delay,
+      pixels: form.pixels.map((px) =>
+        px.type === 'custom'
+          ? { type: px.type, url: (px.url ?? '').trim() }
+          : { type: px.type, id: (px.id ?? '').trim() }
+      )
     }
     // 编辑模式未改动有效期时省略 expire_days，后端保持原有效期不变
     if (!(isEdit.value && !expireChanged.value)) {
@@ -794,6 +834,73 @@ async function handleSubmit() {
         </div>
       </el-form-item>
 
+      <el-form-item label="跳转中间页与像素">
+        <div class="interstitial-box">
+          <div class="growth-switch">
+            <el-switch v-model="form.interstitial_enabled" data-testid="interstitial-switch" />
+            <span class="growth-hint"
+              >开启后，真人访客先看到带倒计时的中间页（meta 刷新，无脚本执行）再跳转目标；机器人与链接预览仍直接
+              302。中间页可同时触发图片像素信标，用于投放归因。</span
+            >
+          </div>
+          <template v-if="form.interstitial_enabled">
+            <div class="inter-grid">
+              <el-input
+                v-model="form.interstitial_title"
+                maxlength="120"
+                placeholder="标题（可选，默认使用短链标题）"
+                data-testid="interstitial-title"
+              />
+              <el-input
+                v-model="form.interstitial_message"
+                maxlength="255"
+                placeholder="提示语（可选）"
+                data-testid="interstitial-message"
+              />
+              <div class="inter-delay">
+                <span>倒计时</span>
+                <el-input-number
+                  v-model="form.interstitial_delay"
+                  :min="1"
+                  :max="30"
+                  size="small"
+                  data-testid="interstitial-delay"
+                />
+                <span>秒</span>
+              </div>
+            </div>
+            <div class="pixel-head">
+              <span class="growth-hint">图片像素信标（最多 10 个，仅支持图片类；中间页禁止第三方脚本）</span>
+              <el-button link type="primary" size="small" data-testid="pixel-add" @click="addPixel"
+                >+ 添加像素</el-button
+              >
+            </div>
+            <div v-if="!form.pixels.length" class="pixel-empty">未配置像素（可选）</div>
+            <div v-for="(px, pi) in form.pixels" :key="pi" class="pixel-row">
+              <el-select v-model="px.type" class="pixel-type">
+                <el-option label="Meta Pixel" value="meta" />
+                <el-option label="Google Analytics" value="google" />
+                <el-option label="百度统计" value="baidu" />
+                <el-option label="自定义图片地址" value="custom" />
+              </el-select>
+              <el-input
+                v-if="px.type === 'custom'"
+                v-model="px.url"
+                placeholder="https://…/pixel.gif"
+                class="pixel-val"
+              />
+              <el-input
+                v-else
+                v-model="px.id"
+                :placeholder="px.type === 'meta' ? 'Pixel ID' : px.type === 'google' ? 'G-XXXXXXX' : '站点 ID'"
+                class="pixel-val"
+              />
+              <el-button link type="danger" @click="form.pixels.splice(pi, 1)">删除</el-button>
+            </div>
+          </template>
+        </div>
+      </el-form-item>
+
       <el-form-item v-if="isEdit" label="状态">
         <el-radio-group v-model="form.status">
           <el-radio :value="1">启用</el-radio>
@@ -973,5 +1080,63 @@ async function handleSubmit() {
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--dwz-text-dim);
+}
+
+/* 跳转中间页与像素（v1.31） */
+.interstitial-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 10px;
+  background: var(--dwz-surface-2);
+}
+.inter-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.inter-delay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
+.pixel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pixel-empty {
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
+.pixel-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pixel-type {
+  width: 170px;
+  flex: none;
+}
+.pixel-val {
+  flex: 1 1 auto;
+}
+@media (max-width: 720px) {
+  .inter-grid {
+    grid-template-columns: 1fr;
+  }
+  .pixel-row {
+    flex-wrap: wrap;
+  }
+  .pixel-type {
+    width: 100%;
+  }
 }
 </style>

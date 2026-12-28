@@ -139,14 +139,14 @@ func main() {
 			zapLogger.Warn("geoip database failed to load; country resolution disabled",
 				zap.String("path", geoPath), zap.Error(err))
 		} else {
-			clickQueue.SetGeoCountry(func(ip string) string {
+			clickQueue.SetGeoRegion(func(ip string) pkg.GeoRegion {
 				region, err := geo.Search(ip)
 				if err != nil {
-					return ""
+					return pkg.GeoRegion{}
 				}
-				return pkg.CountryCodeFromRegion(region)
+				return pkg.ParseRegion(region)
 			})
-			zapLogger.Info("geoip country resolution enabled", zap.String("path", geoPath))
+			zapLogger.Info("geoip country/province/city resolution enabled", zap.String("path", geoPath))
 		}
 	} else {
 		zapLogger.Info("geoip database not found; country resolution disabled (set geoip.db_path or place /app/data/ip2region.db)")

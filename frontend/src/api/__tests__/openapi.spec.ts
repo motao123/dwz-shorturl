@@ -22,7 +22,10 @@ describe('OpenAPI 生成的接口清单', () => {
     expect(legacy.length).toBeGreaterThan(0)
     expect(legacy.every((o) => o.deprecated)).toBe(true)
     const v1 = API_OPERATIONS.filter(
-      (o) => o.path.startsWith('/public/api/v1/') && o.path !== '/public/api/v1/conversions'
+      (o) =>
+        o.path.startsWith('/public/api/v1/') &&
+        o.path !== '/public/api/v1/conversions' &&
+        o.path !== '/public/api/v1/stats/share/{token}'
     )
     expect(v1.every((o) => !o.deprecated && o.auth === 'apiKey')).toBe(true)
     // v1.21：转化事件收集器是面向落地页的公开端点（无 API Key），不属于密钥计费面。
@@ -30,6 +33,11 @@ describe('OpenAPI 生成的接口清单', () => {
     expect(conversion).toBeTruthy()
     expect(conversion?.deprecated).toBeFalsy()
     expect(conversion?.auth).not.toBe('apiKey')
+    // v1.31：链接公开统计分享以分享 token 为凭证（无 API Key），与转化收集器同属公开端点。
+    const share = API_OPERATIONS.find((o) => o.method === 'GET' && o.path === '/public/api/v1/stats/share/{token}')
+    expect(share).toBeTruthy()
+    expect(share?.deprecated).toBeFalsy()
+    expect(share?.auth).not.toBe('apiKey')
   })
 
   it('管理台新增的搜索/通知/健康巡检接口在清单中', () => {

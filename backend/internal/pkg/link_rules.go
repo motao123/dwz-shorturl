@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -32,12 +33,15 @@ const (
 	// LinkRuleMaxTargets bounds the weighted targets of one A/B rule.
 	LinkRuleMaxTargets = 10
 
-	linkRuleMaxPriority = 1000
-	linkRuleMaxURL      = 2048
-	linkRuleMaxQuery    = 10
-	linkRuleMaxIPs      = 50
-	linkRuleMaxLangs    = 20
-	linkRuleMaxCountry  = 50
+	linkRuleMaxPriority   = 1000
+	linkRuleMaxURL        = 2048
+	linkRuleMaxQuery      = 10
+	linkRuleMaxIPs        = 50
+	linkRuleMaxLangs      = 20
+	linkRuleMaxCountry    = 50
+	linkRuleMaxTimeRanges = 8
+	linkRuleMaxReferers   = 20
+	linkRuleMaxRegions    = 50
 )
 
 // LinkRuleQuery is one query-string predicate of a rule.
@@ -47,15 +51,39 @@ type LinkRuleQuery struct {
 	Value string `json:"value,omitempty"`
 }
 
+// LinkRuleTimeRange is one local-time-of-day window (HH:MM, inclusive on both
+// ends). start > end wraps across midnight (e.g. 22:00-06:00).
+type LinkRuleTimeRange struct {
+	Start string `json:"start"`
+	End   string `json:"end"`
+}
+
+// LinkRuleDateRange is an inclusive calendar window (YYYY-MM-DD, server local
+// time). Either bound may be empty.
+type LinkRuleDateRange struct {
+	Start string `json:"start,omitempty"`
+	End   string `json:"end,omitempty"`
+}
+
 // LinkRuleConditions is the AND-ed condition set of a rule. Empty lists are
 // ignored; a rule with no conditions at all is a catch-all fallback (useful
-// as the last priority tier).
+// as the last priority tier). v1.31 extends the original device / language /
+// country / IP / query predicates with client OS / browser, schedule windows,
+// referer hosts, province/city and time-of-day / date-range targeting.
 type LinkRuleConditions struct {
-	Devices   []string        `json:"devices,omitempty"`
-	Languages []string        `json:"languages,omitempty"`
-	Countries []string        `json:"countries,omitempty"`
-	IPs       []string        `json:"ips,omitempty"`
-	Query     []LinkRuleQuery `json:"query,omitempty"`
+	Devices    []string            `json:"devices,omitempty"`
+	Languages  []string            `json:"languages,omitempty"`
+	Countries  []string            `json:"countries,omitempty"`
+	IPs        []string            `json:"ips,omitempty"`
+	Query      []LinkRuleQuery     `json:"query,omitempty"`
+	OS         []string            `json:"os,omitempty"`
+	Browsers   []string            `json:"browsers,omitempty"`
+	Weekdays   []int               `json:"weekdays,omitempty"`
+	TimeRanges []LinkRuleTimeRange `json:"time_ranges,omitempty"`
+	DateRange  *LinkRuleDateRange  `json:"date_range,omitempty"`
+	Referers   []string            `json:"referers,omitempty"`
+	Provinces  []string            `json:"provinces,omitempty"`
+	Cities     []string            `json:"cities,omitempty"`
 }
 
 // LinkRuleTarget is one weighted destination of an A/B rule.
@@ -84,7 +112,13 @@ type RedirectContext struct {
 	AcceptLanguage string
 	IP             string
 	Country        string // ISO 3166-1 alpha-2, "" when GeoIP is unavailable
+	Province       string // GeoIP province name (e.g. 广东省), "" when unavailable
+	City           string // GeoIP city name (e.g. 深圳市), "" when unavailable
+	Referer        string // raw HTTP Referer header
 	Query          map[string][]string
+	// Now is the evaluation timestamp used by schedule conditions
+	// (weekdays / time_ranges / date_range). Zero means time.Now().
+	Now time.Time
 }
 
 // DetectDevice classifies a User-Agent into "desktop", "mobile" or "tablet".
@@ -280,6 +314,51 @@ func RuleConditionsMatch(c LinkRuleConditions, ctx RedirectContext, device, coun
 	}
 	if len(c.Query) > 0 && !MatchQuery(ctx.Query, c.Query) {
 		return false
+	}
+	if len(c.OS) > 0 {
+		osName := DetectOS(ctx.UserAgent)
+		ok := false
+		for _, v := range c.OS {
+			if strings.EqualFold(strings.TrimSpace(v), osName) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	if len(c.Browsers) > 0 {
+		browser := DetectBrowser(ctx.UserAgent)
+		ok := false
+		for _, v := range c.Browsers {
+			if strings.EqualFold(strings.TrimSpace(v), browser) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	if len(c.Referers) > 0 && !MatchReferer(ctx.Referer, c.Referers) {
+		return false
+	}
+	if len(c.Provinces) > 0 && !matchRegionName(ctx.Province, c.Provinces) {
+		return false
+	}
+	if len(c.Cities) > 0 && !matchRegionName(ctx.City, c.Cities) {
+		return false
+	}
+	if len(c.Weekdays) > 0 || len(c.TimeRanges) > 0 || c.DateRange != nil {
+		now := ctx.Now
+		if now.IsZero() {
+			now = time.Now()
+		}
+		local := now.In(time.Local)
+		if !matchSchedule(c, local) {
+			return false
+		}
 	}
 	return true
 }
@@ -492,12 +571,115 @@ func NormalizeLinkRuleSpec(in LinkRuleSpec) (LinkRuleSpec, error) {
 		queries = append(queries, q)
 	}
 
+	// v1.31: OS / browser predicates
+	osList, err := normalizeRuleEnum(in.Conditions.OS, ruleOSValues, 10, "操作系统")
+	if err != nil {
+		return out, err
+	}
+	browserList, err := normalizeRuleEnum(in.Conditions.Browsers, ruleBrowserValues, 12, "浏览器")
+	if err != nil {
+		return out, err
+	}
+
+	// weekdays (0=Sunday .. 6=Saturday)
+	weekdays := make([]int, 0, len(in.Conditions.Weekdays))
+	seenWeekdays := map[int]bool{}
+	for _, wd := range in.Conditions.Weekdays {
+		if wd < 0 || wd > 6 {
+			return out, fmt.Errorf("星期需为 0-6（0=周日）：%d", wd)
+		}
+		if !seenWeekdays[wd] {
+			seenWeekdays[wd] = true
+			weekdays = append(weekdays, wd)
+		}
+	}
+	sort.Ints(weekdays)
+
+	// time_ranges (HH:MM local time, start > end wraps across midnight)
+	if len(in.Conditions.TimeRanges) > linkRuleMaxTimeRanges {
+		return out, fmt.Errorf("时间段条件最多 %d 个", linkRuleMaxTimeRanges)
+	}
+	timeRanges := make([]LinkRuleTimeRange, 0, len(in.Conditions.TimeRanges))
+	seenRanges := map[string]bool{}
+	for _, tr := range in.Conditions.TimeRanges {
+		start := strings.TrimSpace(tr.Start)
+		end := strings.TrimSpace(tr.End)
+		if !validClockHHMM(start) || !validClockHHMM(end) {
+			return out, fmt.Errorf("时间段格式不正确：%s-%s（示例：09:00-18:00）", start, end)
+		}
+		if start == end {
+			return out, errors.New("时间段的开始与结束时间不能相同")
+		}
+		key := start + "-" + end
+		if !seenRanges[key] {
+			seenRanges[key] = true
+			timeRanges = append(timeRanges, LinkRuleTimeRange{Start: start, End: end})
+		}
+	}
+
+	// date_range (inclusive YYYY-MM-DD, server local time)
+	var dateRange *LinkRuleDateRange
+	if in.Conditions.DateRange != nil {
+		start := strings.TrimSpace(in.Conditions.DateRange.Start)
+		end := strings.TrimSpace(in.Conditions.DateRange.End)
+		if start != "" && !validDateYYYYMMDD(start) {
+			return out, fmt.Errorf("开始日期格式不正确：%s（示例：2026-01-01）", start)
+		}
+		if end != "" && !validDateYYYYMMDD(end) {
+			return out, fmt.Errorf("结束日期格式不正确：%s（示例：2026-12-31）", end)
+		}
+		if start != "" && end != "" && start > end {
+			return out, errors.New("开始日期不能晚于结束日期")
+		}
+		if start != "" || end != "" {
+			dateRange = &LinkRuleDateRange{Start: start, End: end}
+		}
+	}
+
+	// referer hosts (host suffix match, "*.example.com" accepted and normalised)
+	if len(in.Conditions.Referers) > linkRuleMaxReferers {
+		return out, fmt.Errorf("来源域名条件最多 %d 个", linkRuleMaxReferers)
+	}
+	referers := make([]string, 0, len(in.Conditions.Referers))
+	seenReferers := map[string]bool{}
+	for _, raw := range in.Conditions.Referers {
+		host, rerr := normalizeRefererPattern(raw)
+		if rerr != nil {
+			return out, rerr
+		}
+		if host == "" {
+			continue
+		}
+		if !seenReferers[host] {
+			seenReferers[host] = true
+			referers = append(referers, host)
+		}
+	}
+
+	// provinces / cities (Chinese names, matched after trimming 省/市 suffixes)
+	provinces, err := normalizeRegionList(in.Conditions.Provinces, linkRuleMaxRegions, "省份")
+	if err != nil {
+		return out, err
+	}
+	cities, err := normalizeRegionList(in.Conditions.Cities, linkRuleMaxRegions, "城市")
+	if err != nil {
+		return out, err
+	}
+
 	out.Conditions = LinkRuleConditions{
-		Devices:   devices,
-		Languages: languages,
-		Countries: countries,
-		IPs:       ips,
-		Query:     queries,
+		Devices:    devices,
+		Languages:  languages,
+		Countries:  countries,
+		IPs:        ips,
+		Query:      queries,
+		OS:         osList,
+		Browsers:   browserList,
+		Weekdays:   weekdays,
+		TimeRanges: timeRanges,
+		DateRange:  dateRange,
+		Referers:   referers,
+		Provinces:  provinces,
+		Cities:     cities,
 	}
 
 	out.Action = strings.ToLower(strings.TrimSpace(in.Action))

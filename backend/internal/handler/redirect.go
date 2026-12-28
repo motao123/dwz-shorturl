@@ -66,6 +66,8 @@ type ClickQueue struct {
 	logger       *zap.Logger
 	geoCountry   func(ip string) string // optional GeoIP country (ISO alpha-2)
 	geoCache     sync.Map               // ip → country, bounded by geoCacheCap
+	geoRegionFn  func(ip string) pkg.GeoRegion
+	geoRegionMap sync.Map // ip → pkg.GeoRegion, bounded by geoCacheCap
 	wg           sync.WaitGroup
 	stopCtx      context.Context
 	cancel       context.CancelFunc
@@ -109,6 +111,13 @@ func (q *ClickQueue) SetGeoCountry(fn func(ip string) string) {
 	q.geoCountry = fn
 }
 
+// SetGeoRegion registers the GeoIP region resolver (country + province + city,
+// v1.31). When set it supersedes SetGeoCountry: clicks persist province/city
+// alongside country and rule evaluation can target provinces and cities.
+func (q *ClickQueue) SetGeoRegion(fn func(ip string) pkg.GeoRegion) {
+	q.geoRegionFn = fn
+}
+
 // SetAnalyticsPolicy wires the runtime-config resolver for bot filtering and IP
 // storage mode. Safe to call before the server starts; nil keeps the defaults.
 func (q *ClickQueue) SetAnalyticsPolicy(p AnalyticsPolicy) {
@@ -141,8 +150,43 @@ func (q *ClickQueue) storedIP(ip, mode string) string {
 	return pkg.MaskIP(ip, mode, hashKey)
 }
 
+// regionFor returns the cached (or resolved) GeoIP region for an IP. When only
+// the legacy country resolver is registered the province/city stay empty.
+func (q *ClickQueue) regionFor(ip string) pkg.GeoRegion {
+	if ip == "" {
+		return pkg.GeoRegion{}
+	}
+	if q.geoRegionFn != nil {
+		if v, ok := q.geoRegionMap.Load(ip); ok {
+			return v.(pkg.GeoRegion)
+		}
+		reg := q.geoRegionFn(ip)
+		if size := q.regionCacheLen(); size > geoCacheCap {
+			q.geoRegionMap.Range(func(k, _ interface{}) bool {
+				q.geoRegionMap.Delete(k)
+				return false
+			})
+		}
+		q.geoRegionMap.Store(ip, reg)
+		return reg
+	}
+	return pkg.GeoRegion{Country: q.countryFor(ip)}
+}
+
+func (q *ClickQueue) regionCacheLen() int {
+	n := 0
+	q.geoRegionMap.Range(func(_, _ interface{}) bool {
+		n++
+		return true
+	})
+	return n
+}
+
 // countryFor returns the cached (or resolved) country for an IP.
 func (q *ClickQueue) countryFor(ip string) string {
+	if q.geoRegionFn != nil {
+		return q.regionFor(ip).Country
+	}
 	if q.geoCountry == nil || ip == "" {
 		return ""
 	}
@@ -300,12 +344,15 @@ func (q *ClickQueue) persist(events []ClickEvent) {
 			continue // could not resolve, skip
 		}
 		isBot := filterBots && pkg.IsBotUserAgent(e.UserAgent)
+		reg := q.regionFor(e.IP)
 		clickLogs = append(clickLogs, &model.ClickLog{
 			ShortUrlID: e.ShortUrlID,
 			IP:         q.storedIP(e.IP, ipMode), // country resolves from the raw IP first
 			UserAgent:  e.UserAgent,
 			Referer:    e.Referer,
-			Country:    q.countryFor(e.IP),
+			Country:    reg.Country,
+			Province:   reg.Province,
+			City:       reg.City,
 			ClickID:    e.ClickID,
 			IsBot:      isBot,
 		})
@@ -454,6 +501,15 @@ func (h *RedirectHandler) countryFor(ip string) string {
 	return h.clickQueue.countryFor(ip)
 }
 
+// regionFor resolves the visitor's GeoIP region (country/province/city) through
+// the click queue's cached resolver. Empty when GeoIP is not configured.
+func (h *RedirectHandler) regionFor(ip string) pkg.GeoRegion {
+	if h.clickQueue == nil || ip == "" {
+		return pkg.GeoRegion{}
+	}
+	return h.clickQueue.regionFor(ip)
+}
+
 // resolveRedirectTarget applies conditional redirect rules (device / language
 // / country / IP / query, plus weighted A/B) for the visitor. Returns the
 // link's default long URL when no rule matches or no rule store is wired.
@@ -466,13 +522,18 @@ func (h *RedirectHandler) resolveRedirectTarget(c *gin.Context, record *model.Sh
 		return target
 	}
 	ip := c.ClientIP()
+	reg := h.regionFor(ip)
 	if override, _ := h.linkRules.Evaluate(code, pkg.RedirectContext{
 		UID:            code,
 		UserAgent:      c.Request.UserAgent(),
 		AcceptLanguage: c.GetHeader("Accept-Language"),
 		IP:             ip,
-		Country:        h.countryFor(ip),
+		Country:        reg.Country,
+		Province:       reg.Province,
+		City:           reg.City,
+		Referer:        c.GetHeader("Referer"),
 		Query:          c.Request.URL.Query(),
+		Now:            time.Now(),
 	}); override != "" {
 		target = override
 	}
@@ -705,6 +766,16 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 		return
 	}
 
+	// Interstitial page + pixel beacons (v1.31): when enabled, human visitors
+	// first see a branded countdown page (meta refresh + continue button, no
+	// scripts) that fires the configured image beacons before landing on the
+	// target. Bots skip it so crawlers/link previews still see a direct 302.
+	if record.InterstitialEnabled && !isBot {
+		h.enqueueClick(c, record, linkCode, clickID)
+		h.renderInterstitialPage(c, record, target, clickID)
+		return
+	}
+
 	// Cache/privacy headers on the redirect response (v1.20 parity): PHP do.php
 	// has always sent these on its 302, and now that do.php may delegate to
 	// /r/:code both stacks must answer with the same anti-caching / no-referrer /
@@ -716,6 +787,17 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 	c.Header("X-Robots-Tag", "noindex, nofollow")
 
 	// Enqueue click event (non-blocking)
+	h.enqueueClick(c, record, linkCode, clickID)
+
+	c.Redirect(http.StatusFound, target)
+}
+
+// enqueueClick queues one click event for the record. Shared by the plain
+// redirect path and the interstitial page path so both count identically.
+func (h *RedirectHandler) enqueueClick(c *gin.Context, record *model.ShortUrl, linkCode, clickID string) {
+	if h.clickQueue == nil {
+		return
+	}
 	h.clickQueue.Enqueue(ClickEvent{
 		ShortUrlID:  record.ID,
 		WorkspaceID: record.WorkspaceID,
@@ -725,8 +807,69 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 		Referer:     c.GetHeader("Referer"),
 		ClickID:     clickID,
 	})
+}
 
-	c.Redirect(http.StatusFound, target)
+// renderInterstitialPage serves the v1.31 branded interstitial with a
+// script-free countdown (meta refresh + continue link) and the configured image
+// beacons. nginx switches the CSP for these responses based on X-Dwz-Policy so
+// external pixel images are allowed while scripts stay blocked.
+func (h *RedirectHandler) renderInterstitialPage(c *gin.Context, record *model.ShortUrl, target, clickID string) {
+	title := strings.TrimSpace(record.InterstitialTitle)
+	if title == "" {
+		title = strings.TrimSpace(record.Title)
+	}
+	if title == "" {
+		title = "即将前往目标页面"
+	}
+	delay := record.InterstitialDelay
+	if delay < 1 || delay > interstitialMaxDelay {
+		delay = interstitialDefaultDelay
+	}
+	msg := strings.TrimSpace(record.InterstitialMessage)
+	if msg == "" {
+		msg = "页面将在 " + strconv.Itoa(delay) + " 秒后自动跳转，你也可以点击下方按钮立即继续。"
+	}
+	shortURL := ""
+	if config.Get() != nil {
+		shortURL = service.PublicShortURL(record.UID)
+	}
+	cid := clickID
+	if cid == "" {
+		if id, err := pkg.NewClickID(); err == nil {
+			cid = id
+		}
+	}
+	beacons := linkPixelBeacons(record.Pixels, target, shortURL, cid)
+	pixelHTML := ""
+	for _, u := range beacons {
+		pixelHTML += `<img src="` + html.EscapeString(u) + `" width="1" height="1" alt="" referrerpolicy="no-referrer">` + "\n"
+	}
+	hostLine := ""
+	if u, err := url.Parse(target); err == nil && u.Host != "" {
+		hostLine = `<p class="slogan">目标站点：` + html.EscapeString(u.Host) + `</p>`
+	}
+	body := `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>` + html.EscapeString(title) + `</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="refresh" content="` + strconv.Itoa(delay) + `;url=` + html.EscapeString(target) + `">
+<style>` + brandPageCSS + `</style></head><body class="brand-page"><div class="card">
+<p class="icon">🔗</p>
+<h1>` + html.EscapeString(title) + `</h1>
+<p class="sub">` + html.EscapeString(msg) + `</p>
+<div class="actions"><a class="btn" href="` + html.EscapeString(target) + `" rel="noreferrer">立即继续</a></div>
+` + hostLine + `
+` + pixelHTML + `
+<p class="slogan">短网址 · 一次生成，随处链接</p>
+</div></body></html>`
+	c.Header("Cache-Control", "no-store, private, max-age=0")
+	c.Header("Pragma", "no-cache")
+	c.Header("Expires", "0")
+	c.Header("Referrer-Policy", "no-referrer")
+	c.Header("X-Robots-Tag", "noindex, nofollow")
+	c.Header("X-Dwz-Policy", "interstitial")
+	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(body))
 }
 
 // consumeVisit atomically consumes one visit for a capped link. It returns

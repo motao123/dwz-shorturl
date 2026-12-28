@@ -89,6 +89,16 @@ export function getReferrerTypes(limit = 8): Promise<TrendPoint[]> {
   return request.get<TrendPoint[]>('/stats/referrer-types', { params: { limit } })
 }
 
+/** 全局省份分布（近 30 天，v1.31） */
+export function getProvinces(limit = 12): Promise<TrendPoint[]> {
+  return request.get<TrendPoint[]>('/stats/provinces', { params: { limit } })
+}
+
+/** 全局城市分布（近 30 天，v1.31） */
+export function getCities(limit = 12): Promise<TrendPoint[]> {
+  return request.get<TrendPoint[]>('/stats/cities', { params: { limit } })
+}
+
 /** 定时邮件报表（v1.20） */
 export interface ReportSchedule {
   id: number

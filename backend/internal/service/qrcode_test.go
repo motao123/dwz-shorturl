@@ -181,3 +181,38 @@ func TestMemberQRExportOnlyOwnLinks(t *testing.T) {
 		t.Errorf("foreign-only request must be ErrNoQRTarget, got %v", err)
 	}
 }
+
+func TestBuildQRCodeZipFormats(t *testing.T) {
+	items := []QRExportItem{{UID: "abc123", URL: "https://s.example.com/abc123"}}
+	for _, tc := range []struct {
+		format string
+		ext    string
+		magic  string
+	}{
+		{"svg", ".svg", "<svg"},
+		{"pdf", ".pdf", "%PDF-1.4"},
+	} {
+		style := pkg.QRCodeStyle{Size: 200, Format: tc.format, Template: "card", Title: "活动"}
+		if tc.format == "pdf" {
+			style.Template = "plain"
+		}
+		out, err := BuildQRCodeZip(items, style)
+		if err != nil {
+			t.Fatalf("format %s: %v", tc.format, err)
+		}
+		zr, err := zip.NewReader(bytes.NewReader(out), int64(len(out)))
+		if err != nil {
+			t.Fatalf("format %s: invalid zip: %v", tc.format, err)
+		}
+		if len(zr.File) != 1 || zr.File[0].Name != "abc123"+tc.ext {
+			t.Fatalf("format %s: unexpected entries: %v", tc.format, zr.File)
+		}
+		rc, _ := zr.File[0].Open()
+		var buf bytes.Buffer
+		_, _ = buf.ReadFrom(rc)
+		rc.Close()
+		if !strings.HasPrefix(buf.String(), tc.magic) {
+			t.Errorf("format %s: content does not start with %q", tc.format, tc.magic)
+		}
+	}
+}

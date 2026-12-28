@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"crypto/md5"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -83,6 +84,12 @@ type LinkOptions struct {
 	ConvTrack bool
 	// ForwardPath appends extra path segments after the code to the target (v1.28).
 	ForwardPath bool
+	// v1.31 marketing loop: interstitial page + pixels.
+	InterstitialEnabled bool
+	InterstitialTitle   string
+	InterstitialMessage string
+	InterstitialDelay   int
+	Pixels              model.LinkPixelList
 }
 
 // LinkUpdateOptions uses explicit Set flags so an edit can distinguish
@@ -107,6 +114,17 @@ type LinkUpdateOptions struct {
 	// v1.28 extra path forwarding option
 	ForwardPathSet bool
 	ForwardPath    bool
+	// v1.31 interstitial page + pixel options
+	InterstitialEnabledSet bool
+	InterstitialEnabled    bool
+	InterstitialTitleSet   bool
+	InterstitialTitle      string
+	InterstitialMessageSet bool
+	InterstitialMessage    string
+	InterstitialDelaySet   bool
+	InterstitialDelay      int
+	PixelsSet              bool
+	Pixels                 model.LinkPixelList
 }
 
 type ShortUrlService interface {
@@ -130,6 +148,9 @@ type ShortUrlService interface {
 	// Restore undeletes a soft-deleted link (回收站恢复).
 	Restore(id uint64) (*model.ShortUrl, error)
 	Update(id uint64, longURL, title string, expireDays *int, status *int8, categoryID *uint64, domainID *uint64, password *string, opts ...LinkUpdateOptions) (*model.ShortUrl, error)
+	// SetPublicStatsShare enables (generating a token when absent) or disables
+	// the link's public read-only statistics share page (v1.31).
+	SetPublicStatsShare(id uint64, enabled bool) (*model.ShortUrl, error)
 	Delete(id uint64) error
 	BatchDelete(ids []uint64) error
 	BatchUpdate(ids []uint64, status *int8, expireDays *int) (int64, error)
@@ -435,26 +456,31 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 		}
 
 		record := model.ShortUrl{
-			WorkspaceID:   s.effectiveWorkspace(),
-			UID:           uid,
-			LongURL:       longURL,
-			URLHash:       hash,
-			DomainID:      domainID,
-			Clicks:        0,
-			Status:        1,
-			ExpireAt:      expireAt,
-			StartAt:       opt.StartAt,
-			MaxVisits:     opt.MaxVisits,
-			ForwardQuery:  opt.ForwardQuery,
-			ForwardPath:   opt.ForwardPath,
-			OGTitle:       opt.OGTitle,
-			OGDescription: opt.OGDescription,
-			OGImage:       opt.OGImage,
-			ConvTrack:     opt.ConvTrack,
-			PasswordHash:  passwordHash,
-			CreatedBy:     createdBy,
-			Source:        source,
-			IP:            ip,
+			WorkspaceID:         s.effectiveWorkspace(),
+			UID:                 uid,
+			LongURL:             longURL,
+			URLHash:             hash,
+			DomainID:            domainID,
+			Clicks:              0,
+			Status:              1,
+			ExpireAt:            expireAt,
+			StartAt:             opt.StartAt,
+			MaxVisits:           opt.MaxVisits,
+			ForwardQuery:        opt.ForwardQuery,
+			ForwardPath:         opt.ForwardPath,
+			OGTitle:             opt.OGTitle,
+			OGDescription:       opt.OGDescription,
+			OGImage:             opt.OGImage,
+			ConvTrack:           opt.ConvTrack,
+			InterstitialEnabled: opt.InterstitialEnabled,
+			InterstitialTitle:   opt.InterstitialTitle,
+			InterstitialMessage: opt.InterstitialMessage,
+			InterstitialDelay:   opt.InterstitialDelay,
+			Pixels:              opt.Pixels,
+			PasswordHash:        passwordHash,
+			CreatedBy:           createdBy,
+			Source:              source,
+			IP:                  ip,
 		}
 
 		err := s.repo.CreateWithDomainCount(&record)
@@ -869,6 +895,31 @@ func (s *shortUrlService) GetByID(id uint64) (*model.ShortUrl, error) {
 	return rec, nil
 }
 
+// SetPublicStatsShare toggles the public read-only statistics share token of a
+// link. Enabling generates a fresh 32-char hex token when none exists; the
+// token stays stable across repeated enable calls until disabled.
+func (s *shortUrlService) SetPublicStatsShare(id uint64, enabled bool) (*model.ShortUrl, error) {
+	record, err := s.GetByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if enabled {
+		if record.PublicStatsToken == "" {
+			buf := make([]byte, 16)
+			if _, err := rand.Read(buf); err != nil {
+				return nil, err
+			}
+			record.PublicStatsToken = hex.EncodeToString(buf)
+		}
+	} else {
+		record.PublicStatsToken = ""
+	}
+	if err := s.repo.Update(record); err != nil {
+		return nil, err
+	}
+	return record, nil
+}
+
 // Restore undeletes a soft-deleted link and re-enables its public row so the
 // PHP redirect path serves it again.
 func (s *shortUrlService) Restore(id uint64) (*model.ShortUrl, error) {
@@ -994,6 +1045,21 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 	}
 	if uopt.ConvTrackSet {
 		record.ConvTrack = uopt.ConvTrack
+	}
+	if uopt.InterstitialEnabledSet {
+		record.InterstitialEnabled = uopt.InterstitialEnabled
+	}
+	if uopt.InterstitialTitleSet {
+		record.InterstitialTitle = uopt.InterstitialTitle
+	}
+	if uopt.InterstitialMessageSet {
+		record.InterstitialMessage = uopt.InterstitialMessage
+	}
+	if uopt.InterstitialDelaySet {
+		record.InterstitialDelay = uopt.InterstitialDelay
+	}
+	if uopt.PixelsSet {
+		record.Pixels = uopt.Pixels
 	}
 	if err := pkg.ValidateLinkWindow(record.StartAt, record.ExpireAt); err != nil {
 		return nil, err

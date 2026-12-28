@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"errors"
+	"html"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redis/v8"
+	"gorm.io/gorm"
 )
 
 type StatsHandler struct {
@@ -151,6 +154,28 @@ func (h *StatsHandler) Countries(c *gin.Context) {
 	pkg.Success(c, result)
 }
 
+// Provinces returns the global province distribution (30 days).
+func (h *StatsHandler) Provinces(c *gin.Context) {
+	limit := queryLimit(c, 12)
+	result, err := h.scoped(c).Provinces(limit)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get province distribution")
+		return
+	}
+	pkg.Success(c, result)
+}
+
+// Cities returns the global city distribution (30 days).
+func (h *StatsHandler) Cities(c *gin.Context) {
+	limit := queryLimit(c, 12)
+	result, err := h.scoped(c).Cities(limit)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get city distribution")
+		return
+	}
+	pkg.Success(c, result)
+}
+
 // ReferrerTypes returns the global referrer-type breakdown (30 days).
 func (h *StatsHandler) ReferrerTypes(c *gin.Context) {
 	limit := queryLimit(c, 8)
@@ -215,6 +240,18 @@ func (h *StatsHandler) Export(c *gin.Context) {
 	if referrers, rErr := h.scoped(c).ReferrerTypes(50); rErr == nil {
 		b.WriteString("\n来源类型分布\n来源类型,点击\n")
 		for _, p := range referrers {
+			b.WriteString(csvCell(p.Label) + "," + strconv.FormatInt(p.Clicks, 10) + "\n")
+		}
+	}
+	if provinces, pErr := h.scoped(c).Provinces(50); pErr == nil && len(provinces) > 0 {
+		b.WriteString("\n省份分布\n省份,点击\n")
+		for _, p := range provinces {
+			b.WriteString(csvCell(p.Label) + "," + strconv.FormatInt(p.Clicks, 10) + "\n")
+		}
+	}
+	if cities, pErr := h.scoped(c).Cities(50); pErr == nil && len(cities) > 0 {
+		b.WriteString("\n城市分布\n城市,点击\n")
+		for _, p := range cities {
 			b.WriteString(csvCell(p.Label) + "," + strconv.FormatInt(p.Clicks, 10) + "\n")
 		}
 	}
@@ -312,6 +349,107 @@ func (h *StatsHandler) PublicCountries(c *gin.Context) {
 		return
 	}
 	pkg.Success(c, result)
+}
+
+func (h *StatsHandler) PublicProvinces(c *gin.Context) {
+	limit := queryLimit(c, 12)
+	result, err := h.publicScoped(c).Provinces(limit)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get province distribution")
+		return
+	}
+	pkg.Success(c, result)
+}
+
+func (h *StatsHandler) PublicCities(c *gin.Context) {
+	limit := queryLimit(c, 12)
+	result, err := h.publicScoped(c).Cities(limit)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get city distribution")
+		return
+	}
+	pkg.Success(c, result)
+}
+
+// SharedStats serves the unauthenticated JSON view of a link's public
+// read-only statistics share (v1.31). The share token itself is the credential.
+func (h *StatsHandler) SharedStats(c *gin.Context) {
+	result, err := h.svc.SharedLinkStats(c.Param("token"))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "分享链接不存在或已关闭")
+			return
+		}
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to load shared stats")
+		return
+	}
+	pkg.Success(c, result)
+}
+
+// SharedStatsPage renders the branded server-side HTML share page. It uses no
+// scripts: charts are native <progress> bars, so the strict CSP (hash-only
+// inline style, script-src 'self') applies unchanged.
+func (h *StatsHandler) SharedStatsPage(c *gin.Context) {
+	result, err := h.svc.SharedLinkStats(c.Param("token"))
+	if err != nil {
+		renderErrorPage(c, http.StatusNotFound, errorPageNotFound)
+		return
+	}
+	esc := html.EscapeString
+	shortLink := ""
+	if result.ShortURL != "" {
+		shortLink = `<p class="share-link">短链地址：<a href="` + esc(result.ShortURL) + `" rel="noreferrer">` + esc(result.ShortURL) + `</a></p>`
+	}
+	body := `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>` + esc(result.Title) + ` · 链接访问数据</title>
+<meta name="robots" content="noindex, nofollow">
+<style>` + brandPageCSS + `</style></head><body class="brand-page"><main class="share-page">
+<header class="share-head">
+<p class="share-eyebrow">LINK ANALYTICS</p>
+<h1>` + esc(result.Title) + `</h1>
+` + shortLink + `
+<div class="share-total"><b>` + strconv.FormatInt(result.Total, 10) + `</b><span>累计点击（已排除机器人）</span></div>
+</header>
+<section class="share-card"><h2>近 7 天点击趋势</h2>` + shareListHTML(result.Trend, "近 7 天暂无点击") + `</section>
+<section class="share-card"><h2>访问来源</h2><div class="share-grid">
+<div><h2>来源类型</h2>` + shareListHTML(result.ReferrerTypes, "暂无来源数据") + `</div>
+<div><h2>访问设备</h2>` + shareListHTML(result.Devices, "暂无设备数据") + `</div>
+<div><h2>浏览器</h2>` + shareListHTML(result.Browsers, "暂无浏览器数据") + `</div>
+</div></section>
+<section class="share-card"><h2>地域分布</h2><div class="share-grid">
+<div><h2>国家 / 地区</h2>` + shareListHTML(result.Countries, "暂无国家数据") + `</div>
+<div><h2>省份</h2>` + shareListHTML(result.Provinces, "暂无省份数据") + `</div>
+<div><h2>城市</h2>` + shareListHTML(result.Cities, "暂无城市数据") + `</div>
+</div></section>
+<footer class="share-foot">数据更新于 ` + result.UpdatedAt.In(time.Local).Format("2006-01-02 15:04") + ` · 由 <a href="/">DWZ 短网址</a> 提供公开只读统计</footer>
+</main></body></html>`
+	c.Header("Cache-Control", "public, max-age=60")
+	c.Header("X-Robots-Tag", "noindex, nofollow")
+	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(body))
+}
+
+// shareListHTML renders one breakdown as native <progress> bars (no inline
+// styles, so it works under the hash-only CSP).
+func shareListHTML(items []service.TrendPoint, empty string) string {
+	if len(items) == 0 {
+		return `<p class="share-empty">` + html.EscapeString(empty) + `</p>`
+	}
+	var max int64 = 1
+	for _, it := range items {
+		if it.Clicks > max {
+			max = it.Clicks
+		}
+	}
+	var b strings.Builder
+	b.WriteString(`<ul class="share-list">`)
+	for _, it := range items {
+		b.WriteString(`<li><div class="share-row"><b>` + html.EscapeString(it.Label) + `</b><span>` +
+			strconv.FormatInt(it.Clicks, 10) + `</span></div><progress max="` + strconv.FormatInt(max, 10) +
+			`" value="` + strconv.FormatInt(it.Clicks, 10) + `"></progress></li>`)
+	}
+	b.WriteString(`</ul>`)
+	return b.String()
 }
 
 func (h *StatsHandler) PublicReferrerTypes(c *gin.Context) {

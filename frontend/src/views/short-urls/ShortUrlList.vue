@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { confirmDanger } from '@/utils/confirm'
 import type { TableInstance } from 'element-plus'
 import {
@@ -16,7 +17,8 @@ import {
   CircleCheck,
   DeleteFilled,
   RefreshLeft,
-  Guide
+  Guide,
+  Share
 } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
@@ -32,6 +34,8 @@ import {
   checkShortUrl,
   restoreShortUrl,
   exportShortUrlQRCodes,
+  enableShortUrlPublicStats,
+  disableShortUrlPublicStats,
   seedDemoData,
   listShortUrlRules,
   saveShortUrlRules,
@@ -305,6 +309,42 @@ const rulesLink = ref<ShortUrl | null>(null)
 function openRules(row: ShortUrl) {
   rulesLink.value = row
   rulesVisible.value = true
+}
+
+/* ---------------- 公开只读统计分享（v1.31） ---------------- */
+function publicStatsShareURL(row: ShortUrl): string {
+  return row.public_stats_token ? `${window.location.origin}/share/${row.public_stats_token}` : ''
+}
+
+async function handlePublicStatsShare(row: ShortUrl) {
+  try {
+    if (!row.public_stats_token) {
+      const res = await enableShortUrlPublicStats(row.id)
+      if (res.url) await copyText(res.url)
+      ElMessage.success('已开启公开统计分享，链接已复制')
+      await loadData()
+      return
+    }
+    const url = publicStatsShareURL(row)
+    try {
+      await ElMessageBox.confirm(`公开统计链接：${url}\n关闭后该链接立即失效，访客将看到 404 页面。`, '公开统计分享', {
+        confirmButtonText: '关闭分享',
+        cancelButtonText: '复制链接',
+        distinguishCancelAndClose: true,
+        type: 'info'
+      })
+      await disableShortUrlPublicStats(row.id)
+      ElMessage.success('已关闭公开统计分享')
+      await loadData()
+    } catch (action) {
+      if (action === 'cancel') {
+        await copyText(url)
+        ElMessage.success('已复制公开统计链接')
+      }
+    }
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '公开统计分享操作失败')
+  }
 }
 
 async function handleStats(row: ShortUrl) {
@@ -870,6 +910,20 @@ function formatExpire(row: ShortUrl): string {
                     <el-icon :size="13"><Guide /></el-icon>
                   </button>
                 </el-tooltip>
+                <el-tooltip
+                  :content="row.public_stats_token ? '公开统计分享（已开启）' : '公开统计分享'"
+                  placement="top"
+                >
+                  <button
+                    class="mini-btn"
+                    :class="{ 'mini-btn--active': row.public_stats_token }"
+                    aria-label="公开统计分享"
+                    :data-testid="`short-url-share-${row.id}`"
+                    @click="handlePublicStatsShare(row as ShortUrl)"
+                  >
+                    <el-icon :size="13"><Share /></el-icon>
+                  </button>
+                </el-tooltip>
                 <el-tooltip content="检查目标" placement="top">
                   <button class="mini-btn" aria-label="检查目标链接" @click="handleCheck(row as ShortUrl)">
                     <el-icon :size="13"><CircleCheck /></el-icon>
@@ -961,6 +1015,7 @@ function formatExpire(row: ShortUrl): string {
               <el-button size="small" @click="handleCopy(row as ShortUrl)">复制</el-button>
               <el-button size="small" @click="handleStats(row as ShortUrl)">统计</el-button>
               <el-button size="small" @click="openRules(row as ShortUrl)">规则</el-button>
+              <el-button size="small" @click="handlePublicStatsShare(row as ShortUrl)">分享</el-button>
               <el-button size="small" @click="handleCheck(row as ShortUrl)">检查</el-button>
               <el-button size="small" @click="openEdit(row as ShortUrl)">编辑</el-button>
               <el-button v-if="showTrash" size="small" type="primary" plain @click="handleRestore(row as ShortUrl)"

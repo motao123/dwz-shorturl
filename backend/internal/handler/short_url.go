@@ -17,6 +17,7 @@ import (
 	"dwz-admin/internal/service"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 type ShortUrlHandler struct {
@@ -59,6 +60,12 @@ type CreateShortUrlRequest struct {
 	OGImage       string `json:"og_image"`
 	// v1.21 转化追踪：开启后跳转目标附带 dwz_cid 点击标识
 	ConvTrack bool `json:"conv_track"`
+	// v1.31 营销闭环：跳转中间页 + 图片像素信标
+	InterstitialEnabled bool              `json:"interstitial_enabled"`
+	InterstitialTitle   string            `json:"interstitial_title"`
+	InterstitialMessage string            `json:"interstitial_message"`
+	InterstitialDelay   int               `json:"interstitial_delay"`
+	Pixels              []model.LinkPixel `json:"pixels"`
 }
 
 type BatchCreateRequest struct {
@@ -99,6 +106,12 @@ type UpdateShortUrlRequest struct {
 	OGDescription *string `json:"og_description"`
 	OGImage       *string `json:"og_image"`
 	ConvTrack     *bool   `json:"conv_track"`
+	// v1.31 中间页与像素（三态：nil=不修改；空串/空数组=清除）
+	InterstitialEnabled *bool              `json:"interstitial_enabled"`
+	InterstitialTitle   *string            `json:"interstitial_title"`
+	InterstitialMessage *string            `json:"interstitial_message"`
+	InterstitialDelay   *int               `json:"interstitial_delay"`
+	Pixels              *[]model.LinkPixel `json:"pixels"`
 }
 
 type BatchDeleteRequest struct {
@@ -379,6 +392,10 @@ func (h *ShortUrlHandler) Create(c *gin.Context) {
 	}
 	if gErr := applyCreateGrowthOptions(&linkOpts, req); gErr != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, gErr.Error())
+		return
+	}
+	if iErr := applyCreateInterstitial(req, &linkOpts); iErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, iErr.Error())
 		return
 	}
 	record, err := h.scoped(c).Create(req.URL, req.Custom, req.ExpireDays, req.DomainID, &userID, "admin", c.ClientIP(), req.Password, linkOpts)
@@ -800,6 +817,11 @@ func (h *ShortUrlHandler) Update(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, gErr.Error())
 		return
 	}
+	updateOpts, iErr := applyUpdateInterstitial(updateOpts, req)
+	if iErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, iErr.Error())
+		return
+	}
 	record, err := h.scoped(c).Update(id, req.LongURL, req.Title, req.ExpireDays, req.Status, req.CategoryID, req.DomainID, req.Password, updateOpts...)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
@@ -1065,4 +1087,70 @@ func (h *ShortUrlHandler) DeletePublic(c *gin.Context) {
 	}
 	h.dispatchLinkEvent(apiKeyWorkspace(c), "link.deleted", deletedRecord)
 	pkg.Success(c, gin.H{"deleted": true})
+}
+
+// sharePublicURL builds the absolute public stats share URL for a token.
+func sharePublicURL(c *gin.Context, token string) string {
+	if token == "" {
+		return ""
+	}
+	base := ""
+	if cfg := config.Get(); cfg != nil {
+		base = strings.TrimRight(strings.TrimSpace(cfg.Public.BaseURL), "/")
+	}
+	if base == "" {
+		scheme := "http"
+		if pkg.RequestIsHTTPS(c) {
+			scheme = "https"
+		}
+		base = scheme + "://" + c.Request.Host
+	}
+	return base + "/share/" + token
+}
+
+// EnablePublicStats enables the link's public read-only stats share page and
+// returns its token/URL (idempotent: an existing token is reused).
+func (h *ShortUrlHandler) EnablePublicStats(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
+		return
+	}
+	record, err := h.scoped(c).SetPublicStatsShare(id, true)
+	if err != nil {
+		if errors.Is(err, service.ErrShortURLNotFound) || errors.Is(err, gorm.ErrRecordNotFound) {
+			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
+			return
+		}
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
+		return
+	}
+	auditLog(c, h.auditSvc, "short_url", "short_url_public_stats_enable", id, `{"uid":`+strconv.Quote(record.UID)+`}`)
+	pkg.Success(c, gin.H{
+		"enabled":   true,
+		"token":     record.PublicStatsToken,
+		"url":       sharePublicURL(c, record.PublicStatsToken),
+		"short_url": record.ShortURL,
+	})
+}
+
+// DisablePublicStats revokes the link's public stats share token (the old
+// share URL starts returning 404 immediately).
+func (h *ShortUrlHandler) DisablePublicStats(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, "invalid id")
+		return
+	}
+	record, err := h.scoped(c).SetPublicStatsShare(id, false)
+	if err != nil {
+		if errors.Is(err, service.ErrShortURLNotFound) || errors.Is(err, gorm.ErrRecordNotFound) {
+			pkg.Fail(c, http.StatusNotFound, pkg.CodeNotFound, "short url not found")
+			return
+		}
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
+		return
+	}
+	auditLog(c, h.auditSvc, "short_url", "short_url_public_stats_disable", id, `{"uid":`+strconv.Quote(record.UID)+`}`)
+	pkg.Success(c, gin.H{"enabled": false, "token": "", "url": "", "short_url": record.ShortURL})
 }

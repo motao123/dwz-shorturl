@@ -30,6 +30,14 @@ export interface ShortUrl {
   og_image?: string
   /** 转化追踪（v1.21）：跳转目标附加 dwz_cid */
   conv_track?: boolean
+  /** 跳转中间页与图片像素信标（v1.31） */
+  interstitial_enabled?: boolean
+  interstitial_title?: string
+  interstitial_message?: string
+  interstitial_delay?: number
+  pixels?: LinkPixel[]
+  /** 公开只读统计分享 token（v1.31）；仅开启后非空 */
+  public_stats_token?: string
   created_by: number | null
   creator_name?: string
   source: string
@@ -96,6 +104,36 @@ export interface ShortUrlPayload {
   og_image?: string
   /** 转化追踪（v1.21）：跳转目标附加 dwz_cid 点击标识 */
   conv_track?: boolean
+  /** 中间页与像素（v1.31；编辑时省略不修改，空串/空数组清除） */
+  interstitial_enabled?: boolean
+  interstitial_title?: string
+  interstitial_message?: string
+  interstitial_delay?: number
+  pixels?: LinkPixel[]
+}
+
+/** 链接级图片像素信标（v1.31）：meta / google / baidu 填 ID，custom 填 http(s) 图片地址 */
+export interface LinkPixel {
+  type: 'meta' | 'google' | 'baidu' | 'custom'
+  id?: string
+  url?: string
+}
+
+export interface PublicStatsShareResult {
+  enabled: boolean
+  token: string
+  url: string
+  short_url?: string
+}
+
+/** 开启短链的公开只读统计分享（生成或复用一个 32 位 token） */
+export function enableShortUrlPublicStats(id: number): Promise<PublicStatsShareResult> {
+  return request.post<PublicStatsShareResult>(`/short-urls/${id}/public-stats`)
+}
+
+/** 关闭公开统计分享（原分享链接立即失效） */
+export function disableShortUrlPublicStats(id: number): Promise<PublicStatsShareResult> {
+  return request.delete<PublicStatsShareResult>(`/short-urls/${id}/public-stats`)
 }
 
 /** 分页列表 */
@@ -292,6 +330,12 @@ export interface QRCodeStylePayload {
   level?: 'L' | 'M' | 'Q' | 'H'
   /** 中心 Logo：data URL 或裸 base64（仅 PNG/JPEG/GIF，≤256KB）；不接受远程 URL */
   logo?: string
+  /** v1.31 二维码 2.0：格式 / 模板 / 模块样式 / 文案 */
+  format?: 'png' | 'svg' | 'pdf'
+  template?: 'plain' | 'card' | 'poster'
+  shape?: 'square' | 'rounded' | 'dots'
+  title?: string
+  caption?: string
 }
 
 export interface BatchQRCodePayload extends QRCodeStylePayload {
@@ -316,12 +360,31 @@ export interface LinkRuleQueryCond {
   value?: string
 }
 
+export interface LinkRuleTimeRange {
+  start: string
+  end: string
+}
+
+export interface LinkRuleDateRange {
+  start?: string
+  end?: string
+}
+
 export interface LinkRuleConditions {
   devices?: string[]
   languages?: string[]
   countries?: string[]
   ips?: string[]
   query?: LinkRuleQueryCond[]
+  /** v1.31：操作系统 / 浏览器 / 星期 / 时间段 / 日期范围 / 来源域名 / 省 / 市 */
+  os?: string[]
+  browsers?: string[]
+  weekdays?: number[]
+  time_ranges?: LinkRuleTimeRange[]
+  date_range?: LinkRuleDateRange
+  referers?: string[]
+  provinces?: string[]
+  cities?: string[]
 }
 
 export interface LinkRuleTarget {

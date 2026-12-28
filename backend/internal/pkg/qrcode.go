@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html"
 	"image"
 	"image/color"
 	"image/draw"
@@ -14,6 +15,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/boombuler/barcode"
 	"github.com/boombuler/barcode/qr"
@@ -51,6 +53,14 @@ type QRCodeStyle struct {
 	// URL: callers can only supply bytes, which removes the SSRF surface a
 	// "logo_url" field would have created.
 	Logo []byte
+	// v1.31: output format (png default / svg / pdf), SVG template
+	// (plain / card / poster) and module shape (square / rounded / dots).
+	Format   string
+	Template string
+	Shape    string
+	// Title / Caption are rendered by the SVG card and poster templates.
+	Title   string
+	Caption string
 }
 
 // NormalizeQRCodeStyle fills defaults and validates every field.
@@ -88,6 +98,41 @@ func NormalizeQRCodeStyle(in QRCodeStyle) (QRCodeStyle, error) {
 	}
 	if err := ValidateLogoImage(out.Logo); err != nil {
 		return out, err
+	}
+	out.Format = strings.ToLower(strings.TrimSpace(out.Format))
+	if out.Format == "" {
+		out.Format = "png"
+	}
+	switch out.Format {
+	case "png", "svg", "pdf":
+	default:
+		return out, fmt.Errorf("%w: 导出格式只能是 png/svg/pdf", ErrQRInvalidStyle)
+	}
+	out.Template = strings.ToLower(strings.TrimSpace(out.Template))
+	if out.Template == "" {
+		out.Template = "plain"
+	}
+	switch out.Template {
+	case "plain", "card", "poster":
+	default:
+		return out, fmt.Errorf("%w: 二维码模板只能是 plain/card/poster", ErrQRInvalidStyle)
+	}
+	out.Shape = strings.ToLower(strings.TrimSpace(out.Shape))
+	if out.Shape == "" {
+		out.Shape = "square"
+	}
+	switch out.Shape {
+	case "square", "rounded", "dots":
+	default:
+		return out, fmt.Errorf("%w: 二维码样式只能是 square/rounded/dots", ErrQRInvalidStyle)
+	}
+	out.Title = strings.TrimSpace(out.Title)
+	out.Caption = strings.TrimSpace(out.Caption)
+	if utf8.RuneCountInString(out.Title) > 60 {
+		return out, fmt.Errorf("%w: 二维码标题不能超过 60 个字符", ErrQRInvalidStyle)
+	}
+	if utf8.RuneCountInString(out.Caption) > 120 {
+		return out, fmt.Errorf("%w: 二维码说明不能超过 120 个字符", ErrQRInvalidStyle)
 	}
 	return out, nil
 }
@@ -329,5 +374,209 @@ func encodePNG(img image.Image) ([]byte, error) {
 	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&buf, img); err != nil {
 		return nil, err
 	}
+	return buf.Bytes(), nil
+}
+
+// RenderQRCodeSVG renders a vector SVG QR code (v1.31). The SVG uses a
+// module-unit viewBox so it stays crisp at any print size; Shape selects
+// square / rounded / dot modules and Template adds a card / poster frame with
+// the optional Title / Caption text. A centre logo is embedded as a base64
+// raster data URI (never fetched remotely).
+func RenderQRCodeSVG(content string, style QRCodeStyle) ([]byte, error) {
+	if strings.TrimSpace(content) == "" {
+		return nil, fmt.Errorf("%w: 二维码内容为空", ErrQRInvalidStyle)
+	}
+	st, err := NormalizeQRCodeStyle(style)
+	if err != nil {
+		return nil, err
+	}
+	code, err := qr.Encode(content, qrErrorCorrection(st.Level), qr.Auto)
+	if err != nil {
+		return nil, err
+	}
+	bounds := code.Bounds()
+	modules := bounds.Dx()
+	total := modules + 2*st.Margin
+
+	title := st.Title
+	caption := st.Caption
+	if st.Template == "card" && title == "" {
+		title = "扫码访问"
+	}
+	if (st.Template == "card" || st.Template == "poster") && caption == "" {
+		caption = content
+		if utf8.RuneCountInString(caption) > 60 {
+			caption = string([]rune(caption)[:60]) + "…"
+		}
+	}
+	// Plain SVG only renders text when the caller explicitly provides it.
+	if st.Template == "plain" && title == "" && caption == "" {
+		caption = ""
+	}
+
+	const pad = 4.0
+	qrX, qrY := 0.0, 0.0
+	var widthUnits, heightUnits float64
+	titleY, captionY := 0.0, 0.0
+	switch st.Template {
+	case "card":
+		qrX, qrY = pad, pad
+		widthUnits = float64(total) + 2*pad
+		heightUnits = widthUnits + 10
+		titleY = widthUnits - 0.6
+		captionY = widthUnits + 4.6
+	case "poster":
+		widthUnits = float64(total) + 14
+		qrX, qrY = 7, 12
+		heightUnits = qrY + float64(total) + 10
+		titleY = 6.6
+		captionY = qrY + float64(total) + 4.4
+	default:
+		widthUnits = float64(total)
+		cursor := float64(total)
+		if title != "" {
+			titleY = cursor + 3.5
+			cursor += 5.5
+		}
+		if caption != "" {
+			captionY = cursor + 2.9
+			cursor += 4.2
+		}
+		heightUnits = cursor
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %.2f %.2f" role="img" aria-label="QR code">`,
+		st.Size, int(math.Round(float64(st.Size)*heightUnits/widthUnits)), widthUnits, heightUnits)
+	switch st.Template {
+	case "card":
+		fmt.Fprintf(&b, `<rect x="0.15" y="0.15" width="%.2f" height="%.2f" rx="2" fill="%s" stroke="%s" stroke-width="0.3"/>`,
+			widthUnits-0.3, heightUnits-0.3, html.EscapeString(st.Background), html.EscapeString(st.Foreground))
+	case "poster":
+		fmt.Fprintf(&b, `<rect x="0" y="0" width="%.2f" height="%.2f" rx="1.6" fill="#155eef"/>`, widthUnits, heightUnits)
+		fmt.Fprintf(&b, `<rect x="2.4" y="9.4" width="%.2f" height="%.2f" rx="1.8" fill="%s"/>`,
+			widthUnits-4.8, heightUnits-11.8, html.EscapeString(st.Background))
+	default:
+		fmt.Fprintf(&b, `<rect x="0" y="0" width="%.2f" height="%.2f" fill="%s"/>`, widthUnits, heightUnits, html.EscapeString(st.Background))
+	}
+	// QR background (quiet zone) + modules.
+	fmt.Fprintf(&b, `<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="%s"/>`,
+		qrX, qrY, float64(total), float64(total), html.EscapeString(st.Background))
+	for y := 0; y < modules; y++ {
+		for x := 0; x < modules; x++ {
+			if !isDark(code, bounds.Min.X+x, bounds.Min.Y+y) {
+				continue
+			}
+			mx := qrX + float64(st.Margin+x)
+			my := qrY + float64(st.Margin+y)
+			switch st.Shape {
+			case "dots":
+				fmt.Fprintf(&b, `<circle cx="%.2f" cy="%.2f" r="0.44" fill="%s"/>`, mx+0.5, my+0.5, html.EscapeString(st.Foreground))
+			case "rounded":
+				fmt.Fprintf(&b, `<rect x="%.2f" y="%.2f" width="0.96" height="0.96" rx="0.32" fill="%s"/>`, mx+0.02, my+0.02, html.EscapeString(st.Foreground))
+			default:
+				fmt.Fprintf(&b, `<rect x="%.2f" y="%.2f" width="1" height="1" fill="%s"/>`, mx, my, html.EscapeString(st.Foreground))
+			}
+		}
+	}
+	if len(st.Logo) > 0 {
+		side := float64(total) * 0.28
+		plate := side * 1.28
+		cx := qrX + float64(total)/2
+		cy := qrY + float64(total)/2
+		fmt.Fprintf(&b, `<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="0.8" fill="#ffffff"/>`,
+			cx-plate/2, cy-plate/2, plate, plate)
+		mime := http.DetectContentType(st.Logo)
+		dataURI := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(st.Logo)
+		fmt.Fprintf(&b, `<image x="%.2f" y="%.2f" width="%.2f" height="%.2f" href="%s" preserveAspectRatio="xMidYMid meet"/>`,
+			cx-side/2, cy-side/2, side, side, html.EscapeString(dataURI))
+	}
+	fonts := `-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif`
+	if title != "" {
+		titleColor := "#101828"
+		if st.Template == "poster" {
+			titleColor = "#ffffff"
+		}
+		fmt.Fprintf(&b, `<text x="%.2f" y="%.2f" text-anchor="middle" font-family="%s" font-size="%.2f" font-weight="700" fill="%s">%s</text>`,
+			widthUnits/2, titleY, fonts, titleFontSize(st.Template), html.EscapeString(title), titleColor)
+	}
+	if caption != "" {
+		captionColor := "#667085"
+		if st.Template == "poster" {
+			captionColor = "#475467"
+		}
+		fmt.Fprintf(&b, `<text x="%.2f" y="%.2f" text-anchor="middle" font-family="%s" font-size="1.55" fill="%s">%s</text>`,
+			widthUnits/2, captionY, fonts, captionColor, html.EscapeString(caption))
+	}
+	b.WriteString(`</svg>`)
+	return []byte(b.String()), nil
+}
+
+func titleFontSize(template string) float64 {
+	switch template {
+	case "poster":
+		return 3.4
+	case "card":
+		return 2.5
+	default:
+		return 2.0
+	}
+}
+
+// RenderQRCodePDF renders a single-page PDF with the QR code embedded as a
+// high-quality JPEG image. The page is sized to the QR plus a 24pt margin so it
+// prints on labels/posters without cropping. PDF keeps a flat raster layout;
+// use the SVG templates for vector card/poster artwork.
+func RenderQRCodePDF(content string, style QRCodeStyle) ([]byte, error) {
+	if strings.TrimSpace(content) == "" {
+		return nil, fmt.Errorf("%w: 二维码内容为空", ErrQRInvalidStyle)
+	}
+	pngStyle := style
+	pngStyle.Format = "png"
+	pngBytes, err := RenderQRCodePNG(content, pngStyle)
+	if err != nil {
+		return nil, err
+	}
+	img, err := png.Decode(bytes.NewReader(pngBytes))
+	if err != nil {
+		return nil, err
+	}
+	var jpg bytes.Buffer
+	if err := jpeg.Encode(&jpg, img, &jpeg.Options{Quality: 92}); err != nil {
+		return nil, err
+	}
+	w := float64(img.Bounds().Dx())
+	h := float64(img.Bounds().Dy())
+	const margin = 24.0
+	pageW, pageH := w+2*margin, h+2*margin
+	contentStream := fmt.Sprintf("q\n%.2f 0 0 %.2f %.2f %.2f cm\n/Im0 Do\nQ\n", w, h, margin, margin)
+
+	var buf bytes.Buffer
+	buf.WriteString("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+	offsets := make([]int, 0, 6)
+	writeObj := func(body string, stream []byte) {
+		offsets = append(offsets, buf.Len())
+		buf.WriteString(body)
+		if stream != nil {
+			buf.WriteString("stream\n")
+			buf.Write(stream)
+			buf.WriteString("\nendstream\n")
+		}
+		buf.WriteString("endobj\n")
+	}
+	writeObj("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\n", nil)
+	writeObj("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\n", nil)
+	writeObj(fmt.Sprintf("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\n", pageW, pageH), nil)
+	writeObj(fmt.Sprintf("4 0 obj\n<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\n",
+		img.Bounds().Dx(), img.Bounds().Dy(), jpg.Len()), jpg.Bytes())
+	writeObj(fmt.Sprintf("5 0 obj\n<< /Length %d >>\n", len(contentStream)), []byte(contentStream))
+
+	xrefPos := buf.Len()
+	buf.WriteString("xref\n0 6\n")
+	buf.WriteString("0000000000 65535 f \n")
+	for _, off := range offsets {
+		fmt.Fprintf(&buf, "%010d 00000 n \n", off)
+	}
+	fmt.Fprintf(&buf, "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", xrefPos)
 	return buf.Bytes(), nil
 }
