@@ -18,7 +18,8 @@ import {
   DeleteFilled,
   RefreshLeft,
   Guide,
-  Share
+  Share,
+  Clock
 } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
@@ -39,11 +40,15 @@ import {
   seedDemoData,
   listShortUrlRules,
   saveShortUrlRules,
+  batchReplaceShortUrls,
+  getShortUrlHistory,
   type ShortUrl,
   type ShortUrlQuery,
   type ShortUrlStatus,
   type LinkStat,
-  type ImportPreviewResult
+  type ImportPreviewResult,
+  type BatchReplaceResult,
+  type ShortUrlHistoryEntry
 } from '@/api/short-urls'
 import { listDomains, type Domain } from '@/api/domains'
 import { SHORT_URL_STATUS, URL_CATEGORIES, categoryName, shortUrlOf } from '@/utils/constants'
@@ -102,8 +107,8 @@ const skeletonRows = computed(() => Math.min(perPage.value || 20, 20))
 /** 骨架列宽与真实列（选择 / 短码 / 目标 URL / 点击数 / 状态 / 分组 / 操作）对齐 */
 const skeletonWidths = computed(() =>
   isNarrow.value
-    ? ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '104px', '244px']
-    : ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '88px', '104px', '138px', '244px']
+    ? ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '104px', '272px']
+    : ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '88px', '104px', '138px', '272px']
 )
 
 // 批量删除复用 useBatchAction 的确认/结果契约（含公共库同步失败提示）
@@ -435,6 +440,135 @@ async function submitBatchEdit() {
   }
 }
 
+/* ---------------- v1.32 批量查找替换 ---------------- */
+const replaceVisible = ref(false)
+const replaceOld = ref('')
+const replaceNew = ref('')
+const replacePreview = ref<BatchReplaceResult | null>(null)
+const replaceLoading = ref(false)
+const replaceApplying = ref(false)
+
+function openBatchReplace() {
+  if (!selected.value.length) {
+    ElMessage.warning('请先勾选要替换的短链')
+    return
+  }
+  replaceOld.value = ''
+  replaceNew.value = ''
+  replacePreview.value = null
+  replaceVisible.value = true
+}
+
+async function previewBatchReplace() {
+  const oldText = replaceOld.value.trim()
+  if (!oldText) {
+    ElMessage.warning('请填写要查找的文本')
+    return
+  }
+  if (oldText === replaceNew.value.trim()) {
+    ElMessage.warning('查找文本与替换文本不能相同')
+    return
+  }
+  replaceLoading.value = true
+  try {
+    replacePreview.value = await batchReplaceShortUrls({
+      ids: selected.value.map((r) => r.id),
+      old: oldText,
+      new: replaceNew.value.trim(),
+      dry_run: true
+    })
+    if (!replacePreview.value.matched) ElMessage.info('没有匹配的短链')
+  } catch (err) {
+    replacePreview.value = null
+    ElMessage.error(err instanceof Error ? err.message : '预览替换结果失败')
+  } finally {
+    replaceLoading.value = false
+  }
+}
+
+async function applyBatchReplace() {
+  if (!replacePreview.value) {
+    await previewBatchReplace()
+  }
+  const preview = replacePreview.value as BatchReplaceResult | null
+  if (!preview || !preview.matched) return
+  if (preview.skipped > 0) {
+    ElMessage.warning('存在校验不通过的短链，请调整替换内容')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `将修改 ${preview.matched} 条短链的目标地址，替换后不可自动撤销，是否继续？`,
+      '确认批量替换',
+      { confirmButtonText: '执行替换', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  replaceApplying.value = true
+  try {
+    const res = await batchReplaceShortUrls({
+      ids: selected.value.map((r) => r.id),
+      old: replaceOld.value.trim(),
+      new: replaceNew.value.trim(),
+      dry_run: false
+    })
+    ElMessage.success(`已替换 ${res.updated} 条短链`)
+    replaceVisible.value = false
+    await loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '批量替换失败')
+  } finally {
+    replaceApplying.value = false
+  }
+}
+
+/* ---------------- v1.32 链接变更历史 ---------------- */
+const historyVisible = ref(false)
+const historyLoading = ref(false)
+const historyRows = ref<ShortUrlHistoryEntry[]>([])
+const historyTarget = ref<ShortUrl | null>(null)
+const HISTORY_ACTION_LABELS: Record<string, string> = {
+  short_url_create: '创建短链',
+  short_url_update: '编辑短链',
+  short_url_delete: '删除短链',
+  short_url_restore: '恢复短链',
+  short_url_batch_replace: '批量查找替换',
+  short_url_public_stats_enable: '开启公开统计分享',
+  short_url_public_stats_disable: '关闭公开统计分享'
+}
+
+function historyActionLabel(action: string): string {
+  return HISTORY_ACTION_LABELS[action] || action
+}
+
+function historyDetail(entry: ShortUrlHistoryEntry): string {
+  const d = entry.detail
+  if (!d || typeof d !== 'object') return '—'
+  if (typeof d.before === 'string' && typeof d.after === 'string') return `${d.before} → ${d.after}`
+  if (typeof d.uid === 'string') return d.uid
+  if (d.lead_id !== undefined) return `留资记录 #${d.lead_id}`
+  try {
+    return JSON.stringify(d).slice(0, 140)
+  } catch {
+    return '—'
+  }
+}
+
+async function openHistory(row: ShortUrl) {
+  historyTarget.value = row
+  historyRows.value = []
+  historyVisible.value = true
+  historyLoading.value = true
+  try {
+    historyRows.value = (await getShortUrlHistory(row.id)) || []
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '加载变更历史失败')
+  } finally {
+    historyLoading.value = false
+  }
+}
+
 /** 批量删除：确认 → 执行 → 同步失败契约提示 → 刷新，统一交给 useBatchAction */
 async function handleBatchRemove() {
   batch.setSelected(selected.value)
@@ -723,6 +857,15 @@ function formatExpire(row: ShortUrl): string {
         <el-button plain :icon="EditPen" :disabled="!selected.length" @click="openBatchEdit">
           批量修改<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
         </el-button>
+        <el-button
+          plain
+          :icon="EditPen"
+          :disabled="!selected.length"
+          data-testid="short-url-batch-replace"
+          @click="openBatchReplace"
+        >
+          查找替换<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
+        </el-button>
         <el-button plain :icon="Download" :disabled="!selected.length" @click="openQRExport">
           二维码<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
         </el-button>
@@ -887,7 +1030,7 @@ function formatExpire(row: ShortUrl): string {
               <span class="mono row-sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="244" fixed="right" align="center">
+          <el-table-column label="操作" width="272" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip content="访问短链" placement="top">
@@ -932,6 +1075,16 @@ function formatExpire(row: ShortUrl): string {
                 <el-tooltip content="编辑" placement="top">
                   <button class="mini-btn" aria-label="编辑短链" @click="openEdit(row as ShortUrl)">
                     <el-icon :size="13"><EditPen /></el-icon>
+                  </button>
+                </el-tooltip>
+                <el-tooltip content="变更历史" placement="top">
+                  <button
+                    class="mini-btn"
+                    aria-label="查看变更历史"
+                    :data-testid="`short-url-history-${row.id}`"
+                    @click="openHistory(row as ShortUrl)"
+                  >
+                    <el-icon :size="13"><Clock /></el-icon>
                   </button>
                 </el-tooltip>
                 <el-tooltip content="删除" placement="top">
@@ -1017,6 +1170,7 @@ function formatExpire(row: ShortUrl): string {
               <el-button size="small" @click="openRules(row as ShortUrl)">规则</el-button>
               <el-button size="small" @click="handlePublicStatsShare(row as ShortUrl)">分享</el-button>
               <el-button size="small" @click="handleCheck(row as ShortUrl)">检查</el-button>
+              <el-button size="small" @click="openHistory(row as ShortUrl)">历史</el-button>
               <el-button size="small" @click="openEdit(row as ShortUrl)">编辑</el-button>
               <el-button v-if="showTrash" size="small" type="primary" plain @click="handleRestore(row as ShortUrl)"
                 >恢复</el-button
@@ -1307,6 +1461,110 @@ function formatExpire(row: ShortUrl): string {
       :load-rules="listShortUrlRules"
       :save-rules="saveShortUrlRules"
     />
+
+    <!-- v1.32 批量查找替换（先预览再执行） -->
+    <el-dialog
+      v-model="replaceVisible"
+      title="批量查找替换"
+      width="660px"
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="把所选短链目标地址中的「查找内容」全部替换为「替换为」；先预览匹配结果，再执行替换。"
+        class="replace-tip"
+      />
+      <el-form label-position="top" class="replace-form">
+        <el-form-item label="查找内容" required>
+          <el-input
+            v-model="replaceOld"
+            placeholder="例如 https://old.example.com 或 utm_source=old"
+            clearable
+            data-testid="replace-old"
+            @input="replacePreview = null"
+          />
+        </el-form-item>
+        <el-form-item label="替换为" required>
+          <el-input
+            v-model="replaceNew"
+            placeholder="例如 https://new.example.com"
+            clearable
+            data-testid="replace-new"
+            @input="replacePreview = null"
+          />
+        </el-form-item>
+      </el-form>
+      <div class="replace-actions">
+        <el-button :loading="replaceLoading" data-testid="replace-preview" @click="previewBatchReplace"
+          >预览匹配</el-button
+        >
+        <el-button
+          type="primary"
+          :loading="replaceApplying"
+          :disabled="!replacePreview || replacePreview.matched === 0 || replacePreview.skipped > 0"
+          data-testid="replace-apply"
+          @click="applyBatchReplace"
+          >执行替换</el-button
+        >
+      </div>
+      <div v-if="replacePreview" class="replace-result" data-testid="replace-result">
+        <p class="replace-summary">
+          已选 {{ selected.length }} 条：匹配 {{ replacePreview.matched }} 条，未匹配
+          {{ replacePreview.unchanged }} 条<template v-if="replacePreview.skipped"
+            >，不可执行 {{ replacePreview.skipped }} 条</template
+          >
+        </p>
+        <el-table v-if="replacePreview.items.length" :data="replacePreview.items" size="small" max-height="240">
+          <el-table-column prop="uid" label="短码" width="110" />
+          <el-table-column label="替换前" min-width="170" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.before }}</template>
+          </el-table-column>
+          <el-table-column label="替换后" min-width="170" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.after }}</template>
+          </el-table-column>
+          <el-table-column label="校验" width="96">
+            <template #default="{ row }">
+              <el-tag v-if="row.valid" size="small" type="success" effect="plain">通过</el-tag>
+              <span v-else class="replace-invalid">{{ row.reason || '不通过' }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <template #footer>
+        <el-button @click="replaceVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- v1.32 链接变更历史 -->
+    <el-dialog
+      v-model="historyVisible"
+      :title="'变更历史' + (historyTarget ? ' · ' + historyTarget.uid : '')"
+      width="680px"
+      destroy-on-close
+    >
+      <el-table
+        v-loading="historyLoading"
+        :data="historyRows"
+        empty-text="暂无变更记录"
+        max-height="380"
+        data-testid="short-url-history-table"
+      >
+        <el-table-column label="操作" width="140">
+          <template #default="{ row }">{{ historyActionLabel(row.action) }}</template>
+        </el-table-column>
+        <el-table-column label="详情" min-width="260" show-overflow-tooltip>
+          <template #default="{ row }">{{ historyDetail(row as ShortUrlHistoryEntry) }}</template>
+        </el-table-column>
+        <el-table-column label="时间" width="150">
+          <template #default="{ row }">
+            {{ row.created_at ? dayjs(row.created_at).format('YYYY-MM-DD HH:mm') : '—' }}
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -1571,5 +1829,31 @@ function formatExpire(row: ShortUrl): string {
   display: flex;
   gap: 12px;
   align-items: center;
+}
+
+/* v1.32 批量查找替换 */
+.replace-tip {
+  margin-bottom: 12px;
+}
+
+.replace-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.replace-result {
+  margin-top: 14px;
+}
+
+.replace-summary {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--el-text-color-secondary);
+}
+
+.replace-invalid {
+  font-size: 12px;
+  color: var(--el-color-danger);
 }
 </style>

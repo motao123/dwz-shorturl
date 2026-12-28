@@ -22,10 +22,11 @@ Turn long URLs into manageable, targetable, measurable short links: a single Go 
 - **Easy to deploy**: prebuilt multi-arch images (`linux/amd64` / `linux/arm64`), a one-liner script or `docker compose up -d`, plus a Helm chart and source install. The init container creates the database, runs migrations, creates the admin account and downloads GeoIP automatically.
 - **One Go stack**: since v1.29 the PHP runtime is gone — short links, redirects, homepage, legacy `.php` compatible entries (`do.php` / `api.php` / `member.php`, etc.), cron jobs and the webhook worker all run in one Go service; the web container is plain Nginx.
 - **Powerful redirects**: 1–3 segment custom short codes, extra path forwarding, password protection, start time, expiry, max visits (`1` = one-time), query passthrough, Open Graph previews; conditional rules on device / language / country / visitor IP / query parameters plus **v1.31** OS / browser / weekday / time window / date range / referer host / province / city, and weighted A/B splits; optional **interstitial page with image pixels** (Meta / GA4 / Baidu Tongji / custom image).
-- **Growth loop**: conversion events (event name, value, currency, metadata), UTM builder and presets, link-in-bio pages (`/bio/:slug`), realtime SSE visits, scheduled email reports, CSV export and a read-only analytics API.
+- **Growth loop**: conversion events (event name, value, currency, metadata), UTM builder and presets, link-in-bio pages (`/bio/:slug`, with v1.32 accent palette, button styles, social icons, vCard download and a script-free lead form), realtime SSE visits, scheduled email reports, CSV export and a read-only analytics API.
+- **AI & collaboration**: an MCP endpoint at `POST /mcp` lets AI assistants create links and read analytics under their API-key scopes; links carry internal notes, a change history and bulk find-and-replace (preview first, single-transaction rollback).
 - **Team-ready governance**: isolated workspaces, role-based permissions (RBAC), audit logs, TOTP 2FA with recovery codes, login-device management, high-risk operation step-up, OIDC / SAML single sign-on and SCIM 2.0 user/group provisioning.
 - **Security & compliance**: SSRF protection, anti-spoofing `X-Forwarded-For`, rate-limit buckets, bot filtering, three visitor-IP privacy modes (truncate / hash / none), abuse reports with a review workflow, link health checks (observe only, never auto-disable).
-- **Developer friendly**: 203 OpenAPI paths (256 operations), bilingual API reference, JS/Python/Go SDKs, a CLI, a persistent webhook delivery queue, Prometheus metrics and a Grafana dashboard.
+- **Developer friendly**: 223 OpenAPI paths (277 operations), bilingual API reference, JS/Python/Go SDKs, a CLI, a persistent webhook delivery queue, Prometheus metrics and a Grafana dashboard.
 - **Chinese-first**: complete Simplified Chinese UI and docs with a 简体中文 / English switch; imports from YOURLS / Kutt / Shlink / Bitly files and remote API pull from Shlink / Kutt / Bitly.
 
 **Three core scenarios**:
@@ -39,15 +40,15 @@ Turn long URLs into manageable, targetable, measurable short links: a single Go 
 
 | Area | Highlights |
 | --- | --- |
-| Short links & redirects | 1–3 segment custom codes (e.g. `promo/2026`), extra path forwarding (`forward_path`), multiple domains, passwords, start time, expiry, max visits, query passthrough, OG/Twitter previews, customisable QR codes (size / colors / error correction / logo, plus v1.31 SVG vector / PDF print / card & poster templates / square·rounded·dot modules) with bulk ZIP export; `/r/:code`, `/<code>` and legacy `.php` entries share the same redirect pipeline; optional interstitial page (countdown + continue, script-free) with image pixel beacons. |
+| Short links & redirects | 1–3 segment custom codes (e.g. `promo/2026`), extra path forwarding (`forward_path`), multiple domains, passwords, start time, expiry, max visits, query passthrough, OG/Twitter previews, customisable QR codes (size / colors / error correction / logo, plus v1.31 SVG vector / PDF print / card & poster templates / square·rounded·dot modules) with bulk ZIP export; `/r/:code`, `/<code>` and legacy `.php` entries share the same redirect pipeline; optional interstitial page (countdown + continue, script-free) with image pixel beacons; v1.32 adds searchable internal notes, per-link history and bulk find-and-replace (dry-run preview + single-transaction apply). |
 | Conditional redirects & A/B | Match device (mobile / tablet / desktop), language, country/region, visitor IP or CIDR range, query parameters (`eq` / `ne` / `contains` / `present` / `absent`); v1.31 adds operating system (iOS / Android / HarmonyOS …), browser and in-app browser (WeChat / Weibo / QQ / Alipay / Douyin / Baidu …), weekday / time window (wrap across midnight) / date range, referer host and GeoIP province / city; rules are evaluated in priority order with AND across conditions; each rule redirects to one target or performs a weighted A/B split (deterministic and sticky per visitor); targets are SSRF-checked on save and changes invalidate the redirect cache immediately. |
 | Conversions & growth | Conversion events API (event name, value, currency, metadata, URL, referrer), conversion attribution views for members and admins, UTM builder with member/admin presets, custom OG preview images (local upload supported), social preview cards, query passthrough. |
 | Analytics | Click details (time, referrer, device, browser, OS, country/region), bot filtering, visitor-IP privacy modes, zero-config GeoIP (country plus province / city), AI assistant referrer detection (ChatGPT / Perplexity / Claude / Doubao / Kimi / DeepSeek …), 7/30/90-day and custom range comparisons, realtime visits (SSE), saved filters and custom reports, CSV export, scheduled email reports, read-only open analytics API and a **public read-only share page** (per-link toggle, `/share/:token` plus JSON API). |
-| Link-in-bio | Public `/bio/:slug` pages: avatar, bio, link cards with click counts, `light` / `dark` / `auto` themes; manageable from both the admin console and the member center. |
+| Link-in-bio | Public `/bio/:slug` pages (SSR, script-free): avatar, bio, link cards with click counts, `light` / `dark` / `auto` themes; v1.32 adds 8 whitelisted accent palettes, 3 button shapes, role/company/location/email/phone contact card, 14 social platforms as inline SVG icons, `/bio/:slug/vcard` contact download and a lead-capture form (honeypot + rate limit, leads viewable and CSV-exportable from admin and member consoles); manageable from both the admin console and the member center. |
 | Member center | Guest links, my links (copy, edit, QR, click stats, bulk group/renew/delete, CSV import/export), three-step import preview, data center, link-in-bio pages, 2FA and recovery codes, login devices, password/email changes, account deletion. |
 | Team & enterprise | Multiple workspaces (short links, domains, API keys, webhooks, audit logs and analytics isolated per workspace), RBAC roles, separate admin/member accounts, audit logs, global search (`Ctrl+K`), notification center, OIDC / SAML SSO, SCIM 2.0, admin 2FA and high-risk operation step-up. |
 | Security & governance | Profanity/abuse blocklists, public report page (16-character ticket ID), violation review, URL categories, destination health checks (every 2 hours; flag only, never auto-disable), link disabling, config redaction, rate limiting, CSRF and signed sessions, account lockout. |
-| Open platform & integrations | OpenAPI 203 paths / 256 operations (`/public/api/v1/*`), scoped API keys and workspace isolation, persistent webhook queue, JS/Python/Go SDKs, CLI, online Try-it, ShareX preset, Chrome/Edge extension, Prometheus `/metrics`, Grafana dashboard and alert rules. |
+| Open platform & integrations | OpenAPI 223 paths / 277 operations (`/public/api/v1/*`), scoped API keys and workspace isolation, an **MCP endpoint `/mcp`** (JSON-RPC 2.0, 8 tools: create / list / get / update links, link stats, workspace overview, domains, bio pages) plus `llms.txt`, persistent webhook queue, JS/Python/Go SDKs, CLI, online Try-it, ShareX preset, Chrome/Edge extension, Prometheus `/metrics`, Grafana dashboard and alert rules. |
 | Deployment & operations | Docker Compose one-liner/manual install, Helm chart, source install; Go `initdb` auto-creates DB/migrations/GeoIP/admin; AES-256 encrypted backups with checksums, daily backups, restore script and restore drill, forward-only migrations (`-status` / `-dry-run` / `-baseline`). |
 
 ## Screenshots
@@ -69,7 +70,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.31.2
+  --url=https://s.example.com --tag=v1.32.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -79,7 +80,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.31.2`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.32.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -252,6 +253,12 @@ Drop `--dry-run` once satisfied; when database names are omitted the script read
 
 - **Webhooks**: subscribe to `link.created`, `link.clicked`, `link.updated`, `link.deleted`, `link.expired`, `link.health_broken` and `workspace.member_changed`; events are persisted before delivery by background workers (4 concurrent, up to 4 attempts, 30s / 2m / 10m backoff). The **Webhook delivery queue** shows status and supports manual retries.
 - **Desktop & browser integrations**: ShareX preset [integrations/sharex/dwz-shorturl.sxcu](integrations/sharex/dwz-shorturl.sxcu) and Chrome/Edge extension [integrations/browser-extension](integrations/browser-extension).
+- **MCP (AI assistants)**: `POST /mcp` is a stateless MCP endpoint speaking JSON-RPC 2.0 over HTTP. It reuses API-key authentication (`X-API-Key` or `Authorization: Bearer`) and per-key rate limits; each tool is checked against the key's scope and scoped to the key's workspace. Point your MCP client at `https://<your-domain>/mcp` with an API key. See [`llms.txt`](llms.txt) for an AI-readable summary.
+
+  ```bash
+  curl -s https://s.example.com/mcp -H "X-API-Key: $DWZ_API_KEY" -H 'Content-Type: application/json' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_short_link","arguments":{"long_url":"https://example.com/promo"}}}'
+  ```
 
 ## Member center and visitor features
 
@@ -288,7 +295,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.31.2`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". See [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.32.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". See [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 

@@ -371,6 +371,8 @@ func main() {
 		SCIM:       handler.NewSCIMHandler(db, userSvc, workspaceSvc, runtimeCfg.SCIMSettings).WithLogger(zapLogger),
 		Bio:        handler.NewBioHandler(db, auditSvc),
 		Conversion: handler.NewConversionHandler(db).WithAnalyticsPolicy(runtimeCfg),
+		LinkCollab: handler.NewLinkCollabHandler(shortUrlSvc, auditSvc),
+		MCP:        handler.NewMCPHandler(db, shortUrlSvc, statsSvc),
 		Legacy: handler.NewLegacyFrontHandler(handler.LegacyFrontDeps{
 			AdminDB:     db,
 			PublicDB:    publicDB,

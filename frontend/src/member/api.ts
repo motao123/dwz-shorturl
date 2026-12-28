@@ -6,7 +6,7 @@
 
 import type { LinkRule, LinkRuleResult } from '@/api/short-urls'
 import type { ConversionEvent, ConversionListResult, ConversionSummaryResult } from '@/api/conversions'
-import type { BioPage, BioPagePayload } from '@/api/bio'
+import type { BioLead, BioLeadPage, BioPage, BioPagePayload } from '@/api/bio'
 
 const CSRF_KEY = 'dwz_member_csrf'
 
@@ -763,6 +763,31 @@ export function updateMemberBioPage(id: number, data: MemberBioPagePayload): Pro
 
 export function deleteMemberBioPage(id: number): Promise<{ deleted: boolean }> {
   return go(`/member/api/bio-pages/${id}`, { method: 'DELETE' })
+}
+
+/* ---------------- v1.32 会员个人主页留资线索（仅本人主页） ---------------- */
+export type MemberBioLead = BioLead
+export type MemberBioLeadPage = BioLeadPage
+
+export function listMemberBioLeads(pageId: number, page = 1, perPage = 20): Promise<MemberBioLeadPage> {
+  return go(`/member/api/bio-pages/${pageId}/leads?page=${page}&per_page=${perPage}`)
+}
+
+export function deleteMemberBioLead(pageId: number, leadId: number): Promise<{ deleted: boolean }> {
+  return go(`/member/api/bio-pages/${pageId}/leads/${leadId}`, { method: 'DELETE' })
+}
+
+/** 导出个人主页留资线索 CSV（直接触发浏览器下载） */
+export async function exportMemberBioLeads(pageId: number, slug = 'bio'): Promise<void> {
+  const res = await fetch(`/member/api/bio-pages/${pageId}/leads/export`, { credentials: 'same-origin' })
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error('登录状态已失效，请重新登录后再导出')
+    }
+    const body = await res.json().catch(() => null)
+    throw new Error(body?.msg || `导出失败（${res.status}）`)
+  }
+  downloadBlob(await res.blob(), `bio-${slug}-leads.csv`)
 }
 
 /** 二维码导出样式（与后端 pkg.QRCodeStyle 对齐） */

@@ -48,6 +48,9 @@ type Handlers struct {
 	SCIM       *handler.SCIMHandler
 	Bio        *handler.BioHandler
 	Conversion *handler.ConversionHandler
+	// v1.32
+	LinkCollab *handler.LinkCollabHandler
+	MCP        *handler.MCPHandler
 	// Legacy fronts the retired PHP public entry points on their historical
 	// URLs (/api.php, /batch.php, /member.php, /report.php, /do.php, /index.php,
 	// /sitemap.php, /rum.php, /stats.php) now served by Go.
@@ -125,6 +128,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 	// Link-in-bio public pages + conversion tracking snippet/collector (v1.21).
 	engine.GET("/bio/:slug", h.Bio.View)
 	engine.GET("/bio/:slug/go/:id", h.Bio.Go)
+	// v1.32 Bio 2.0: vCard download + script-free lead-capture form POST
+	// (rate-limited per IP; the honeypot field drops bots silently).
+	engine.GET("/bio/:slug/vcard", h.Bio.VCard)
+	engine.POST("/bio/:slug/lead", middleware.RateLimitByIP(rateLimiter, "bio-lead", 20, time.Minute), h.Bio.LeadSubmit)
 	engine.GET("/conv.js", h.Conversion.Script)
 	engine.OPTIONS("/public/api/v1/conversions", h.Conversion.TrackPreflight)
 	engine.POST("/public/api/v1/conversions",
@@ -293,6 +300,11 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		middleware.RateLimitByIP(rateLimiter, "share-stats-page", 120, time.Minute),
 		h.Stats.SharedStatsPage)
 
+	// MCP 端点（v1.32）：AI 助手通过 JSON-RPC 2.0 over HTTP 读写短链与统计。
+	// 复用 API Key 鉴权（X-API-Key / Bearer）与按 Key 限流，工具级 scope 在
+	// handler 内按 api_key_permissions 校验，数据限定在 Key 所属工作区。
+	engine.POST("/mcp", middleware.RequireApiKey(apiKeyRepo, rateLimiter), h.MCP.Handle)
+
 	// Member API (public registered users, authenticated by member JWT)
 	member := engine.Group("/member/api")
 
@@ -362,6 +374,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		member.POST("/bio-pages", h.Bio.MemberCreate)
 		member.PUT("/bio-pages/:id", h.Bio.MemberUpdate)
 		member.DELETE("/bio-pages/:id", h.Bio.MemberDelete)
+		// v1.32 会员个人主页留资线索（仅本人主页）
+		member.GET("/bio-pages/:id/leads", h.Bio.MemberLeads)
+		member.GET("/bio-pages/:id/leads/export", h.Bio.MemberLeadExport)
+		member.DELETE("/bio-pages/:id/leads/:leadId", h.Bio.MemberLeadDelete)
 
 		// Member 2FA (TOTP) and login device/session management.
 		member.GET("/security/totp", h.MemberSecurity.TotpStatus)
@@ -453,6 +469,9 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				shortUrls.POST("/import-remote", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.ImportRemote)
 				shortUrls.POST("/batch-delete", middleware.RequirePermission("short_urls", "delete"), stepUp, h.ShortUrl.BatchDelete)
 				shortUrls.POST("/batch-update", middleware.RequirePermission("short_urls", "update"), stepUp, h.ShortUrl.BatchUpdate)
+				// v1.32 批量查找替换（dry_run=true 仅预览不写库）与链接变更历史。
+				shortUrls.POST("/batch-replace", middleware.RequirePermission("short_urls", "update"), stepUp, h.LinkCollab.BatchReplace)
+				shortUrls.GET("/:id/history", middleware.RequirePermission("short_urls", "read"), h.LinkCollab.History)
 				shortUrls.PUT("/:id", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.Update)
 				shortUrls.DELETE("/:id", middleware.RequirePermission("short_urls", "delete"), stepUp, h.ShortUrl.Delete)
 				shortUrls.POST("/:id/restore", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.Restore)
@@ -524,6 +543,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				bioPages.POST("", middleware.RequirePermission("short_urls", "create"), h.Bio.Create)
 				bioPages.PUT("/:id", middleware.RequirePermission("short_urls", "update"), h.Bio.Update)
 				bioPages.DELETE("/:id", middleware.RequirePermission("short_urls", "delete"), h.Bio.Delete)
+				// v1.32 Bio 2.0 留资线索：查看 / 导出 / 删除（工作区隔离）
+				bioPages.GET("/:id/leads", middleware.RequirePermission("short_urls", "read"), h.Bio.AdminLeads)
+				bioPages.GET("/:id/leads/export", middleware.RequirePermission("short_urls", "export"), h.Bio.AdminLeadExport)
+				bioPages.DELETE("/:id/leads/:leadId", middleware.RequirePermission("short_urls", "delete"), h.Bio.AdminLeadDelete)
 			}
 
 			// 转化归因与目标事件（v1.21）：事件明细与按事件/短链汇总，工作区隔离。

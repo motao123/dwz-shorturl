@@ -56,6 +56,9 @@ import {
   createMemberBioPage,
   updateMemberBioPage,
   deleteMemberBioPage,
+  listMemberBioLeads,
+  deleteMemberBioLead,
+  exportMemberBioLeads,
   sendVerification,
   buildShortUrl,
   listActiveDomains,
@@ -2367,6 +2370,9 @@ onMounted(async () => {
           :update="updateMemberBioPage"
           :remove="deleteMemberBioPage"
           :upload-avatar="uploadMemberOGImage"
+          :list-leads="listMemberBioLeads"
+          :delete-lead="deleteMemberBioLead"
+          :export-leads="exportMemberBioLeads"
           :translate="memberTranslate"
         />
       </section>

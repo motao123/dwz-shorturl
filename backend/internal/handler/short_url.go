@@ -66,6 +66,8 @@ type CreateShortUrlRequest struct {
 	InterstitialMessage string            `json:"interstitial_message"`
 	InterstitialDelay   int               `json:"interstitial_delay"`
 	Pixels              []model.LinkPixel `json:"pixels"`
+	// v1.32 internal memo
+	Notes string `json:"notes"`
 }
 
 type BatchCreateRequest struct {
@@ -112,6 +114,8 @@ type UpdateShortUrlRequest struct {
 	InterstitialMessage *string            `json:"interstitial_message"`
 	InterstitialDelay   *int               `json:"interstitial_delay"`
 	Pixels              *[]model.LinkPixel `json:"pixels"`
+	// v1.32 内部备注（三态：nil=不修改；空串=清除）
+	Notes *string `json:"notes"`
 }
 
 type BatchDeleteRequest struct {
@@ -396,6 +400,10 @@ func (h *ShortUrlHandler) Create(c *gin.Context) {
 	}
 	if iErr := applyCreateInterstitial(req, &linkOpts); iErr != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, iErr.Error())
+		return
+	}
+	if nErr := applyCreateNotes(req, &linkOpts); nErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, nErr.Error())
 		return
 	}
 	record, err := h.scoped(c).Create(req.URL, req.Custom, req.ExpireDays, req.DomainID, &userID, "admin", c.ClientIP(), req.Password, linkOpts)
@@ -820,6 +828,11 @@ func (h *ShortUrlHandler) Update(c *gin.Context) {
 	updateOpts, iErr := applyUpdateInterstitial(updateOpts, req)
 	if iErr != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, iErr.Error())
+		return
+	}
+	updateOpts, nErr := applyUpdateNotes(updateOpts, req)
+	if nErr != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, nErr.Error())
 		return
 	}
 	record, err := h.scoped(c).Update(id, req.LongURL, req.Title, req.ExpireDays, req.Status, req.CategoryID, req.DomainID, req.Password, updateOpts...)

@@ -3,6 +3,22 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.32.0 — 2026-12-28
+
+**Bio 2.0（社交图标 / 配色 / vCard 名片 / 留资表单）+ MCP 端点与 AI 辅助 + 协作能力（备注 / 变更历史 / 批量查找替换）**
+
+- **Bio 2.0 外观与名片**：`bio_pages` 新增主题配色 `accent_color`（8 套白名单色板：品牌蓝 / 紫罗兰 / 玫红 / 琥珀 / 翠绿 / 青碧 / 墨黑 / 朱红）、按钮样式 `button_style`（圆角 / 胶囊 / 直角）、名片字段 `company` / `role` / `location` / `contact_email` / `contact_phone`；公网页 `/bio/:slug` 新增职位·公司行、所在地、邮箱/电话胶囊与「保存联系人」入口；样式以 CSS class 实现（严格 CSP 下无内联样式），`assets/bio.css` 追加 `?v=132` 缓存键。
+- **社交图标**：`bio_pages.socials` 新增 JSON 社交列表（最多 10 个、每平台一次、14 个平台：网站 / GitHub / X / 微博 / 哔哩哔哩 / 知乎 / 抖音 / 小红书 / 微信 / 邮箱 / Telegram / YouTube / LinkedIn / RSS）；公网页以内联 SVG 图标渲染（无外部资源），微信渲染为不可点击的微信号徽章，邮箱自动规范为 `mailto:`。
+- **vCard 名片**：新增公网 `GET /bio/:slug/vcard` 输出 vCard 3.0（`text/vcard`，附件 `{slug}.vcf`），包含姓名 / 昵称 / 公司 / 职位 / 电话 / 邮箱 / 地址 / 主页规范地址 / 链接列表 / 简介；实现 RFC 6350 转义与 75 字节折行（不切断 UTF-8 字符）。
+- **留资表单（无脚本）**：`bio_pages` 新增 `lead_form_enabled` / `lead_form_title` / `lead_form_note`；开启后公网页渲染原生 `<form method="post">`（称呼、邮箱、电话、留言 + 隐藏蜜罐字段），提交后 303 跳回 `?lead=ok#lead` / `?lead=error#lead` 展示状态横幅；公网 `POST /bio/:slug/lead` 按 IP 限流（20 次/分钟），蜜罐命中假装成功不入库，需同时填写称呼与邮箱/电话之一；新增 `bio_leads` 表存储线索。
+- **线索管理**：管理台 `GET /admin/api/bio-pages/:id/leads`（分页）、`GET .../leads/export`（CSV，带 BOM 与公式注入中和）、`DELETE .../leads/:leadId`；会员中心同构接口 `GET/DELETE/GET /member/api/bio-pages/:id/leads...`（仅本人主页）；Bio 列表新增 `lead_count` 列与「留资」入口/弹窗（查看、删除、导出 CSV）。
+- **MCP 端点（AI 助手接入）**：新增 `POST /mcp`（JSON-RPC 2.0 over HTTP，无状态；复用现有 API Key 鉴权与按 Key 限流），支持 `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call`；提供 8 个工具：`create_short_link`（short_urls.create）、`list_short_links` / `get_short_link` / `list_domains` / `list_bio_pages`（short_urls.read）、`update_short_link`（short_urls.update）、`get_link_stats` / `get_workspace_overview`（analytics.read）；每个工具按 API Key 的 scope 校验（通配 `*` 全放行），数据限定在 Key 所属工作区；工具执行错误以 `isError` 文本返回，缺少权限返回 JSON-RPC `-32001`。
+- **AI 可读文档**：根目录新增 `llms.txt`（部署时随静态清单发布，nginx/Apache 直接提供），概述项目能力、MCP 工具清单与公开 API 约定。
+- **协作：链接备注**：`short_urls.notes`（≤500 字，仅管理台可见）；创建 / 编辑短链表单新增「内部备注」，编辑接口三态（省略不修改 / 空串清除）；列表关键词搜索覆盖备注。
+- **协作：变更历史**：新增 `GET /admin/api/short-urls/:id/history`（工作区隔离，读取审计日志，最新在前）；短链列表行操作与移动端卡片新增「历史」弹窗（创建 / 编辑 / 删除 / 恢复 / 公开统计分享开关 / 批量替换）。修复创建映射遗漏 `interstitial_*` / `pixels` 的旧问题（此前新建表单里的中间页与像素配置保存后丢失，需要二次编辑才生效）。
+- **协作：批量查找替换**：新增 `POST /admin/api/short-urls/batch-replace`（`short_urls.update` + step-up，单次 ≤200 条）：`dry_run=true` 返回匹配与替换前后预览；执行时在单个事务内重写目标地址与 `url_hash`，任一不合法或与已有链接撞哈希则整体回滚；跨工作区 ID 计入跳过不泄露；列表工具栏新增「查找替换」弹窗（先预览、通过校验后才能执行）。
+- **迁移与测试**：新增迁移 `add_v132_bio_collab.sql`（`bio_pages` 11 个新列、`bio_leads` 表、`short_urls.notes`，重复执行安全）；新增 `bio_v132_test.go`、`link_collab_test.go`、`mcp_test.go` 单测与 `tests/integration/v132_test.py`（接入 `deploy/e2e.sh`）；前端 `shortUrls.spec.ts` 增补创建映射断言；同步更新 `openapi.json`（223 路径 / 277 操作）、`README.md` / `README.en.md`、`api.html` / `api.en.html`、nginx 示例与 `.htaccess`（`/mcp` 反代）。
+
 ## v1.31.2 — 2026-12-28
 
 **修复 v1.31 集成测试标题夹具（补丁版）**

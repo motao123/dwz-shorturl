@@ -5,7 +5,7 @@ import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import dayjs from 'dayjs'
 import { Plus, Refresh, Delete, Upload, Top, Bottom, Link as LinkIcon } from '@element-plus/icons-vue'
 import { copyText } from '@/utils/clipboard'
-import type { BioPage, BioLink, BioPagePayload } from '@/api/bio'
+import type { BioPage, BioLink, BioPagePayload, BioSocial, BioSocialPlatform, BioButtonStyle, BioLead } from '@/api/bio'
 
 // Shared link-in-bio manager (v1.26): admin workspace pages and member-center
 // pages use the same UI with their own API functions injected by the parent,
@@ -22,12 +22,23 @@ const props = withDefaults(
     heading?: string
     subheading?: string
     headingHidden?: boolean
+    /** v1.32 留资线索：未注入时隐藏「留资」入口（例如旧测试/嵌入场景） */
+    listLeads?: (
+      id: number,
+      page: number,
+      perPage: number
+    ) => Promise<{ list: BioLead[]; total: number; page: number; per_page: number }>
+    deleteLead?: (id: number, leadId: number) => Promise<{ deleted: boolean }>
+    exportLeads?: (id: number, slug?: string) => Promise<void>
   }>(),
   {
     translate: undefined,
     heading: '个人主页',
     subheading: '把多个链接聚合到 /bio/:slug 公网主页，适合社媒简介与个人名片；每个链接的点击都会单独计数。',
-    headingHidden: false
+    headingHidden: false,
+    listLeads: undefined,
+    deleteLead: undefined,
+    exportLeads: undefined
   }
 )
 
@@ -71,6 +82,39 @@ const saving = ref(false)
 const uploadingAvatar = ref(false)
 const avatarInput = ref<HTMLInputElement | null>(null)
 
+const ACCENT_OPTIONS: { value: string; label: string; hex: string }[] = [
+  { value: '', label: '默认（品牌蓝）', hex: '#155eef' },
+  { value: '#155eef', label: '品牌蓝', hex: '#155eef' },
+  { value: '#6d28d9', label: '紫罗兰', hex: '#6d28d9' },
+  { value: '#db2777', label: '玫红', hex: '#db2777' },
+  { value: '#d97706', label: '琥珀', hex: '#d97706' },
+  { value: '#059669', label: '翠绿', hex: '#059669' },
+  { value: '#0d9488', label: '青碧', hex: '#0d9488' },
+  { value: '#0f172a', label: '墨黑', hex: '#475569' },
+  { value: '#dc2626', label: '朱红', hex: '#dc2626' }
+]
+
+const SOCIAL_PLATFORMS: { value: BioSocialPlatform; label: string; hint: string; kind: 'link' | 'email' | 'text' }[] = [
+  { value: 'website', label: '网站', hint: 'https://…', kind: 'link' },
+  { value: 'github', label: 'GitHub', hint: 'https://github.com/…', kind: 'link' },
+  { value: 'x', label: 'X', hint: 'https://x.com/…', kind: 'link' },
+  { value: 'weibo', label: '微博', hint: 'https://weibo.com/…', kind: 'link' },
+  { value: 'bilibili', label: '哔哩哔哩', hint: 'https://space.bilibili.com/…', kind: 'link' },
+  { value: 'zhihu', label: '知乎', hint: 'https://www.zhihu.com/…', kind: 'link' },
+  { value: 'douyin', label: '抖音', hint: 'https://www.douyin.com/…', kind: 'link' },
+  { value: 'xiaohongshu', label: '小红书', hint: 'https://www.xiaohongshu.com/…', kind: 'link' },
+  { value: 'wechat', label: '微信', hint: '填写微信号', kind: 'text' },
+  { value: 'email', label: '邮箱', hint: 'name@example.com', kind: 'email' },
+  { value: 'telegram', label: 'Telegram', hint: 'https://t.me/…', kind: 'link' },
+  { value: 'youtube', label: 'YouTube', hint: 'https://youtube.com/…', kind: 'link' },
+  { value: 'linkedin', label: 'LinkedIn', hint: 'https://linkedin.com/in/…', kind: 'link' },
+  { value: 'rss', label: 'RSS', hint: 'https://example.com/feed.xml', kind: 'link' }
+]
+
+function socialDef(platform: string) {
+  return SOCIAL_PLATFORMS.find((p) => p.value === platform) || SOCIAL_PLATFORMS[0]
+}
+
 const form = reactive<{
   slug: string
   title: string
@@ -79,6 +123,17 @@ const form = reactive<{
   theme: 'light' | 'dark' | 'auto'
   published: boolean
   links: BioLink[]
+  accent_color: string
+  button_style: BioButtonStyle
+  company: string
+  role: string
+  location: string
+  contact_email: string
+  contact_phone: string
+  socials: BioSocial[]
+  lead_form_enabled: boolean
+  lead_form_title: string
+  lead_form_note: string
 }>({
   slug: '',
   title: '',
@@ -86,11 +141,36 @@ const form = reactive<{
   avatar_url: '',
   theme: 'light',
   published: true,
-  links: []
+  links: [],
+  accent_color: '',
+  button_style: 'rounded',
+  company: '',
+  role: '',
+  location: '',
+  contact_email: '',
+  contact_phone: '',
+  socials: [],
+  lead_form_enabled: false,
+  lead_form_title: '',
+  lead_form_note: ''
 })
 
 function emptyLink(): BioLink {
   return { title: '', url: '', description: '' }
+}
+
+function addSocial() {
+  if (form.socials.length >= 10) {
+    ElMessage.warning(tr('社交图标最多 10 个'))
+    return
+  }
+  const used = new Set(form.socials.map((s) => s.platform))
+  const next = SOCIAL_PLATFORMS.find((p) => !used.has(p.value)) || SOCIAL_PLATFORMS[0]
+  form.socials.push({ platform: next.value, url: '' })
+}
+
+function removeSocial(index: number) {
+  form.socials.splice(index, 1)
 }
 
 function resetForm() {
@@ -101,6 +181,17 @@ function resetForm() {
   form.theme = 'light'
   form.published = true
   form.links = [emptyLink()]
+  form.accent_color = ''
+  form.button_style = 'rounded'
+  form.company = ''
+  form.role = ''
+  form.location = ''
+  form.contact_email = ''
+  form.contact_phone = ''
+  form.socials = []
+  form.lead_form_enabled = false
+  form.lead_form_title = ''
+  form.lead_form_note = ''
 }
 
 function openCreate() {
@@ -127,6 +218,17 @@ async function openEdit(raw: unknown) {
       description: l.description || ''
     }))
     if (!form.links.length) form.links = [emptyLink()]
+    form.accent_color = full.accent_color || ''
+    form.button_style = full.button_style || 'rounded'
+    form.company = full.company || ''
+    form.role = full.role || ''
+    form.location = full.location || ''
+    form.contact_email = full.contact_email || ''
+    form.contact_phone = full.contact_phone || ''
+    form.socials = (full.socials || []).map((s) => ({ platform: s.platform, url: s.url }))
+    form.lead_form_enabled = Boolean(full.lead_form_enabled)
+    form.lead_form_title = full.lead_form_title || ''
+    form.lead_form_note = full.lead_form_note || ''
     dialogVisible.value = true
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : tr('加载个人主页失败'))
@@ -215,6 +317,16 @@ async function submit() {
     }
     links.push({ id: l.id, title, url, description: l.description.trim() })
   }
+  const socials: BioSocial[] = []
+  for (let i = 0; i < form.socials.length; i++) {
+    const s = form.socials[i]
+    const url = (s.url || '').trim()
+    if (!url) {
+      ElMessage.warning(tr('第 {n} 个社交图标需要填写地址或账号', { n: i + 1 }))
+      return
+    }
+    socials.push({ platform: s.platform, url })
+  }
   saving.value = true
   try {
     const payload = {
@@ -224,7 +336,18 @@ async function submit() {
       avatar_url: form.avatar_url.trim(),
       theme: form.theme,
       published: form.published,
-      links
+      links,
+      accent_color: form.accent_color,
+      button_style: form.button_style,
+      company: form.company.trim(),
+      role: form.role.trim(),
+      location: form.location.trim(),
+      contact_email: form.contact_email.trim(),
+      contact_phone: form.contact_phone.trim(),
+      socials,
+      lead_form_enabled: form.lead_form_enabled,
+      lead_form_title: form.lead_form_title.trim(),
+      lead_form_note: form.lead_form_note.trim()
     }
     if (editingId.value) {
       await props.update(editingId.value, payload)
@@ -265,6 +388,84 @@ async function removePage(raw: unknown) {
   }
 }
 
+/* ---------------- v1.32 留资线索 ---------------- */
+const leadsVisible = ref(false)
+const leadsLoading = ref(false)
+const leadsExporting = ref(false)
+const leads = ref<BioLead[]>([])
+const leadsTotal = ref(0)
+const leadsPageNo = ref(1)
+const leadPageSize = 20
+const leadsPage = ref<BioPage | null>(null)
+
+async function loadLeads(page = 1) {
+  if (!props.listLeads || !leadsPage.value) return
+  leadsLoading.value = true
+  try {
+    const res = await props.listLeads(leadsPage.value.id, page, leadPageSize)
+    leads.value = Array.isArray(res?.list) ? res.list : []
+    leadsTotal.value = Number(res?.total || 0)
+    leadsPageNo.value = page
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : tr('加载留资线索失败'))
+  } finally {
+    leadsLoading.value = false
+  }
+}
+
+function openLeads(raw: unknown) {
+  const row = raw as BioPage
+  leadsPage.value = row
+  leads.value = []
+  leadsTotal.value = 0
+  leadsPageNo.value = 1
+  leadsVisible.value = true
+  void loadLeads(1)
+}
+
+async function removeLead(raw: unknown) {
+  const row = raw as BioLead
+  if (!props.deleteLead || !leadsPage.value) return
+  try {
+    await ElMessageBox.confirm(
+      tr('确定删除「{name}」提交的留资记录吗？', { name: row.name || '—' }),
+      tr('删除留资记录'),
+      {
+        confirmButtonText: tr('删除'),
+        cancelButtonText: tr('取消'),
+        type: 'warning'
+      }
+    )
+  } catch {
+    return
+  }
+  try {
+    await props.deleteLead(leadsPage.value.id, row.id)
+    ElMessage.success(tr('留资记录已删除'))
+    if (leads.value.length === 1 && leadsPageNo.value > 1) leadsPageNo.value -= 1
+    await loadLeads(leadsPageNo.value)
+    await load()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : tr('删除留资记录失败'))
+  }
+}
+
+async function onExportLeads() {
+  if (!props.exportLeads || !leadsPage.value) return
+  leadsExporting.value = true
+  try {
+    await props.exportLeads(leadsPage.value.id, leadsPage.value.slug)
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : tr('导出留资记录失败'))
+  } finally {
+    leadsExporting.value = false
+  }
+}
+
+const canViewLeads = computed(() => Boolean(props.listLeads))
+const canDeleteLead = computed(() => Boolean(props.deleteLead))
+const canExportLeads = computed(() => Boolean(props.exportLeads))
+
 const previewSlug = computed(() => form.slug.trim().toLowerCase())
 const previewHref = computed(() => (previewSlug.value ? `/bio/${previewSlug.value}` : ''))
 
@@ -301,6 +502,9 @@ onMounted(load)
           <template #default="{ row }">{{ row.click_total ?? 0 }}</template>
         </el-table-column>
         <el-table-column prop="views" :label="tr('主页访问')" width="100" />
+        <el-table-column :label="tr('留资')" width="80">
+          <template #default="{ row }">{{ row.lead_count ?? 0 }}</template>
+        </el-table-column>
         <el-table-column :label="tr('状态')" width="88">
           <template #default="{ row }">
             <el-tag size="small" :type="row.published ? 'success' : 'info'" effect="plain" round>
@@ -313,10 +517,19 @@ onMounted(load)
             {{ row.updated_at ? dayjs(row.updated_at).format('YYYY-MM-DD HH:mm') : '—' }}
           </template>
         </el-table-column>
-        <el-table-column :label="tr('操作')" width="250" fixed="right">
+        <el-table-column :label="tr('操作')" width="300" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" :data-testid="`bio-copy-${row.id}`" @click="copyLink(row)">
               {{ tr('复制地址') }}
+            </el-button>
+            <el-button
+              v-if="canViewLeads"
+              link
+              size="small"
+              :data-testid="`bio-leads-${row.id}`"
+              @click="openLeads(row)"
+            >
+              {{ tr('留资') }}
             </el-button>
             <el-button link size="small" :data-testid="`bio-edit-${row.id}`" @click="openEdit(row)">
               {{ tr('编辑') }}
@@ -413,6 +626,104 @@ onMounted(load)
           </div>
         </el-form-item>
 
+        <div class="bio-section-title">{{ tr('外观与名片') }}</div>
+        <div class="bio-form-grid">
+          <el-form-item :label="tr('主题配色')">
+            <el-select v-model="form.accent_color" class="u-w-full" data-testid="bio-accent">
+              <el-option v-for="opt in ACCENT_OPTIONS" :key="opt.value" :label="tr(opt.label)" :value="opt.value">
+                <span class="bio-swatch" :style="{ background: opt.hex }"></span>
+                <span>{{ tr(opt.label) }}</span>
+              </el-option>
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="tr('按钮样式')">
+            <el-select v-model="form.button_style" class="u-w-full" data-testid="bio-button-style">
+              <el-option :label="tr('圆角')" value="rounded" />
+              <el-option :label="tr('胶囊')" value="pill" />
+              <el-option :label="tr('直角')" value="square" />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="tr('公司 / 组织')">
+            <el-input v-model="form.company" maxlength="100" data-testid="bio-company" />
+          </el-form-item>
+          <el-form-item :label="tr('职位 / 头衔')">
+            <el-input v-model="form.role" maxlength="100" data-testid="bio-role" />
+          </el-form-item>
+          <el-form-item :label="tr('所在地')">
+            <el-input v-model="form.location" maxlength="100" data-testid="bio-location" />
+          </el-form-item>
+          <el-form-item :label="tr('联系邮箱')">
+            <el-input v-model="form.contact_email" maxlength="120" data-testid="bio-contact-email" />
+          </el-form-item>
+          <el-form-item :label="tr('联系电话')">
+            <el-input v-model="form.contact_phone" maxlength="40" data-testid="bio-contact-phone" />
+          </el-form-item>
+        </div>
+
+        <div class="bio-links-head">
+          <div>
+            <strong>{{ tr('社交图标') }}</strong>
+            <span class="bio-hint">{{ tr('（最多 10 个，显示在简介下方；微信填微信号，邮箱填邮箱地址）') }}</span>
+          </div>
+          <el-button size="small" :icon="Plus" data-testid="bio-add-social" @click="addSocial">{{
+            tr('添加图标')
+          }}</el-button>
+        </div>
+        <div v-if="form.socials.length" class="bio-social-rows">
+          <div v-for="(s, idx) in form.socials" :key="idx" class="bio-social-row" data-testid="bio-social-row">
+            <el-select
+              v-model="s.platform"
+              size="small"
+              class="bio-social-row__platform"
+              data-testid="bio-social-platform"
+            >
+              <el-option v-for="p in SOCIAL_PLATFORMS" :key="p.value" :label="p.label" :value="p.value" />
+            </el-select>
+            <el-input
+              v-model="s.url"
+              size="small"
+              maxlength="2048"
+              :placeholder="tr(socialDef(s.platform).hint)"
+              data-testid="bio-social-url"
+            />
+            <el-button
+              size="small"
+              circle
+              type="danger"
+              :icon="Delete"
+              :aria-label="tr('删除社交图标')"
+              @click="removeSocial(idx)"
+            />
+          </div>
+        </div>
+        <p v-else class="bio-empty-tip">{{ tr('还没有社交图标，点击「添加图标」开始') }}</p>
+
+        <div class="bio-links-head bio-lead-head">
+          <div>
+            <strong>{{ tr('留资表单') }}</strong>
+            <span class="bio-hint">{{ tr('（开启后访客可在公网页留言，记录在列表「留资」中查看与导出）') }}</span>
+          </div>
+          <el-switch v-model="form.lead_form_enabled" data-testid="bio-lead-form-switch" />
+        </div>
+        <div v-if="form.lead_form_enabled" class="bio-form-grid">
+          <el-form-item :label="tr('表单标题')">
+            <el-input
+              v-model="form.lead_form_title"
+              maxlength="100"
+              :placeholder="tr('联系我')"
+              data-testid="bio-lead-form-title"
+            />
+          </el-form-item>
+          <el-form-item :label="tr('表单说明')">
+            <el-input
+              v-model="form.lead_form_note"
+              maxlength="255"
+              :placeholder="tr('留下联系方式，我会尽快回复你')"
+              data-testid="bio-lead-form-note"
+            />
+          </el-form-item>
+        </div>
+
         <div class="bio-links-head">
           <div>
             <strong>{{ tr('链接列表') }}</strong>
@@ -488,6 +799,72 @@ onMounted(load)
           {{ tr('保存') }}
         </el-button>
       </template>
+    </el-dialog>
+
+    <!-- v1.32 留资线索 -->
+    <el-dialog
+      v-model="leadsVisible"
+      :title="tr('留资线索') + (leadsPage ? ' · /bio/' + leadsPage.slug : '')"
+      width="760px"
+      destroy-on-close
+    >
+      <div class="bio-lead-toolbar">
+        <span class="bio-hint">{{ tr('共 {n} 条留资记录', { n: leadsTotal }) }}</span>
+        <div class="bio-lead-toolbar__ops">
+          <el-button size="small" :icon="Refresh" :loading="leadsLoading" @click="loadLeads(leadsPageNo)">
+            {{ tr('刷新') }}
+          </el-button>
+          <el-button
+            v-if="canExportLeads"
+            size="small"
+            type="primary"
+            plain
+            :loading="leadsExporting"
+            :disabled="!leadsTotal"
+            data-testid="bio-leads-export"
+            @click="onExportLeads"
+          >
+            {{ tr('导出 CSV') }}
+          </el-button>
+        </div>
+      </div>
+      <el-table
+        v-loading="leadsLoading"
+        :data="leads"
+        :empty-text="tr('暂无留资记录')"
+        data-testid="bio-leads-table"
+        max-height="420"
+      >
+        <el-table-column prop="name" :label="tr('称呼')" width="110" show-overflow-tooltip />
+        <el-table-column :label="tr('联系方式')" min-width="170">
+          <template #default="{ row }">
+            <div v-if="row.email" class="bio-lead-line">{{ row.email }}</div>
+            <div v-if="row.phone" class="bio-lead-line">{{ row.phone }}</div>
+            <span v-if="!row.email && !row.phone">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="message" :label="tr('留言')" min-width="180" show-overflow-tooltip />
+        <el-table-column :label="tr('提交时间')" width="150">
+          <template #default="{ row }">
+            {{ row.created_at ? dayjs(row.created_at).format('YYYY-MM-DD HH:mm') : '—' }}
+          </template>
+        </el-table-column>
+        <el-table-column v-if="canDeleteLead" :label="tr('操作')" width="70">
+          <template #default="{ row }">
+            <el-button link type="danger" size="small" @click="removeLead(row)">{{ tr('删除') }}</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div v-if="leadsTotal > leadPageSize" class="bio-lead-pager">
+        <el-pagination
+          small
+          layout="prev, pager, next"
+          :total="leadsTotal"
+          :page-size="leadPageSize"
+          :current-page="leadsPageNo"
+          @current-change="loadLeads"
+        />
+      </div>
     </el-dialog>
   </div>
 </template>
@@ -649,6 +1026,75 @@ onMounted(load)
 .bio-preview-tip a {
   color: var(--el-color-primary);
   word-break: break-all;
+}
+
+/* v1.32 Bio 2.0 */
+.bio-section-title {
+  margin: 14px 0 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--el-border-color-lighter, #ebeef5);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dwz-text, var(--el-text-color-primary));
+}
+
+.bio-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: -1px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+}
+
+.bio-social-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.bio-social-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.bio-social-row__platform {
+  width: 140px;
+  flex: 0 0 140px;
+}
+
+.bio-lead-head {
+  margin-top: 16px;
+}
+
+.bio-lead-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.bio-lead-toolbar__ops {
+  display: flex;
+  gap: 8px;
+}
+
+.bio-lead-line {
+  font-size: 12.5px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.bio-lead-pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
 }
 
 @media (max-width: 640px) {

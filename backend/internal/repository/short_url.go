@@ -300,7 +300,7 @@ func (r *shortUrlRepo) List(page, perPage int, filters ShortUrlFilters) ([]model
 
 	if filters.Keyword != "" {
 		like := "%" + filters.Keyword + "%"
-		query = query.Where("uid LIKE ? OR long_url LIKE ? OR title LIKE ?", like, like, like)
+		query = query.Where("uid LIKE ? OR long_url LIKE ? OR title LIKE ? OR notes LIKE ?", like, like, like, like)
 	}
 	if filters.Status != nil {
 		query = query.Where("status = ?", *filters.Status)

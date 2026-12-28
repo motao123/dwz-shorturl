@@ -257,6 +257,8 @@ type ShortUrl struct {
 	InterstitialDelay   int           `gorm:"column:interstitial_delay;not null;default:3" json:"interstitial_delay"`
 	Pixels              LinkPixelList `gorm:"column:pixels;size:4096;not null;default:''" json:"pixels,omitempty"`
 	PublicStatsToken    string        `gorm:"column:public_stats_token;size:64;not null;default:''" json:"public_stats_token,omitempty"`
+	// Notes is the free-form internal memo shown only in the console (v1.32).
+	Notes string `gorm:"column:notes;size:500;not null;default:''" json:"notes"`
 	// PasswordHash is the bcrypt hash of the optional access password; never
 	// serialised. HasPassword is computed for the UI (lock indicator).
 	PasswordHash string `gorm:"size:255" json:"-"`
@@ -627,21 +629,35 @@ type BioPage struct {
 	WorkspaceID uint64 `gorm:"not null;default:1;index:idx_bio_pages_workspace" json:"workspace_id"`
 	// MemberID marks a page created from the member center (v1.26). Admin
 	// workspace pages keep member_id = 0; public /bio/:slug ignores ownership.
-	MemberID  uint64    `gorm:"not null;default:0;index:idx_bio_pages_member" json:"member_id,omitempty"`
-	Slug      string    `gorm:"size:48;not null;uniqueIndex:uk_bio_pages_slug" json:"slug"`
-	Title     string    `gorm:"size:100;not null" json:"title"`
-	Bio       string    `gorm:"size:500;not null;default:''" json:"bio"`
-	AvatarURL string    `gorm:"column:avatar_url;size:2048;not null;default:''" json:"avatar_url"`
-	Theme     string    `gorm:"size:16;not null;default:'light'" json:"theme"`
-	Published bool      `gorm:"not null;default:true" json:"published"`
-	Views     uint64    `gorm:"not null;default:0" json:"views"`
-	CreatedBy *uint64   `json:"created_by"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	// Links / LinkCount / ClickTotal are read-only projections for the UI.
+	MemberID  uint64 `gorm:"not null;default:0;index:idx_bio_pages_member" json:"member_id,omitempty"`
+	Slug      string `gorm:"size:48;not null;uniqueIndex:uk_bio_pages_slug" json:"slug"`
+	Title     string `gorm:"size:100;not null" json:"title"`
+	Bio       string `gorm:"size:500;not null;default:''" json:"bio"`
+	AvatarURL string `gorm:"column:avatar_url;size:2048;not null;default:''" json:"avatar_url"`
+	Theme     string `gorm:"size:16;not null;default:'light'" json:"theme"`
+	Published bool   `gorm:"not null;default:true" json:"published"`
+	Views     uint64 `gorm:"not null;default:0" json:"views"`
+	// v1.32 Bio 2.0: accent palette, button shape, contact card, social icons
+	// and the optional lead-capture form.
+	AccentColor     string        `gorm:"column:accent_color;size:16;not null;default:''" json:"accent_color"`
+	ButtonStyle     string        `gorm:"column:button_style;size:16;not null;default:'rounded'" json:"button_style"`
+	Company         string        `gorm:"size:100;not null;default:''" json:"company"`
+	Role            string        `gorm:"size:100;not null;default:''" json:"role"`
+	Location        string        `gorm:"size:100;not null;default:''" json:"location"`
+	ContactEmail    string        `gorm:"column:contact_email;size:120;not null;default:''" json:"contact_email"`
+	ContactPhone    string        `gorm:"column:contact_phone;size:40;not null;default:''" json:"contact_phone"`
+	Socials         BioSocialList `gorm:"column:socials;size:2048;not null;default:''" json:"socials,omitempty"`
+	LeadFormEnabled bool          `gorm:"column:lead_form_enabled;not null;default:false" json:"lead_form_enabled"`
+	LeadFormTitle   string        `gorm:"column:lead_form_title;size:100;not null;default:''" json:"lead_form_title"`
+	LeadFormNote    string        `gorm:"column:lead_form_note;size:255;not null;default:''" json:"lead_form_note"`
+	CreatedBy       *uint64       `json:"created_by"`
+	CreatedAt       time.Time     `json:"created_at"`
+	UpdatedAt       time.Time     `json:"updated_at"`
+	// Links / LinkCount / ClickTotal / LeadCount are read-only projections for the UI.
 	Links      []BioLink `gorm:"-" json:"links,omitempty"`
 	LinkCount  int64     `gorm:"-" json:"link_count,omitempty"`
 	ClickTotal uint64    `gorm:"-" json:"click_total,omitempty"`
+	LeadCount  int64     `gorm:"-" json:"lead_count,omitempty"`
 }
 
 func (BioPage) TableName() string { return "bio_pages" }

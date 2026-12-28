@@ -38,6 +38,8 @@ export interface ShortUrl {
   pixels?: LinkPixel[]
   /** 公开只读统计分享 token（v1.31）；仅开启后非空 */
   public_stats_token?: string
+  /** 内部备注（v1.32）：仅管理台可见，不对外展示 */
+  notes?: string
   created_by: number | null
   creator_name?: string
   source: string
@@ -110,6 +112,8 @@ export interface ShortUrlPayload {
   interstitial_message?: string
   interstitial_delay?: number
   pixels?: LinkPixel[]
+  /** 内部备注（v1.32；编辑时省略不修改，空串清除） */
+  notes?: string
 }
 
 /** 链接级图片像素信标（v1.31）：meta / google / baidu 填 ID，custom 填 http(s) 图片地址 */
@@ -168,7 +172,15 @@ export function buildAdminCreatePayload(data: ShortUrlPayload) {
     og_title: data.og_title,
     og_description: data.og_description,
     og_image: data.og_image,
-    conv_track: data.conv_track
+    conv_track: data.conv_track,
+    // v1.31/v1.32：此前创建映射遗漏中间页 / 像素 / 备注，导致新建表单里填的
+    // 这些项保存后丢失，只有再编辑一次才生效。
+    interstitial_enabled: data.interstitial_enabled,
+    interstitial_title: data.interstitial_title,
+    interstitial_message: data.interstitial_message,
+    interstitial_delay: data.interstitial_delay,
+    pixels: data.pixels,
+    notes: data.notes
   }
 }
 
@@ -209,6 +221,56 @@ export function restoreShortUrl(id: number): Promise<ShortUrl> {
 }
 
 /** 批量更新（状态/有效期） */
+/* ---------------- v1.32 协作：批量查找替换 / 变更历史 ---------------- */
+
+export interface BatchReplaceItem {
+  id: number
+  uid: string
+  title: string
+  before: string
+  after: string
+  valid: boolean
+  reason?: string
+}
+
+export interface BatchReplaceResult {
+  dry_run: boolean
+  matched: number
+  unchanged: number
+  updated: number
+  skipped: number
+  items: BatchReplaceItem[]
+}
+
+export interface BatchReplacePayload {
+  ids: number[]
+  old: string
+  new: string
+  dry_run?: boolean
+}
+
+/** 批量查找替换短链目标地址：dry_run=true 仅预览不写库 */
+export function batchReplaceShortUrls(data: BatchReplacePayload): Promise<BatchReplaceResult> {
+  return request.post<BatchReplaceResult>('/short-urls/batch-replace', data)
+}
+
+export interface ShortUrlHistoryEntry {
+  id: number
+  user_id: number | null
+  action: string
+  resource: string
+  resource_id: string
+  detail?: Record<string, unknown> | null
+  ip: string
+  user_agent: string
+  created_at: string
+}
+
+/** 单条短链的变更历史（来自审计日志，最新在前） */
+export function getShortUrlHistory(id: number): Promise<ShortUrlHistoryEntry[]> {
+  return request.get<ShortUrlHistoryEntry[]>(`/short-urls/${id}/history`)
+}
+
 export function batchUpdateShortUrls(
   ids: number[],
   data: { status?: number; expire_days?: number }
