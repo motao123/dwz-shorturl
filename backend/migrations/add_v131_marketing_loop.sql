@@ -40,7 +40,7 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @c = (SELECT COUNT(*) FROM information_schema.COLUMNS
   WHERE TABLE_SCHEMA = @schema AND TABLE_NAME = 'short_urls' AND COLUMN_NAME = 'interstitial_enabled');
 SET @sql = IF(@c = 0,
-  'ALTER TABLE short_urls ADD COLUMN interstitial_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''show interstitial page before redirect'' AFTER conv_track',
+  'ALTER TABLE short_urls ADD COLUMN interstitial_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''show interstitial page before redirect''',
   'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 

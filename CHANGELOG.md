@@ -3,6 +3,13 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.31.1 — 2026-12-28
+
+**修复 v1.31.0 迁移顺序错误（补丁版）**
+
+- 修复 `backend/migrations/add_v131_marketing_loop.sql` 在全新数据库上执行失败的问题：`short_urls.interstitial_enabled` 原先使用 `AFTER conv_track`，但 `conv_track` 列由后续迁移（v1.21 增长能力）才创建，导致迁移在 `Unknown column 'conv_track' in 'short_urls'` 处中断，Compose 初始化容器与全栈 E2E 无法启动。现改为无 `AFTER` 依赖的追加列（其余列仍按同一脚本中刚创建的相邻列排序）。
+- 其余 v1.31.0 功能与接口不变；版本号同步 1.31.1。
+
 ## v1.31.0 — 2026-12-28
 
 **营销闭环：规则 2.0（时间 / 来源 / 省市 / 系统浏览器）+ 跳转中间页与像素 + 二维码 2.0（SVG / PDF / 模板）+ 城市统计、AI 来源与公开只读统计页**
