@@ -252,6 +252,11 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		{"add_admin_require_2fa.sql", "add_email_outbox.sql"},
 		// link health columns extend short_urls after the outbox table.
 		{"add_email_outbox.sql", "add_link_health.sql"},
+		// v1.32 Bio 2.0 / leads need bio_pages, created by v1.21 — anchoring the
+		// v1.32 file on the unrelated v1.31 marketing migration put it *before*
+		// v1.21 in the resolved order (v1.31 hangs off add_site_seo_config) and
+		// fresh installs failed with "Table 'bio_pages' doesn't exist".
+		{"add_v121_enterprise_growth.sql", "add_v132_bio_collab.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]

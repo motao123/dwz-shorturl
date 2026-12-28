@@ -3,6 +3,13 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.32.1 — 2026-12-28
+
+**修复 v1.32.0 迁移顺序错误（补丁版）**
+
+- 修复 `backend/migrations/add_v132_bio_collab.sql` 在全新数据库上执行失败的问题：该文件原声明 `-- migrate: after add_v131_marketing_loop.sql`，而 `add_v131_marketing_loop.sql` 锚定在 `add_site_seo_config.sql` 之后、实际排在 `add_v121_enterprise_growth.sql`（创建 `bio_pages` 表）之前，导致 v1.32 迁移在 `ALTER TABLE bio_pages` 处报 `Table 'bio_pages' doesn't exist`，Compose 初始化容器（init）退出码 1，全栈 E2E 无法启动。现改为 `-- migrate: after add_v128_multiseg_paths.sql`，解析后的顺序位于全部 v1.21+ 迁移之后。
+- 在 `backend/internal/migration/registry_test.go` 的顺序契约中新增 `add_v121_enterprise_growth.sql → add_v132_bio_collab.sql` 断言，防止再次把依赖 `bio_pages` 的迁移挂到早于 v1.21 的位置；其余 v1.32.0 功能与接口不变；版本号同步 1.32.1。
+
 ## v1.32.0 — 2026-12-28
 
 **Bio 2.0（社交图标 / 配色 / vCard 名片 / 留资表单）+ MCP 端点与 AI 辅助 + 协作能力（备注 / 变更历史 / 批量查找替换）**
