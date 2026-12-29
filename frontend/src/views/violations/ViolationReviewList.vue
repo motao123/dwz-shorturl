@@ -6,7 +6,9 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Search, Delete, CircleCheck, ChatLineSquare } from '@element-plus/icons-vue'
+import type { TableInstance } from 'element-plus'
 import dayjs from 'dayjs'
+import { t } from '@/i18n'
 import {
   FEEDBACK_OPTIONS,
   feedbackLabel,
@@ -42,6 +44,7 @@ const initialized = ref(false)
 const rows = ref<ViolationReview[]>([])
 const total = ref(0)
 const selectedRows = ref<ViolationReview[]>([])
+const tableRef = ref<TableInstance>()
 const selectedIds = computed(() => selectedRows.value.map((r) => r.id))
 
 /** 骨架行数取 page-size，尺寸与真实表格一致，避免 CLS */
@@ -233,6 +236,12 @@ function toggleCardSelect(row: ViolationReview, checked: boolean) {
   selectedRows.value = [...map.values()]
 }
 
+/** 取消选择：同时清空桌面表格勾选与移动端卡片勾选（两者共用 selectedRows） */
+function clearSelection() {
+  tableRef.value?.clearSelection()
+  selectedRows.value = []
+}
+
 async function handleBatchReview() {
   if (!selectedIds.value.length) return
   let note: string
@@ -291,6 +300,14 @@ onMounted(() => loadData(false))
       </div>
     </div>
 
+    <!-- 选择条：仅在有勾选时出现，未选中不渲染/不占位 -->
+    <div v-if="selectedIds.length" class="batch-bar" role="region" aria-label="批量操作" data-testid="batch-bar">
+      <span class="batch-bar__count">{{ t('已选 {n} 项', { n: selectedIds.length }) }}</span>
+      <el-button size="small" type="primary" plain :icon="CircleCheck" @click="handleBatchReview">批量归档</el-button>
+      <el-button size="small" type="danger" plain :icon="Delete" @click="handleBatchRemove">批量删除</el-button>
+      <el-button size="small" text aria-label="取消选择" @click="clearSelection">取消选择</el-button>
+    </div>
+
     <section class="app-card">
       <div class="app-toolbar">
         <el-input
@@ -339,12 +356,6 @@ onMounted(() => loadData(false))
           "
           >查询</el-button
         >
-        <template v-if="selectedIds.length">
-          <el-button type="primary" plain :icon="CircleCheck" @click="handleBatchReview">
-            批量归档 ({{ selectedIds.length }})
-          </el-button>
-          <el-button type="danger" plain :icon="Delete" @click="handleBatchRemove"> 批量删除 </el-button>
-        </template>
       </div>
 
       <div v-if="!isCompact" class="app-table-wrap dwz-silent" :class="{ 'is-loading': showSkeleton }">
@@ -352,7 +363,14 @@ onMounted(() => loadData(false))
         <TableSkeleton v-if="showSkeleton" :rows="skeletonRows" :widths="skeletonWidths" />
         <!-- 静默刷新指示：翻页/筛选不再整表遮罩 -->
         <span v-if="refreshing" class="dwz-silent__bar" aria-hidden="true" />
-        <el-table v-show="!showSkeleton" :data="rows" row-key="id" stripe @selection-change="handleSelectionChange">
+        <el-table
+          ref="tableRef"
+          v-show="!showSkeleton"
+          :data="rows"
+          row-key="id"
+          stripe
+          @selection-change="handleSelectionChange"
+        >
           <el-table-column type="selection" width="44" />
           <el-table-column label="目标地址 / 被举报短码" min-width="140">
             <template #default="{ row }">
@@ -606,6 +624,29 @@ onMounted(() => loadData(false))
 </template>
 
 <style scoped>
+.batch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--dwz-petrol) 25%, var(--dwz-line));
+  border-radius: 10px;
+  background: var(--dwz-brand-soft);
+}
+
+.batch-bar__count {
+  margin-right: 4px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--dwz-petrol);
+}
+
+.batch-bar .el-button {
+  margin-left: 0;
+}
+
 .v-url {
   font-size: 12.5px;
   color: var(--dwz-text);

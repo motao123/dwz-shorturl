@@ -2,7 +2,10 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
-import { Plus, EditPen, Delete, Key, Lock } from '@element-plus/icons-vue'
+import { Plus, EditPen, ArrowDown, Lock } from '@element-plus/icons-vue'
+import { t } from '@/i18n'
+import { hasPermission } from '@/utils/permission'
+import SectionTabs from '@/components/SectionTabs.vue'
 import {
   listRoles,
   createRole,
@@ -17,6 +20,12 @@ import TableSkeleton from '@/components/TableSkeleton.vue'
 import { useResponsive } from '@/composables/useResponsive'
 
 const { isMobile } = useResponsive()
+const roleTabs = computed(() => {
+  const items: { label: string; to: string }[] = []
+  if (hasPermission('users.read')) items.push({ label: t('管理员账号'), to: '/users' })
+  if (hasPermission('roles.read')) items.push({ label: t('角色权限'), to: '/roles' })
+  return items
+})
 const loading = ref(false)
 /** 首次加载是否完成：首屏用骨架屏，此后不再整表遮罩（见 DESIGN.md 加载态规范） */
 const initialized = ref(false)
@@ -216,6 +225,12 @@ async function handlePermSave() {
   }
 }
 
+/** 行内「更多」下拉命令分发：桌面与移动端共用，复用原配置权限/删除逻辑。 */
+function handleRoleCommand(command: string, row: Role) {
+  if (command === 'permissions') openPermDialog(row)
+  else if (command === 'remove' && row.is_system !== 1) void handleRemove(row)
+}
+
 onMounted(() => {
   loadData()
   loadPermissions()
@@ -226,11 +241,13 @@ onMounted(() => {
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">角色管理</h1>
+        <h1 class="app-page__title">{{ t('管理员与角色') }}</h1>
         <p class="app-page__desc">通过角色聚合权限点，再为用户分配角色</p>
       </div>
       <el-button type="primary" :icon="Plus" @click="openCreate">新建角色</el-button>
     </div>
+
+    <SectionTabs :items="roleTabs" aria-label="管理员与角色分区" />
 
     <section class="app-card">
       <div v-if="!isMobile" class="app-table-wrap u-pt-16">
@@ -262,31 +279,27 @@ onMounted(() => {
               <span class="mono perm-count">{{ Array.isArray(row.permissions) ? row.permissions.length : '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="168" fixed="right" align="center">
+          <el-table-column label="操作" width="140" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
-                <el-tooltip content="分配权限" placement="top">
-                  <button class="mini-btn" aria-label="配置权限" @click="openPermDialog(row as Role)">
-                    <el-icon :size="13"><Key /></el-icon>
-                  </button>
-                </el-tooltip>
                 <el-tooltip content="编辑" placement="top">
                   <button class="mini-btn" aria-label="编辑角色" @click="openEdit(row as Role)">
                     <el-icon :size="13"><EditPen /></el-icon>
                   </button>
                 </el-tooltip>
-                <el-tooltip :content="row.is_system === 1 ? '系统内置角色不可删除' : '删除'" placement="top">
-                  <span>
-                    <button
-                      class="mini-btn mini-btn--danger"
-                      aria-label="删除角色"
-                      :disabled="row.is_system === 1"
-                      @click="handleRemove(row as Role)"
-                    >
-                      <el-icon :size="13"><Delete /></el-icon>
-                    </button>
-                  </span>
-                </el-tooltip>
+                <el-dropdown trigger="click" @command="(cmd: string) => handleRoleCommand(cmd, row as Role)">
+                  <el-button size="small" class="more-btn" aria-label="更多操作">
+                    更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="permissions">配置权限</el-dropdown-item>
+                      <el-dropdown-item divided command="remove" :disabled="row.is_system === 1" class="menu-danger"
+                        >删除</el-dropdown-item
+                      >
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </template>
           </el-table-column>
@@ -314,16 +327,20 @@ onMounted(() => {
             <div class="mobile-card__title">{{ row.display_name }}</div>
             <div class="mobile-card__url">{{ row.description || '暂无描述' }}</div>
             <div class="mobile-card__ops">
-              <el-button size="small" @click="openPermDialog(row as Role)">配置权限</el-button>
               <el-button size="small" @click="openEdit(row as Role)">编辑</el-button>
-              <el-button
-                size="small"
-                type="danger"
-                plain
-                :disabled="row.is_system === 1"
-                @click="handleRemove(row as Role)"
-                >删除</el-button
-              >
+              <el-dropdown trigger="click" @command="(cmd: string) => handleRoleCommand(cmd, row as Role)">
+                <el-button size="small" class="more-btn" aria-label="更多操作">
+                  更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="permissions">配置权限</el-dropdown-item>
+                    <el-dropdown-item divided command="remove" :disabled="row.is_system === 1" class="menu-danger"
+                      >删除</el-dropdown-item
+                    >
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </div>
           <el-empty v-if="!loading && !rows.length" description="暂无角色数据" />
@@ -489,8 +506,18 @@ onMounted(() => {
 
 .ops {
   display: inline-flex;
+  align-items: center;
   gap: 6px;
   justify-content: center;
+}
+
+.more-btn {
+  margin-left: 0;
+}
+
+.el-dropdown-menu__item.menu-danger:not(.is-disabled),
+.el-dropdown-menu__item.menu-danger:not(.is-disabled):hover {
+  color: var(--dwz-bad);
 }
 
 :deep(.el-form-item__label) {

@@ -3,8 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Refresh, Check, Operation, Clock, Search } from '@element-plus/icons-vue'
+import { Refresh, Check, Clock, Search } from '@element-plus/icons-vue'
 import {
   getAllConfigs,
   batchUpdateConfigs,
@@ -14,7 +13,6 @@ import {
   type ConfigItem,
   type ConfigHistoryItem
 } from '@/api/configs'
-import { runTask } from '@/api/monitor'
 import CardSkeleton from '@/components/CardSkeleton.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import { useResponsive } from '@/composables/useResponsive'
@@ -256,21 +254,18 @@ const GROUP_LABELS: Record<string, string> = {
   other: '其他设置'
 }
 
-const GROUP_ORDER = [
-  'site',
-  'seo',
-  'smtp',
-  'sms',
-  'shorturl',
-  'batch',
-  'member',
-  'security',
-  'rate_limit',
-  'analytics',
-  'cache',
-  'notify',
-  'storage',
-  'other'
+/**
+ * 5 个业务域：把 13 个配置分组按管理员视角归域呈现，避免一长串平铺卡片。
+ * 只影响分组归属与展示顺序；配置项仍按 config_key 前缀映射到原有中文分组。
+ * `other` 作为兜底域单列「其他设置」，仅在出现未识别前缀的配置项时展示。
+ */
+const CONFIG_DOMAINS: { key: string; label: string; groups: string[] }[] = [
+  { key: 'base', label: '基础站点', groups: ['site', 'seo'] },
+  { key: 'links', label: '短链与会员', groups: ['shorturl', 'batch', 'member'] },
+  { key: 'notify', label: '通知与短信', groups: ['smtp', 'sms', 'notify'] },
+  { key: 'guard', label: '安全与限流', groups: ['security', 'rate_limit'] },
+  { key: 'data', label: '数据与运行', groups: ['analytics', 'cache', 'storage'] },
+  { key: 'other', label: '其他设置', groups: ['other'] }
 ]
 
 const GROUP_ALIAS: Record<string, string> = {
@@ -327,53 +322,17 @@ const ENUM_OPTIONS: Record<string, { value: string; label: string }[]> = {
   ]
 }
 
-/** 运维操作：手动触发后端定时任务（与「系统监控」页同一套任务） */
-const OPS_TASKS: { name: string; label: string; hint: string; danger?: boolean }[] = [
-  { name: 'mark_expired', label: '标记过期短链', hint: '扫描到期链接并置为过期状态' },
-  { name: 'reconcile_dual_write', label: '双写对账', hint: '合并 PHP 前台与后台的短链数据' },
-  { name: 'reconcile_clicks', label: '点击数校准', hint: '双向校准两表的点击计数' },
-  { name: 'cleanup_click_logs', label: '清理过期点击日志', hint: '删除超出保留期的点击明细', danger: true },
-  { name: 'remind_expiring', label: '发送到期提醒', hint: '给临期链接的属主发送提醒（需邮件服务）' },
-  { name: 'ensure_partitions', label: '补齐日志分区', hint: '创建缺失的月度日志分区（幂等）' },
-  {
-    name: 'scan_violations_deep',
-    label: '违规深度扫描',
-    hint: '抓取短链目标页正文，关键词命中写入违规审核队列（不自动封禁）'
-  },
-  {
-    name: 'cleanup_audit_logs',
-    label: '清理过期审计日志',
-    hint: '按「审计日志保留天数」删除过期审计记录',
-    danger: true
-  }
-]
-const runningTask = ref('')
-
-async function handleRunTask(task: (typeof OPS_TASKS)[number]) {
-  try {
-    await ElMessageBox.confirm(
-      `确定立即执行「${task.label}」吗？${task.hint}。该操作同步执行，大数据量时可能耗时较长。`,
-      '运维操作确认',
-      { type: task.danger ? 'warning' : 'info', confirmButtonText: '执行', cancelButtonText: '取消' }
-    )
-  } catch {
-    return
-  }
-  runningTask.value = task.name
-  try {
-    const res = await runTask(task.name)
-    ElMessage.success(res.ran ? `「${task.label}」执行完成` : `「${task.label}」本次无需处理`)
-  } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '任务执行失败')
-  } finally {
-    runningTask.value = ''
-  }
-}
-
 interface ConfigGroup {
   key: string
   label: string
   items: ConfigItem[]
+}
+
+interface ConfigDomain {
+  key: string
+  label: string
+  groups: ConfigGroup[]
+  total: number
 }
 
 /** 读取配置项的界面名称；未知项回退到说明文案，不暴露内部键名 */
@@ -422,7 +381,11 @@ function isEnabled(value: string | undefined): boolean {
   return ['true', '1'].includes(value ?? '')
 }
 
-const groups = computed<ConfigGroup[]>(() => {
+/**
+ * 搜索过滤 + 归域：先按名称/说明筛选配置项（无匹配项的分组自动隐藏），
+ * 再按 5 个业务域聚合成「域 -> 分组 -> 配置项」三层结构；整个域无匹配时不展示。
+ */
+const domains = computed<ConfigDomain[]>(() => {
   const q = configQuery.value.trim().toLowerCase()
   const map = new Map<string, ConfigItem[]>()
   for (const c of configs.value) {
@@ -435,19 +398,21 @@ const groups = computed<ConfigGroup[]>(() => {
     arr.push(c)
     map.set(gk, arr)
   }
-  const keys = [...map.keys()].sort((a, b) => {
-    const ia = GROUP_ORDER.indexOf(a)
-    const ib = GROUP_ORDER.indexOf(b)
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
+  return CONFIG_DOMAINS.flatMap((domain) => {
+    const groups: ConfigGroup[] = []
+    let total = 0
+    for (const gk of domain.groups) {
+      const items = map.get(gk)
+      if (!items || !items.length) continue
+      groups.push({ key: gk, label: GROUP_LABELS[gk] ?? '其他设置', items })
+      total += items.length
+    }
+    if (!total) return []
+    return [{ key: domain.key, label: domain.label, groups, total }]
   })
-  return keys.map((k) => ({
-    key: k,
-    label: GROUP_LABELS[k] ?? '其他设置',
-    items: map.get(k)!
-  }))
 })
 
-const matchedCount = computed(() => groups.value.reduce((sum, g) => sum + g.items.length, 0))
+const matchedCount = computed(() => domains.value.reduce((sum, d) => sum + d.total, 0))
 const dirtyCount = computed(() => dirtyKeys.value.size)
 
 async function loadConfigs() {
@@ -654,11 +619,13 @@ onMounted(() => {
         <p class="app-page__desc">调整站点信息、SEO、短链规则与安全策略；修改后点击「保存更改」立即生效。</p>
       </div>
       <div class="head-actions">
-        <el-button :icon="Refresh" @click="loadConfigs">刷新</el-button>
-        <el-button :disabled="!dirtyCount" @click="resetAll">放弃修改</el-button>
-        <el-button type="primary" :icon="Check" :loading="saving" :disabled="!dirtyCount" @click="handleSave">
-          保存更改<span v-if="dirtyCount" class="save-count">{{ dirtyCount }}</span>
-        </el-button>
+        <el-button :icon="Refresh" :loading="loading" @click="loadConfigs">刷新</el-button>
+        <template v-if="dirtyCount">
+          <el-button @click="resetAll">放弃修改</el-button>
+          <el-button type="primary" :icon="Check" :loading="saving" @click="handleSave">
+            保存更改<span class="save-count">{{ dirtyCount }}</span>
+          </el-button>
+        </template>
       </div>
     </div>
 
@@ -724,121 +691,133 @@ onMounted(() => {
           <CardSkeleton v-for="i in 3" :key="`sk-${i}`" class="config-group app-card" :lines="4" />
         </div>
         <div v-else class="config-groups">
-          <el-empty v-if="!groups.length" :description="configQuery.trim() ? '没有找到匹配的设置项' : '暂无可配置项'" />
+          <el-empty
+            v-if="!domains.length"
+            :description="configQuery.trim() ? '没有找到匹配的设置项' : '暂无可配置项'"
+          />
 
-          <section v-for="(group, gi) in groups" :key="group.key" class="config-group app-card">
-            <header class="config-group__head">
-              <h2 class="config-group__title">{{ group.label }}</h2>
-              <span class="config-group__count">{{ group.items.length }} 项</span>
+          <section v-for="(domain, di) in domains" :key="domain.key" class="config-domain">
+            <header class="config-domain__head">
+              <h2 class="config-domain__title">{{ domain.label }}</h2>
+              <span class="config-domain__count">{{ domain.total }} 项</span>
             </header>
 
-            <div class="config-rows">
-              <div
-                v-for="(item, idx) in group.items"
-                :key="item.config_key"
-                class="config-row"
-                :class="{ 'config-row--dirty': isDirty(item.config_key) }"
-              >
-                <div class="config-row__meta">
-                  <label class="config-row__label" :for="`cfg-field-${gi}-${idx}`">
-                    <span>{{ labelOf(item) }}</span>
-                    <span v-if="isDirty(item.config_key)" class="config-row__dirty">未保存</span>
-                    <span v-if="item.is_public === 1" class="config-row__badge">前台展示</span>
-                  </label>
-                  <p v-if="descriptionOf(item)" class="config-row__desc">{{ descriptionOf(item) }}</p>
-                </div>
-                <div class="config-row__input">
-                  <template v-if="ENUM_OPTIONS[item.config_key]">
-                    <el-select
-                      :id="`cfg-field-${gi}-${idx}`"
-                      :model-value="edits[item.config_key]"
-                      :aria-label="`${labelOf(item)} 设置值`"
-                      @change="
-                        (v: unknown) => {
-                          edits[item.config_key] = String(v)
-                          onEdit(item.config_key, String(v))
-                        }
-                      "
-                    >
-                      <el-option
-                        v-for="o in ENUM_OPTIONS[item.config_key]"
-                        :key="o.value"
-                        :value="o.value"
-                        :label="o.label"
-                      />
-                    </el-select>
-                  </template>
-                  <template v-else-if="item.value_type === 'bool'">
-                    <div class="config-switch">
-                      <el-switch
-                        :id="`cfg-field-${gi}-${idx}`"
-                        :model-value="isEnabled(edits[item.config_key])"
-                        :aria-label="`${labelOf(item)} 开关`"
-                        @change="
-                          (v: string | number | boolean) => {
-                            const s = String(v)
-                            edits[item.config_key] = s
-                            onEdit(item.config_key, s)
-                          }
-                        "
-                      />
-                      <span class="config-switch__text">{{
-                        isEnabled(edits[item.config_key]) ? '已开启' : '已关闭'
-                      }}</span>
+            <div class="config-domain__groups">
+              <section v-for="(group, gi) in domain.groups" :key="group.key" class="config-group app-card">
+                <header class="config-group__head">
+                  <h3 class="config-group__title">{{ group.label }}</h3>
+                  <span class="config-group__count">{{ group.items.length }} 项</span>
+                </header>
+
+                <div class="config-rows">
+                  <div
+                    v-for="(item, idx) in group.items"
+                    :key="item.config_key"
+                    class="config-row"
+                    :class="{ 'config-row--dirty': isDirty(item.config_key) }"
+                  >
+                    <div class="config-row__meta">
+                      <label class="config-row__label" :for="`cfg-field-${di}-${gi}-${idx}`">
+                        <span>{{ labelOf(item) }}</span>
+                        <span v-if="isDirty(item.config_key)" class="config-row__dirty">未保存</span>
+                        <span v-if="item.is_public === 1" class="config-row__badge">前台展示</span>
+                      </label>
+                      <p v-if="descriptionOf(item)" class="config-row__desc">{{ descriptionOf(item) }}</p>
                     </div>
-                  </template>
-                  <template v-else-if="SECRET_KEYS.has(item.config_key)">
-                    <el-input
-                      :id="`cfg-field-${gi}-${idx}`"
-                      v-model="edits[item.config_key]"
-                      type="password"
-                      show-password
-                      autocomplete="new-password"
-                      :placeholder="
-                        item.config_value === SECRET_MASK
-                          ? '已保存，留空表示不修改；如需更换请填写新密码'
-                          : '填写邮箱密码或客户端授权码'
-                      "
-                      :aria-label="`${labelOf(item)} 设置值`"
-                      @input="(v: string) => onEdit(item.config_key, v)"
-                    />
-                  </template>
-                  <template v-else-if="item.value_type === 'json'">
-                    <el-input
-                      :id="`cfg-field-${gi}-${idx}`"
-                      v-model="edits[item.config_key]"
-                      type="textarea"
-                      :rows="3"
-                      class="config-json"
-                      placeholder="请填写合法的 JSON 数据"
-                      :aria-label="`${labelOf(item)} 设置值`"
-                      @input="(v: string) => onEdit(item.config_key, v)"
-                    />
-                  </template>
-                  <template v-else-if="LONG_TEXT_KEYS.has(item.config_key)">
-                    <el-input
-                      :id="`cfg-field-${gi}-${idx}`"
-                      v-model="edits[item.config_key]"
-                      type="textarea"
-                      :rows="2"
-                      resize="vertical"
-                      :placeholder="descriptionOf(item) || '未设置'"
-                      :aria-label="`${labelOf(item)} 设置值`"
-                      @input="(v: string) => onEdit(item.config_key, v)"
-                    />
-                  </template>
-                  <template v-else>
-                    <el-input
-                      :id="`cfg-field-${gi}-${idx}`"
-                      v-model="edits[item.config_key]"
-                      :inputmode="item.value_type === 'int' ? 'numeric' : 'text'"
-                      placeholder="未设置"
-                      :aria-label="`${labelOf(item)} 设置值`"
-                      @input="(v: string) => onEdit(item.config_key, v)"
-                    />
-                  </template>
+                    <div class="config-row__input">
+                      <template v-if="ENUM_OPTIONS[item.config_key]">
+                        <el-select
+                          :id="`cfg-field-${di}-${gi}-${idx}`"
+                          :model-value="edits[item.config_key]"
+                          :aria-label="`${labelOf(item)} 设置值`"
+                          @change="
+                            (v: unknown) => {
+                              edits[item.config_key] = String(v)
+                              onEdit(item.config_key, String(v))
+                            }
+                          "
+                        >
+                          <el-option
+                            v-for="o in ENUM_OPTIONS[item.config_key]"
+                            :key="o.value"
+                            :value="o.value"
+                            :label="o.label"
+                          />
+                        </el-select>
+                      </template>
+                      <template v-else-if="item.value_type === 'bool'">
+                        <div class="config-switch">
+                          <el-switch
+                            :id="`cfg-field-${di}-${gi}-${idx}`"
+                            :model-value="isEnabled(edits[item.config_key])"
+                            :aria-label="`${labelOf(item)} 开关`"
+                            @change="
+                              (v: string | number | boolean) => {
+                                const s = String(v)
+                                edits[item.config_key] = s
+                                onEdit(item.config_key, s)
+                              }
+                            "
+                          />
+                          <span class="config-switch__text">{{
+                            isEnabled(edits[item.config_key]) ? '已开启' : '已关闭'
+                          }}</span>
+                        </div>
+                      </template>
+                      <template v-else-if="SECRET_KEYS.has(item.config_key)">
+                        <el-input
+                          :id="`cfg-field-${di}-${gi}-${idx}`"
+                          v-model="edits[item.config_key]"
+                          type="password"
+                          show-password
+                          autocomplete="new-password"
+                          :placeholder="
+                            item.config_value === SECRET_MASK
+                              ? '已保存，留空表示不修改；如需更换请填写新密码'
+                              : '填写邮箱密码或客户端授权码'
+                          "
+                          :aria-label="`${labelOf(item)} 设置值`"
+                          @input="(v: string) => onEdit(item.config_key, v)"
+                        />
+                      </template>
+                      <template v-else-if="item.value_type === 'json'">
+                        <el-input
+                          :id="`cfg-field-${di}-${gi}-${idx}`"
+                          v-model="edits[item.config_key]"
+                          type="textarea"
+                          :rows="3"
+                          class="config-json"
+                          placeholder="请填写合法的 JSON 数据"
+                          :aria-label="`${labelOf(item)} 设置值`"
+                          @input="(v: string) => onEdit(item.config_key, v)"
+                        />
+                      </template>
+                      <template v-else-if="LONG_TEXT_KEYS.has(item.config_key)">
+                        <el-input
+                          :id="`cfg-field-${di}-${gi}-${idx}`"
+                          v-model="edits[item.config_key]"
+                          type="textarea"
+                          :rows="2"
+                          resize="vertical"
+                          :placeholder="descriptionOf(item) || '未设置'"
+                          :aria-label="`${labelOf(item)} 设置值`"
+                          @input="(v: string) => onEdit(item.config_key, v)"
+                        />
+                      </template>
+                      <template v-else>
+                        <el-input
+                          :id="`cfg-field-${di}-${gi}-${idx}`"
+                          v-model="edits[item.config_key]"
+                          :inputmode="item.value_type === 'int' ? 'numeric' : 'text'"
+                          placeholder="未设置"
+                          :aria-label="`${labelOf(item)} 设置值`"
+                          @input="(v: string) => onEdit(item.config_key, v)"
+                        />
+                      </template>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </section>
             </div>
           </section>
         </div>
@@ -927,36 +906,6 @@ onMounted(() => {
               </div>
               <el-empty v-if="!historyLoading && !history.length" description="暂无配置变更记录" :image-size="70" />
             </template>
-          </div>
-        </div>
-      </el-tab-pane>
-
-      <el-tab-pane label="运维操作">
-        <p class="ops-hint">
-          以下操作与「系统监控」页的定时任务同源，点击后<strong>立即执行一次</strong>；带「谨慎操作」标记的任务会删除历史数据，请确认后执行。
-        </p>
-        <div class="ops-grid">
-          <div
-            v-for="task in OPS_TASKS"
-            :key="task.name"
-            class="ops-card app-card"
-            :class="{ 'ops-card--danger': task.danger }"
-          >
-            <div class="ops-card__head">
-              <el-icon class="ops-card__icon"><Operation /></el-icon>
-              <strong>{{ task.label }}</strong>
-              <span v-if="task.danger" class="ops-danger-tag">谨慎操作</span>
-            </div>
-            <p class="ops-card__hint">{{ task.hint }}</p>
-            <el-button
-              size="small"
-              :type="task.danger ? 'danger' : 'primary'"
-              plain
-              :loading="runningTask === task.name"
-              @click="handleRunTask(task)"
-            >
-              立即执行
-            </el-button>
           </div>
         </div>
       </el-tab-pane>
@@ -1111,7 +1060,57 @@ onMounted(() => {
 .config-groups {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 22px;
+}
+
+.config-domain {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.config-domain__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 0 4px;
+}
+
+.config-domain__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  color: var(--dwz-text);
+}
+
+.config-domain__title::before {
+  content: '';
+  width: 4px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--dwz-petrol);
+}
+
+.config-domain__count {
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.config-domain__groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
 }
 
 .config-group {
@@ -1302,63 +1301,6 @@ onMounted(() => {
   color: var(--dwz-text-dim);
 }
 
-/* ---------------- 运维操作 ---------------- */
-.ops-hint {
-  margin: 0 0 14px;
-  font-size: 13px;
-  color: var(--dwz-text-dim);
-  line-height: 1.6;
-}
-
-.ops-danger-tag {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--dwz-bad-soft);
-  color: var(--dwz-bad);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.ops-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
-}
-
-.ops-card {
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.ops-card--danger {
-  border-color: color-mix(in srgb, var(--dwz-bad) 28%, var(--dwz-line));
-}
-
-.ops-card__head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 13.5px;
-  color: var(--dwz-text);
-}
-
-.ops-card__icon {
-  color: var(--dwz-text-dim);
-}
-
-.ops-card__hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--dwz-text-dim);
-  line-height: 1.55;
-  flex: 1;
-}
-
 @media (max-width: 900px) {
   .config-row {
     grid-template-columns: 1fr;
@@ -1379,6 +1321,10 @@ onMounted(() => {
   .config-row {
     padding-left: 14px;
     padding-right: 14px;
+  }
+
+  .config-groups {
+    gap: 18px;
   }
 
   .history-card {

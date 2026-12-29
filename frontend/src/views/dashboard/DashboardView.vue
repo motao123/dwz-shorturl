@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { Link, Sunny, Pointer, PieChart, Refresh, ArrowRight, Plus, TrendCharts } from '@element-plus/icons-vue'
+import { Link, Sunny, Pointer, PieChart, ArrowRight, ArrowDown, Plus, TrendCharts } from '@element-plus/icons-vue'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -201,31 +201,17 @@ const onboardingSteps = [
   },
   {
     key: 'domain',
-    title: '绑定自定义域名',
-    desc: '使用自己的品牌域名提升信任度（支持 CNAME 校验与批量检测）',
+    title: '配置域名与访问安全',
+    desc: '绑定品牌域名提升信任度，并开启管理员两步验证保护账号安全',
     to: '/domains',
     action: '配置域名'
   },
   {
-    key: 'security',
-    title: '开启管理员两步验证',
-    desc: '右上角账号菜单 → 两步验证，绑定动态口令保护账号安全',
-    to: '',
-    action: '查看入口'
-  },
-  {
-    key: 'smtp',
-    title: '配置邮件与通知',
-    desc: '在系统配置填写 SMTP，启用注册验证、密码找回与告警通知',
-    to: '/configs',
-    action: '去配置'
-  },
-  {
-    key: 'apikey',
-    title: '接入 API / SDK / CLI',
-    desc: '创建 API 密钥，通过开放 API、Python / Go SDK 或命令行批量管理短链',
-    to: '/api-keys',
-    action: '创建密钥'
+    key: 'data',
+    title: '查看数据与集成',
+    desc: '在数据分析查看点击与转化，或用 API 密钥、Webhook 接入业务系统',
+    to: '/stats',
+    action: '查看数据'
   }
 ]
 
@@ -268,6 +254,11 @@ async function handleCleanupDemo() {
   }
 }
 
+function handleOnboardingCommand(command: string) {
+  if (command === 'seed') void handleSeedDemo()
+  else if (command === 'cleanup') void handleCleanupDemo()
+}
+
 function goOnboardingStep(to: string) {
   if (to) {
     router.push(to)
@@ -297,11 +288,10 @@ onMounted(() => {
           面向国内团队的自托管链接管理与归因平台：创建短链、配置分流规则、查看点击与转化，都在这一屏完成。
         </p>
         <div class="dash-hero__actions">
-          <el-button type="primary" :icon="Plus" data-testid="dash-new-link" @click="router.push('/short-urls')"
+          <el-button type="primary" :icon="Plus" data-testid="dash-new-link" @click="router.push('/short-urls?new=1')"
             >新建短链</el-button
           >
           <el-button :icon="TrendCharts" data-testid="dash-go-stats" @click="router.push('/stats')">查看数据</el-button>
-          <el-button :icon="Refresh" circle :aria-label="t('刷新数据')" :title="t('刷新数据')" @click="reload" />
         </div>
       </div>
       <div class="dash-hero__art" aria-hidden="true">
@@ -317,9 +307,28 @@ onMounted(() => {
       <header class="onboarding-head">
         <div>
           <h3 class="chart-card__title">快速上手</h3>
-          <p class="chart-card__sub">按下面几步完成初始化配置，让短链服务更安全、更顺手</p>
+          <p class="chart-card__sub">按 3 步完成初始化；示例数据可在「更多」中生成或清理</p>
         </div>
-        <el-button link type="primary" data-testid="onboarding-dismiss" @click="dismissOnboarding">不再提示</el-button>
+        <div class="onboarding-head__actions">
+          <el-dropdown trigger="click" @command="handleOnboardingCommand">
+            <el-button link type="primary" data-testid="onboarding-more">
+              更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="seed" :icon="Plus" :disabled="demoBusy" data-testid="demo-seed"
+                  >生成示例数据</el-dropdown-item
+                >
+                <el-dropdown-item command="cleanup" :disabled="demoBusy" data-testid="demo-cleanup"
+                  >清理示例数据</el-dropdown-item
+                >
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <el-button link type="primary" data-testid="onboarding-dismiss" @click="dismissOnboarding"
+            >不再提示</el-button
+          >
+        </div>
       </header>
       <div class="onboarding-steps">
         <button
@@ -336,25 +345,6 @@ onMounted(() => {
           </span>
           <span class="onboarding-action">{{ step.action }} →</span>
         </button>
-      </div>
-      <div class="onboarding-demo">
-        <span class="onboarding-demo__hint"
-          >想先看看效果？可一键生成 4 条带演示点击的示例短链，立即体验趋势图与数据分布；随时清理，不影响真实数据。</span
-        >
-        <div class="onboarding-demo__actions">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            :loading="demoBusy"
-            data-testid="demo-seed"
-            @click="handleSeedDemo"
-            >生成示例数据</el-button
-          >
-          <el-button size="small" :loading="demoBusy" data-testid="demo-cleanup" @click="handleCleanupDemo"
-            >清理示例数据</el-button
-          >
-        </div>
       </div>
     </section>
 
@@ -680,6 +670,13 @@ onMounted(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+}
+
+.onboarding-head__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .onboarding-steps {

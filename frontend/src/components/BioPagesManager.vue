@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import dayjs from 'dayjs'
@@ -30,6 +30,8 @@ const props = withDefaults(
     ) => Promise<{ list: BioLead[]; total: number; page: number; per_page: number }>
     deleteLead?: (id: number, leadId: number) => Promise<{ deleted: boolean }>
     exportLeads?: (id: number, slug?: string) => Promise<void>
+    /** 顶栏「新建」带 ?new=1 进入时自动打开创建弹窗（仅触发一次） */
+    autoCreate?: boolean
   }>(),
   {
     translate: undefined,
@@ -38,7 +40,8 @@ const props = withDefaults(
     headingHidden: false,
     listLeads: undefined,
     deleteLead: undefined,
-    exportLeads: undefined
+    exportLeads: undefined,
+    autoCreate: false
   }
 )
 
@@ -199,6 +202,14 @@ function openCreate() {
   resetForm()
   dialogVisible.value = true
 }
+
+watch(
+  () => props.autoCreate,
+  (open) => {
+    if (open) openCreate()
+  },
+  { immediate: true }
+)
 
 async function openEdit(raw: unknown) {
   const row = raw as BioPage

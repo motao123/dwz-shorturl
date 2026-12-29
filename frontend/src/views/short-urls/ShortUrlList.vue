@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { confirmDanger } from '@/utils/confirm'
@@ -19,7 +20,8 @@ import {
   RefreshLeft,
   Guide,
   Share,
-  Clock
+  Clock,
+  ArrowDown
 } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
@@ -64,8 +66,14 @@ import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDial
 import LinkRulesDialog from '@/components/LinkRulesDialog.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { t } from '@/i18n'
 
 const tableRef = ref<TableInstance>()
+const route = useRoute()
+const router = useRouter()
+// 表单弹窗状态提前声明：?new=1 的 immediate watcher 在 setup 阶段就会调用 openCreate()
+const formVisible = ref(false)
+const editingRow = ref<ShortUrl | null>(null)
 
 /**
  * 列表骨架：分页 / 筛选（含日期范围）/ 排序 / 批量选择 / 竞态防护
@@ -107,8 +115,8 @@ const skeletonRows = computed(() => Math.min(perPage.value || 20, 20))
 /** 骨架列宽与真实列（选择 / 短码 / 目标 URL / 点击数 / 状态 / 分组 / 操作）对齐 */
 const skeletonWidths = computed(() =>
   isNarrow.value
-    ? ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '104px', '272px']
-    : ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '88px', '104px', '138px', '272px']
+    ? ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '104px', '190px']
+    : ['44px', 'minmax(130px, 1fr)', 'minmax(146px, 1fr)', '108px', '80px', '88px', '104px', '138px', '190px']
 )
 
 // 批量删除复用 useBatchAction 的确认/结果契约（含公共库同步失败提示）
@@ -159,10 +167,6 @@ const dateEnd = page.filterRef<string>('date_end')
 /** 回收站视图开关：为 1 时只看已删除短链 */
 const showTrash = computed(() => page.filters.value.include_deleted === 1)
 
-// 表单弹窗
-const formVisible = ref(false)
-const editingRow = ref<ShortUrl | null>(null)
-
 /** 日期范围：date_start/date_end ↔ el-date-picker 的 [start, end] */
 const dateRange = computed({
   get: (): [string, string] | null =>
@@ -171,6 +175,38 @@ const dateRange = computed({
     page.setFilters({ date_start: value?.[0] ?? '', date_end: value?.[1] ?? '' })
   }
 })
+
+/** 高级筛选折叠区：健康状态 / 域名 / 日期范围；已启用任一条件时自动展开 */
+const advancedOpen = ref(false)
+const advancedCount = computed(
+  () =>
+    [healthFilter.value, domainFilter.value, dateStart.value, dateEnd.value].filter(
+      (v) => v !== '' && v !== null && v !== undefined
+    ).length
+)
+watch(
+  advancedCount,
+  (count) => {
+    advancedOpen.value = count > 0
+  },
+  { immediate: true }
+)
+
+/** 顶栏「新建短链」带 ?new=1 进入：打开创建弹窗后清理 new，保留其它列表 query */
+function consumeNewQuery() {
+  if (route.query.new !== '1') return
+  openCreate()
+  const query = { ...route.query }
+  delete query.new
+  void router.replace({ path: route.path, query, hash: route.hash })
+}
+watch(
+  () => route.query.new,
+  (value) => {
+    if (value === '1') consumeNewQuery()
+  },
+  { immediate: true }
+)
 
 /**
  * 请求参数组装：useListQuery 负责分页与筛选透传，
@@ -248,6 +284,51 @@ function toggleCardSelect(row: ShortUrl, checked: boolean) {
   if (checked) next.set(row.id, row)
   else next.delete(row.id)
   page.setSelected([...next.values()])
+}
+
+/** 取消选择：同时清空桌面表格勾选与移动端卡片勾选（两者共用 selected） */
+function handleClearSelection() {
+  tableRef.value?.clearSelection()
+  page.clearSelection()
+}
+
+/** 行内「更多」菜单命令：桌面表格与移动端卡片共用，复用原有处理函数。 */
+function handleRowCommand(command: string, row: ShortUrl) {
+  switch (command) {
+    case 'rules':
+      openRules(row)
+      break
+    case 'visit': {
+      const url = shortUrlOf(row)
+      if (!url) {
+        ElMessage.error('后端未返回该短链的完整地址，请刷新后重试')
+        break
+      }
+      window.open(url, '_blank', 'noopener,noreferrer')
+      break
+    }
+    case 'share':
+      void handlePublicStatsShare(row)
+      break
+    case 'check':
+      void handleCheck(row)
+      break
+    case 'history':
+      void openHistory(row)
+      break
+    case 'restore':
+      void handleRestore(row)
+      break
+    case 'remove':
+      void handleRemove(row)
+      break
+  }
+}
+
+/** 页头「更多」菜单：导出 CSV / 回收站 */
+function handleHeaderCommand(command: string) {
+  if (command === 'export') handleExport()
+  else if (command === 'trash') toggleTrash()
 }
 
 function openCreate() {
@@ -841,41 +922,42 @@ function formatExpire(row: ShortUrl): string {
         <p class="app-page__desc">共 {{ total.toLocaleString() }} 条短链记录</p>
       </div>
       <div class="head-actions">
-        <el-button :icon="Download" :loading="exporting" @click="handleExport">导出 CSV</el-button>
-        <el-button :icon="Upload" :loading="importing" @click="openImport">导入</el-button>
-        <el-button
-          :icon="showTrash ? DeleteFilled : Delete"
-          :type="showTrash ? 'warning' : 'default'"
-          plain
-          @click="toggleTrash"
-        >
-          {{ showTrash ? '返回列表' : '回收站' }}
-        </el-button>
-        <el-button type="danger" plain :icon="Delete" :disabled="!selected.length" @click="handleBatchRemove">
-          批量删除<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
-        </el-button>
-        <el-button plain :icon="EditPen" :disabled="!selected.length" @click="openBatchEdit">
-          批量修改<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
-        </el-button>
-        <el-button
-          plain
-          :icon="EditPen"
-          :disabled="!selected.length"
-          data-testid="short-url-batch-replace"
-          @click="openBatchReplace"
-        >
-          查找替换<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
-        </el-button>
-        <el-button plain :icon="Download" :disabled="!selected.length" @click="openQRExport">
-          二维码<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
-        </el-button>
-        <el-button type="primary" :icon="Plus" @click="openCreate">新建</el-button>
+        <template v-if="showTrash">
+          <el-button :icon="RefreshLeft" @click="toggleTrash">返回列表</el-button>
+        </template>
+        <template v-else>
+          <el-button :icon="Upload" :loading="importing" @click="openImport">导入</el-button>
+          <el-button type="primary" :icon="Plus" @click="openCreate">新建短链</el-button>
+          <el-dropdown trigger="click" @command="handleHeaderCommand">
+            <el-button class="head-more-btn" data-testid="short-url-more">
+              更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="export" :icon="Download" :disabled="exporting"> 导出 CSV </el-dropdown-item>
+                <el-dropdown-item command="trash" :icon="DeleteFilled">回收站</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </template>
       </div>
     </div>
 
+    <!-- 选择条：仅在有勾选时出现，未选中不渲染/不占位 -->
+    <div v-if="selected.length" class="batch-bar" role="region" aria-label="批量操作" data-testid="short-url-batch-bar">
+      <span class="batch-bar__count">{{ t('已选 {n} 项', { n: selected.length }) }}</span>
+      <el-button size="small" :icon="EditPen" @click="openBatchEdit">批量修改</el-button>
+      <el-button size="small" :icon="EditPen" data-testid="short-url-batch-replace" @click="openBatchReplace">
+        查找替换
+      </el-button>
+      <el-button size="small" :icon="Download" @click="openQRExport">二维码</el-button>
+      <el-button size="small" type="danger" plain :icon="Delete" @click="handleBatchRemove"> 批量删除 </el-button>
+      <el-button size="small" text @click="handleClearSelection">取消选择</el-button>
+    </div>
+
     <section class="app-card">
-      <!-- 筛选条 -->
-      <div class="app-toolbar">
+      <!-- 筛选条：搜索 / 状态 / 分组常驻，健康状态、域名与日期收进「更多筛选」 -->
+      <div class="app-toolbar short-url-filters">
         <el-input
           v-model="keyword"
           placeholder="搜索短码 / URL / 标题"
@@ -899,17 +981,6 @@ function formatExpire(row: ShortUrl): string {
           <el-option label="已过期" :value="2" />
         </el-select>
         <el-select
-          v-model="healthFilter"
-          placeholder="目标状态"
-          aria-label="按目标健康状态筛选"
-          data-testid="health-filter"
-          clearable
-          class="u-w-130"
-          @change="handleSearch"
-        >
-          <el-option v-for="o in HEALTH_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
-        </el-select>
-        <el-select
           v-model="categoryFilter"
           placeholder="分组"
           aria-label="按分组筛选"
@@ -919,28 +990,51 @@ function formatExpire(row: ShortUrl): string {
         >
           <el-option v-for="c in URL_CATEGORIES" :key="c.id" :label="c.name" :value="c.id" />
         </el-select>
-        <el-select
-          v-model="domainFilter"
-          placeholder="域名"
-          aria-label="按域名筛选"
-          clearable
-          class="u-w-160"
-          @change="handleSearch"
+        <el-button
+          class="filter-toggle"
+          :class="{ 'is-open': advancedOpen }"
+          data-testid="more-filters"
+          :aria-expanded="advancedOpen"
+          @click="advancedOpen = !advancedOpen"
         >
-          <el-option v-for="d in domainOptions" :key="d.id" :label="d.domain" :value="d.id" />
-        </el-select>
-        <el-date-picker
-          v-model="dateRange"
-          type="daterange"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          value-format="YYYY-MM-DD"
-          class="u-w-250"
-          @change="handleSearch"
-        />
-        <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
+          更多筛选
+          <span v-if="advancedCount" class="filter-count">{{ advancedCount }}</span>
+          <el-icon class="filter-caret"><ArrowDown /></el-icon>
+        </el-button>
         <el-button @click="handleReset">重置</el-button>
+        <div v-show="advancedOpen" class="filter-advanced">
+          <el-select
+            v-model="healthFilter"
+            placeholder="目标状态"
+            aria-label="按目标健康状态筛选"
+            data-testid="health-filter"
+            clearable
+            class="u-w-130"
+            @change="handleSearch"
+          >
+            <el-option v-for="o in HEALTH_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+          </el-select>
+          <el-select
+            v-model="domainFilter"
+            placeholder="域名"
+            aria-label="按域名筛选"
+            clearable
+            class="u-w-160"
+            @change="handleSearch"
+          >
+            <el-option v-for="d in domainOptions" :key="d.id" :label="d.domain" :value="d.id" />
+          </el-select>
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+            class="u-w-250"
+            @change="handleSearch"
+          />
+        </div>
       </div>
 
       <!-- 表格（窄屏切换为下方卡片列表） -->
@@ -1030,14 +1124,9 @@ function formatExpire(row: ShortUrl): string {
               <span class="mono row-sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="272" fixed="right" align="center">
+          <el-table-column label="操作" width="190" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
-                <el-tooltip content="访问短链" placement="top">
-                  <a class="mini-btn" aria-label="访问短链" :href="shortUrlOf(row)" target="_blank" rel="noopener">
-                    <el-icon :size="13"><Position /></el-icon>
-                  </a>
-                </el-tooltip>
                 <el-tooltip content="统计" placement="top">
                   <button class="mini-btn" aria-label="查看统计" @click="handleStats(row as ShortUrl)">
                     <el-icon :size="13"><TrendCharts /></el-icon>
@@ -1053,54 +1142,34 @@ function formatExpire(row: ShortUrl): string {
                     <el-icon :size="13"><Guide /></el-icon>
                   </button>
                 </el-tooltip>
-                <el-tooltip
-                  :content="row.public_stats_token ? '公开统计分享（已开启）' : '公开统计分享'"
-                  placement="top"
-                >
-                  <button
-                    class="mini-btn"
-                    :class="{ 'mini-btn--active': row.public_stats_token }"
-                    aria-label="公开统计分享"
-                    :data-testid="`short-url-share-${row.id}`"
-                    @click="handlePublicStatsShare(row as ShortUrl)"
-                  >
-                    <el-icon :size="13"><Share /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip content="检查目标" placement="top">
-                  <button class="mini-btn" aria-label="检查目标链接" @click="handleCheck(row as ShortUrl)">
-                    <el-icon :size="13"><CircleCheck /></el-icon>
-                  </button>
-                </el-tooltip>
                 <el-tooltip content="编辑" placement="top">
                   <button class="mini-btn" aria-label="编辑短链" @click="openEdit(row as ShortUrl)">
                     <el-icon :size="13"><EditPen /></el-icon>
                   </button>
                 </el-tooltip>
-                <el-tooltip content="变更历史" placement="top">
-                  <button
-                    class="mini-btn"
-                    aria-label="查看变更历史"
-                    :data-testid="`short-url-history-${row.id}`"
-                    @click="openHistory(row as ShortUrl)"
-                  >
-                    <el-icon :size="13"><Clock /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip content="删除" placement="top">
-                  <button
-                    class="mini-btn mini-btn--danger"
-                    aria-label="删除短链"
-                    @click="handleRemove(row as ShortUrl)"
-                  >
-                    <el-icon :size="13"><Delete /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip v-if="showTrash" content="恢复" placement="top">
-                  <button class="mini-btn" aria-label="恢复短链" @click="handleRestore(row as ShortUrl)">
-                    <el-icon :size="13"><RefreshLeft /></el-icon>
-                  </button>
-                </el-tooltip>
+                <el-dropdown trigger="click" @command="(cmd: string) => handleRowCommand(cmd, row as ShortUrl)">
+                  <el-button size="small" class="more-btn" aria-label="更多操作">
+                    更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="visit" :icon="Position">访问短链</el-dropdown-item>
+                      <el-dropdown-item command="share" :icon="Share" :data-testid="`short-url-share-${row.id}`"
+                        >公开统计分享</el-dropdown-item
+                      >
+                      <el-dropdown-item command="check" :icon="CircleCheck">检查目标</el-dropdown-item>
+                      <el-dropdown-item command="history" :icon="Clock" :data-testid="`short-url-history-${row.id}`"
+                        >变更历史</el-dropdown-item
+                      >
+                      <el-dropdown-item v-if="showTrash" divided command="restore" :icon="RefreshLeft"
+                        >恢复</el-dropdown-item
+                      >
+                      <el-dropdown-item v-else divided command="remove" :icon="Delete" class="menu-danger"
+                        >删除</el-dropdown-item
+                      >
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </template>
           </el-table-column>
@@ -1167,15 +1236,31 @@ function formatExpire(row: ShortUrl): string {
             <div class="mobile-card__ops">
               <el-button size="small" @click="handleCopy(row as ShortUrl)">复制</el-button>
               <el-button size="small" @click="handleStats(row as ShortUrl)">统计</el-button>
-              <el-button size="small" @click="openRules(row as ShortUrl)">规则</el-button>
-              <el-button size="small" @click="handlePublicStatsShare(row as ShortUrl)">分享</el-button>
-              <el-button size="small" @click="handleCheck(row as ShortUrl)">检查</el-button>
-              <el-button size="small" @click="openHistory(row as ShortUrl)">历史</el-button>
               <el-button size="small" @click="openEdit(row as ShortUrl)">编辑</el-button>
-              <el-button v-if="showTrash" size="small" type="primary" plain @click="handleRestore(row as ShortUrl)"
-                >恢复</el-button
-              >
-              <el-button v-else size="small" type="danger" plain @click="handleRemove(row as ShortUrl)">删除</el-button>
+              <el-dropdown trigger="click" @command="(cmd: string) => handleRowCommand(cmd, row as ShortUrl)">
+                <el-button size="small" class="more-btn" aria-label="更多操作">
+                  更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="rules" :icon="Guide">规则</el-dropdown-item>
+                    <el-dropdown-item command="visit" :icon="Position">访问短链</el-dropdown-item>
+                    <el-dropdown-item command="share" :icon="Share" :data-testid="`short-url-share-${row.id}`"
+                      >公开统计分享</el-dropdown-item
+                    >
+                    <el-dropdown-item command="check" :icon="CircleCheck">检查目标</el-dropdown-item>
+                    <el-dropdown-item command="history" :icon="Clock" :data-testid="`short-url-history-${row.id}`"
+                      >变更历史</el-dropdown-item
+                    >
+                    <el-dropdown-item v-if="showTrash" divided command="restore" :icon="RefreshLeft"
+                      >恢复</el-dropdown-item
+                    >
+                    <el-dropdown-item v-else divided command="remove" :icon="Delete" class="menu-danger"
+                      >删除</el-dropdown-item
+                    >
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </div>
           <EmptyState
@@ -1571,7 +1656,78 @@ function formatExpire(row: ShortUrl): string {
 <style scoped>
 .head-actions {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+/* 选中后的批量选择条：未选中不渲染/不占位 */
+.batch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--dwz-petrol) 25%, var(--dwz-line));
+  border-radius: 10px;
+  background: var(--dwz-brand-soft);
+}
+
+.batch-bar__count {
+  margin-right: 4px;
+  color: var(--dwz-petrol);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.batch-bar .el-button {
+  margin-left: 0;
+}
+
+.short-url-filters {
+  align-items: center;
+}
+
+.filter-toggle {
+  margin-left: 0;
+}
+
+.filter-toggle.is-open .filter-caret {
+  transform: rotate(180deg);
+}
+
+.filter-caret {
+  margin-left: 4px;
+  transition: transform 0.16s ease;
+}
+
+.filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--dwz-petrol);
+  color: var(--el-color-white, #fff);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.filter-advanced {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding-top: 2px;
+}
+
+.head-more-btn {
+  margin-left: 0;
 }
 
 .uid-cell {
@@ -1702,8 +1858,18 @@ function formatExpire(row: ShortUrl): string {
 
 .ops {
   display: inline-flex;
+  align-items: center;
   gap: 6px;
   justify-content: center;
+}
+
+.more-btn {
+  margin-left: 0;
+}
+
+.el-dropdown-menu__item.menu-danger:not(.is-disabled),
+.el-dropdown-menu__item.menu-danger:not(.is-disabled):hover {
+  color: var(--dwz-bad);
 }
 
 /* 导入结果：完整错误列表（可滚动）替代原先的前 20 条硬截断 */

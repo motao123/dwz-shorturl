@@ -5,6 +5,8 @@ import dayjs from 'dayjs'
 import { Refresh, Search, Aim, TrendCharts, Coin } from '@element-plus/icons-vue'
 import { t } from '@/i18n'
 import { copyText } from '@/utils/clipboard'
+import { hasPermission } from '@/utils/permission'
+import SectionTabs from '@/components/SectionTabs.vue'
 import {
   listConversions,
   getConversionSummary,
@@ -13,6 +15,13 @@ import {
 } from '@/api/conversions'
 
 const loading = ref(false)
+const analysisTabs = computed(() => {
+  if (!hasPermission('stats.read')) return []
+  return [
+    { label: t('点击分析'), to: '/stats' },
+    { label: t('转化分析'), to: '/conversions' }
+  ]
+})
 const rows = ref<ConversionEvent[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -134,7 +143,7 @@ onMounted(() => {
   <div class="app-page conversions-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">{{ t('转化追踪') }}</h1>
+        <h1 class="app-page__title">{{ t('数据分析') }}</h1>
         <p class="app-page__desc">
           {{
             t(
@@ -149,6 +158,8 @@ onMounted(() => {
         </el-button>
       </div>
     </div>
+
+    <SectionTabs :items="analysisTabs" aria-label="数据分析分区" />
 
     <div class="conv-metrics">
       <section class="app-card conv-metric" data-testid="conv-total-events">

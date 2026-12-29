@@ -70,8 +70,8 @@ Live demo: [1.xk7.cn](https://1.xk7.cn/); screenshots live under `media/screensh
 | ![Dashboard](media/screenshots/dashboard.png) | ![Short links](media/screenshots/short-urls.png) |
 | **Workspace members** | **Analytics privacy settings (bot filter / IP masking)** |
 | ![Workspace members](media/screenshots/workspace-members.png) | ![Analytics settings](media/screenshots/config-analytics.png) |
-| **Statistics** | **Webhook delivery queue** |
-| ![Statistics](media/screenshots/stats.png) | ![Webhook queue](media/screenshots/webhook-jobs.png) |
+| **Analytics** | **Webhook delivery queue** |
+| ![Analytics](media/screenshots/stats.png) | ![Webhook queue](media/screenshots/webhook-jobs.png) |
 
 ## Quick start
 
@@ -82,7 +82,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.34.1
+  --url=https://s.example.com --tag=v1.35.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -92,13 +92,13 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.34.1`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.35.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
 1. Open `/admin/` and sign in, then create a link under **Short links → New**: paste a URL, optionally set a custom code (1–3 segments, e.g. `promo/2026`), domain, password, expiry and max visits.
 2. To route by device/country/language/IP/query parameters or run an A/B test, click the **Conditional rules** icon on the link row, edit rules and save — changes take effect immediately.
-3. Generate a QR code from the list (size, colors, error correction level, logo upload, bulk ZIP export), and watch realtime visits, referrers, devices and countries on **Statistics**.
+3. Generate a QR code from the list (size, colors, error correction level, logo upload, bulk ZIP export), and watch realtime visits, referrers, devices and countries under **Analytics → Click analytics**; **Conversion analytics** shows conversion events and attribution.
 4. Visit `/member/`: registered users manage their own links, import/export, data center and `/bio/:slug` pages; guest links created on the homepage can be claimed after signing in.
 
 ### 3. Mail and custom domains (optional)
@@ -244,7 +244,7 @@ See [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md) for backup/restore drills, al
 - **Web container (plain Nginx)**: serves the prebuilt Vue admin/member console, API docs and static pages, and reverse-proxies `/`, legacy `.php` entries, `/sitemap.xml`, `/r/<code>`, `/<code>`, `/admin/api`, `/member/api`, `/public/api`, `/scim`, `/bio`, `/conv.js`, `/health` and `/metrics` to the backend.
 - **MySQL 8 (single database) + Redis**: short links, partitioned click logs, workspaces, webhook queue, API keys, audit logs, system configs and members; Redis handles short-link caching, rate limits and token revocation; shared volumes store `config.yaml`, GeoIP data and encrypted backups.
 
-**Admin console highlights**: `Ctrl+K` global search (permission-filtered across links, members, domains and report tickets), a notification center (pending violations, expiring certificates, failed deliveries, unverified members, expired/broken links), account security (login devices, self-service TOTP, high-risk step-up), workspace switching, webhook delivery queue with manual retry, trust & privacy settings, conditional rule editor, realtime visits (SSE), online Try-it, saved filters/custom reports, and full-view English switching (400+ dictionary entries).
+**Admin console highlights**: the sidebar is grouped into 5 sections and 14 entries — Workspace, Link operations, Team & compliance, System, Developer. Admins & roles and Analytics (click/conversion tabs) are merged under secondary tabs; API docs remain reachable from API Keys and the command palette. The top-bar **New** menu opens link, bio-page and webhook creation according to permissions; batch actions live in a selection bar and low-frequency row actions in a **More** menu, advanced link filters expand on demand, and settings are grouped into five business domains with operations tasks moved to Monitoring. Also includes `Ctrl+K` global search (permission-filtered across links, members, domains and report tickets), a notification center (pending violations, expiring certificates, failed deliveries, unverified members, expired/broken links), account security (login devices, self-service TOTP, high-risk step-up), workspace switching, webhook delivery queue with manual retry, trust & privacy settings, conditional rule editor, realtime visits (SSE), online Try-it, saved filters/custom reports, and full-view English switching.
 
 **Conditional rule details** (`GET/PUT /admin/api/short-urls/:id/rules`): conditions support device, language (`Accept-Language` prefix), country/region (ISO alpha-2; ip2region ships with Docker deployments), visitor IP/CIDR and query parameters (`eq` / `ne` / `contains` / `present` / `absent`); v1.31 adds operating system, browser / in-app browser, weekday, time window (may wrap across midnight), date range, referer host (suffix match) and province / city (administrative suffixes ignored); conditions are ANDed and rules are evaluated by priority. Actions redirect to a fixed URL or perform a weighted A/B split (`crc32(uid|visitor IP)` deterministic and sticky). `/r/:code`, `/<code>` and the legacy `do.php` entry share one evaluator implementation.
 
@@ -314,7 +314,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.34.1`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.35.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 

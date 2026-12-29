@@ -2,7 +2,18 @@
 import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { copyText } from '@/utils/clipboard'
-import { Refresh, Cpu, Connection, DataBoard, Timer, Odometer, Files, Coin, Bell } from '@element-plus/icons-vue'
+import {
+  Refresh,
+  Cpu,
+  Connection,
+  DataBoard,
+  Timer,
+  Odometer,
+  Files,
+  Coin,
+  Bell,
+  Operation
+} from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
   getMonitorStatus,
@@ -47,6 +58,50 @@ const initialized = ref(false)
 const status = ref<MonitorStatus | null>(null)
 /** 补齐分区请求在途（按钮 loading） */
 const partitionBusy = ref(false)
+
+/* ---------------- 运维操作（v1.35：从系统配置迁入监控页） ---------------- */
+const OPS_TASKS: { name: string; label: string; hint: string; danger?: boolean }[] = [
+  { name: 'mark_expired', label: '标记过期短链', hint: '扫描到期链接并置为过期状态' },
+  { name: 'reconcile_dual_write', label: '双写对账', hint: '合并 PHP 前台与后台的短链数据' },
+  { name: 'reconcile_clicks', label: '点击数校准', hint: '双向校准两表的点击计数' },
+  { name: 'cleanup_click_logs', label: '清理过期点击日志', hint: '删除超出保留期的点击明细', danger: true },
+  { name: 'remind_expiring', label: '发送到期提醒', hint: '给临期链接的属主发送提醒（需邮件服务）' },
+  { name: 'ensure_partitions', label: '补齐日志分区', hint: '创建缺失的月度日志分区（幂等）' },
+  {
+    name: 'scan_violations_deep',
+    label: '违规深度扫描',
+    hint: '抓取短链目标页正文，关键词命中写入违规审核队列（不自动封禁）'
+  },
+  {
+    name: 'cleanup_audit_logs',
+    label: '清理过期审计日志',
+    hint: '按「审计日志保留天数」删除过期审计记录',
+    danger: true
+  }
+]
+const runningTask = ref('')
+
+async function handleRunTask(task: (typeof OPS_TASKS)[number]) {
+  try {
+    await ElMessageBox.confirm(
+      `确定立即执行「${task.label}」吗？${task.hint}。该操作同步执行，大数据量时可能耗时较长。`,
+      '运维操作确认',
+      { type: task.danger ? 'warning' : 'info', confirmButtonText: '执行', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  runningTask.value = task.name
+  try {
+    const res = await runTask(task.name)
+    ElMessage.success(res.ran ? `「${task.label}」执行完成` : `「${task.label}」本次无需处理`)
+    void load(true)
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '任务执行失败')
+  } finally {
+    runningTask.value = ''
+  }
+}
 
 /* ---------------- 版本与更新 ---------------- */
 const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
@@ -989,6 +1044,40 @@ onBeforeUnmount(() => {
     </div>
 
     <el-empty v-else-if="initialized" description="暂无监控数据" />
+
+    <!-- 运维操作（v1.35：从「系统配置」迁入；与上方定时任务同源，手动立即执行一次） -->
+    <section class="app-card app-card--content ops-panel" data-testid="ops-card">
+      <h3 class="card-title">
+        <el-icon><Operation /></el-icon>运维操作
+      </h3>
+      <p class="ops-hint">
+        以下操作与上方定时任务同源，点击后立即执行一次；带「谨慎操作」标记的任务会删除历史数据，请确认后执行。
+      </p>
+      <div class="ops-grid">
+        <div
+          v-for="task in OPS_TASKS"
+          :key="task.name"
+          class="ops-card"
+          :class="{ 'ops-card--danger': task.danger }"
+          :data-testid="`ops-task-${task.name}`"
+        >
+          <div class="ops-card__head">
+            <strong>{{ task.label }}</strong>
+            <span v-if="task.danger" class="ops-danger-tag">谨慎操作</span>
+          </div>
+          <p class="ops-card__hint">{{ task.hint }}</p>
+          <el-button
+            size="small"
+            :type="task.danger ? 'danger' : 'primary'"
+            plain
+            :loading="runningTask === task.name"
+            @click="handleRunTask(task)"
+          >
+            立即执行
+          </el-button>
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -1002,6 +1091,72 @@ onBeforeUnmount(() => {
 
 .monitor-grid .wide {
   grid-column: 1 / -1;
+}
+
+/* ---------------- 运维操作（从系统配置迁入） ---------------- */
+.ops-panel {
+  margin-top: 16px;
+}
+
+.ops-hint {
+  margin: 0 0 14px;
+  color: var(--dwz-text-dim);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ops-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+}
+
+.ops-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 10px;
+  background: var(--dwz-surface-2);
+}
+
+.ops-card--danger {
+  border-color: color-mix(in srgb, var(--dwz-bad) 28%, var(--dwz-line));
+}
+
+.ops-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--dwz-text);
+  font-size: 13.5px;
+}
+
+.ops-card__hint {
+  flex: 1;
+  margin: 0;
+  color: var(--dwz-text-dim);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ops-danger-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--dwz-bad-soft);
+  /* 浅色底上 --dwz-bad 只有 4.44:1，11px 小字需 ≥4.5:1；用更深的红保证可读 */
+  color: #b42318;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:global(html.dark) .ops-danger-tag {
+  color: var(--dwz-bad);
 }
 
 .monitor-card {
