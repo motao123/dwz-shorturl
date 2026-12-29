@@ -449,11 +449,24 @@ export async function claimLinks(
 
 /** 获取目标网页标题 */
 export async function fetchTitle(url: string): Promise<string> {
-  const r = await go('/member/api/links/fetch-title', {
-    method: 'POST',
-    body: JSON.stringify({ url })
-  })
-  return r.title as string
+  try {
+    const r = await go('/member/api/links/fetch-title', {
+      method: 'POST',
+      body: JSON.stringify({ url })
+    })
+    return r.title as string
+  } catch (err) {
+    // 后端已返回中文可读错误；这里给代理/浏览器层的原始技术错误兜底，
+    // 避免把 "context deadline exceeded (Client.Timeout ...)" 直接展示给用户。
+    const message = err instanceof Error ? err.message : ''
+    if (/(context deadline exceeded|client\.timeout|awaiting headers|i\/o timeout|timed? out)/i.test(message)) {
+      throw new Error('目标网站响应超时，请稍后重试或手动填写标题')
+    }
+    if (/(failed to fetch|networkerror|load failed)/i.test(message)) {
+      throw new Error('网络异常，请稍后重试或手动填写标题')
+    }
+    throw err instanceof Error ? err : new Error('无法获取标题，请手动填写')
+  }
 }
 
 /** 会员创建短链的可选限制与增长选项（v1.24 与管理台 / 公开 API 对齐） */

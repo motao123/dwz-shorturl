@@ -7,9 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"math"
-	"net/http"
 	"regexp"
 	"sort"
 	"strings"
@@ -942,48 +940,6 @@ func (s *memberApiService) GetOwnedLink(memberID, linkID uint64) (*model.ShortUr
 		return nil, ErrMemberLinkNotFound
 	}
 	return record, nil
-}
-
-// FetchTitle fetches the page <title> for a member-provided URL. The URL is
-// validated (including SSRF private-host rejection) before fetching; best-effort
-// with a short timeout so the caller UX stays snappy.
-func (s *memberApiService) FetchTitle(rawURL string) (string, error) {
-	if err := validateURL(rawURL); err != nil {
-		return "", err
-	}
-	// P1-5: the dialer also refuses private IPs at connect time, closing the
-	// DNS-rebinding window between validation and fetch.
-	// Same redirect cap as the health check: a malicious target can otherwise
-	// keep us hopping until the timeout.
-	client := pkg.NewSafeHTTPClient(5 * time.Second)
-	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; dwz-shorturl-title/1.0)")
-	req.Header.Set("Accept", "text/html")
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 128*1024))
-	if err != nil {
-		return "", err
-	}
-	re := regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
-	m := re.FindSubmatch(body)
-	if len(m) < 2 {
-		return "", errors.New("no title found")
-	}
-	title := strings.TrimSpace(string(m[1]))
-	title = regexp.MustCompile(`<[^>]+>`).ReplaceAllString(title, "")
-	title = strings.Join(strings.Fields(title), " ")
-	if title == "" || len([]rune(title)) > 64 {
-		return "", errors.New("title unavailable")
-	}
-	return title, nil
 }
 
 // RequestPasswordReset generates a reset token for a member's email, stores it

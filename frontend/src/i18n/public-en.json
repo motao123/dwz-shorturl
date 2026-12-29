@@ -869,5 +869,12 @@
   "本页上方表单提交后会直接进入后台审核队列，并生成 16 位查询编号；本站不设公开举报邮箱，也不通过其他渠道受理举报。提交时请尽量提供被举报的完整短链、违规类型与必要的补充说明，以便我们快速复核。": "The form above on this page submits directly to the admin review queue and generates a 16-character ticket number; this site does not maintain a public reporting email address and does not accept reports through other channels. When submitting, please provide the full reported short link, violation type and necessary details so we can review it quickly.",
   "隐私请求与其他联系：": "Privacy requests and other contacts: ",
   "涉及个人信息查阅、更正、删除、注销等请求，可先登录会员中心在账户设置中自助处理；无法自助的，可通过本页表单提交：违规类型选择「其他违法」，在补充说明开头注明「隐私请求」及具体诉求，并留下可用的联系方式（选填字段）。涉及具体短链的，请同时填写该短链；不涉及具体短链或无法使用表单的，可使用站点运营者在公开首页页脚配置的联系邮箱（如已公示）。我们将在": "For requests concerning access to, correction or deletion of personal information, or account closure, you can first sign in to the member center and handle them yourself under account settings; if you cannot do so yourself, you can submit them through the form on this page: select “Other violations” as the violation type, start the details with “Privacy request” and your specific request, and leave usable contact information (optional field). If your request concerns a specific short link, please include that short link as well; if it does not concern a specific short link or you cannot use the form, you may use the contact email address configured by the site operator in the public homepage footer (if published). We will respond",
-  "响应隐私请求。": " to privacy requests."
+  "响应隐私请求。": " to privacy requests.",
+  "获取中…": "Fetching…",
+  "标题为可选；目标网站响应较慢时可手动填写": "Title is optional — fill it in manually if the target site is slow to respond.",
+  "目标网站响应超时，请稍后重试或手动填写标题": "The target site timed out. Try again later or fill in the title manually.",
+  "网络异常，请稍后重试或手动填写标题": "Network error. Try again later or fill in the title manually.",
+  "无法访问目标网站，请检查网址是否正确或稍后重试": "Could not reach the target site. Check the URL or try again later.",
+  "无法获取标题，请手动填写": "Could not fetch the title; please fill it in manually.",
+  "无法获取标题": "Unable to fetch the title"
 }

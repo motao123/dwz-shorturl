@@ -312,6 +312,18 @@ func (h *MemberApiHandler) FetchTitle(c *gin.Context) {
 	}
 	title, err := h.svc.FetchTitle(req.URL)
 	if err != nil {
+		var titleErr *service.TitleFetchError
+		if errors.As(err, &titleErr) {
+			code := pkg.CodeBadRequest
+			switch {
+			case titleErr.HTTPStatus >= 500:
+				code = pkg.CodeInternalError
+			case titleErr.HTTPStatus == http.StatusUnprocessableEntity:
+				code = pkg.CodeValidation
+			}
+			pkg.Fail(c, titleErr.HTTPStatus, code, titleErr.Message)
+			return
+		}
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
 	}
