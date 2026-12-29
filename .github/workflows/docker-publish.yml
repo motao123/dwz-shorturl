@@ -1,37 +1,66 @@
 # ============================================================
 # 预构建镜像发布：把 init / backend / web 三个镜像推送到 GHCR
 #
-# 触发方式：
-#   - push tag v*：随版本发布自动构建，镜像标签同时写 vX.Y.Z 与 latest
-#   - workflow_dispatch：指定已有 tag 补发镜像（例如为 v1.2.0 补发）
+# v1.34 起本工作流不再监听 push tag，触发方式只有两种：
+#   - workflow_call：由 release-pipeline 在 E2E 通过后调用，传 tag=发布标签；
+#     三个镜像全部构建成功后，才由 promote-latest 把 latest 一起推进。
+#   - workflow_dispatch：手工补发指定 tag 的镜像（应急 / 补发旧版本）。
+#     手工入口会跳过 E2E 门禁，属于 break-glass：执行前必须确认该 tag 的
+#     E2E 已通过（见 RELEASE-PROCESS.md）。update_latest 默认 false，
+#     补发旧版本不会把 latest 回退。
 #
 # 镜像（均可公开拉取）：
 #   ghcr.io/motao123/dwz-shorturl-init
 #   ghcr.io/motao123/dwz-shorturl-backend
 #   ghcr.io/motao123/dwz-shorturl-web
 #
-# 凭据：只用 workflow 自带的 GITHUB_TOKEN（packages: write），仓库不存令牌。
-# 部署侧只需 Docker + docker-compose.deploy.yml，见 deploy/docker-oneclick.sh。
+# latest 语义（v1.34）：
+#   * 版本标签 <slug>:vX.Y.Z 由 publish 矩阵推送；任一镜像失败时可能只有
+#     部分版本标签已存在（重跑即可补齐，版本标签本身是幂等的）。
+#   * latest 不再和版本标签在同一个构建步骤里写：promote-latest 依赖
+#     publish 整个矩阵成功，并用 buildx imagetools 把三个镜像的 latest
+#     原子地指向本次 tag。E2E 或任一镜像失败 → latest 保持原值。
+#   * 标签推送流水线固定 update_latest=true；手工补发默认 false。
+#
+# 权限与凭据：只在 workflow 自带的 GITHUB_TOKEN 上声明 packages: write
+# （+ contents: read），仓库不存任何令牌。被 release-pipeline 作为可复用
+# 工作流调用时，GitHub 自动把调用方的 GITHUB_TOKEN 授予本工作流，权限取
+# 调用作业与本文件声明的交集（调用作业已给 packages: write）。
 # ============================================================
 name: docker-publish
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_call:
+    inputs:
+      tag:
+        description: '要构建并发布的发布标签（如 v1.34.0）'
+        required: true
+        type: string
+      update_latest:
+        description: '三个镜像全部成功后是否把 latest 指向该 tag（发布流水线传 true；手工补发默认 false）'
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
       tag:
-        description: '要构建并发布的发布标签（如 v1.2.0）'
+        description: '要构建并发布的发布标签（如 v1.34.0）'
         required: true
         type: string
+      update_latest:
+        description: '同时把 latest 指向该 tag（默认关闭；补发旧版本请勿勾选）'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
   packages: write
 
+# 同一 tag 的镜像发布串行化：重复手工补发或与流水线并发时排队，不取消。
+# 字面量前缀避免与 release-pipeline 的并发组（release-pipeline-...）冲突。
 concurrency:
-  group: docker-publish-${{ github.event.inputs.tag || github.ref_name }}
+  group: docker-publish-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -55,6 +84,9 @@ jobs:
       - name: 检出发布标签源码
         uses: actions/checkout@v4
         with:
+          # 可复用调用时 inputs.tag 由 release-pipeline 传入；手动补发用输入值。
+          # 不用 github.event.inputs.tag：workflow_call 的调用方事件是 push，
+          # 没有 event.inputs。
           ref: ${{ inputs.tag || github.ref_name }}
 
       - name: 计算镜像名与标签
@@ -69,9 +101,11 @@ jobs:
             exit 1
           fi
           prefix="$(printf 'ghcr.io/%s/dwz-shorturl' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "image=${prefix}-${{ matrix.slug }}" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            echo "ref=$ref"
+            echo "image=${prefix}-${{ matrix.slug }}"
+            echo "sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
 
       - name: 设置 QEMU（多架构构建 arm64 运行阶段）
         uses: docker/setup-qemu-action@v3
@@ -86,7 +120,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: 构建并推送 ${{ matrix.slug }}
+      - name: 构建并推送 ${{ matrix.slug }}:${{ steps.meta.outputs.ref }}
+        # 只推版本标签；latest 统一由 promote-latest 在三个镜像都成功后推进，
+        # 避免某个镜像失败时 latest 指向半套不匹配的镜像。
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
@@ -95,10 +131,46 @@ jobs:
           push: true
           tags: |
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.ref }}
-            ${{ steps.meta.outputs.image }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ steps.meta.outputs.sha }}
             org.opencontainers.image.version=${{ steps.meta.outputs.ref }}
           cache-from: type=gha,scope=${{ matrix.slug }}
           cache-to: type=gha,mode=max,scope=${{ matrix.slug }}
+
+  promote-latest:
+    name: 推进 latest（全部镜像成功后）
+    needs: publish
+    if: inputs.update_latest == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 设置 Buildx（imagetools）
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 将三个镜像的 latest 指向本次 tag
+        env:
+          RELEASE_REF: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          ref="$RELEASE_REF"
+          if ! printf '%s' "$ref" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$'; then
+            echo "发布标签须形如 vX.Y.Z（收到：$ref）" >&2
+            exit 1
+          fi
+          prefix="$(printf 'ghcr.io/%s/dwz-shorturl' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          # 三个镜像都已在 publish 矩阵中成功推送；这里只对同仓库镜像做 manifest
+          # 引用重定向，不重新构建，也不改版本标签。
+          for slug in init backend web; do
+            docker buildx imagetools create \
+              -t "${prefix}-${slug}:latest" \
+              "${prefix}-${slug}:${ref}"
+          done
+          echo "latest 已指向 ${ref}"

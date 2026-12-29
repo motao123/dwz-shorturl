@@ -408,8 +408,8 @@ func (h *LegacyFrontHandler) legacyMemberLogout(c *gin.Context, sess *legacySess
 
 // Member handles /member.php: session bootstrap, CSRF token issue, register,
 // login (with optional TOTP / recovery code), logout, password/email changes,
-// account closure and my_links. GET/HEAD only serve the read-only actions; all
-// mutations require POST + the session CSRF token.
+// SMS password recovery, account closure and my_links. GET/HEAD only serve the
+// read-only actions; all mutations require POST + the session CSRF token.
 func (h *LegacyFrontHandler) Member(c *gin.Context) {
 	method := strings.ToUpper(c.Request.Method)
 	action := strings.TrimSpace(legacyRequestString(c, "action"))
@@ -436,7 +436,8 @@ func (h *LegacyFrontHandler) Member(c *gin.Context) {
 
 	sess := loadLegacySession(c)
 	csrf := strings.TrimSpace(legacyPostString(c, "csrf"))
-	if action == "register" || action == "send_sms_code" || action == "login" || action == "logout" ||
+	if action == "register" || action == "send_sms_code" || action == "send_reset_sms_code" ||
+		action == "reset_password_sms" || action == "login" || action == "logout" ||
 		action == "change_password" || action == "change_email" || action == "close_account" {
 		if !legacyCSRFEqual(sess.CSRF, csrf) {
 			memberRespond(c, http.StatusForbidden, 0, "页面已过期，请刷新后重试", 10020, nil)
@@ -454,6 +455,14 @@ func (h *LegacyFrontHandler) Member(c *gin.Context) {
 
 	case "send_sms_code":
 		h.handleSendSMSCode(c, ip)
+		return
+
+	case "send_reset_sms_code":
+		h.handleSendResetSMSCode(c, ip)
+		return
+
+	case "reset_password_sms":
+		h.handleResetPasswordBySMS(c, ip)
 		return
 
 	case "login":

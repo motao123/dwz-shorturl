@@ -13,6 +13,8 @@
   var DICT = __DWZ_PUBLIC_DICT__;
   var KEY = 'dwz_locale';
   var SKIP = 'script, style, noscript, code, pre, textarea, [data-no-i18n], [contenteditable="true"]';
+  // Textarea contents must stay untouched, but its placeholder is UI copy.
+  var ATTR_SKIP = 'script, style, noscript, code, pre, [data-no-i18n], [contenteditable="true"]';
   var ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
   var META_SELECTOR = 'meta[name="description"], meta[property="og:title"], meta[property="og:description"], meta[property="og:image:alt"], meta[name="twitter:title"], meta[name="twitter:description"]';
 
@@ -63,6 +65,27 @@
     return raw.slice(0, idx) + hit + raw.slice(idx + trimmed.length);
   }
 
+  function translateAttrs(root) {
+    if (!root || root.nodeType !== 1) return;
+    var els = [root];
+    if (root.querySelectorAll) {
+      var nodes = root.querySelectorAll('*');
+      for (var i = 0; i < nodes.length; i++) els.push(nodes[i]);
+    }
+    for (var j = 0; j < els.length; j++) {
+      var el = els[j];
+      if (el.closest && el.closest(ATTR_SKIP)) continue;
+      for (var k = 0; k < ATTRS.length; k++) {
+        var a = ATTRS[k];
+        var val = el.getAttribute(a);
+        if (val) {
+          var tv = lookup(val);
+          if (tv && tv !== val) el.setAttribute(a, tv);
+        }
+      }
+    }
+  }
+
   function translateNode(node) {
     if (locale !== 'en-US' || !node) return;
     if (node.nodeType === 3) {
@@ -75,15 +98,8 @@
     }
     if (node.nodeType !== 1) return;
     var el = node;
+    translateAttrs(el);
     if (el.matches && el.matches(SKIP)) return;
-    for (var i = 0; i < ATTRS.length; i++) {
-      var a = ATTRS[i];
-      var val = el.getAttribute(a);
-      if (val) {
-        var tv = lookup(val);
-        if (tv && tv !== val) el.setAttribute(a, tv);
-      }
-    }
     if (!document.createTreeWalker) return;
     var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     var cur;

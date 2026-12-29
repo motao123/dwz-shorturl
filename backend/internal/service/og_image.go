@@ -160,7 +160,9 @@ func IsOGImageToken(s string) bool {
 
 // CleanupOrphanOGImages removes uploaded images older than cutoff that are not
 // referenced by any short_urls.og_image value (including soft-deleted links, so
-// restoring a link from the trash never leaves a broken preview image).
+// restoring a link from the trash never leaves a broken preview image) nor by a
+// bio_pages.avatar_url value. Bio avatars are served from the same og_images
+// store, so checking short URLs alone silently deleted avatars after 24 hours.
 func CleanupOrphanOGImages(db *gorm.DB, cutoff time.Time, batch int) (int, error) {
 	if db == nil {
 		return 0, nil
@@ -172,6 +174,7 @@ func CleanupOrphanOGImages(db *gorm.DB, cutoff time.Time, batch int) (int, error
 	if err := db.Select("id", "token").Where("created_at < ?", cutoff).Order("id ASC").Limit(batch).Find(&rows).Error; err != nil {
 		return 0, err
 	}
+	hasBioPages := db.Migrator().HasTable(&model.BioPage{})
 	removed := 0
 	for _, row := range rows {
 		var refs int64
@@ -180,6 +183,14 @@ func CleanupOrphanOGImages(db *gorm.DB, cutoff time.Time, batch int) (int, error
 		}
 		if refs > 0 {
 			continue
+		}
+		if hasBioPages {
+			if err := db.Model(&model.BioPage{}).Where("avatar_url LIKE ?", "%"+row.Token+"%").Count(&refs).Error; err != nil {
+				return removed, err
+			}
+			if refs > 0 {
+				continue
+			}
 		}
 		res := db.Where("id = ?", row.ID).Delete(&model.OGImage{})
 		if res.Error != nil {

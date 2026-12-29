@@ -1,0 +1,80 @@
+name: "✨ 功能建议 / 设计伙伴申请"
+description: "提交功能建议、设计伙伴计划申请或集成 / 合作咨询（提交前请先阅读产品策略与路线图）"
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先阅读 [PRODUCT-STRATEGY.md](https://github.com/motao123/dwz-shorturl/blob/master/PRODUCT-STRATEGY.md) 与 [ROADMAP.md](https://github.com/motao123/dwz-shorturl/blob/master/ROADMAP.md)：
+        - 主 ICP 是国内运营 / 市场团队的自托管活动短链与转化分析；团队治理是升级包，Bio / MCP 是扩展。
+        - **未来 90 天冻结新模块**，未排期需求不保证交付；请优先描述真实场景与问题。
+        - 安全漏洞请勿在此提交，请按 [SECURITY.md](https://github.com/motao123/dwz-shorturl/blob/master/SECURITY.md) 私下披露。
+        - 本 Issue 是公开的：请勿填写手机号、邮箱、客户名单、合同、密钥或未公开的商业数据。设计伙伴申请通过后，我们会另建私下沟通渠道。
+
+  - type: dropdown
+    id: request_type
+    attributes:
+      label: "申请 / 建议类型"
+      options:
+        - "设计伙伴计划申请（10–15 家 / 90 天）"
+        - "功能建议（现有能力改进）"
+        - "集成 / 迁移咨询"
+        - "商业化 / 合作咨询"
+        - "其他"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: user_type
+    attributes:
+      label: "你 / 团队更接近哪类使用者？"
+      options:
+        - "国内运营 / 市场团队（活动投放、二维码物料、转化复盘）"
+        - "企业治理 / IT / 安全（工作区、SSO、审计）"
+        - "开发者 / 自托管爱好者"
+        - "个人创作者 / 小店"
+        - "其他 / 不确定"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "你遇到的具体问题或想完成的流程"
+      description: "请描述现状、目标与当前工具链，而不仅是功能名。例如：一次活动如何在短信、海报、门店三个入口之间做分流并复盘？"
+      placeholder: "现状：……；希望完成：……；目前卡在：……"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "建议的方案 / 期望体验（可选）"
+      description: "可以是流程、界面、API 或配置层面的想法；不需要写实现细节。"
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "已尝试的替代方案（可选）"
+      description: "目前用什么工具绕过？为什么不够好？"
+
+  - type: textarea
+    id: design_partner
+    attributes:
+      label: "设计伙伴补充信息（仅申请设计伙伴时填写）"
+      description: "可说明：业务场景、未来 90 天是否有真实活动投放、当前使用的短链 / 二维码 / 统计工具、可投入的访谈节奏与部署条件（Docker / 测试环境）。请勿填写个人联系方式或敏感商业信息；是否入选与后续沟通将在公开 Issue 之外进行。"
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "提交前确认"
+      options:
+        - label: "我已阅读 PRODUCT-STRATEGY.md 与 ROADMAP.md，知悉未来 90 天冻结新模块、未排期需求不保证交付。"
+          required: true
+        - label: "我理解此 Issue 是公开的，且未包含手机号、邮箱、客户名单、合同、密钥或其他敏感信息。"
+          required: true
+        - label: "我确认这不是安全漏洞；如是，我将改走私密披露。"
+          required: true
+        - label: "我理解设计伙伴申请不等于已入选，需经后续沟通确认。"
+          required: true

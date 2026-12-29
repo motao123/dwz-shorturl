@@ -9,13 +9,17 @@ English | [简体中文](README.md)
 ![Docker amd64 / arm64](https://img.shields.io/badge/Docker-linux%2Famd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**A self-hosted link management and attribution platform for teams.**
+**Website**: [Product site](https://1.xk7.cn/site/) · **Live demo**: [1.xk7.cn](https://1.xk7.cn/) · **Docs**: [Product strategy](PRODUCT-STRATEGY.md) · [Roadmap](ROADMAP.md) · [Operations runbook](OPERATIONS-RUNBOOK.md) · [Release process](RELEASE-PROCESS.md)
 
-Turn long URLs into manageable, targetable, measurable short links: a single Go binary + Vue admin console and member center + MySQL/Redis, deployable with one Docker Compose command.
+> **Try before you deploy**: open the [live demo](https://1.xk7.cn/) to explore the UI (do not submit real business data or sensitive information); screenshots are in [Screenshots](#screenshots), and the three-minute tour is under [A three-minute tour](#2-a-three-minute-tour).
+
+**A self-hosted campaign short-link and conversion analytics platform for operations and marketing teams.**
+
+Turn campaign, SMS and offline-material URLs into manageable, targetable, measurable short links: a single Go binary + Vue admin console and member center + MySQL/Redis, deployable with one Docker Compose command.
 
 > More than a URL shortener: conditional redirects, weighted A/B splits, conversion attribution, realtime analytics, link-in-bio pages, team workspaces, enterprise SSO, webhooks and an open API are built in — with all your data kept on your own server.
 
-**Contents**: [Why DWZ](#why-dwz-shorturl) · [Features](#feature-overview) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Deployment](#deployment) · [Upgrading](#upgrading-and-migrations) · [Backup](#backup-and-monitoring) · [Migration](#migrating-from-other-platforms) · [Architecture](#architecture) · [API](#api-and-integrations) · [Member center](#member-center-and-visitor-features) · [FAQ](#faq) · [Contributing](#contributing) · [Links](#links)
+**Contents**: [Why DWZ](#why-dwz-shorturl) · [Product direction and non-goals](#product-direction-and-non-goals) · [Features](#feature-overview) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Deployment](#deployment) · [Upgrading](#upgrading-and-migrations) · [Backup](#backup-and-monitoring) · [Migration](#migrating-from-other-platforms) · [Architecture](#architecture) · [API](#api-and-integrations) · [Member center](#member-center-and-visitor-features) · [FAQ](#faq) · [Contributing](#contributing) · [Links](#links)
 
 ## Why DWZ ShortURL
 
@@ -25,7 +29,7 @@ Turn long URLs into manageable, targetable, measurable short links: a single Go 
 - **Growth loop**: conversion events (event name, value, currency, metadata), UTM builder and presets, link-in-bio pages (`/bio/:slug`, with v1.32 accent palette, button styles, social icons, vCard download and a script-free lead form), realtime SSE visits, scheduled email reports, CSV export and a read-only analytics API.
 - **AI & collaboration**: an MCP endpoint at `POST /mcp` lets AI assistants create links and read analytics under their API-key scopes; links carry internal notes, a change history and bulk find-and-replace (preview first, single-transaction rollback).
 - **Team-ready governance**: isolated workspaces, role-based permissions (RBAC), audit logs, TOTP 2FA with recovery codes, login-device management, high-risk operation step-up, OIDC / SAML single sign-on and SCIM 2.0 user/group provisioning.
-- **Security & compliance**: SSRF protection, anti-spoofing `X-Forwarded-For`, rate-limit buckets, bot filtering, three visitor-IP privacy modes (truncate / hash / none), abuse reports with a review workflow, link health checks (observe only, never auto-disable).
+- **Security & compliance**: SSRF protection, anti-spoofing `X-Forwarded-For`, rate-limit buckets, bot filtering, three visitor-IP privacy modes (truncate / hash / none), abuse reports with a review workflow, link health checks (observe only, never auto-disable); SMS verification is off by default, uses only the 0654 SMS channel 3 over HTTPS (redirects are not followed), and is bounded by per-phone cooldown, per-phone daily caps and a site-wide daily budget.
 - **Developer friendly**: 223 OpenAPI paths (277 operations), bilingual API reference, JS/Python/Go SDKs, a CLI, a persistent webhook delivery queue, Prometheus metrics and a Grafana dashboard.
 - **Chinese-first**: complete Simplified Chinese UI and docs with a 简体中文 / English switch; imports from YOURLS / Kutt / Shlink / Bitly files and remote API pull from Shlink / Kutt / Bitly.
 
@@ -36,6 +40,12 @@ Turn long URLs into manageable, targetable, measurable short links: a single Go 
 
 **Who it is for**: operations and marketing teams running campaigns and SMS/ad short links, stores and creators needing QR material, enterprises centralising link governance internally, and developers who want a self-hosted link platform.
 
+## Product direction and non-goals
+
+DWZ ShortURL focuses on **self-hosted campaign short links and conversion analytics for operations and marketing teams**: campaign links → conditional routing / A/B → QR codes and SMS/offline material → conversion events → UTM and review. Team governance (workspaces, RBAC, audit, OIDC / SAML / SCIM, Webhooks, 2FA) is an upgrade package; Bio 2.0 lead capture and MCP / open API are extensions.
+
+**Non-goals for now**: no new modules for the next 90 days; no plugin system; no multi-database support; no expansion of ad-platform conversion postbacks (and no marketing claim of such integration) before an explicit decision. See [PRODUCT-STRATEGY.md](PRODUCT-STRATEGY.md), [ROADMAP.md](ROADMAP.md) and [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md).
+
 ## Feature overview
 
 | Area | Highlights |
@@ -45,13 +55,15 @@ Turn long URLs into manageable, targetable, measurable short links: a single Go 
 | Conversions & growth | Conversion events API (event name, value, currency, metadata, URL, referrer), conversion attribution views for members and admins, UTM builder with member/admin presets, custom OG preview images (local upload supported), social preview cards, query passthrough. |
 | Analytics | Click details (time, referrer, device, browser, OS, country/region), bot filtering, visitor-IP privacy modes, zero-config GeoIP (country plus province / city), AI assistant referrer detection (ChatGPT / Perplexity / Claude / Doubao / Kimi / DeepSeek …), 7/30/90-day and custom range comparisons, realtime visits (SSE), saved filters and custom reports, CSV export, scheduled email reports, read-only open analytics API and a **public read-only share page** (per-link toggle, `/share/:token` plus JSON API). |
 | Link-in-bio | Public `/bio/:slug` pages (SSR, script-free): avatar, bio, link cards with click counts, `light` / `dark` / `auto` themes; v1.32 adds 8 whitelisted accent palettes, 3 button shapes, role/company/location/email/phone contact card, 14 social platforms as inline SVG icons, `/bio/:slug/vcard` contact download and a lead-capture form (honeypot + rate limit, leads viewable and CSV-exportable from admin and member consoles); manageable from both the admin console and the member center. |
-| Member center | Guest links, my links (copy, edit, QR, click stats, bulk group/renew/delete, CSV import/export), three-step import preview, data center, link-in-bio pages, 2FA and recovery codes, login devices, password/email changes, account deletion.; v1.33 adds phone + SMS verification-code registration (configurable 0654 SMS channel 3), a registration switch and three modes (email only / email or phone / phone required). |
+| Member center | Guest links, my links (copy, edit, QR, click stats, bulk group/renew/delete, CSV import/export), three-step import preview, data center, link-in-bio pages, 2FA and recovery codes, login devices, password/email changes, account deletion; v1.33 adds phone + SMS verification-code registration (configurable 0654 SMS channel 3), a registration switch and three modes (email only / email or phone / phone required); v1.34 adds password recovery via registered email or bound phone number. |
 | Team & enterprise | Multiple workspaces (short links, domains, API keys, webhooks, audit logs and analytics isolated per workspace), RBAC roles, separate admin/member accounts, audit logs, global search (`Ctrl+K`), notification center, OIDC / SAML SSO, SCIM 2.0, admin 2FA and high-risk operation step-up. |
-| Security & governance | Profanity/abuse blocklists, public report page (16-character ticket ID), violation review, URL categories, destination health checks (every 2 hours; flag only, never auto-disable), link disabling, config redaction, rate limiting, CSRF and signed sessions, account lockout. |
+| Security & governance | Profanity/abuse blocklists, public report page (16-character ticket ID), violation review, URL categories, destination health checks (every 2 hours; flag only, never auto-disable), link disabling, config redaction, rate limiting, CSRF and signed sessions, account lockout; HTTPS-only SMS endpoint with no redirects, unique phone numbers, shared per-phone cooldown/daily caps and a site-wide daily budget (`sms.global_daily_limit`, default 500, 0 = unlimited) for registration and reset codes. |
 | Open platform & integrations | OpenAPI 223 paths / 277 operations (`/public/api/v1/*`), scoped API keys and workspace isolation, an **MCP endpoint `/mcp`** (JSON-RPC 2.0, 8 tools: create / list / get / update links, link stats, workspace overview, domains, bio pages) plus `llms.txt`, persistent webhook queue, JS/Python/Go SDKs, CLI, online Try-it, ShareX preset, Chrome/Edge extension, Prometheus `/metrics`, Grafana dashboard and alert rules. |
 | Deployment & operations | Docker Compose one-liner/manual install, Helm chart, source install; Go `initdb` auto-creates DB/migrations/GeoIP/admin; AES-256 encrypted backups with checksums, daily backups, restore script and restore drill, forward-only migrations (`-status` / `-dry-run` / `-baseline`). |
 
 ## Screenshots
+
+Live demo: [1.xk7.cn](https://1.xk7.cn/); screenshots live under `media/screenshots/`.
 
 | Dashboard | Short links |
 | --- | --- |
@@ -70,7 +82,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.33.0
+  --url=https://s.example.com --tag=v1.34.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -80,7 +92,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.33.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.34.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -212,6 +224,8 @@ Drop `--dry-run` once satisfied; when database names are omitted the script read
 - **Restore drill**: `bash deploy/restore.sh --check` restores the dump into a temporary database and verifies table counts and key rows, writing `restore_drill.json` (requires a CREATE/DROP-capable account).
 - **Monitoring**: `/metrics` exposes click queue, webhook queue, mail outbox, backup and restore-drill freshness metrics; `deploy/prometheus/alert-rules.yml` ships alert rules and `deploy/grafana/dwz-shorturl-dashboard.json` a ready-to-import Grafana dashboard (see [deploy/grafana/README.md](deploy/grafana/README.md)).
 
+See [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md) for backup/restore drills, alert routing, the SMS launch checklist and anonymous-link governance.
+
 ## Migrating from other platforms
 
 1. **Export**: YOURLS — dump the `yourls_url` table with `mysqldump` / phpMyAdmin (`.sql`) or export CSV; Kutt / Shlink — export JSON or CSV; Bitly — export CSV; other tools — generic `url,title,custom,expire_days` CSV / JSON.
@@ -262,8 +276,9 @@ Drop `--dry-run` once satisfied; when database names are omitted the script read
 
 ## Member center and visitor features
 
-- **Registration & login**: usernames 2–32 chars, passwords 8–64 chars with both letters and digits; verification emails are valid for 24 hours and unlock batch generation. Password reset is available from the login page via the registered email.
-- **SMS registration (v1.33)**: configure the 0654 SMS channel-3 account / password / signature under System Settings → SMS service, then pick the registration mode (email only, email or phone, phone required). Disabling "open registration" hides the sign-up tab and refuses registrations. Phone sign-up requires a 6-digit SMS code (5-minute TTL, 60s resend interval, 10 messages per phone per day, burned after 5 wrong tries); a verified phone counts as verified for bulk creation and can also sign in with phone + password.
+- **Registration & login**: usernames 2–32 chars, passwords 8–64 chars with both letters and digits; verification emails are valid for 24 hours and unlock batch generation (a verified phone counts as verified too). Password reset is available from the login page via the registered email or the bound phone number; phone recovery requires SMS to be enabled (v1.34).
+- **SMS registration (v1.33)**: configure the 0654 SMS channel-3 account / password / signature under System Settings → SMS service, then pick the registration mode (email only, email or phone, phone required). Disabling "open registration" hides the sign-up tab and refuses registrations. Phone sign-up requires a 6-digit SMS code (5-minute TTL, 60s resend interval, 10 messages per phone per day, burned after 5 wrong tries); a verified phone counts as verified for bulk creation and can also sign in with phone + password. SMS is disabled by default; enabling SMS or choosing phone-only registration requires a complete configuration (HTTPS URL, account, password, signature and a template containing `{code}`). In email-or-phone mode, an unconfigured SMS service leaves phone registration and recovery unavailable while the email path keeps working.
+- **Phone password recovery & SMS hardening (v1.34)**: the "Forgot password" flow on the login page supports both email and phone recovery (SMS code + new password). Phone recovery verifies a 6-digit code before setting a new password; on success the old password stops working and all existing sessions for that account are revoked, so the user must sign in again. Registration and reset share the per-phone cooldown, per-phone daily cap and the site-wide daily budget `sms.global_daily_limit` (default 500; `0` = unlimited), while codes are stored separately and are single-use. `sms.api_url` must be HTTPS (HTTP is allowed only for localhost/loopback testing), with no HTTP fallback and no redirect following. The unique phone constraint is added by `add_v134_sms_hardening.sql`.
 - **Member center**: overview (quick create, expiry reminders, resend verification), my links (search, edit, QR, click stats, bulk group/renew/delete, CSV import/export), data center (7/30/90-day or custom range, comparison, browser breakdown, CSV export), link-in-bio pages, account settings.
 - **Member link options**: max visits (`1` = one-time), start time, title, group, allowed domain, query passthrough, conversion tracking, OG previews (with image upload), conditional redirect rules, UTM parameters and personal presets; imports support preview-before-commit and failed-rows download.
 - **2FA & login devices**: enable TOTP by scanning a QR code in account settings; recovery codes are shown once (single use each). Login, password/email changes and account deletion require a TOTP code or recovery code. View and revoke one or all other devices.
@@ -274,15 +289,18 @@ Drop `--dry-run` once satisfied; when database names are omitted the script read
 
 - **A short link does not open?** It may not have reached its start time yet (403), may be expired / disabled / deleted / out of visits (410), may require a password, or the code may be wrong or stopped after a violation review.
 - **Password and expiry**: share the password separately with visitors; expired links and links that reach max visits stop working, and extending expiry does not reset the visit counter.
-- **Batch features unavailable?** You need to be signed in with a verified email; resend the verification email or ask an admin to verify/configure SMTP.
-- **No emails / forgot password?** Check the spam folder first; if the site has no mail service configured, contact the site admin.
+- **Batch features unavailable?** You need to be signed in with a verified email or phone number; resend the verification email or ask an admin to verify/configure SMTP.
+- **No emails / forgot password?** Check the spam folder first; use "Forgot password" on the login page with your registered email or bound phone. Email recovery needs SMTP; phone recovery needs SMS. If neither is configured, contact the site admin.
+- **No SMS code?** Confirm SMS is enabled, the phone number is correct, and that the 60s resend cooldown, per-phone daily cap and site-wide daily budget are not exhausted. SMS delivery depends on a third-party gateway; retry later or contact the admin, or use email recovery if available.
 - **Lost phone or no TOTP code?** Enter any unused recovery code in the code field to sign in, then re-bind or disable 2FA; ask an admin to reset if recovery codes are exhausted.
 - **Can expired or disabled links be restored?** Expired/disabled links stop redirecting; non-deleted links can be extended or re-enabled by an admin. Deleted links cannot be restored.
 - **Account security & acceptable use**: do not reuse important passwords, keep recovery codes offline and never share passwords/TOTP/recovery codes. Illegal, fraudulent or infringing content is prohibited; violating links are disabled and accounts may be suspended.
 
 ## Contributing
 
-Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for development, testing and release workflows; report security vulnerabilities privately per [SECURITY.md](SECURITY.md) instead of opening a public issue; UI/UX baseline is documented in [DESIGN.md](DESIGN.md).
+Issues and pull requests are welcome. Use the [issue templates](https://github.com/motao123/dwz-shorturl/issues/new/choose) for bug reports and feature requests; report security vulnerabilities privately per [SECURITY.md](SECURITY.md) instead of opening a public issue; UI/UX baseline is documented in [DESIGN.md](DESIGN.md). See [CONTRIBUTING.md](CONTRIBUTING.md) and [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for development, testing and release workflows, and [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md) for day-to-day operations.
+
+**Design partner program**: 10–15 operations / marketing teams, 90 days of co-creation focused on the campaign short link → conditional routing → conversion events → review loop. See [PRODUCT-STRATEGY.md](PRODUCT-STRATEGY.md) for the plan, metrics and open decisions; apply through the feature request template and choose "设计伙伴计划申请（10–15 家 / 90 天）".
 
 ```bash
 # Backend tests (Go 1.26+)
@@ -292,15 +310,15 @@ cd backend && go test ./...
 cd frontend && npm ci && npm test && npm run build
 ```
 
-CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticcheck, govulncheck, Helm lint, frontend lint/format/vitest/build, Python SDK tests and Lighthouse. Release tags additionally run the full-stack Compose E2E (21 integration suites + real-browser E2E + Firefox/WebKit smoke + restore drill + k6) and build multi-arch images.
+CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticcheck, govulncheck, Helm lint, frontend lint/format/vitest/build, Python SDK tests and Lighthouse. Releases are gated by tags: pushing `vX.Y.Z` first runs the full-stack Compose E2E (25 integration suites + real-browser E2E + Firefox/WebKit smoke + restore drill + k6); an E2E failure produces no images. Only after E2E passes are multi-arch images built and pushed, and only after all three images succeed are `latest` promoted and the GitHub Release created. If the image stage partially fails, some version tags may already be pushed while `latest` is not promoted and the Release is not created (see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for these boundaries).
 
 ## Versioning and releases
 
-Current release: `v1.33.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". See [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.34.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 
-📜 [Terms](terms.html) · 🛡️ [Privacy](privacy.html) · 🚨 [Report abuse](report.html) · 🧾 [Changelog](CHANGELOG.md) · 🛠️ [Contributing & operations guide](CONTRIBUTING.md) · 🔐 [Security policy](SECURITY.md) · 🌏 [简体中文](README.md) · 🏗️ [Architecture diagram](media/architecture.svg) · ☸️ [Helm chart](deploy/helm/dwz-shorturl/README.md) · 📈 [Grafana dashboard](deploy/grafana/README.md) · 📚 [API docs](api.en.html)
+📜 [Terms](terms.html) · 🛡️ [Privacy](privacy.html) · 🚨 [Report abuse](report.html) · 🧾 [Changelog](CHANGELOG.md) · 🧭 [Product strategy](PRODUCT-STRATEGY.md) · 🗺️ [Roadmap](ROADMAP.md) · 🛠️ [Operations runbook](OPERATIONS-RUNBOOK.md) · 🚦 [Release process](RELEASE-PROCESS.md) · 🔧 [Contributing](CONTRIBUTING.md) · 🔐 [Security policy](SECURITY.md) · 🌏 [简体中文](README.md) · 🏗️ [Architecture diagram](media/architecture.svg) · ☸️ [Helm chart](deploy/helm/dwz-shorturl/README.md) · 📈 [Grafana dashboard](deploy/grafana/README.md) · 📚 [API docs](api.en.html)
 
 ## License
 

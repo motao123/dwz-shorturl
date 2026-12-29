@@ -263,13 +263,15 @@ a:hover { color: var(--link-deep); }
 }
 .arch pre {
   font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5;
-  color: rgba(255, 255, 255, 0.45); min-width: 840px;
+  color: rgba(255, 255, 255, 0.45); min-width: 640px;
 }
 .arch pre b { color: #fff; font-weight: 500; }
 .arch pre i { color: #8ab4f8; font-style: normal; }
+.arch-hint { display: none; margin-top: 8px; font-size: 12px; color: var(--mute); }
 
 /* ================= 快速开始（Vercel code-editor-mockup） ================= */
 .quick-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+.quick-grid--stack { grid-template-columns: 1fr; }
 .code-block { background: var(--ink); border-radius: var(--r-md); overflow: hidden; box-shadow: 0 16px 40px rgba(23, 23, 23, 0.14); }
 .code-head {
   display: flex; align-items: center; justify-content: space-between;
@@ -303,6 +305,16 @@ a:hover { color: var(--link-deep); }
 /* ================= CTA ================= */
 .cta-band { margin-top: 96px; background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--r-lg); padding: 48px; text-align: center; box-shadow: var(--shadow-card); }
 .cta-band h2 { font-size: 32px; font-weight: 600; letter-spacing: -1.28px; margin-bottom: 24px; color: var(--ink); }
+
+/* ================= 说明条 ================= */
+.callout {
+  margin-top: 16px; padding: 16px 20px;
+  background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--r-md);
+  box-shadow: var(--shadow-card);
+  font-size: 14px; color: var(--body); line-height: 1.6;
+}
+.callout strong { color: var(--ink); font-weight: 600; }
+.callout .mono { font-size: 13px; }
 
 /* ================= 页脚（Vercel footer：白底 / mono caption） ================= */
 .footer { background: var(--canvas); border-top: 1px solid var(--hairline); padding: 32px 0 40px; }
@@ -348,6 +360,7 @@ a:hover { color: var(--link-deep); }
   .app-row { grid-template-columns: 96px 1fr; }
   .app-row-head { display: none; }
   .app-row .clicks, .app-row .badge { display: none; }
+  .arch-hint { display: block; }
 }
 @media (max-width: 480px) {
   .container { padding: 0 16px; }

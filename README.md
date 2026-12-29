@@ -9,13 +9,17 @@
 ![Docker amd64 / arm64](https://img.shields.io/badge/Docker-linux%2Famd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**面向国内团队的自托管链接管理与归因平台。**
+**官网**：[产品官网](https://1.xk7.cn/site/) · **在线体验**：[1.xk7.cn](https://1.xk7.cn/) · **产品文档**：[产品策略](PRODUCT-STRATEGY.md) · [路线图](ROADMAP.md) · [运维手册](OPERATIONS-RUNBOOK.md) · [发布流程](RELEASE-PROCESS.md)
 
-把长网址变成可管理、可定向、可归因的短链接：Go 单二进制 + Vue 管理台/会员中心 + MySQL/Redis，一条 Docker Compose 命令即可私有化上线。
+> **先看再装**：不想先部署？打开[在线体验环境](https://1.xk7.cn/)查看界面与功能（请勿提交真实业务数据或敏感信息）；界面截图见[界面预览](#界面预览)，三分钟上手路径见[三分钟体验路径](#2-三分钟体验路径)。
+
+**面向国内运营与市场团队的自托管活动短链与转化分析平台。**
+
+把活动、短信与线下物料的长网址变成可管理、可定向、可归因的短链接：Go 单二进制 + Vue 管理台/会员中心 + MySQL/Redis，一条 Docker Compose 命令即可私有化上线。
 
 > 不是只会「把网址变短」的工具：条件跳转、加权 A/B、转化归因、实时统计、个人主页、团队工作区、企业单点登录、Webhook 与开放 API 全部内置，数据完全保存在你自己的服务器上。
 
-**目录**：[为什么选它](#为什么选-dwz-shorturl) · [功能全览](#功能全览) · [界面预览](#界面预览) · [快速上手](#快速上手) · [部署](#部署) · [更新与迁移](#更新与迁移) · [备份与监控](#备份与监控) · [平台迁移](#从其他短链平台迁移) · [架构总览](#架构总览) · [API 与集成](#api-与集成) · [会员与访客](#会员中心与访客功能) · [常见问题](#常见问题) · [参与贡献](#参与贡献) · [相关链接](#相关链接)
+**目录**：[为什么选它](#为什么选-dwz-shorturl) · [产品方向与非目标](#产品方向与非目标) · [功能全览](#功能全览) · [界面预览](#界面预览) · [快速上手](#快速上手) · [部署](#部署) · [更新与迁移](#更新与迁移) · [备份与监控](#备份与监控) · [平台迁移](#从其他短链平台迁移) · [架构总览](#架构总览) · [API 与集成](#api-与集成) · [会员与访客](#会员中心与访客功能) · [常见问题](#常见问题) · [参与贡献](#参与贡献) · [相关链接](#相关链接)
 
 ## 为什么选 DWZ ShortURL
 
@@ -25,7 +29,7 @@
 - **增长闭环**：转化事件（事件名/金额/币种/元数据）、UTM 构建器与预设、个人主页（`/bio/:slug`，v1.32 支持配色与按钮样式、社交图标、vCard 名片下载与无脚本留资表单）、实时访问 SSE、定时邮件报表、CSV 导出与只读统计 API。
 - **AI 与协作**：MCP 端点 `POST /mcp` 让 AI 助手按 API Key 权限建链、查统计；链接支持内部备注、变更历史与批量查找替换（先预览后执行、单事务回滚）。
 - **团队级治理**：多工作区隔离、角色权限（RBAC）、审计日志、两步验证与恢复码、登录设备管理、高风险操作二次验证、OIDC / SAML 单点登录与 SCIM 2.0 用户/组同步。
-- **安全与合规**：SSRF 防护、防伪造 `X-Forwarded-For`、限流桶、Bot 过滤、访客 IP 三档隐私模式（截断/哈希/不存）、违规举报与审核、链接健康巡检（只提示不自动停用）。
+- **安全与合规**：SSRF 防护、防伪造 `X-Forwarded-For`、限流桶、Bot 过滤、访客 IP 三档隐私模式（截断/哈希/不存）、违规举报与审核、链接健康巡检（只提示不自动停用）；短信验证码默认关闭，启用后通过 0654 短信通道 3 发送，接口强制 HTTPS、禁止重定向，并受同号冷却、每号每日上限与全站每日预算约束。
 - **开发者友好**：223 条 OpenAPI 路径（277 个操作）、中英双语 API 文档、JS/Python/Go SDK、CLI、Webhook 持久化投递队列、Prometheus 指标与 Grafana 面板。
 - **中文优先**：完整的简体中文界面与文档，支持 简体中文 / English 切换；支持 YOURLS / Kutt / Shlink / Bitly 文件导入，以及 Shlink / Kutt / Bitly 远端 API 拉取。
 
@@ -36,6 +40,12 @@
 
 **适合谁**：做活动投放与短信/广告短链的运营与市场团队、需要线下二维码物料的门店与创作者、要在内网集中治理链接的企业、想自托管短链服务的开发者。
 
+## 产品方向与非目标
+
+DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转化分析**：围绕「活动短链 → 条件分流 / A/B → 二维码与短信 / 线下物料 → 转化记录 → UTM 与复盘」做深，而不是继续堆叠模块。团队治理（工作区、RBAC、审计、OIDC / SAML / SCIM、Webhook、2FA）作为升级包按需启用；Bio 2.0 留资与 MCP / 开放 API 作为扩展能力。
+
+**当前非目标**：未来 90 天冻结新模块；不做插件系统、多数据库支持；在决策前不扩大广告平台转化回传，也不在宣传中宣称已接入广告平台回传。完整判断、指标与设计伙伴计划见 [PRODUCT-STRATEGY.md](PRODUCT-STRATEGY.md)，版本节奏见 [ROADMAP.md](ROADMAP.md)，运维与短信上线清单见 [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md)。
+
 ## 功能全览
 
 | 模块 | 主要能力 |
@@ -45,13 +55,15 @@
 | 转化与增长 | 转化事件 API（事件名、金额、币种、元数据、URL、来源）、会员与管理员转化归因视图、UTM 构建器与个人/管理员预设、自定义 OG 预览图（支持本地上传）、社交分享预览、查询透传。 |
 | 数据分析 | 点击明细（时间、来源、设备、浏览器、操作系统、国家/地区）、Bot 过滤、访客 IP 隐私模式、GeoIP 开箱即用（国家 + 省份 / 城市）、AI 来源识别（ChatGPT / Perplexity / Claude / 豆包 / Kimi / DeepSeek 等）、近 7/30/90 天与自定义日期区间环比、实时访问（SSE）、保存筛选与自定义报表、CSV 导出、定时邮件报表、只读开放分析 API、**公开只读统计分享页**（链接级开关，`/share/:token` 与 JSON 接口）。 |
 | 个人主页 | `/bio/:slug` 公网主页（SSR、无脚本）：头像、简介、链接卡片与点击统计、`light` / `dark` / `auto` 主题；v1.32 新增 8 套配色色板与 3 种按钮样式、职位/公司/所在地/邮箱/电话名片、14 个平台社交图标（内联 SVG）、`/bio/:slug/vcard` 联系人下载、留资表单（蜜罐 + 限流，管理台/会员中心查看与 CSV 导出）；管理台与会员中心均可创建管理。 |
-| 会员中心 | 游客短链、我的短链（复制、编辑、二维码、点击统计、批量改分组/续期/删除、CSV 导入导出）、导入预览三步向导、数据中心、个人主页、两步验证与恢复码、登录设备、修改密码/邮箱、注销账号；v1.33 支持手机号 + 短信验证码注册（0654 短信通道3 可配置）、注册开关与「仅邮箱 / 邮箱或手机号 / 强制手机号」三种注册方式。 |
+| 会员中心 | 游客短链、我的短链（复制、编辑、二维码、点击统计、批量改分组/续期/删除、CSV 导入导出）、导入预览三步向导、数据中心、个人主页、两步验证与恢复码、登录设备、修改密码/邮箱、注销账号；v1.33 支持手机号 + 短信验证码注册（0654 短信通道 3 可配置）、注册开关与「仅邮箱 / 邮箱或手机号 / 强制手机号」三种注册方式；v1.34 支持通过注册邮箱或已绑定手机号找回密码。 |
 | 团队与企业 | 多工作区（短链、域名、API 密钥、Webhook、审计与统计按工作区隔离）、RBAC 角色权限、管理员与会员双体系、审计日志、全局搜索（`Ctrl+K`）、通知中心、OIDC / SAML 单点登录、SCIM 2.0、管理员两步验证与高风险操作 step-up。 |
-| 安全与治理 | 违规词库拦截、举报页（16 位查询编号）、违规审核、URL 分类、目标健康巡检（每 2 小时检查，失效仅提示不自动停用）、短链停用、敏感配置脱敏、速率限制、CSRF 与签名会话、账号锁定。 |
+| 安全与治理 | 违规词库拦截、举报页（16 位查询编号）、违规审核、URL 分类、目标健康巡检（每 2 小时检查，失效仅提示不自动停用）、短链停用、敏感配置脱敏、速率限制、CSRF 与签名会话、账号锁定；短信接口强制 HTTPS、禁止重定向，手机号唯一，注册/找回共享同号冷却、每号日限与全站每日预算（`sms.global_daily_limit`，默认 500，0 = 不限）。 |
 | 开放与集成 | OpenAPI 223 条路径 / 277 个操作（`/public/api/v1/*`）、API Key 权限与工作区隔离、**MCP 端点 `/mcp`**（JSON-RPC 2.0，8 个工具：建链 / 查询 / 更新 / 统计 / 域名 / 个人主页）与 `llms.txt`、Webhook 持久化队列、JS/Python/Go SDK、CLI、在线 Try it、ShareX 预设、Chrome/Edge 浏览器扩展、Prometheus `/metrics`、Grafana 面板与告警规则。 |
 | 部署与运维 | Docker Compose 一键/手动部署、Helm Chart、源码部署；Go `initdb` 自动建库/迁移/GeoIP/管理员；AES-256 加密备份与校验、每日自动备份、恢复脚本与恢复演练、迁移只向前（支持 `-status` / `-dry-run` / `-baseline`）。 |
 
 ## 界面预览
+
+在线体验：[1.xk7.cn](https://1.xk7.cn/)；以下截图位于 `media/screenshots/`。
 
 | 仪表盘 | 短链管理 |
 | --- | --- |
@@ -70,7 +82,7 @@
 ```bash
 # 在任意空目录执行；脚本会下载 compose 与 .env 模板、生成随机密码并启动服务
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.33.0
+  --url=https://s.example.com --tag=v1.34.0
 ```
 
 脚本结束会打印管理员账号密码与访问地址。启动后可访问：
@@ -80,7 +92,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master
 - `/member/` 会员中心
 - `/health` 健康检查，`/api.html` / `/api.en.html` 中英文 API 文档
 
-> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.33.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
+> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.34.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
 
 ### 2. 三分钟体验路径
 
@@ -212,6 +224,8 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 - **恢复演练**：`bash deploy/restore.sh --check` 会将备份导入临时库并核对表数量与关键行数，结果写入 `restore_drill.json`（需具备 CREATE/DROP 权限的账号）。
 - **监控告警**：`/metrics` 暴露点击队列、Webhook 队列、邮件 outbox、备份与恢复演练新鲜度等指标；`deploy/prometheus/alert-rules.yml` 提供告警规则，`deploy/grafana/dwz-shorturl-dashboard.json` 提供可直接导入的 Grafana 面板（见 [deploy/grafana/README.md](deploy/grafana/README.md)）。
 
+备份与恢复演练、监控告警接收人、短信上线清单与匿名建链治理的完整步骤见 [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md)。
+
 ## 从其他短链平台迁移
 
 1. **导出**：YOURLS 可导出 `yourls_url` 表的 SQL（`mysqldump` / phpMyAdmin）或 CSV；Kutt / Shlink 导出 JSON 或 CSV；Bitly 导出 CSV；其他工具整理为通用 `url,title,custom,expire_days` CSV / JSON。
@@ -262,8 +276,9 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 
 ## 会员中心与访客功能
 
-- **注册与登录**：用户名 2–32 位，密码 8–64 位且同时包含字母和数字；注册后验证邮件 24 小时内有效，验证邮箱后解锁批量生成。忘记密码可在登录页通过注册邮箱重置。
-- **短信注册（v1.33）**：后台「系统配置 → 短信服务」配置 0654 短信通道3 的账号 / 密码 / 签名后，可在「注册方式」选择仅邮箱、邮箱或手机号均可、强制手机号注册；关闭「开放前台注册」后登录页隐藏注册入口并拒绝注册。手机号注册需 6 位短信验证码（默认 5 分钟有效、60 秒重发间隔、每号每日 10 条上限，错误 5 次作废），验证通过即视为已验证，可直接使用批量生成，并支持用手机号 + 密码登录。
+- **注册与登录**：用户名 2–32 位，密码 8–64 位且同时包含字母和数字；注册后验证邮件 24 小时内有效，验证邮箱后解锁批量生成（手机号验证同样视为已验证）。忘记密码可在登录页通过注册邮箱或已绑定手机号找回；手机号找回需站点已启用短信服务（v1.34）。
+- **短信注册（v1.33）**：后台「系统配置 → 短信服务」配置 0654 短信通道 3 的账号 / 密码 / 签名后，可在「注册方式」选择仅邮箱、邮箱或手机号均可、强制手机号注册；关闭「开放前台注册」后登录页隐藏注册入口并拒绝注册。手机号注册需 6 位短信验证码（默认 5 分钟有效、60 秒重发间隔、每号每日 10 条上限，错误 5 次作废），验证通过即视为已验证，可直接使用批量生成，并支持用手机号 + 密码登录。短信服务默认关闭；启用短信服务或选择强制手机号模式前，需先完整配置接口地址（HTTPS）、账号、密码、签名与含 `{code}` 的模板；「邮箱或手机号」模式下短信未配置时，手机号注册与找回不可用，邮箱路径不受影响。
+- **手机号找回密码与短信加固（v1.34）**：登录页「忘记密码」支持邮箱找回与手机号找回（短信验证码 + 新密码）；手机号找回在验证 6 位验证码后设置新密码，成功后旧密码失效并吊销该账号已有会话，需用新密码重新登录。注册与找回共享同号冷却、每号每日上限与全站每日预算 `sms.global_daily_limit`（默认 500，`0` 为不限），验证码分开存储且单次使用；`sms.api_url` 强制 HTTPS（仅 localhost / 回环地址允许 HTTP 用于本地测试），不再提供 HTTP 回退并禁止重定向；`members.phone` 唯一约束由迁移 `add_v134_sms_hardening.sql` 落地。
 - **会员中心**：概览（快捷建链、到期提醒、未验证邮箱重发）、我的短链（搜索、编辑、二维码、点击统计、批量改分组/续期/删除、CSV 导入导出）、数据中心（近 7/30/90 天或自定义区间、环比、浏览器分布、CSV 导出）、个人主页、账户设置。
 - **会员建链选项**：最大访问次数（`1` 即一次性）、生效时间、标题、分组、可用域名、查询参数透传、转化追踪、OG 预览（含上传预览图）、条件跳转规则、UTM 参数与个人预设；导入支持先预览再确认与失败明细下载。
 - **两步验证与登录设备**：账户设置中扫码开启 TOTP，开启时一次性展示恢复码（每个只能使用一次）；登录、改密、改邮箱、注销需动态码或恢复码；可查看并退出单台或全部其他设备。
@@ -274,15 +289,18 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 
 - **短链打不开？** 可能尚未到生效时间（403）、已过期/被停用/已删除/访问次数用完（410）、需要访问密码，或短码有误、已因违规被停止跳转。
 - **访问密码与有效期**：设了密码的短链需单独告知访客密码；过期或达到最大访问次数后失效，修改有效期不会重置已用次数。
-- **批量功能不可用？** 需要登录并完成邮箱验证；收不到邮件先在会员中心重发或让管理员在后台验证/配置 SMTP。
-- **邮件收不到 / 忘记密码？** 先检查垃圾邮件箱；站点未配置邮件服务时需联系管理员手动处理。
+- **批量功能不可用？** 需要登录并完成邮箱或手机号验证；收不到邮件先在会员中心重发或让管理员在后台验证/配置 SMTP。
+- **邮件收不到 / 忘记密码？** 先检查垃圾邮件箱；登录页「忘记密码」可用注册邮箱或已绑定手机号找回。站点未配置 SMTP 时邮箱找回不可用，未启用短信服务时手机号找回不可用；此时需联系管理员处理。
+- **收不到短信验证码？** 请确认站点已启用短信服务、手机号填写正确，并注意同号 60 秒重发间隔、每号每日上限与全站每日预算；短信发送依赖第三方网关，未收到时可稍后重试或联系管理员，忘记密码仍可改用注册邮箱找回。
 - **手机丢失、收不到动态码？** 在验证码输入框填写任意一个未使用的恢复码登录，再重新绑定或关闭两步验证；恢复码用尽联系管理员重置。
 - **过期或停用的短链能恢复吗？** 过期/停用后不再跳转，未删除的可修改有效期或联系管理员；已删除无法恢复。
 - **账号安全与合法使用**：不要复用重要密码，恢复码离线保存，不向他人透露密码/动态码/恢复码；禁止传播违法、诈骗、侵权内容，违规短链会被停用，情节严重时账号可能被禁用或注销。
 
 ## 参与贡献
 
-欢迎提交 Issue 与 Pull Request。开发、测试与发布流程详见 [CONTRIBUTING.md](CONTRIBUTING.md)；安全漏洞请按 [SECURITY.md](SECURITY.md) 私下披露，不要直接开公开 Issue；界面与交互基线见 [DESIGN.md](DESIGN.md)。
+欢迎提交 Issue 与 Pull Request。请通过 [Issue 模板](https://github.com/motao123/dwz-shorturl/issues/new/choose) 提交 Bug 报告或功能建议；安全漏洞请按 [SECURITY.md](SECURITY.md) 私下披露，不要直接开公开 Issue；界面与交互基线见 [DESIGN.md](DESIGN.md)。开发、测试与发布流程详见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)，日常运维见 [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md)。
+
+**设计伙伴计划**：面向国内运营 / 市场团队开放 10–15 个名额、90 天共创，重点验证「活动短链 → 条件分流 → 转化记录 → 复盘」闭环。计划说明、验证指标与待决策问题见 [PRODUCT-STRATEGY.md](PRODUCT-STRATEGY.md)；申请请通过功能建议模板并选择「设计伙伴计划申请」。
 
 ```bash
 # 后端单测（Go 1.26+）
@@ -292,15 +310,15 @@ cd backend && go test ./...
 cd frontend && npm ci && npm test && npm run build
 ```
 
-CI 在 GitHub Actions 与 CNB 双平台运行：Go 竞态测试、覆盖率棘轮、staticcheck、govulncheck、Helm lint、前端 lint/format/vitest/构建、Python SDK 测试与 Lighthouse；发布标签额外运行全栈 Compose E2E（21 个集成套件 + 真实浏览器 + Firefox/WebKit 冒烟 + 恢复演练 + k6）并构建多架构镜像。
+CI 在 GitHub Actions 与 CNB 双平台运行：Go 竞态测试、覆盖率棘轮、staticcheck、govulncheck、Helm lint、前端 lint/format/vitest/构建、Python SDK 测试与 Lighthouse。发布以 tag 为唯一入口：推送 `vX.Y.Z` 后先运行全栈 Compose E2E（25 个集成套件 + 真实浏览器 + Firefox/WebKit 冒烟 + 恢复演练 + k6）；E2E 失败不产出镜像。E2E 通过后才构建并推送多架构镜像，三个镜像全部成功后才推进 `latest` 并创建 GitHub Release；镜像阶段部分失败时，已成功的版本标签可能已推送，`latest` 不推进、Release 不创建（`promote-latest` 等边界详见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)）。
 
 ## 版本与发布
 
-当前发布版本：`v1.33.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+当前发布版本：`v1.34.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 相关链接
 
-📜 [用户协议](terms.html) · 🛡️ [隐私政策](privacy.html) · 🚨 [违法信息举报](report.html) · 🧾 [变更记录](CHANGELOG.md) · 🛠️ [开发与运维指南](CONTRIBUTING.md) · 🔐 [安全策略](SECURITY.md) · 🌏 [English](README.en.md) · 🏗️ [架构图](media/architecture.svg) · ☸️ [Helm Chart](deploy/helm/dwz-shorturl/README.md) · 📈 [Grafana 面板](deploy/grafana/README.md) · 📚 [API 文档](api.html)
+📜 [用户协议](terms.html) · 🛡️ [隐私政策](privacy.html) · 🚨 [违法信息举报](report.html) · 🧾 [变更记录](CHANGELOG.md) · 🧭 [产品策略](PRODUCT-STRATEGY.md) · 🗺️ [路线图](ROADMAP.md) · 🛠️ [运维手册](OPERATIONS-RUNBOOK.md) · 🚦 [发布流程](RELEASE-PROCESS.md) · 🔧 [开发指南](CONTRIBUTING.md) · 🔐 [安全策略](SECURITY.md) · 🌏 [English](README.en.md) · 🏗️ [架构图](media/architecture.svg) · ☸️ [Helm Chart](deploy/helm/dwz-shorturl/README.md) · 📈 [Grafana 面板](deploy/grafana/README.md) · 📚 [API 文档](api.html)
 
 ## License
 

@@ -38,9 +38,14 @@ import (
 //	dwz_clicks_dropped_total     clicks lost because the queue was full
 //	dwz_clicks_persisted_total   clicks successfully written
 //	dwz_clicks_failed_total      clicks whose insert failed
+//	dwz_sms_sent_total           verification SMS accepted by the gateway
+//	dwz_sms_send_failed_total    verification SMS the gateway/transport failed to send
+//	dwz_sms_budget_rejected_total verification SMS refused because the site-wide daily budget was exhausted
 //
 // Suggested alerts (see deploy/prometheus/alert-rules.yml):
 //   - dwz_clicks_dropped_total increasing  → queue saturated, clicks are being lost
+//   - dwz_sms_send_failed_total increasing → gateway down/credentials/balance problem
+//   - dwz_sms_budget_rejected_total increasing → daily SMS budget exhausted
 //   - dwz_up == 0                          → process down
 //   - dwz_db_up == 0 for 1m                → admin DB unreachable
 //
@@ -68,8 +73,11 @@ type MetricsHandler struct {
 	mail            MailMetricsProvider
 	webhooks        WebhookMetricsProvider
 	backups         *service.BackupStatusReader
-	startedAt       time.Time
-	scrapes         int64
+	// smsMetrics reads the process-wide SMS counters maintained by the service
+	// layer. Overridable in tests; nil falls back to service.SMSMetricsSnapshot.
+	smsMetrics func() (sent, sendFailed, budgetRejected int64)
+	startedAt  time.Time
+	scrapes    int64
 }
 
 func NewMetricsHandler(db, publicDB *gorm.DB, rdb *redis.Client, redisConfigured bool, clickQueue *ClickQueue) *MetricsHandler {
@@ -79,6 +87,7 @@ func NewMetricsHandler(db, publicDB *gorm.DB, rdb *redis.Client, redisConfigured
 		rdb:             rdb,
 		redisConfigured: redisConfigured,
 		clickQueue:      clickQueue,
+		smsMetrics:      service.SMSMetricsSnapshot,
 		startedAt:       time.Now(),
 	}
 }
@@ -205,6 +214,19 @@ func (h *MetricsHandler) Metrics(c *gin.Context) {
 			writeMetric("dwz_webhook_jobs_success_24h", "Webhook delivery jobs delivered successfully in the last 24 hours.", "gauge", float64(success24h), "")
 		}
 	}
+
+	// SMS verification delivery (v1.34): always exported, even when SMS is
+	// disabled, so counters start at 0 and `increase(...) > 0` alerts never
+	// depend on a deployment toggle. Sent/failed/budget-rejected are shared by
+	// the registration and password-reset flows.
+	smsMetrics := h.smsMetrics
+	if smsMetrics == nil {
+		smsMetrics = service.SMSMetricsSnapshot
+	}
+	smsSent, smsFailed, smsBudgetRejected := smsMetrics()
+	writeMetric("dwz_sms_sent_total", "Verification SMS messages accepted by the gateway.", "counter", float64(smsSent), "")
+	writeMetric("dwz_sms_send_failed_total", "Verification SMS messages the gateway or transport failed to send.", "counter", float64(smsFailed), "")
+	writeMetric("dwz_sms_budget_rejected_total", "Verification SMS messages refused because the site-wide daily budget was exhausted.", "counter", float64(smsBudgetRejected), "")
 
 	// Backup / restore-drill freshness (only when backup.dir is configured so
 	// deployments without backups do not carry permanently firing alerts).

@@ -282,6 +282,24 @@ func (h *ConfigHandler) BatchUpdate(c *gin.Context) {
 		configs = append(configs, merged)
 	}
 
+	// v1.34 SMS/registration cross-field guard. BatchUpdate saves many keys at
+	// once, so validate the effective snapshot (existing rows overlaid with the
+	// merged incoming values, with masked secrets already resolved to the
+	// stored value) instead of each item in isolation. Otherwise an operator
+	// could enable SMS with half a configuration or switch registration to
+	// phone-only while SMS is disabled, leaving the public form unusable.
+	snapshot := make(map[string]string, len(existing)+len(configs))
+	for _, e := range existing {
+		snapshot[e.ConfigKey] = e.ConfigValue
+	}
+	for _, cfg := range configs {
+		snapshot[cfg.ConfigKey] = cfg.ConfigValue
+	}
+	if err := service.ValidateSMSConfigSnapshot(snapshot); err != nil {
+		pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, err.Error())
+		return
+	}
+
 	if err := h.svc.BatchUpdate(configs, userID); err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to update configs")
 		return
@@ -345,14 +363,31 @@ func (h *ConfigHandler) RollbackHistory(c *gin.Context) {
 	if finder, ok := h.svc.(interface {
 		HistoryByID(uint64) (*model.SystemConfigHistory, error)
 	}); ok {
-		if entry, ferr := finder.HistoryByID(id); ferr == nil && entry != nil && configValueTruthy(entry.OldValue) {
-			switch entry.ConfigKey {
-			case service.KeyAdminRequire2FA:
-				if !h.ensureOperatorHas2FA(c) {
-					return
+		if entry, ferr := finder.HistoryByID(id); ferr == nil && entry != nil {
+			if configValueTruthy(entry.OldValue) {
+				switch entry.ConfigKey {
+				case service.KeyAdminRequire2FA:
+					if !h.ensureOperatorHas2FA(c) {
+						return
+					}
+				case service.KeyAdminStepUp:
+					if !h.ensureOperatorHasTOTP(c, "请先为当前管理员账号绑定动态口令，再开启高风险操作二次验证") {
+						return
+					}
 				}
-			case service.KeyAdminStepUp:
-				if !h.ensureOperatorHasTOTP(c, "请先为当前管理员账号绑定动态口令，再开启高风险操作二次验证") {
+			}
+			// v1.34: rollback is another write path into system_configs and must
+			// not bypass the SMS/registration cross-field guard (for example
+			// restoring phone-only mode after SMS was disabled, or restoring an
+			// old public plain-HTTP SMS endpoint).
+			if existing, gerr := h.svc.GetAll(); gerr == nil {
+				snapshot := make(map[string]string, len(existing)+1)
+				for _, e := range existing {
+					snapshot[e.ConfigKey] = e.ConfigValue
+				}
+				snapshot[entry.ConfigKey] = entry.OldValue
+				if verr := service.ValidateSMSConfigSnapshot(snapshot); verr != nil {
+					pkg.Fail(c, http.StatusBadRequest, pkg.CodeValidation, verr.Error())
 					return
 				}
 			}

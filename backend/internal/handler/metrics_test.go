@@ -51,6 +51,9 @@ func TestMetricsEndpointExpositionFormat(t *testing.T) {
 		"dwz_redis_up 0",         // nil redis -> unavailable
 		"dwz_click_queue_capacity 8",
 		"# TYPE dwz_clicks_dropped_total counter",
+		"# TYPE dwz_sms_sent_total counter",
+		"# TYPE dwz_sms_send_failed_total counter",
+		"# TYPE dwz_sms_budget_rejected_total counter",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("metrics output missing %q\n---\n%s", want, body)
@@ -64,6 +67,47 @@ func TestMetricsEndpointExpositionFormat(t *testing.T) {
 		}
 		if fields := strings.Fields(line); len(fields) != 2 {
 			t.Errorf("malformed metric line %q (want 2 fields, got %d)", line, len(fields))
+		}
+	}
+}
+
+// v1.34: SMS delivery counters are exported unconditionally (SMS disabled or
+// not) so `increase(...)` alerts work for every deployment. The default wiring
+// reads the process-wide counters maintained by the service layer, and both
+// registration and reset sends update them (covered in service tests).
+func TestMetricsExposesSMSCounters(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewMetricsHandler(nil, nil, nil, false, nil)
+	h.smsMetrics = func() (int64, int64, int64) { return 12, 3, 1 }
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	h.Metrics(c)
+	body := w.Body.String()
+	for _, want := range []string{
+		"# TYPE dwz_sms_sent_total counter",
+		"dwz_sms_sent_total 12",
+		"# TYPE dwz_sms_send_failed_total counter",
+		"dwz_sms_send_failed_total 3",
+		"# TYPE dwz_sms_budget_rejected_total counter",
+		"dwz_sms_budget_rejected_total 1",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("SMS metrics output missing %q\n%s", want, body)
+		}
+	}
+
+	// The real handler (no test override) must emit all three names through the
+	// service-layer counter provider, even when SMS is disabled.
+	h2 := NewMetricsHandler(nil, nil, nil, false, nil)
+	w2 := httptest.NewRecorder()
+	c2, _ := gin.CreateTestContext(w2)
+	c2.Request = httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	h2.Metrics(c2)
+	body2 := w2.Body.String()
+	for _, name := range []string{"dwz_sms_sent_total", "dwz_sms_send_failed_total", "dwz_sms_budget_rejected_total"} {
+		if !strings.Contains(body2, "\n"+name+" ") {
+			t.Errorf("default exposition missing %s\n%s", name, body2)
 		}
 	}
 }
