@@ -37,17 +37,17 @@
 | ✅ | 对外门面与文档 | [site/index.html](site/index.html) 按 v1.34 架构与定位重写；README / README.en 顶部入口、版本、短信安全与产品方向更新；新增根目录产品策略、路线图、Issue 模板与 PR 模板 |
 | ✅ | 发布门禁改造 | 发布改为 tag → E2E → 镜像 → Release：E2E 失败不产出镜像与 Release；镜像全部成功后才推进 `latest` 并创建 Release（镜像阶段部分失败时已成功的版本标签可能已推送，`latest` 不推进、Release 不创建）；`e2e` / `docker-publish` / `release` 改为可复用工作流，去掉 tag 直发旁路；详见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md) |
 | ✅ | 运维手册 | 新增 [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md)：备份 / 加密 / 异地同步 / 恢复演练、监控告警接收人、短信上线清单、匿名建链治理、容量与常见故障；不宣称默认已接入监控或已自动识别风险 |
-| ⬜ | 正式发布收口 | v1.34.0 tag、CHANGELOG 更新、Release 流水线实测、发布后 `/health` 与登录验证；由发布负责人在门禁通过后执行。**在完成前不得把已合并代码等同于已发布版本** |
+| ✅ | 正式发布收口 | 2026-12-29 已发布 `v1.34.0`（commit `bcd56b8`，PR #86）；GitHub `release-pipeline` 的 E2E → 镜像 → `latest` → Release 全链实测通过；生产 `v1.33.0` → `v1.34.0` 升级、`/health`、管理台登录与公开接口验证通过 |
 
 ### v1.34.0 发布前门禁（必须满足）
 
-- [ ] 全栈 Compose E2E 通过：25 个集成套件 + 真实浏览器 E2E + Firefox / WebKit 冒烟 + 恢复演练 + k6；**E2E 通过前不构建 / 发布镜像，不创建 Release**。
-- [ ] 迁移演练：全新库与旧库升级均通过；`add_v134_sms_hardening.sql` 幂等；升级前备份；迁移只向前。
-- [ ] 配置校验：开启短信服务必须完整配置（HTTPS URL、账号、密码、签名、含 `{code}` 模板）；强制手机号模式不得在短信未配置时落库；`sms.global_daily_limit` 默认 500、可为 0。
-- [ ] 短信默认关闭；未配置短信时，登录页不显示手机号找回入口，注册页不显示手机号注册。
-- [ ] 隐私 / 协议 / 举报页与实现一致；官网无旧 PHP 双栈、双写对账、过时权限点与「Vercel minimal」等过期内容；公开页面无硬编码联系邮箱。
-- [ ] 站内链接、文档路径与 YAML 模板检查通过；`site/` 通过 Pages 构建（复制 `site/` 即可）。
-- [ ] 发布后验证：`/health`、管理台登录、会员登录、邮箱找回、手机号找回（短信启用时）、公开举报与隐私页可访问。
+- [x] 全栈 Compose E2E 通过：25 个集成套件 + 真实浏览器 E2E + Firefox / WebKit 冒烟 + 恢复演练 + k6；PR #86 与 `v1.34.0` tag 两次均通过，E2E 通过前未构建 / 发布镜像、未创建 Release。
+- [x] 迁移演练：全新库由 PR/tag 全栈 E2E 验证；生产旧库升级 `56 → 57` 通过（升级前已备份）；`add_v134_sms_hardening.sql` 幂等；迁移只向前。
+- [x] 配置校验：开启短信服务必须完整配置（HTTPS URL、账号、密码、签名、含 `{code}` 模板）；强制手机号模式不得在短信未配置时落库；`sms.global_daily_limit` 默认 500、可为 0。
+- [x] 短信默认关闭；生产 `sms_available=false`、`registration_mode=email`，登录页只显示邮箱找回，注册页不显示手机号注册；手机号找回链路由后端单测/E2E mock 验证，正式开启前仍须按运维手册做真实网关实测。
+- [x] 隐私 / 协议 / 举报页与实现一致；官网无旧 PHP 双栈、双写对账、过时权限点与「Vercel minimal」等过期内容；公开页面无硬编码联系邮箱。
+- [x] 站内链接、文档路径与 YAML 模板检查通过；`site/` 已通过 Pages 构建并发布。
+- [x] 发布后验证：`/health`、管理台登录、会员入口、公开首页 / 官网 / 隐私 / 协议 / 举报页可访问；生产 `/openapi.json` 为 `1.34.0`；短信关闭状态下手机号找回入口隐藏。
 
 ### 明确的「不做」
 
