@@ -212,7 +212,14 @@ with sync_playwright() as p:
               sp.locator('.layout__aside').count() == 1 and sp.locator('.layout__menu .el-menu-item').count() >= 10,
               f"menu={sp.locator('.layout__menu .el-menu-item').count()}")
         sp.goto(BASE + '/admin/short-urls', wait_until='networkidle')
-        check(f'[{E2E_BROWSER}] 冒烟: 短链列表页渲染', sp.locator('.app-page__head').count() >= 1, sp.url)
+        # 懒加载路由 chunk + 页面过渡下，networkidle 可能早于页面首屏挂载；
+        # 显式等待页头出现，避免 Firefox 偶发误报（v1.36）。
+        short_urls_ready = True
+        try:
+            sp.locator('.app-page__head').first.wait_for(state='visible', timeout=10000)
+        except Exception:
+            short_urls_ready = False
+        check(f'[{E2E_BROWSER}] 冒烟: 短链列表页渲染', short_urls_ready and sp.locator('.app-page__head').count() >= 1, sp.url)
         sp.goto(BASE + '/member/login', wait_until='networkidle')
         check(f'[{E2E_BROWSER}] 冒烟: 会员中心登录页可用', sp.locator('.login-card').count() == 1, sp.url)
         sp.goto(BASE + '/report.html', wait_until='domcontentloaded')

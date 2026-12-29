@@ -1252,6 +1252,21 @@ const EN: Record<string, string> = {
   '在数据分析查看点击与转化，或用 API 密钥、Webhook 接入业务系统':
     'Review clicks and conversions in Analytics, or connect API keys and Webhooks.'
 }
+// v1.36：管理台其余页面/弹窗/提示文案统一维护在 JSON 词典中；该词典只在
+// en-US 启动时按需加载，避免把约 600 条翻译打进首屏入口包（首屏体积预算 165KB）。
+let adminExtraPromise: Promise<void> | null = null
+export function ensureAdminEnExtra(): Promise<void> {
+  if (!adminExtraPromise) {
+    adminExtraPromise = import('./admin-en-extra.json')
+      .then((mod) => {
+        Object.assign(EN, (mod.default ?? mod) as Record<string, string>)
+      })
+      .catch(() => {
+        adminExtraPromise = null
+      })
+  }
+  return adminExtraPromise
+}
 
 /** Translate a server-returned dynamic message for en-US (exact dictionary
  * hit, preserving surrounding whitespace/markers). Falls back to the original
@@ -1293,19 +1308,7 @@ function lookupTranslation(raw: string): string | null {
   return raw.slice(0, start) + hit + raw.slice(start + trimmed.length)
 }
 
-export function translateDomNode(node: Node): void {
-  if (locale.value !== 'en-US' || typeof document === 'undefined') return
-  if (node.nodeType === Node.TEXT_NODE) {
-    const parent = node.parentNode as Element | null
-    if (parent && parent.nodeType === Node.ELEMENT_NODE && parent.matches(SKIP_SELECTOR)) return
-    const text = node.nodeValue || ''
-    const translated = lookupTranslation(text)
-    if (translated && translated !== text) node.nodeValue = translated
-    return
-  }
-  if (node.nodeType !== Node.ELEMENT_NODE) return
-  const el = node as Element
-  if (el.matches(SKIP_SELECTOR)) return
+function translateAttributes(el: Element): void {
   for (const attr of TRANSLATE_ATTRS) {
     const value = el.getAttribute(attr)
     if (value) {
@@ -1313,14 +1316,46 @@ export function translateDomNode(node: Node): void {
       if (translated && translated !== value) el.setAttribute(attr, translated)
     }
   }
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+}
+
+function translateTextNode(node: Node): void {
+  const parent = node.parentNode as Element | null
+  if (parent && parent.nodeType === Node.ELEMENT_NODE && parent.closest(SKIP_SELECTOR)) return
+  const text = node.nodeValue || ''
+  const translated = lookupTranslation(text)
+  if (translated && translated !== text) node.nodeValue = translated
+}
+
+export function translateDomNode(node: Node): void {
+  if (locale.value !== 'en-US' || typeof document === 'undefined') return
+  if (node.nodeType === Node.TEXT_NODE) {
+    translateTextNode(node)
+    return
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return
+  const el = node as Element
+  if (el.matches(SKIP_SELECTOR)) {
+    // textarea / code / pre 等区域不翻译正文，但 placeholder / title / aria-label 仍应翻译
+    translateAttributes(el)
+    return
+  }
+  translateAttributes(el)
+  // 同时遍历后代元素与文本节点：历史上这里只收集文本节点，导致新增子树里的
+  // placeholder / aria-label / title 等属性在英文模式下仍为中文。
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
   let current: Node | null
   while ((current = walker.nextNode())) {
-    const parent = current.parentNode as Element | null
-    if (parent && parent.nodeType === Node.ELEMENT_NODE && parent.matches(SKIP_SELECTOR)) continue
-    const text = current.nodeValue || ''
-    const translated = lookupTranslation(text)
-    if (translated && translated !== text) current.nodeValue = translated
+    if (current.nodeType === Node.TEXT_NODE) {
+      translateTextNode(current)
+      continue
+    }
+    if (current.nodeType !== Node.ELEMENT_NODE) continue
+    const childEl = current as Element
+    if (childEl.closest(SKIP_SELECTOR)) {
+      translateAttributes(childEl)
+      continue
+    }
+    translateAttributes(childEl)
   }
 }
 

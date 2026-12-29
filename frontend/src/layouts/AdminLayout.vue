@@ -673,7 +673,11 @@ function handleUserCommand(cmd: string) {
               <button
                 class="icon-btn notif-trigger"
                 type="button"
-                :aria-label="unseenNotifications.length ? `通知中心，${unseenNotifications.length} 项未读` : '通知中心'"
+                :aria-label="
+                  unseenNotifications.length
+                    ? t('通知中心，{n} 项未读', { n: unseenNotifications.length })
+                    : t('通知中心')
+                "
                 title="通知中心"
                 data-testid="notif-trigger"
               >
@@ -682,7 +686,7 @@ function handleUserCommand(cmd: string) {
                   v-if="unseenNotifications.length"
                   class="notif-badge"
                   data-testid="notif-badge"
-                  :aria-label="`${unseenNotifications.length} 项新通知`"
+                  :aria-label="t('{n} 项新通知', { n: unseenNotifications.length })"
                 >
                   {{ unseenNotifications.length }}
                 </span>
@@ -787,7 +791,7 @@ function handleUserCommand(cmd: string) {
                 class="icon-btn appearance-trigger"
                 type="button"
                 data-testid="appearance-trigger"
-                aria-label="外观与语言"
+                :aria-label="t('外观与语言')"
                 :title="t('外观与语言')"
               >
                 <el-icon :size="17"><Setting /></el-icon>

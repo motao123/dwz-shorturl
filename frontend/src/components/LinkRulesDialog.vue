@@ -3,6 +3,7 @@
 // 条件 + 单一跳转或 A/B 权重分流。整组规则一次性保存（PUT 全量替换），
 // 后端负责校验（含目标地址 SSRF 检查）并在保存后立即失效跳转缓存。
 import { computed, ref, watch } from 'vue'
+import { t } from '@/i18n'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Delete, Plus } from '@element-plus/icons-vue'
 import type { LinkRule, LinkRuleQueryCond, LinkRuleResult } from '@/api/short-urls'
@@ -378,7 +379,7 @@ async function save() {
             link
             type="danger"
             :icon="Delete"
-            :aria-label="`删除规则 ${ri + 1}`"
+            :aria-label="t('删除规则 {n}', { n: ri + 1 })"
             :data-testid="`rule-remove-${ri}`"
             @click="removeRule(ri)"
           >

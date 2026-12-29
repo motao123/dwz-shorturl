@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
@@ -139,13 +139,15 @@ const HEALTH_LABEL: Record<string, string> = {
   unknown: '未巡检'
 }
 function healthLabel(row: ShortUrl): string {
-  return HEALTH_LABEL[row.health_status ?? 'unknown'] ?? HEALTH_LABEL.unknown
+  return t(HEALTH_LABEL[row.health_status ?? 'unknown'] ?? HEALTH_LABEL.unknown)
 }
 function healthDetail(row: ShortUrl): string {
   const parts = [healthLabel(row)]
   if (row.health_http_status) parts.push(`HTTP ${row.health_http_status}`)
   if (row.health_error) parts.push(row.health_error)
-  if (row.health_checked_at) parts.push(`检查于 ${dayjs(row.health_checked_at).format('MM-DD HH:mm')}`)
+  if (row.health_checked_at) {
+    parts.push(t('检查于 {time}', { time: dayjs(row.health_checked_at).format('MM-DD HH:mm') }))
+  }
   return parts.join(' · ')
 }
 const categoryFilter = page.filterRef<number | ''>('category_id')
@@ -196,9 +198,24 @@ watch(
 function consumeNewQuery() {
   if (route.query.new !== '1') return
   openCreate()
-  const query = { ...route.query }
-  delete query.new
-  void router.replace({ path: route.path, query, hash: route.hash })
+  // 等本页挂载完成再清理 query；若路由替换与导航提交发生竞态，再用 history
+  // 兜底确保地址栏的 new=1 一定被移除（弹窗已经由 openCreate 打开）。
+  void nextTick(async () => {
+    await router.isReady()
+    const current = router.currentRoute.value
+    if (current.query.new !== '1') return
+    const query = { ...current.query }
+    delete query.new
+    try {
+      await router.replace({ path: current.path, query, hash: current.hash })
+    } catch {
+      /* 路由替换被并发导航取消时由下方 history 兜底 */
+    }
+    if (new URLSearchParams(window.location.search).get('new') === '1') {
+      const resolved = router.resolve({ path: current.path, query, hash: current.hash })
+      window.history.replaceState(window.history.state, '', resolved.href)
+    }
+  })
 }
 watch(
   () => route.query.new,
@@ -919,7 +936,7 @@ function formatExpire(row: ShortUrl): string {
     <div class="app-page__head">
       <div>
         <h1 class="app-page__title">短链管理</h1>
-        <p class="app-page__desc">共 {{ total.toLocaleString() }} 条短链记录</p>
+        <p class="app-page__desc">{{ t('共 {n} 条短链记录', { n: total.toLocaleString() }) }}</p>
       </div>
       <div class="head-actions">
         <template v-if="showTrash">
@@ -1626,7 +1643,7 @@ function formatExpire(row: ShortUrl): string {
     <!-- v1.32 链接变更历史 -->
     <el-dialog
       v-model="historyVisible"
-      :title="'变更历史' + (historyTarget ? ' · ' + historyTarget.uid : '')"
+      :title="t('变更历史') + (historyTarget ? ' · ' + historyTarget.uid : '')"
       width="680px"
       destroy-on-close
     >

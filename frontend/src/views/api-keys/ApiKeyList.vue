@@ -11,10 +11,12 @@ import {
   WarningFilled,
   Location,
   Refresh,
-  Document
+  Document,
+  ArrowDown
 } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import { useRouter } from 'vue-router'
+import { t } from '@/i18n'
 import {
   listApiKeys,
   createApiKey,
@@ -38,8 +40,8 @@ const initialized = ref(false)
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const skeletonWidths = computed(() =>
   isNarrow.value
-    ? ['minmax(150px, 1fr)', '148px', 'minmax(130px, 1fr)', '120px', '108px', '84px', '150px']
-    : ['minmax(150px, 1fr)', '148px', 'minmax(130px, 1fr)', '120px', '150px', '108px', '84px', '150px']
+    ? ['minmax(150px, 1fr)', '148px', 'minmax(130px, 1fr)', '120px', '108px', '84px', '160px']
+    : ['minmax(150px, 1fr)', '148px', 'minmax(130px, 1fr)', '120px', '150px', '108px', '84px', '160px']
 )
 const rows = ref<ApiKey[]>([])
 const total = ref(0)
@@ -265,6 +267,13 @@ async function handleEditIPs(row: ApiKey) {
   }
 }
 
+/** 行内「更多」菜单：桌面与移动端共用，复用原处理函数与二次确认。 */
+function handleApiKeyCommand(command: string, row: ApiKey) {
+  if (command === 'rotate') void handleRotate(row)
+  else if (command === 'stats') void openStats(row)
+  else if (command === 'revoke') void handleRevoke(row)
+}
+
 onMounted(loadData)
 </script>
 
@@ -273,7 +282,7 @@ onMounted(loadData)
     <div class="app-page__head">
       <div>
         <h1 class="app-page__title">API 密钥</h1>
-        <p class="app-page__desc">共 {{ total }} 个密钥 · 明文仅在创建时展示一次</p>
+        <p class="app-page__desc">{{ t('共 {n} 个密钥 · 明文仅在创建时展示一次', { n: total }) }}</p>
       </div>
       <div class="head-actions">
         <el-button :icon="Document" @click="router.push('/api-docs')">API 文档</el-button>
@@ -329,41 +338,40 @@ onMounted(loadData)
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="150" fixed="right" align="center">
+          <el-table-column label="操作" width="160" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip content="编辑 IP 白名单" placement="top">
-                  <button class="mini-btn" aria-label="编辑 IP 白名单" @click="handleEditIPs(row as ApiKey)">
-                    <el-icon :size="13"><Location /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip content="轮换密钥" placement="top">
-                  <button
-                    class="mini-btn"
-                    aria-label="轮换密钥"
-                    :disabled="row.status === 0"
-                    @click="handleRotate(row as ApiKey)"
+                  <el-button
+                    size="small"
+                    class="whitelist-btn"
+                    aria-label="编辑 IP 白名单"
+                    :icon="Location"
+                    @click="handleEditIPs(row as ApiKey)"
+                    >白名单</el-button
                   >
-                    <el-icon :size="13"><Refresh /></el-icon>
-                  </button>
                 </el-tooltip>
-                <el-tooltip content="调用统计" placement="top">
-                  <button class="mini-btn" aria-label="查看用量统计" @click="openStats(row as ApiKey)">
-                    <el-icon :size="13"><DataLine /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip content="吊销" placement="top">
-                  <span>
-                    <button
-                      class="mini-btn mini-btn--danger"
-                      aria-label="吊销密钥"
-                      :disabled="row.status === 0"
-                      @click="handleRevoke(row as ApiKey)"
-                    >
-                      <el-icon :size="13"><CircleClose /></el-icon>
-                    </button>
-                  </span>
-                </el-tooltip>
+                <el-dropdown trigger="click" @command="(cmd: string) => handleApiKeyCommand(cmd, row as ApiKey)">
+                  <el-button size="small" class="more-btn" aria-label="更多操作">
+                    更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="rotate" :icon="Refresh" :disabled="row.status === 0"
+                        >轮换密钥</el-dropdown-item
+                      >
+                      <el-dropdown-item command="stats" :icon="DataLine">调用统计</el-dropdown-item>
+                      <el-dropdown-item
+                        divided
+                        command="revoke"
+                        :icon="CircleClose"
+                        :disabled="row.status === 0"
+                        class="menu-danger"
+                        >吊销</el-dropdown-item
+                      >
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </template>
           </el-table-column>
@@ -401,17 +409,30 @@ onMounted(loadData)
               >
             </div>
             <div class="mobile-card__ops">
-              <el-button size="small" @click="handleEditIPs(row as ApiKey)">白名单</el-button>
-              <el-button size="small" :disabled="row.status === 0" @click="handleRotate(row as ApiKey)">轮换</el-button>
-              <el-button size="small" @click="openStats(row as ApiKey)">统计</el-button>
-              <el-button
-                size="small"
-                type="danger"
-                plain
-                :disabled="row.status === 0"
-                @click="handleRevoke(row as ApiKey)"
-                >吊销</el-button
+              <el-button size="small" :icon="Location" aria-label="编辑 IP 白名单" @click="handleEditIPs(row as ApiKey)"
+                >白名单</el-button
               >
+              <el-dropdown trigger="click" @command="(cmd: string) => handleApiKeyCommand(cmd, row as ApiKey)">
+                <el-button size="small" class="more-btn" aria-label="更多操作">
+                  更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="rotate" :icon="Refresh" :disabled="row.status === 0"
+                      >轮换密钥</el-dropdown-item
+                    >
+                    <el-dropdown-item command="stats" :icon="DataLine">调用统计</el-dropdown-item>
+                    <el-dropdown-item
+                      divided
+                      command="revoke"
+                      :icon="CircleClose"
+                      :disabled="row.status === 0"
+                      class="menu-danger"
+                      >吊销</el-dropdown-item
+                    >
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </div>
           <el-empty v-if="!loading && !rows.length" description="暂无 API 密钥，点击右上角创建" />
@@ -515,7 +536,7 @@ onMounted(loadData)
     <!-- 统计弹窗 -->
     <el-dialog
       v-model="statsVisible"
-      :title="`调用统计 · ${statsKeyName}`"
+      :title="t('调用统计 · {name}', { name: statsKeyName })"
       width="460px"
       :close-on-click-modal="false"
       destroy-on-close
@@ -719,8 +740,19 @@ onMounted(loadData)
 
 .ops {
   display: inline-flex;
+  align-items: center;
   gap: 6px;
   justify-content: center;
+}
+
+.whitelist-btn,
+.more-btn {
+  margin-left: 0;
+}
+
+.el-dropdown-menu__item.menu-danger:not(.is-disabled),
+.el-dropdown-menu__item.menu-danger:not(.is-disabled):hover {
+  color: var(--dwz-bad);
 }
 
 :deep(.el-form-item__label) {

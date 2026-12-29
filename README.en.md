@@ -68,8 +68,8 @@ Live demo: [1.xk7.cn](https://1.xk7.cn/); screenshots live under `media/screensh
 | Dashboard | Short links |
 | --- | --- |
 | ![Dashboard](media/screenshots/dashboard.png) | ![Short links](media/screenshots/short-urls.png) |
-| **Workspace members** | **Analytics privacy settings (bot filter / IP masking)** |
-| ![Workspace members](media/screenshots/workspace-members.png) | ![Analytics settings](media/screenshots/config-analytics.png) |
+| **Workspace members** | **Settings (business domains / bot filtering)** |
+| ![Workspace members](media/screenshots/workspace-members.png) | ![Settings](media/screenshots/config-analytics.png) |
 | **Analytics** | **Webhook delivery queue** |
 | ![Analytics](media/screenshots/stats.png) | ![Webhook queue](media/screenshots/webhook-jobs.png) |
 
@@ -82,7 +82,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.35.0
+  --url=https://s.example.com --tag=v1.36.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -92,7 +92,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.35.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.36.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -314,7 +314,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.35.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.36.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 

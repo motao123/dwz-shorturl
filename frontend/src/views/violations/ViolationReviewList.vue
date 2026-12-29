@@ -5,7 +5,7 @@ import { useResponsive } from '@/composables/useResponsive'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Search, Delete, CircleCheck, ChatLineSquare } from '@element-plus/icons-vue'
+import { Search, Delete, CircleCheck, ChatLineSquare, ArrowDown } from '@element-plus/icons-vue'
 import type { TableInstance } from 'element-plus'
 import dayjs from 'dayjs'
 import { t } from '@/i18n'
@@ -52,7 +52,7 @@ const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 /** 骨架列宽与真实列（目标地址 / 命中原因 / 来源 / IP / 状态 / 备注 / 时间 / 操作）对齐 */
 const skeletonWidths = computed(() =>
   isNarrow.value
-    ? ['44px', 'minmax(140px, 1fr)', '90px', '120px', '80px', 'minmax(96px, 1fr)', '136px', '114px']
+    ? ['44px', 'minmax(140px, 1fr)', '90px', '120px', '80px', 'minmax(96px, 1fr)', '136px', '130px']
     : [
         '44px',
         'minmax(140px, 1fr)',
@@ -64,7 +64,7 @@ const skeletonWidths = computed(() =>
         'minmax(96px, 1fr)',
         '70px',
         '136px',
-        '114px'
+        '130px'
       ]
 )
 
@@ -288,6 +288,12 @@ async function handleBatchRemove() {
   }
 }
 
+/** 行内「更多」菜单：桌面与移动端共用，复用原审核/删除逻辑。 */
+function handleViolationCommand(command: string, row: ViolationReview) {
+  if (command === 'review') void handleReview(row)
+  else if (command === 'remove') void handleRemove(row)
+}
+
 onMounted(() => loadData(false))
 </script>
 
@@ -296,7 +302,7 @@ onMounted(() => loadData(false))
     <div class="app-page__head">
       <div>
         <h1 class="app-page__title">违规审核</h1>
-        <p class="app-page__desc">共 {{ total }} 条记录</p>
+        <p class="app-page__desc">{{ t('共 {n} 条记录', { n: total }) }}</p>
       </div>
     </div>
 
@@ -447,33 +453,32 @@ onMounted(() => loadData(false))
               <span class="mono row-sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="114" fixed="right" align="center">
+          <el-table-column label="操作" width="130" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
-                <el-tooltip content="标记已审" placement="top">
-                  <button
-                    class="mini-btn"
-                    aria-label="标记已处理"
-                    :disabled="row.reviewed === 1"
-                    @click="handleReview(row as ViolationReview)"
-                  >
-                    <el-icon :size="13"><CircleCheck /></el-icon>
-                  </button>
-                </el-tooltip>
                 <el-tooltip content="回填处理结果" placement="top">
                   <button class="mini-btn" aria-label="回填处理结果" @click="openFeedback(row as ViolationReview)">
                     <el-icon :size="13"><ChatLineSquare /></el-icon>
                   </button>
                 </el-tooltip>
-                <el-tooltip content="删除" placement="top">
-                  <button
-                    class="mini-btn mini-btn--danger"
-                    aria-label="删除违规记录"
-                    @click="handleRemove(row as ViolationReview)"
-                  >
-                    <el-icon :size="13"><Delete /></el-icon>
-                  </button>
-                </el-tooltip>
+                <el-dropdown
+                  trigger="click"
+                  @command="(cmd: string) => handleViolationCommand(cmd, row as ViolationReview)"
+                >
+                  <el-button size="small" class="more-btn" aria-label="更多操作">
+                    更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="review" :icon="CircleCheck" :disabled="row.reviewed === 1"
+                        >标记已处理</el-dropdown-item
+                      >
+                      <el-dropdown-item divided command="remove" :icon="Delete" class="menu-danger"
+                        >删除</el-dropdown-item
+                      >
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </template>
           </el-table-column>
@@ -539,16 +544,25 @@ onMounted(() => loadData(false))
               </el-tag>
             </div>
             <div class="mobile-card__ops">
-              <el-button
-                size="small"
-                type="primary"
-                plain
-                :disabled="row.reviewed === 1"
-                @click="handleReview(row as ViolationReview)"
-                >标记已审</el-button
-              >
               <el-button size="small" plain @click="openFeedback(row as ViolationReview)">处理结果</el-button>
-              <el-button size="small" type="danger" plain @click="handleRemove(row as ViolationReview)">删除</el-button>
+              <el-dropdown
+                trigger="click"
+                @command="(cmd: string) => handleViolationCommand(cmd, row as ViolationReview)"
+              >
+                <el-button size="small" class="more-btn" aria-label="更多操作">
+                  更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="review" :icon="CircleCheck" :disabled="row.reviewed === 1"
+                      >标记已处理</el-dropdown-item
+                    >
+                    <el-dropdown-item divided command="remove" :icon="Delete" class="menu-danger"
+                      >删除</el-dropdown-item
+                    >
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </div>
           <el-empty v-if="!isBusy && !rows.length" description="暂无违规记录" />
@@ -704,8 +718,18 @@ onMounted(() => loadData(false))
 
 .ops {
   display: inline-flex;
+  align-items: center;
   gap: 6px;
   justify-content: center;
+}
+
+.more-btn {
+  margin-left: 0;
+}
+
+.el-dropdown-menu__item.menu-danger:not(.is-disabled),
+.el-dropdown-menu__item.menu-danger:not(.is-disabled):hover {
+  color: var(--dwz-bad);
 }
 
 .feedback-target {

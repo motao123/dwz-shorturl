@@ -613,7 +613,7 @@ onMounted(() => {
     <!-- 新建 / 编辑弹窗 -->
     <el-dialog
       v-model="dialogVisible"
-      :title="isEdit ? `编辑管理员 · ${form.username}` : '新建管理员'"
+      :title="isEdit ? t('编辑管理员 · {name}', { name: form.username }) : t('新建管理员')"
       width="540px"
       :close-on-click-modal="false"
       destroy-on-close
@@ -670,7 +670,11 @@ onMounted(() => {
     <!-- 两步验证 (2FA) 管理弹窗 -->
     <el-dialog
       v-model="totpVisible"
-      :title="totpEnabled ? `两步验证 · ${totpUser?.username}` : `开启两步验证 · ${totpUser?.username}`"
+      :title="
+        totpEnabled
+          ? t('两步验证 · {name}', { name: totpUser?.username ?? '' })
+          : t('开启两步验证 · {name}', { name: totpUser?.username ?? '' })
+      "
       width="460px"
       :close-on-click-modal="false"
     >
@@ -701,7 +705,7 @@ onMounted(() => {
     <!-- 登录设备（会话）管理弹窗 -->
     <el-dialog
       v-model="sessionsVisible"
-      :title="`登录设备 · ${sessionsUser?.username ?? ''}`"
+      :title="t('登录设备 · {name}', { name: sessionsUser?.username ?? '' })"
       width="580px"
       append-to-body
       data-testid="user-sessions-dialog"
