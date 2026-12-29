@@ -1606,8 +1606,12 @@ onMounted(async () => {
     </header>
 
     <main>
-      <!-- 邮箱未验证提示：明确说明「验证后才能用批量生成」，避免用户点到批量才被拒 -->
-      <div v-if="member && member.email_verified === 0" class="verify-banner" role="status">
+      <!-- 邮箱未验证提示：明确说明「验证后才能用批量生成」，避免用户点到批量才被拒；手机号注册用户已验证手机号，不提示 -->
+      <div
+        v-if="member && member.email && member.email_verified !== 1 && member.phone_verified !== 1"
+        class="verify-banner"
+        role="status"
+      >
         <span>您的邮箱尚未验证。<strong>验证后可解锁批量生成</strong>，并提升账号安全。</span>
         <el-button size="small" type="primary" plain :loading="verifying" @click="handleSendVerification"
           >发送验证邮件</el-button
@@ -2383,25 +2387,32 @@ onMounted(async () => {
             <h2>账户设置</h2>
             <p class="card-desc">管理个人资料、邮箱验证与登录安全</p>
           </div>
-          <span class="status-pill" :class="member?.email_verified === 1 ? 'ok' : 'warn'">
-            {{ member?.email_verified === 1 ? '邮箱已验证' : '邮箱未验证' }}
+          <span
+            class="status-pill"
+            :class="member?.email_verified === 1 || member?.phone_verified === 1 ? 'ok' : 'warn'"
+          >
+            {{
+              member?.email_verified === 1 ? '邮箱已验证' : member?.phone_verified === 1 ? '手机号已验证' : '邮箱未验证'
+            }}
           </span>
         </div>
         <div class="account-grid">
           <div class="account-item">
-            <div class="account-icon">@</div>
+            <div class="account-icon">{{ member?.phone && !member?.email ? '#' : '@' }}</div>
             <div class="account-body">
-              <b>登录邮箱</b>
-              <span>{{ member?.email || '—' }}</span>
+              <b>{{ member?.phone && !member?.email ? '登录手机号' : '登录邮箱' }}</b>
+              <span>{{ member?.email || member?.phone || '—' }}</span>
               <small>{{
                 member?.email_verified === 1
                   ? '已验证，可接收到期提醒与找回密码邮件'
-                  : '验证后可解锁批量生成并提升账号安全'
+                  : member?.phone_verified === 1 && !member?.email
+                    ? '已通过短信验证，可直接使用批量生成等全部功能'
+                    : '验证后可解锁批量生成并提升账号安全'
               }}</small>
             </div>
             <div class="account-ops">
               <el-button
-                v-if="member?.email_verified === 0"
+                v-if="member?.email && member?.email_verified === 0"
                 size="small"
                 type="primary"
                 plain

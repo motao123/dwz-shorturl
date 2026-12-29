@@ -115,11 +115,16 @@ type Member struct {
 	TotpRecoveryCodes string     `gorm:"type:text" json:"-"`
 	TotpEnabledAt     *time.Time `json:"totp_enabled_at,omitempty"`
 	EmailVerified     int8       `gorm:"default:0;not null" json:"email_verified"`
-	VerifyToken       string     `gorm:"size:64" json:"-"`
-	VerifyExpiresAt   *time.Time `json:"-"`
-	ResetToken        string     `gorm:"size:64" json:"-"`
-	ResetExpiresAt    *time.Time `json:"-"`
-	CreatedAt         time.Time  `json:"created_at"`
+	// Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in
+	// normalised 11-digit mainland form; a member registered by phone has
+	// PhoneVerified=1 and a placeholder Email (`sms_<phone>@phone.invalid`).
+	Phone           string     `gorm:"size:20;index:idx_members_phone;not null;default:''" json:"phone"`
+	PhoneVerified   int8       `gorm:"default:0;not null" json:"phone_verified"`
+	VerifyToken     string     `gorm:"size:64" json:"-"`
+	VerifyExpiresAt *time.Time `json:"-"`
+	ResetToken      string     `gorm:"size:64" json:"-"`
+	ResetExpiresAt  *time.Time `json:"-"`
+	CreatedAt       time.Time  `json:"created_at"`
 }
 
 func (Member) TableName() string { return "members" }

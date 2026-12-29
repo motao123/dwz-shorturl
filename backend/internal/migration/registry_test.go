@@ -257,6 +257,9 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		// v1.21 in the resolved order (v1.31 hangs off add_site_seo_config) and
 		// fresh installs failed with "Table 'bio_pages' doesn't exist".
 		{"add_v121_enterprise_growth.sql", "add_v132_bio_collab.sql"},
+		// v1.33 SMS registration extends members (created by the php base) and
+		// seeds system_configs after v1.32 so upgrades and fresh installs agree.
+		{"add_v132_bio_collab.sql", "add_v133_sms_registration.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]

@@ -65,6 +65,17 @@ const CONFIG_LABELS: Record<string, string> = {
   'smtp.password': '邮箱密码 / 授权码',
   'smtp.from': '发件人邮箱地址',
   'smtp.from_name': '发件人显示名称',
+  'sms.enabled': '开启短信服务',
+  'sms.api_url': '短信接口地址',
+  'sms.account': '短信接口账号',
+  'sms.password': '短信接口密码',
+  'sms.sign': '短信签名',
+  'sms.template': '验证码短信模板',
+  'sms.code_ttl': '验证码有效期（秒）',
+  'sms.send_interval': '同一手机号发送间隔（秒）',
+  'sms.daily_limit': '同一手机号每日上限',
+  'member.registration_enabled': '开放前台注册',
+  'member.registration_mode': '注册方式',
   'security.admin_require_2fa': '强制管理员两步验证',
   'security.admin_step_up': '高风险操作二次验证',
   'security.oidc_enabled': '启用企业单点登录 (OIDC)',
@@ -145,6 +156,18 @@ const CONFIG_DESCRIPTIONS: Record<string, string> = {
   'smtp.password': '邮箱登录密码或客户端专用授权码，保存后不再明文显示',
   'smtp.from': '收件人看到的发件邮箱，留空沿用发信邮箱账号',
   'smtp.from_name': '收件人看到的发件人名称，例如「短网址」',
+  'sms.enabled': '关闭后无法发送短信验证码，手机号注册也不可用；需要同时填写账号与密码才会真正发信',
+  'sms.api_url': '短信网关发送接口，默认 https://ffsms.0654.cn/api/v1/send（0654 短信通道3）',
+  'sms.account': '短信服务商提供的接口账号（非网页登录账号）',
+  'sms.password': '短信服务商提供的接口密码，32 位 MD5 或明文均可（保存后仅显示掩码）',
+  'sms.sign': '短信签名（如「短网址」），发送时会自动加【】前缀；模板已带签名时不重复添加',
+  'sms.template': '验证码短信正文，支持 {code}（验证码）与 {minutes}（有效分钟数）两个占位符',
+  'sms.code_ttl': '短信验证码有效时长，60–3600 秒，默认 300 秒（5 分钟）',
+  'sms.send_interval': '同一手机号两次发送验证码的最小间隔，10–3600 秒，默认 60 秒',
+  'sms.daily_limit': '同一手机号每天最多可接收的验证码条数，1–100，默认 10 条',
+  'member.registration_enabled': '关闭后会员登录页不再显示注册入口，也不接受新用户注册（已有会员不受影响）',
+  'member.registration_mode':
+    '选择「强制手机号注册」时所有新用户必须通过手机号 + 短信验证码注册；选择「邮箱或手机号均可」时用户可自行切换；均需先开启上方短信服务',
   'security.admin_require_2fa': '开启后未绑定动态口令的管理员账号将无法登录；开启前请先为当前账号绑定动态口令',
   'security.admin_step_up':
     '开启后，修改系统配置、删除数据、轮换密钥、重置密码等敏感操作需要先输入 6 位动态口令二次确认（通过后 10 分钟内有效）；开启前请先为当前账号绑定动态口令',
@@ -215,6 +238,7 @@ const GROUP_LABELS: Record<string, string> = {
   site: '站点信息',
   seo: 'SEO 与分享',
   smtp: '邮件推送',
+  sms: '短信服务',
   shorturl: '短链规则',
   batch: '批量生成',
   member: '会员与接口',
@@ -231,6 +255,7 @@ const GROUP_ORDER = [
   'site',
   'seo',
   'smtp',
+  'sms',
   'shorturl',
   'batch',
   'member',
@@ -255,7 +280,7 @@ function groupOf(key: string): string {
 }
 
 /** 敏感配置项：后端只回显掩码，编辑框留空表示保持原值，只有填入新内容才视为修改 */
-const SECRET_KEYS = new Set(['smtp.password', 'security.scim_token'])
+const SECRET_KEYS = new Set(['smtp.password', 'sms.password', 'security.scim_token'])
 const SECRET_MASK = '******'
 
 function originValue(c: ConfigItem): string {
@@ -289,6 +314,11 @@ const ENUM_OPTIONS: Record<string, { value: string; label: string }[]> = {
     { value: 'full', label: '完整保存' },
     { value: 'hash', label: '哈希伪匿名' },
     { value: 'none', label: '不保存' }
+  ],
+  'member.registration_mode': [
+    { value: 'email', label: '仅邮箱注册' },
+    { value: 'both', label: '邮箱或手机号均可' },
+    { value: 'phone', label: '强制手机号注册' }
   ]
 }
 

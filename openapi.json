@@ -156,7 +156,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html (Chinese) / api.en.html (English); machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.32.2"
+    "version": "1.33.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -4650,6 +4650,13 @@
                               "last_login_ip": {
                                 "type": "string"
                               },
+                              "phone": {
+                                "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                                "type": "string"
+                              },
+                              "phone_verified": {
+                                "type": "integer"
+                              },
                               "status": {
                                 "description": "状态：1=启用 / 正常，0=禁用",
                                 "type": "integer"
@@ -4874,6 +4881,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -5061,6 +5075,13 @@
                         },
                         "last_login_ip": {
                           "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
                         },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
@@ -5270,6 +5291,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -5401,6 +5429,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -5521,6 +5556,13 @@
                         },
                         "last_login_ip": {
                           "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
                         },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
@@ -19433,6 +19475,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -19547,6 +19596,13 @@
                         },
                         "last_login_ip": {
                           "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
                         },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
@@ -19712,6 +19768,13 @@
                         },
                         "last_login_ip": {
                           "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
                         },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
@@ -21000,6 +21063,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -21185,6 +21255,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -21319,6 +21396,13 @@
                         },
                         "last_login_ip": {
                           "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
                         },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
@@ -21468,6 +21552,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -21605,6 +21696,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -21718,6 +21816,13 @@
                         },
                         "last_login_ip": {
                           "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
                         },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
@@ -21852,6 +21957,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -21984,6 +22096,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -22115,6 +22234,13 @@
                         },
                         "last_login_ip": {
                           "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
                         },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
@@ -22291,6 +22417,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -22440,6 +22573,13 @@
                         },
                         "last_login_ip": {
                           "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
                         },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
@@ -22692,6 +22832,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -22842,6 +22989,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -22975,6 +23129,13 @@
                         },
                         "last_login_ip": {
                           "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
                         },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
@@ -23126,6 +23287,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -23260,6 +23428,13 @@
                         "last_login_ip": {
                           "type": "string"
                         },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
@@ -23383,6 +23558,13 @@
                         },
                         "last_login_ip": {
                           "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
                         },
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",

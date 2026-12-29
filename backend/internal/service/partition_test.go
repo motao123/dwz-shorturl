@@ -282,6 +282,13 @@ func newCronWithDB(db *gorm.DB) *CronService {
 
 func pname(t time.Time) string { return "p" + t.Format("200601") }
 
+// pnameAhead returns the partition name `months` calendar months after t's
+// month. It anchors on monthStart so month-end dates do not overflow through
+// time.AddDate (Dec 29 + 2 months is Mar 1 there, not Feb).
+func pnameAhead(t time.Time, months int) string {
+	return pname(monthStart(t).AddDate(0, months, 0))
+}
+
 // ---------------------------------------------------------------------------
 // Pure helpers
 // ---------------------------------------------------------------------------
@@ -401,10 +408,10 @@ func TestPendingPartitionMonthsHandlesYearBoundary(t *testing.T) {
 func TestInspectReportsCoverageAndFutureRatio(t *testing.T) {
 	now := time.Now()
 	db, _ := newPartitionTestDB(t, []partitionRow{
-		monthRow(pname(now.AddDate(0, -1, 0)), 100),
+		monthRow(pnameAhead(now, -1), 100),
 		monthRow(pname(now), 200),
-		monthRow(pname(now.AddDate(0, 1, 0)), 300),
-		monthRow(pname(now.AddDate(0, 2, 0)), 400),
+		monthRow(pnameAhead(now, 1), 300),
+		monthRow(pnameAhead(now, 2), 400),
 		futureRow(50),
 	})
 	c := newCronWithDB(db)
@@ -413,7 +420,7 @@ func TestInspectReportsCoverageAndFutureRatio(t *testing.T) {
 	if !st.Available || !st.HasFuture {
 		t.Fatalf("expected RANGE + p_future, got available=%v has_future=%v mismatch=%q", st.Available, st.HasFuture, st.Mismatch)
 	}
-	if st.LatestMonth != pname(now.AddDate(0, 2, 0)) {
+	if st.LatestMonth != pnameAhead(now, 2) {
 		t.Fatalf("latest = %q", st.LatestMonth)
 	}
 	if st.BehindMonths != 0 || !st.Healthy {
@@ -457,8 +464,8 @@ func TestInspectFlagsMissingFuturePartitionAsCritical(t *testing.T) {
 	now := time.Now()
 	db, _ := newPartitionTestDB(t, []partitionRow{
 		monthRow(pname(now), 10),
-		monthRow(pname(now.AddDate(0, 1, 0)), 10),
-		monthRow(pname(now.AddDate(0, 2, 0)), 10),
+		monthRow(pnameAhead(now, 1), 10),
+		monthRow(pnameAhead(now, 2), 10),
 	})
 	c := newCronWithDB(db)
 
@@ -475,8 +482,8 @@ func TestInspectFlagsFutureOverflowAsCritical(t *testing.T) {
 	now := time.Now()
 	db, _ := newPartitionTestDB(t, []partitionRow{
 		monthRow(pname(now), 100),
-		monthRow(pname(now.AddDate(0, 1, 0)), 100),
-		monthRow(pname(now.AddDate(0, 2, 0)), 100),
+		monthRow(pnameAhead(now, 1), 100),
+		monthRow(pnameAhead(now, 2), 100),
 		futureRow(900), // 75% of the table fell out of the monthly range
 	})
 	c := newCronWithDB(db)
@@ -574,7 +581,7 @@ func TestEnsureCreatesMissingMonthsUpToTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := []string{pname(now.AddDate(0, 1, 0)), pname(now.AddDate(0, 2, 0))}
+	want := []string{pnameAhead(now, 1), pnameAhead(now, 2)}
 	if strings.Join(created, ",") != strings.Join(want, ",") {
 		t.Fatalf("created = %v, want %v", created, want)
 	}
@@ -592,9 +599,7 @@ func TestEnsureCreatesMissingMonthsUpToTarget(t *testing.T) {
 	// The boundary must be the first day of the FOLLOWING month, matching the
 	// schema's TO_DAYS('<next month>-01') layout, and it must be a literal:
 	// MySQL rejects a placeholder inside a partitioning function (Error 1564).
-	firstNext := now.AddDate(0, 1, 0)
-	wantBoundary := time.Date(firstNext.Year(), firstNext.Month(), 1, 0, 0, 0, 0, time.Local).
-		AddDate(0, 1, 0).Format("2006-01-02")
+	wantBoundary := monthStart(now).AddDate(0, 2, 0).Format("2006-01-02")
 	if !strings.Contains(scripted.execs[0], "VALUES LESS THAN (TO_DAYS('"+wantBoundary+"'))") {
 		t.Fatalf("boundary %s must be a literal in the DDL: %s", wantBoundary, scripted.execs[0])
 	}
@@ -607,8 +612,8 @@ func TestEnsureIsNoOpWhenAlreadyCovered(t *testing.T) {
 	now := time.Now()
 	db, scripted := newPartitionTestDB(t, []partitionRow{
 		monthRow(pname(now), 10),
-		monthRow(pname(now.AddDate(0, 1, 0)), 10),
-		monthRow(pname(now.AddDate(0, 2, 0)), 10),
+		monthRow(pnameAhead(now, 1), 10),
+		monthRow(pnameAhead(now, 2), 10),
 		futureRow(0),
 	})
 	c := newCronWithDB(db)
@@ -652,7 +657,7 @@ func TestEnsureKeepsPartialProgressAndReportsFailedMonth(t *testing.T) {
 	})
 	// Fail the second ALTER (simulates a DDL lock timeout / disk full).
 	scripted.execFunc = func(query string, args []driver.Value) error {
-		if !strings.Contains(query, pname(now.AddDate(0, 1, 0))) {
+		if !strings.Contains(query, pnameAhead(now, 1)) {
 			return errors.New("Lock wait timeout exceeded; try restarting transaction")
 		}
 		return nil
@@ -663,15 +668,15 @@ func TestEnsureKeepsPartialProgressAndReportsFailedMonth(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected the ALTER failure to propagate")
 	}
-	if len(created) != 1 || created[0] != pname(now.AddDate(0, 1, 0)) {
+	if len(created) != 1 || created[0] != pnameAhead(now, 1) {
 		t.Fatalf("created = %v, want the first month only", created)
 	}
 	var pce *partitionCreateError
 	if !errors.As(err, &pce) {
 		t.Fatalf("error type = %T, want *partitionCreateError", err)
 	}
-	if pce.month != pname(now.AddDate(0, 2, 0)) {
-		t.Fatalf("failed month = %q, want %q", pce.month, pname(now.AddDate(0, 2, 0)))
+	if pce.month != pnameAhead(now, 2) {
+		t.Fatalf("failed month = %q, want %q", pce.month, pnameAhead(now, 2))
 	}
 	if !strings.Contains(err.Error(), "Lock wait timeout") {
 		t.Fatalf("original error must be wrapped: %v", err)
@@ -718,8 +723,8 @@ func TestEnsurePartitionsWithStatusNoOpIsHealthy(t *testing.T) {
 	now := time.Now()
 	db, scripted := newPartitionTestDB(t, []partitionRow{
 		monthRow(pname(now), 10),
-		monthRow(pname(now.AddDate(0, 1, 0)), 10),
-		monthRow(pname(now.AddDate(0, 2, 0)), 10),
+		monthRow(pnameAhead(now, 1), 10),
+		monthRow(pnameAhead(now, 2), 10),
 		futureRow(0),
 	})
 	c := newCronWithDB(db)
@@ -745,8 +750,8 @@ func TestEnsurePartitionsWithStatusExtendsHorizon(t *testing.T) {
 	now := time.Now()
 	db, _ := newPartitionTestDB(t, []partitionRow{
 		monthRow(pname(now), 10),
-		monthRow(pname(now.AddDate(0, 1, 0)), 10),
-		monthRow(pname(now.AddDate(0, 2, 0)), 10),
+		monthRow(pnameAhead(now, 1), 10),
+		monthRow(pnameAhead(now, 2), 10),
 		futureRow(0),
 	})
 	c := newCronWithDB(db)
@@ -1249,7 +1254,7 @@ func TestPartitionCutoffMatchesTheBoundItQueries(t *testing.T) {
 func TestPartitionCutoffIgnoresFuturePartition(t *testing.T) {
 	now := time.Now()
 	db, _ := newPartitionTestDB(t, []partitionRow{
-		monthRowWithBound(pname(now.AddDate(0, -1, 0)), 1, now.Format("2006-01-02")),
+		monthRowWithBound(pnameAhead(now, -1), 1, now.Format("2006-01-02")),
 		futureRow(0),
 	})
 	got, ok := newCronWithDB(db).partitionCutoff()
@@ -1276,8 +1281,8 @@ func TestInspectNoStrandedRowsIsHealthy(t *testing.T) {
 	now := time.Now()
 	db, scripted := newPartitionTestDB(t, []partitionRow{
 		monthRowWithBound(pname(now), 10, now.AddDate(0, 1, 0).Format("2006-01-02")),
-		monthRowWithBound(pname(now.AddDate(0, 1, 0)), 10, now.AddDate(0, 2, 0).Format("2006-01-02")),
-		monthRowWithBound(pname(now.AddDate(0, 2, 0)), 10, now.AddDate(0, 3, 0).Format("2006-01-02")),
+		monthRowWithBound(pnameAhead(now, 1), 10, now.AddDate(0, 2, 0).Format("2006-01-02")),
+		monthRowWithBound(pnameAhead(now, 2), 10, now.AddDate(0, 3, 0).Format("2006-01-02")),
 		futureRow(0),
 	})
 	zero := int64(0)
@@ -1297,8 +1302,8 @@ func TestInspectCutoffCheckFailureKeepsCoverage(t *testing.T) {
 	now := time.Now()
 	db, scripted := newPartitionTestDB(t, []partitionRow{
 		monthRowWithBound(pname(now), 10, now.AddDate(0, 1, 0).Format("2006-01-02")),
-		monthRowWithBound(pname(now.AddDate(0, 1, 0)), 10, now.AddDate(0, 2, 0).Format("2006-01-02")),
-		monthRowWithBound(pname(now.AddDate(0, 2, 0)), 10, now.AddDate(0, 3, 0).Format("2006-01-02")),
+		monthRowWithBound(pnameAhead(now, 1), 10, now.AddDate(0, 2, 0).Format("2006-01-02")),
+		monthRowWithBound(pnameAhead(now, 2), 10, now.AddDate(0, 3, 0).Format("2006-01-02")),
 		futureRow(0),
 	})
 	// Make the cut-off COUNT(*) fail while leaving the coverage query intact.
@@ -1323,13 +1328,13 @@ func TestInspectCutoffCheckFailureKeepsCoverage(t *testing.T) {
 func TestPartitionCoverageReadsNewestMonth(t *testing.T) {
 	now := time.Now()
 	db, _ := newPartitionTestDB(t, []partitionRow{
-		monthRow(pname(now.AddDate(0, -1, 0)), 1),
+		monthRow(pnameAhead(now, -1), 1),
 		monthRow(pname(now), 1),
-		monthRow(pname(now.AddDate(0, 1, 0)), 1),
+		monthRow(pnameAhead(now, 1), 1),
 		futureRow(0),
 	})
 	got := newCronWithDB(db).partitionCoverage()
-	if want := pname(now.AddDate(0, 1, 0)); got != want {
+	if want := pnameAhead(now, 1); got != want {
 		t.Fatalf("partitionCoverage = %q, want %q", got, want)
 	}
 }

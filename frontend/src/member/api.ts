@@ -49,7 +49,11 @@ async function ensureCsrf(): Promise<string> {
 async function phpHtml(action: string, params: Record<string, string> = {}): Promise<any> {
   const body = new URLSearchParams(params)
   body.set('action', action)
-  if (['login', 'register', 'logout', 'change_password', 'change_email', 'close_account'].includes(action)) {
+  if (
+    ['login', 'register', 'send_sms_code', 'logout', 'change_password', 'change_email', 'close_account'].includes(
+      action
+    )
+  ) {
     body.set('csrf', await ensureCsrf())
   }
   const res = await fetch('/member.php', {
@@ -71,8 +75,33 @@ async function phpHtml(action: string, params: Record<string, string> = {}): Pro
   return data
 }
 
-/** 获取当前登录态（会话由 HttpOnly Cookie 承载） + CSRF token */
-export async function fetchSession(): Promise<{ member: any }> {
+/** 会员注册公开设置（v1.33）：注册开关、注册方式与短信服务可用性 */
+export interface MemberRegisterSettings {
+  registrationEnabled: boolean
+  registrationMode: 'email' | 'both' | 'phone'
+  smsAvailable: boolean
+  smsCooldown: number
+}
+
+export const defaultRegisterSettings: MemberRegisterSettings = {
+  registrationEnabled: true,
+  registrationMode: 'email',
+  smsAvailable: false,
+  smsCooldown: 60
+}
+
+function parseRegisterSettings(data: any): MemberRegisterSettings {
+  const mode = String(data?.registration_mode || 'email')
+  return {
+    registrationEnabled: data?.registration_enabled !== false,
+    registrationMode: mode === 'both' || mode === 'phone' ? mode : 'email',
+    smsAvailable: data?.sms_available === true,
+    smsCooldown: Number(data?.sms_cooldown) > 0 ? Number(data.sms_cooldown) : 60
+  }
+}
+
+/** 获取当前登录态（会话由 HttpOnly Cookie 承载） + CSRF token + 注册设置 */
+export async function fetchSession(): Promise<{ member: any; settings: MemberRegisterSettings }> {
   const body = new URLSearchParams()
   const res = await fetch('/member.php', {
     method: 'POST',
@@ -82,7 +111,7 @@ export async function fetchSession(): Promise<{ member: any }> {
   const data = await res.json()
   const m = data.data?.member || null
   setMemberCsrf(data.data?.csrf || '')
-  return { member: m }
+  return { member: m, settings: parseRegisterSettings(data.data || {}) }
 }
 
 export async function login(username: string, password: string, totpCode = '', recoveryCode = ''): Promise<any> {
@@ -166,10 +195,36 @@ export async function closeAccount(
   })
 }
 
-export async function register(username: string, email: string, password: string): Promise<any> {
+export interface RegisterOptions {
+  /** 手机号注册（v1.33）：传入时走手机号 + 短信验证码注册 */
+  phone?: string
+  smsCode?: string
+}
+
+export async function register(
+  username: string,
+  email: string,
+  password: string,
+  options: RegisterOptions = {}
+): Promise<any> {
   // agree=1：后端强制要求明示同意协议与隐私政策
-  const data = await phpHtml('register', { username, email, password, agree: '1' })
+  const params: Record<string, string> = { username, email, password, agree: '1' }
+  if (options.phone) {
+    params.phone = options.phone
+    params.sms_code = options.smsCode ?? ''
+    params.register_type = 'phone'
+  }
+  const data = await phpHtml('register', params)
   return data.data?.member
+}
+
+/** 发送注册短信验证码（v1.33） */
+export async function sendSmsCode(phone: string): Promise<{ cooldown: number; ttl: number }> {
+  const data = await phpHtml('send_sms_code', { phone })
+  return {
+    cooldown: Number(data.data?.cooldown) > 0 ? Number(data.data.cooldown) : 60,
+    ttl: Number(data.data?.ttl) > 0 ? Number(data.data.ttl) : 300
+  }
 }
 
 export async function logout(): Promise<void> {

@@ -1153,7 +1153,9 @@ func (s *memberApiService) requireVerified(memberID uint64) error {
 	if err != nil {
 		return err
 	}
-	if m.EmailVerified != 1 {
+	// v1.33: a member verified by SMS (phone registration) satisfies the gate
+	// even though they have no real mailbox yet.
+	if m.EmailVerified != 1 && m.PhoneVerified != 1 {
 		return ErrEmailNotVerified
 	}
 	return nil

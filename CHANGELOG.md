@@ -3,6 +3,18 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.33.0 — 2026-12-29
+
+**短信验证码注册与注册开关（0654 短信通道 3）**
+
+- **短信服务配置**：管理后台「系统配置 → 短信服务」新增 9 项配置：`sms.enabled`（总开关）、`sms.api_url`（默认 `https://ffsms.0654.cn/api/v1/send`，0654 短信通道 3 发送接口）、`sms.account`、`sms.password`（接口密码，32 位 MD5 或明文均可，读取时仅显示掩码）、`sms.sign`（短信签名，自动加【】前缀）、`sms.template`（支持 `{code}` 与 `{minutes}` 占位符）、`sms.code_ttl`（默认 300 秒）、`sms.send_interval`（默认 60 秒）、`sms.daily_limit`（默认 10 条/手机号/天）。发送走 HTTP POST JSON（`account` / `pwd` / `mobiles` / `content`），按网关返回码给出中文失败原因（余额不足、账号密码不正确等）。
+- **注册方式与注册开关**：新增 `member.registration_enabled`（开放前台注册，默认开启；关闭后登录页隐藏注册入口并拒绝注册请求）与 `member.registration_mode`（`email` 仅邮箱·默认 / `both` 邮箱或手机号均可 / `phone` 强制手机号注册）。强制手机号或开启短信服务前需先在后台配置短信账号与密码。
+- **手机号注册流程**：`POST /member.php` 新增 `action=send_sms_code`（手机号 11 位校验、CSRF 校验、同号 60 秒冷却、每日上限、按 IP 限流 10 次/10 分钟；验证码 6 位数字存 Redis 5 分钟，错误 5 次作废；已注册手机号直接提示登录）；`action=register` 支持 `phone` / `sms_code` / `register_type=phone`，校验验证码后再查重创建账号，手机号注册用户 `phone_verified=1`、无需邮箱（数据库 `members.email` 唯一约束下存 `sms_<手机号>@phone.invalid` 合成地址，接口回显为空）；支持用手机号 + 密码登录。手机验证视为已完成邮箱验证，可直接使用批量生成。
+- **前端**：会员登录/注册页根据 bootstrap 下发的 `registration_enabled` / `registration_mode` / `sms_available` / `sms_cooldown` 渲染：开放注册时显示「注册」页签；「邮箱或手机号均可」时提供「邮箱注册 / 手机号注册」切换；「强制手机号注册」时仅显示手机号 + 验证码 + 倒计时（60 秒）表单；短信服务未配置时给出中文提示；注册关闭时隐藏注册入口。会员中心账户设置区分「手机号已验证 / 邮箱已验证」并展示登录手机号。管理台配置页新增「短信服务」分组中文名与说明、「注册方式」下拉选项；注册用户列表对手机号注册账号展示手机号并标记已验证。
+- **数据与迁移**：`backend/migrations/add_v133_sms_registration.sql`（`members` 新增 `phone`、`phone_verified` 与索引；`system_configs` 写入 11 项新配置，锚定 `add_v132_bio_collab.sql` 且幂等）。
+- **修复**：修正分区扩展测试在月末日期（12 月 29–31 日）因 `time.AddDate` 溢出导致 `TestEnsureCreatesMissingMonthsUpToTarget` 等 3 项失败（改用月初锚定的 `pnameAhead`）。
+- **测试与文档**：新增 `internal/service/sms_test.go`、`internal/handler/v133_sms_register_test.go`、`tests/integration/v133_test.py`（接入 `deploy/e2e.sh`）；同步 `api.html` / `api.en.html`、`README.md` / `README.en.md`、OpenAPI 版本号 1.33.0。
+
 ## v1.32.2 — 2026-12-28
 
 **修复 v1.32 集成测试在「访问地址与公网基址不同」环境下的两条断言（补丁版）**

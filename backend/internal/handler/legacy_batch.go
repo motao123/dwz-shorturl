@@ -40,8 +40,8 @@ func (h *LegacyFrontHandler) Batch(c *gin.Context) {
 	if h.runtimeCfg != nil {
 		requireVerified = h.runtimeCfg.Bool("member.batch_requires_verified", true)
 	}
-	if requireVerified && member.EmailVerified != 1 {
-		legacyBatchError(c, http.StatusForbidden, "请先在会员中心验证邮箱后使用批量生成", 10022, nil)
+	if requireVerified && member.EmailVerified != 1 && member.PhoneVerified != 1 {
+		legacyBatchError(c, http.StatusForbidden, "请先在会员中心验证邮箱或手机号后使用批量生成", 10022, nil)
 		return
 	}
 	csrf := strings.TrimSpace(legacyPostString(c, "csrf"))
