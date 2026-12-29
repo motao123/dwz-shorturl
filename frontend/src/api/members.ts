@@ -9,6 +9,9 @@ export interface Member {
   email: string
   status: MemberStatus
   email_verified: number
+  /** 手机号与短信验证状态（v1.33 手机号注册） */
+  phone?: string
+  phone_verified?: number
   /** 1 = 已开启两步验证（TOTP） */
   totp_enabled?: number
   totp_enabled_at?: string | null

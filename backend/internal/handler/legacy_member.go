@@ -11,6 +11,7 @@ import (
 
 	"dwz-admin/internal/model"
 	"dwz-admin/internal/pkg"
+	"dwz-admin/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -29,9 +30,11 @@ func legacyMemberViewOf(m *model.Member) *legacyMemberView {
 	return &legacyMemberView{
 		ID:            m.ID,
 		Username:      m.Username,
-		Email:         m.Email,
+		Email:         memberVisibleEmail(m.Email),
 		Status:        m.Status,
 		EmailVerified: m.EmailVerified,
+		Phone:         m.Phone,
+		PhoneVerified: m.PhoneVerified,
 		TokenVersion:  m.TokenVersion,
 		TotpEnabled:   m.TotpEnabled,
 		CreatedAt:     legacyFormatTime(m.CreatedAt),
@@ -246,6 +249,12 @@ func (h *LegacyFrontHandler) legacyMemberLogin(c *gin.Context, sess *legacySessi
 	}
 	row := h.findMemberByUsername(username)
 	if row == nil {
+		// v1.33: a member registered by phone may sign in with that number.
+		if phone := service.NormalizePhone(username); service.ValidChinaMobile(phone) {
+			row = h.findMemberByPhone(phone)
+		}
+	}
+	if row == nil {
 		_ = pkg.CheckPassword(legacyDummyBcryptHash, password)
 		return nil, "用户名或密码错误", 10018, false, false
 	}
@@ -291,9 +300,11 @@ func (h *LegacyFrontHandler) legacyMemberLogin(c *gin.Context, sess *legacySessi
 	return row, "", 1, false, true
 }
 
-// legacyRegisterMember mirrors member_register(). It returns ok=false with the
-// legacy message/code pair on validation or persistence failure.
-func (h *LegacyFrontHandler) legacyRegisterMember(username, email, password string) (msg string, code int, ok bool) {
+// legacyValidateRegisterCredentials holds the shared username / email /
+// password rules for both the email and the phone registration paths. When
+// requireEmail is false an empty email is accepted (phone registration stores
+// a placeholder address instead).
+func legacyValidateRegisterCredentials(username, email, password string, requireEmail bool) (msg string, code int, ok bool) {
 	username = strings.TrimSpace(username)
 	email = strings.TrimSpace(email)
 	if len(username) < 2 || len(username) > 32 {
@@ -302,14 +313,27 @@ func (h *LegacyFrontHandler) legacyRegisterMember(username, email, password stri
 	if !legacyUsernamePattern.MatchString(username) {
 		return "用户名仅支持字母、数字、下划线或中文", 10016, false
 	}
-	if !legacyValidEmail(email) {
-		return "邮箱格式不正确", 10016, false
+	if requireEmail || email != "" {
+		if !legacyValidEmail(email) {
+			return "邮箱格式不正确", 10016, false
+		}
 	}
 	if len(password) < 8 || len(password) > 64 {
 		return "密码长度需为 8-64 位", 10016, false
 	}
 	if !legacyPasswordHasLetterAndDigit(password) {
 		return "密码需同时包含字母和数字", 10016, false
+	}
+	return "", 0, true
+}
+
+// legacyRegisterMember mirrors member_register(). It returns ok=false with the
+// legacy message/code pair on validation or persistence failure.
+func (h *LegacyFrontHandler) legacyRegisterMember(username, email, password string) (msg string, code int, ok bool) {
+	username = strings.TrimSpace(username)
+	email = strings.TrimSpace(email)
+	if msg, code, ok := legacyValidateRegisterCredentials(username, email, password, true); !ok {
+		return msg, code, false
 	}
 	if h.pdb() == nil {
 		return "系统繁忙，请稍后再试", 10003, false
@@ -412,7 +436,7 @@ func (h *LegacyFrontHandler) Member(c *gin.Context) {
 
 	sess := loadLegacySession(c)
 	csrf := strings.TrimSpace(legacyPostString(c, "csrf"))
-	if action == "register" || action == "login" || action == "logout" ||
+	if action == "register" || action == "send_sms_code" || action == "login" || action == "logout" ||
 		action == "change_password" || action == "change_email" || action == "close_account" {
 		if !legacyCSRFEqual(sess.CSRF, csrf) {
 			memberRespond(c, http.StatusForbidden, 0, "页面已过期，请刷新后重试", 10020, nil)
@@ -425,36 +449,11 @@ func (h *LegacyFrontHandler) Member(c *gin.Context) {
 
 	switch action {
 	case "register":
-		if !h.rateLimitFailOpen(c, "member.register:"+ip, 10, 3600, 1) {
-			memberRespond(c, http.StatusTooManyRequests, 0, "注册过于频繁，请稍后再试", 10005, nil)
-			return
-		}
-		if legacyPostString(c, "agree") != "1" {
-			memberRespond(c, http.StatusBadRequest, 0, "请先阅读并同意《用户协议》与《隐私政策》", 10021, nil)
-			return
-		}
-		username := strings.TrimSpace(legacyPostString(c, "username"))
-		email := strings.TrimSpace(legacyPostString(c, "email"))
-		password := legacyPostString(c, "password")
-		if msg, code, ok := h.legacyRegisterMember(username, email, password); !ok {
-			memberRespond(c, http.StatusBadRequest, 0, msg, code, nil)
-			return
-		}
-		m, lmsg, lcode, _, lok := h.legacyMemberLogin(c, sess, username, password, ip, ua, "", "")
-		if lok {
-			setLegacyMemberTokenCookie(c, h.memberToken(m, sess))
-			h.dispatchEvent("member.registered", map[string]interface{}{
-				"member_id":  m.ID,
-				"username":   m.Username,
-				"email":      m.Email,
-				"created_at": time.Now().Format(time.RFC3339),
-			})
-			memberRespond(c, http.StatusOK, 1, "注册成功", 1, map[string]interface{}{"member": legacyMemberViewOf(m)})
-			return
-		}
-		_ = lmsg
-		_ = lcode
-		memberRespond(c, http.StatusOK, 1, "注册成功，请登录", 1, nil)
+		h.memberRegister(c, sess, ip, ua)
+		return
+
+	case "send_sms_code":
+		h.handleSendSMSCode(c, ip)
 		return
 
 	case "login":
@@ -708,11 +707,16 @@ func (h *LegacyFrontHandler) Member(c *gin.Context) {
 	if m != nil {
 		memberValue = legacyMemberViewOf(m)
 	}
+	smsCfg := h.runtimeCfg.SMSConfig()
 	memberRespond(c, http.StatusOK, 1, "ok", 1, map[string]interface{}{
 		"member":               memberValue,
 		"csrf":                 sess.CSRF,
 		"require_registration": requireReg,
 		"batch_max":            batchMax,
+		"registration_enabled": h.runtimeCfg.RegistrationEnabled(),
+		"registration_mode":    h.runtimeCfg.RegistrationMode(),
+		"sms_available":        smsCfg.Configured(),
+		"sms_cooldown":         smsCfg.SendInterval,
 	})
 }
 

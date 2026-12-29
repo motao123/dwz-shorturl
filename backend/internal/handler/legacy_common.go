@@ -49,6 +49,9 @@ type LegacyFrontHandler struct {
 	baseURL     string
 	stats       config.StatsConfig
 	rumLog      string
+	// sms drives the phone verification-code lifecycle (v1.33). Wired from
+	// Redis + RuntimeConfig in NewLegacyFrontHandler unless injected in tests.
+	sms *service.SMSVerifier
 }
 
 // LegacyFrontDeps carries the collaborators wired in cmd/server. Keeping the
@@ -67,6 +70,9 @@ type LegacyFrontDeps struct {
 	Logger      *zap.Logger
 	BaseURL     string
 	Stats       config.StatsConfig
+	// SMS is optional; tests inject a verifier, production builds one from
+	// RuntimeCfg + Redis so verification state is shared across instances.
+	SMS *service.SMSVerifier
 }
 
 // NewLegacyFrontHandler builds the single-stack public front handler.
@@ -74,6 +80,10 @@ func NewLegacyFrontHandler(d LegacyFrontDeps) *LegacyFrontHandler {
 	logger := d.Logger
 	if logger == nil {
 		logger = zap.NewNop()
+	}
+	sms := d.SMS
+	if sms == nil {
+		sms = service.NewSMSVerifier(d.RuntimeCfg, d.Redis, logger)
 	}
 	return &LegacyFrontHandler{
 		adminDB:     d.AdminDB,
@@ -89,6 +99,7 @@ func NewLegacyFrontHandler(d LegacyFrontDeps) *LegacyFrontHandler {
 		baseURL:     strings.TrimRight(d.BaseURL, "/"),
 		stats:       d.Stats,
 		rumLog:      defaultRUMLogPath(),
+		sms:         sms,
 	}
 }
 
@@ -359,6 +370,8 @@ type legacyMemberView struct {
 	Email         string `json:"email"`
 	Status        int8   `json:"status"`
 	EmailVerified int8   `json:"email_verified"`
+	Phone         string `json:"phone"`
+	PhoneVerified int8   `json:"phone_verified"`
 	TokenVersion  int    `json:"token_version"`
 	TotpEnabled   int8   `json:"totp_enabled"`
 	CreatedAt     string `json:"created_at"`

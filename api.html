@@ -813,6 +813,16 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>AI 可读摘要</strong>：根目录 <code>llms.txt</code> 随站点静态清单发布，概述项目能力、MCP 工具与公开 API 约定。</li>
   </ul>
 
+  <h2>短信验证码注册与注册开关（v1.33）</h2>
+  <p>面向「前台开放注册易被滥用」的治理需求，本版本接入 0654 短信通道3（<code>https://ffsms.0654.cn/api/v1/send</code>），并支持按站点选择注册方式：</p>
+  <ul>
+    <li><strong>后台配置</strong>（<code>PUT /admin/api/configs</code>，系统配置 → 短信服务 / 会员与接口）：<code>sms.enabled</code>（默认 false）、<code>sms.api_url</code>、<code>sms.account</code>、<code>sms.password</code>（32 位 MD5 或明文均可，接口回显 <code>******</code>）、<code>sms.sign</code>（自动加【】前缀）、<code>sms.template</code>（<code>{code}</code> / <code>{minutes}</code> 占位）、<code>sms.code_ttl</code>（默认 300 秒）、<code>sms.send_interval</code>（默认 60 秒）、<code>sms.daily_limit</code>（默认 10 条/号/天）；<code>member.registration_enabled</code>（开放前台注册，默认 true）、<code>member.registration_mode</code>（<code>email</code> 仅邮箱 · 默认 / <code>both</code> 邮箱或手机号均可 / <code>phone</code> 强制手机号注册）。</li>
+    <li><strong>公开注册设置</strong>：<code>POST /member.php</code>（空 action，会话引导）的 <code>data</code> 新增 <code>registration_enabled</code>、<code>registration_mode</code>、<code>sms_available</code>（短信开关开启且账号/密码/地址齐全）、<code>sms_cooldown</code>；会员登录页据此渲染注册入口、注册方式切换与短信验证码倒计时。</li>
+    <li><strong>发送验证码</strong>：<code>POST /member.php</code>，表单 <code>action=send_sms_code&amp;csrf=…&amp;phone=13800138000</code>（需先取会话 CSRF）。校验顺序：注册开关（403 / 10030）、按 IP 限流 10 次/10 分钟（429 / 10005）、注册方式（422 / 10032）、短信服务是否配置（422 / 10031）、11 位手机号（400 / 10032）、手机号是否已注册（400 / 10033）、同号冷却（429 / 10005，提示剩余秒数）、每日上限（429 / 10005）、网关发送（失败返回 502 / 10010 并带中文原因，如「短信余额不足」）。成功返回 <code>{"result":1,"data":{"cooldown":60,"ttl":300}}</code>。验证码为 6 位数字，有效期 <code>sms.code_ttl</code> 秒，存 Redis，错误 5 次即作废。</li>
+    <li><strong>手机号注册</strong>：<code>POST /member.php</code>，表单 <code>action=register&amp;csrf=…&amp;agree=1&amp;username=…&amp;password=…&amp;phone=13800138000&amp;sms_code=123456</code>（<code>register_type=phone</code> 可选，<code>both</code> 模式用于显式选择手机号注册；<code>email</code> 可留空或填写真实邮箱）。<code>phone</code> 模式与 <code>both</code> 模式的手机号路径都会校验验证码（400 / 10034），校验通过后再查重并创建账号；<code>members.phone</code>、<code>members.phone_verified=1</code> 落库，未填邮箱时 <code>email</code> 存 <code>sms_&lt;手机号&gt;@phone.invalid</code> 合成地址（响应中回显为空串）。手机号已验证视为满足批量生成的「需验证邮箱」条件，并支持用手机号 + 密码登录。</li>
+    <li><strong>账号与会话相关字段</strong>：<code>member.php</code> 的 <code>member</code> 视图新增 <code>phone</code>、<code>phone_verified</code>；管理端会员列表（<code>GET /admin/api/members</code>）返回同名字段，手机号注册账号在列表中展示手机号与已验证状态。</li>
+  </ul>
+
   <div class="footer">
     <p>© 2020–2026 <a href="https://github.com/motao123/dwz-shorturl">DWZ ShortURL</a></p>
   </div>

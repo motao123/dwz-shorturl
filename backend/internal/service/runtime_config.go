@@ -93,6 +93,23 @@ const (
 	KeySMTPFrom     = "smtp.from"
 	KeySMTPFromName = "smtp.from_name"
 
+	// SMS verification settings (v1.33): 0654 SMS channel 3. Maintained from
+	// the admin "系统配置 → 短信服务" group; sms.password is masked on read.
+	KeySMSEnabled      = "sms.enabled"
+	KeySMSAPIURL       = "sms.api_url"
+	KeySMSAccount      = "sms.account"
+	KeySMSPassword     = "sms.password"
+	KeySMSSign         = "sms.sign"
+	KeySMSTemplate     = "sms.template"
+	KeySMSCodeTTL      = "sms.code_ttl"
+	KeySMSSendInterval = "sms.send_interval"
+	KeySMSDailyLimit   = "sms.daily_limit"
+
+	// Member registration switches (v1.33): registration_enabled closes public
+	// sign-ups; registration_mode is email / both / phone.
+	KeyRegistrationEnabled = "member.registration_enabled"
+	KeyRegistrationMode    = "member.registration_mode"
+
 	// KeyAdminRequire2FA enforces TOTP enrollment for admin sign-in. Off by
 	// default; enabling it requires the actor to have TOTP enabled already.
 	KeyAdminRequire2FA = "security.admin_require_2fa"
@@ -157,6 +174,23 @@ const (
 
 	defaultSMTPPort     = 465
 	defaultSMTPFromName = "短网址"
+
+	// v1.33 SMS gateway (0654 SMS channel 3) and registration defaults.
+	defaultSMSAPIURL       = "https://ffsms.0654.cn/api/v1/send"
+	defaultSMSTemplate     = "您的验证码为 {code}，{minutes} 分钟内有效，请勿泄露给他人。"
+	defaultSMSCodeTTL      = 300
+	defaultSMSSendInterval = 60
+	defaultSMSDailyLimit   = 10
+	// Guard rails for operator-tunable SMS limits so a typo cannot turn the
+	// verification endpoint into a free SMS relay (or an unusable form).
+	minSMSCodeTTL      = 60
+	maxSMSCodeTTL      = 3600
+	minSMSSendInterval = 10
+	maxSMSSendInterval = 3600
+	minSMSDailyLimit   = 1
+	maxSMSDailyLimit   = 100
+	// defaultRegistrationMode keeps the historical behaviour (username + email).
+	defaultRegistrationMode = "email"
 )
 
 // NewRuntimeConfig builds a resolver. A nil repo yields defaults for everything,
@@ -701,4 +735,96 @@ func (r *RuntimeConfig) SCIMSettings() SCIMSettings {
 		st.Enabled = false
 	}
 	return st
+}
+
+// SMSConfig is the resolved SMS gateway configuration (v1.33). The values come
+// from the admin "系统配置 → 短信服务" group; defaults keep the gateway off
+// until an operator fills in the account and password.
+type SMSConfig struct {
+	Enabled      bool
+	APIURL       string
+	Account      string
+	Password     string
+	Sign         string
+	Template     string
+	CodeTTL      int // 验证码有效期（秒）
+	SendInterval int // 同一手机号发送间隔（秒）
+	DailyLimit   int // 同一手机号每日发送上限
+}
+
+// Configured reports whether the SMS gateway has everything it needs to send.
+// A half-filled form (enabled without credentials) behaves like a disabled one.
+func (c SMSConfig) Configured() bool {
+	return c.Enabled && strings.TrimSpace(c.APIURL) != "" && strings.TrimSpace(c.Account) != "" && strings.TrimSpace(c.Password) != ""
+}
+
+// SMSConfig resolves the SMS gateway settings with bounded fallbacks so an
+// out-of-range operator value falls back to the default instead of disabling
+// the rate limits that protect the endpoint.
+func (r *RuntimeConfig) SMSConfig() SMSConfig {
+	cfg := SMSConfig{
+		APIURL:       defaultSMSAPIURL,
+		Template:     defaultSMSTemplate,
+		CodeTTL:      defaultSMSCodeTTL,
+		SendInterval: defaultSMSSendInterval,
+		DailyLimit:   defaultSMSDailyLimit,
+	}
+	if r == nil {
+		return cfg
+	}
+	cfg.Enabled = r.Bool(KeySMSEnabled, false)
+	if v := r.String(KeySMSAPIURL, ""); v != "" {
+		cfg.APIURL = v
+	}
+	cfg.Account = r.String(KeySMSAccount, "")
+	cfg.Password = r.String(KeySMSPassword, "")
+	cfg.Sign = r.String(KeySMSSign, "")
+	if v := r.String(KeySMSTemplate, ""); v != "" {
+		cfg.Template = v
+	}
+	if v := r.Int(KeySMSCodeTTL, defaultSMSCodeTTL); v >= minSMSCodeTTL && v <= maxSMSCodeTTL {
+		cfg.CodeTTL = v
+	}
+	if v := r.Int(KeySMSSendInterval, defaultSMSSendInterval); v >= minSMSSendInterval && v <= maxSMSSendInterval {
+		cfg.SendInterval = v
+	}
+	if v := r.Int(KeySMSDailyLimit, defaultSMSDailyLimit); v >= minSMSDailyLimit && v <= maxSMSDailyLimit {
+		cfg.DailyLimit = v
+	}
+	return cfg
+}
+
+// RegistrationEnabled reports whether public self-service registration is open.
+// A missing row means "open" (historical behaviour). When system_configs cannot
+// be read at all the gate fails closed, matching RequireRegistration.
+func (r *RuntimeConfig) RegistrationEnabled() bool {
+	if r == nil {
+		return true
+	}
+	v, ok := r.lookup(KeyRegistrationEnabled)
+	if !ok || v == "" {
+		return r.LoadError() == nil
+	}
+	return parseBool(v, true)
+}
+
+// RegistrationMode returns how new members may register (v1.33):
+//
+//	email — username + email + password (historical behaviour, default)
+//	both  — email registration OR phone + SMS verification code
+//	phone — phone + SMS verification code is mandatory
+//
+// Unknown values fall back to email so a typo cannot lock everyone out.
+func (r *RuntimeConfig) RegistrationMode() string {
+	if r == nil {
+		return defaultRegistrationMode
+	}
+	switch strings.ToLower(strings.TrimSpace(r.String(KeyRegistrationMode, defaultRegistrationMode))) {
+	case "both":
+		return "both"
+	case "phone":
+		return "phone"
+	default:
+		return defaultRegistrationMode
+	}
 }

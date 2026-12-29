@@ -35,6 +35,14 @@ const initialized = ref(false)
 const rows = ref<Member[]>([])
 const total = ref(0)
 
+/** 手机号注册的会员邮箱列存的是合成地址（@phone.invalid），列表展示时换成手机号 */
+const PHONE_EMAIL_DOMAIN = '@phone.invalid'
+function displayContact(row: Member): string {
+  const email = (row.email || '').trim()
+  if (email && !email.toLowerCase().endsWith(PHONE_EMAIL_DOMAIN)) return email
+  return row.phone || '—'
+}
+
 /** 骨架行数取 page-size，尺寸与真实表格一致，避免 CLS */
 const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 /** 骨架列宽与真实列（用户 / 邮箱 / 验证 / 状态 / 两步验证 / 最近登录 / 注册 / 操作）对齐 */
@@ -356,13 +364,18 @@ onMounted(() => loadData(false))
           </el-table-column>
           <el-table-column prop="email" label="邮箱" min-width="160">
             <template #default="{ row }">
-              <span class="mono row-mail">{{ row.email }}</span>
+              <span class="mono row-mail">{{ displayContact(row as Member) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="邮箱验证" width="84" align="center">
             <template #default="{ row }">
-              <el-tag :type="row.email_verified === 1 ? 'success' : 'info'" size="small" effect="light" round>
-                {{ row.email_verified === 1 ? '已验证' : '未验证' }}
+              <el-tag
+                :type="row.email_verified === 1 || row.phone_verified === 1 ? 'success' : 'info'"
+                size="small"
+                effect="light"
+                round
+              >
+                {{ row.email_verified === 1 || row.phone_verified === 1 ? '已验证' : '未验证' }}
               </el-tag>
             </template>
           </el-table-column>
@@ -459,10 +472,15 @@ onMounted(() => loadData(false))
                 {{ USER_STATUS[row.status as 0 | 1]?.label ?? '未知' }}
               </el-tag>
             </div>
-            <div class="mobile-card__url mono">{{ row.email }}</div>
+            <div class="mobile-card__url mono">{{ displayContact(row as Member) }}</div>
             <div class="mobile-card__meta">
-              <el-tag :type="row.email_verified === 1 ? 'success' : 'info'" size="small" effect="light" round>
-                {{ row.email_verified === 1 ? '邮箱已验证' : '邮箱未验证' }}
+              <el-tag
+                :type="row.email_verified === 1 || row.phone_verified === 1 ? 'success' : 'info'"
+                size="small"
+                effect="light"
+                round
+              >
+                {{ row.email_verified === 1 ? '邮箱已验证' : row.phone_verified === 1 ? '手机号已验证' : '邮箱未验证' }}
               </el-tag>
               <el-tag :type="row.totp_enabled === 1 ? 'success' : 'info'" size="small" effect="light" round>
                 {{ row.totp_enabled === 1 ? '两步验证已开启' : '两步验证未开启' }}

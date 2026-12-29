@@ -45,7 +45,7 @@ Turn long URLs into manageable, targetable, measurable short links: a single Go 
 | Conversions & growth | Conversion events API (event name, value, currency, metadata, URL, referrer), conversion attribution views for members and admins, UTM builder with member/admin presets, custom OG preview images (local upload supported), social preview cards, query passthrough. |
 | Analytics | Click details (time, referrer, device, browser, OS, country/region), bot filtering, visitor-IP privacy modes, zero-config GeoIP (country plus province / city), AI assistant referrer detection (ChatGPT / Perplexity / Claude / Doubao / Kimi / DeepSeek …), 7/30/90-day and custom range comparisons, realtime visits (SSE), saved filters and custom reports, CSV export, scheduled email reports, read-only open analytics API and a **public read-only share page** (per-link toggle, `/share/:token` plus JSON API). |
 | Link-in-bio | Public `/bio/:slug` pages (SSR, script-free): avatar, bio, link cards with click counts, `light` / `dark` / `auto` themes; v1.32 adds 8 whitelisted accent palettes, 3 button shapes, role/company/location/email/phone contact card, 14 social platforms as inline SVG icons, `/bio/:slug/vcard` contact download and a lead-capture form (honeypot + rate limit, leads viewable and CSV-exportable from admin and member consoles); manageable from both the admin console and the member center. |
-| Member center | Guest links, my links (copy, edit, QR, click stats, bulk group/renew/delete, CSV import/export), three-step import preview, data center, link-in-bio pages, 2FA and recovery codes, login devices, password/email changes, account deletion. |
+| Member center | Guest links, my links (copy, edit, QR, click stats, bulk group/renew/delete, CSV import/export), three-step import preview, data center, link-in-bio pages, 2FA and recovery codes, login devices, password/email changes, account deletion.; v1.33 adds phone + SMS verification-code registration (configurable 0654 SMS channel 3), a registration switch and three modes (email only / email or phone / phone required). |
 | Team & enterprise | Multiple workspaces (short links, domains, API keys, webhooks, audit logs and analytics isolated per workspace), RBAC roles, separate admin/member accounts, audit logs, global search (`Ctrl+K`), notification center, OIDC / SAML SSO, SCIM 2.0, admin 2FA and high-risk operation step-up. |
 | Security & governance | Profanity/abuse blocklists, public report page (16-character ticket ID), violation review, URL categories, destination health checks (every 2 hours; flag only, never auto-disable), link disabling, config redaction, rate limiting, CSRF and signed sessions, account lockout. |
 | Open platform & integrations | OpenAPI 223 paths / 277 operations (`/public/api/v1/*`), scoped API keys and workspace isolation, an **MCP endpoint `/mcp`** (JSON-RPC 2.0, 8 tools: create / list / get / update links, link stats, workspace overview, domains, bio pages) plus `llms.txt`, persistent webhook queue, JS/Python/Go SDKs, CLI, online Try-it, ShareX preset, Chrome/Edge extension, Prometheus `/metrics`, Grafana dashboard and alert rules. |
@@ -70,7 +70,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.32.2
+  --url=https://s.example.com --tag=v1.33.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -80,7 +80,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.32.2`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.33.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -263,6 +263,7 @@ Drop `--dry-run` once satisfied; when database names are omitted the script read
 ## Member center and visitor features
 
 - **Registration & login**: usernames 2–32 chars, passwords 8–64 chars with both letters and digits; verification emails are valid for 24 hours and unlock batch generation. Password reset is available from the login page via the registered email.
+- **SMS registration (v1.33)**: configure the 0654 SMS channel-3 account / password / signature under System Settings → SMS service, then pick the registration mode (email only, email or phone, phone required). Disabling "open registration" hides the sign-up tab and refuses registrations. Phone sign-up requires a 6-digit SMS code (5-minute TTL, 60s resend interval, 10 messages per phone per day, burned after 5 wrong tries); a verified phone counts as verified for bulk creation and can also sign in with phone + password.
 - **Member center**: overview (quick create, expiry reminders, resend verification), my links (search, edit, QR, click stats, bulk group/renew/delete, CSV import/export), data center (7/30/90-day or custom range, comparison, browser breakdown, CSV export), link-in-bio pages, account settings.
 - **Member link options**: max visits (`1` = one-time), start time, title, group, allowed domain, query passthrough, conversion tracking, OG previews (with image upload), conditional redirect rules, UTM parameters and personal presets; imports support preview-before-commit and failed-rows download.
 - **2FA & login devices**: enable TOTP by scanning a QR code in account settings; recovery codes are shown once (single use each). Login, password/email changes and account deletion require a TOTP code or recovery code. View and revoke one or all other devices.
@@ -295,7 +296,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.32.2`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". See [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.33.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". See [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 
