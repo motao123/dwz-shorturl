@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { Search, Download } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
+import { t } from '@/i18n'
 import {
   listAuditLogs,
   exportAuditLogs,
@@ -187,7 +188,7 @@ onMounted(loadAnomalies)
     <div class="app-page__head">
       <div>
         <h1 class="app-page__title">审计日志</h1>
-        <p class="app-page__desc">共 {{ total.toLocaleString() }} 条操作记录</p>
+        <p class="app-page__desc">{{ t('共 {n} 条操作记录', { n: total.toLocaleString() }) }}</p>
       </div>
       <el-button :icon="Download" :loading="exporting" @click="exportCsv">导出 CSV</el-button>
     </div>

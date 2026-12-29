@@ -71,6 +71,13 @@ def open_appearance(page):
     page.wait_for_timeout(250)
 
 
+def wait_toasts(page, timeout_ms=5000):
+    """截图前等待 ElMessage 提示消失，避免 README 截图带瞬时提示。"""
+    deadline = time.time() + timeout_ms / 1000
+    while time.time() < deadline and page.locator('.el-message').count() > 0:
+        page.wait_for_timeout(200)
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -155,7 +162,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.35.0',
+    'update_tag': 'v1.36.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -481,7 +488,7 @@ def admin_route(route):
     if path.endswith('/admin/api/stats/stream'):
         state['stream_calls'] = state.get('stream_calls', 0) + 1
         body = 'event: ready\ndata: {"workspace_id":1,"channel":"dwz:clicks"}\n\n'
-        if state['stream_calls'] <= 6:
+        if state['stream_calls'] <= 100:
             body += 'event: click\ndata: {"uid":"live888","short_url":"http://127.0.0.1:8788/live888","at":1766200000}\n\n'
         return route.fulfill(status=200, content_type='text/event-stream; charset=utf-8', body=body)
     # v1.21.0：工作区管理
@@ -1259,6 +1266,15 @@ with sync_playwright() as p:
     vtext = page.locator('.el-table').inner_text()
     check('管理台-违规审核: 展示举报来源/短码/详情/联系方式', '举报' in vtext and 'abc123' in vtext and '伪装银行登录页' in vtext and 'reporter@example.com' in vtext, vtext[:160])
     check('管理台-违规审核: 桌面宽下表格列宽适配无横向溢出', page.evaluate("() => { const w = document.querySelector('.el-table__body-wrapper .el-scrollbar__wrap'); return !!w && w.scrollWidth <= w.clientWidth + 1 }"))
+    violation_row = page.locator('.el-table__row').first
+    violation_row.locator('button[aria-label="更多操作"]').click()
+    page.wait_for_timeout(300)
+    violation_more = ' '.join(page.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-违规审核: 行内保留处理结果并收敛更多操作',
+          violation_row.locator('button[aria-label="回填处理结果"]').count() == 1
+          and all(t in violation_more for t in ('标记已处理', '删除')), violation_more[:160])
+    page.locator('.app-page__title').click()
+    page.wait_for_timeout(250)
 
     # command palette
     page.keyboard.press('Control+k')
@@ -1319,6 +1335,16 @@ with sync_playwright() as p:
     page.locator('.el-message-box__btns button', has_text='确认恢复').click()
     page.wait_for_timeout(700)
     check('管理台-配置恢复: 调用回滚接口并提示', state['rollback_called'] and page.locator('.el-message').count() > 0, f"called={state['rollback_called']}")
+    # README 截图：统计可信设置（Bot 过滤 / IP 脱敏）
+    page.locator('.el-tabs__item', has_text='参数配置').click()
+    page.wait_for_timeout(300)
+    config_search = page.locator('.config-search input')
+    config_search.fill('机器人')
+    page.wait_for_timeout(500)
+    wait_toasts(page)
+    page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-config-analytics.png'))
+    config_search.fill('')
+    page.wait_for_timeout(300)
 
     # P1-6: 命令面板业务数据搜索（输入 >=2 字符防抖请求 /admin/api/search）
     page.keyboard.press('Control+k')
@@ -1370,6 +1396,15 @@ with sync_playwright() as p:
     page.wait_for_timeout(700)
     check('管理台-API Key: 列表展示 IP 白名单列', 'IP 白名单' in page.locator('.el-table').inner_text() and '203.0.113.10' in page.locator('.el-table').inner_text())
     check('管理台-API Key: 桌面宽下表格列宽适配无横向溢出', page.evaluate("() => { const w = document.querySelector('.el-table__body-wrapper .el-scrollbar__wrap'); return !!w && w.scrollWidth <= w.clientWidth + 1 }"))
+    api_row = page.locator('.el-table__row').first
+    api_row.locator('button[aria-label="更多操作"]').click()
+    page.wait_for_timeout(300)
+    api_more = ' '.join(page.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-API Key: 行内保留白名单并收敛更多操作',
+          api_row.locator('button[aria-label="编辑 IP 白名单"]').count() == 1
+          and all(t in api_more for t in ('轮换密钥', '调用统计', '吊销')), api_more[:160])
+    page.locator('.app-page__title').click()
+    page.wait_for_timeout(250)
     page.locator('.app-page__head button', has_text='创建密钥').click()
     page.wait_for_timeout(400)
     overlay = page.locator('.el-overlay:has(.el-dialog)').last.bounding_box()
@@ -1382,7 +1417,9 @@ with sync_playwright() as p:
     page.locator('.el-dialog__headerbtn').last.click()
     page.wait_for_timeout(400)
     # rotate (new key is first row)
-    page.locator('.el-table__row').first.locator('button[aria-label="轮换密钥"]').click()
+    page.locator('.el-table__row').first.locator('button[aria-label="更多操作"]').click()
+    page.wait_for_timeout(300)
+    page.locator('.el-dropdown-menu__item:visible', has_text='轮换密钥').click()
     page.wait_for_timeout(300)
     page.locator('.el-message-box__btns button', has_text='确认轮换').click()
     page.wait_for_timeout(800)
@@ -1400,7 +1437,13 @@ with sync_playwright() as p:
     # webhook rotate secret
     page.goto(BASE + '/admin/webhooks', wait_until='networkidle')
     page.wait_for_timeout(700)
-    page.locator('button[aria-label="轮换签名密钥"]').first.click()
+    page.locator('.el-table__row').first.locator('button[aria-label="更多操作"]').click()
+    page.wait_for_timeout(300)
+    hook_more = ' '.join(page.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-Webhook: 行内保留测试并收敛更多操作',
+          page.locator('.el-table__row').first.locator('button', has_text='测试').count() == 1
+          and all(t in hook_more for t in ('轮换签名密钥', '删除')), hook_more[:160])
+    page.locator('.el-dropdown-menu__item:visible', has_text='轮换签名密钥').click()
     page.wait_for_timeout(300)
     page.locator('.el-message-box__btns button', has_text='确认轮换').click()
     page.wait_for_timeout(800)
@@ -1423,7 +1466,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.35.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.36.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1443,7 +1486,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.35.0'
+    state['update_tag'] = 'v1.36.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -2024,6 +2067,8 @@ with sync_playwright() as p:
           page.locator('.el-dialog:visible', has_text='工作区成员').locator('[data-testid="member-row"]').count() == 2
           and 'alice@example.com' in page.locator('.el-dialog:visible', has_text='工作区成员').inner_text(),
           str(page.locator('.el-dialog:visible', has_text='工作区成员').locator('[data-testid="member-row"]').count()))
+    wait_toasts(page)
+    page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-workspace-members.png'))
     page.locator('.el-dialog:visible', has_text='工作区成员').locator('.el-dialog__footer button', has_text='关闭').click()
     page.wait_for_timeout(350)
 
@@ -2037,6 +2082,7 @@ with sync_playwright() as p:
           and job_pane.locator('.el-table__row').count() == 2
           and '重试耗尽' in job_pane_text and '#21' in job_pane_text,
           job_pane_text[:200])
+    page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-webhook-jobs.png'))
     page.locator('[data-testid="job-retry-21"]').click()
     page.wait_for_timeout(750)
     job21 = next((j for j in state['webhook_jobs'] if j['id'] == 21), {})
@@ -2073,7 +2119,87 @@ with sync_playwright() as p:
     check('管理台-国际化: 仪表盘待办工作台标题与条目翻译为英文',
           'Action items' in todo_en and 'Review queue' in todo_en and 'pending' in todo_en,
           todo_en[:180])
+    hero_en = page.locator('[data-testid="dash-hero"]').inner_text()
+    check('管理台-国际化: 仪表盘首屏文案翻译为英文',
+          'Link operations workbench' in hero_en and 'Turn every link into a trackable growth entry point' in hero_en,
+          hero_en[:180])
     page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-english.png'))
+    page.goto(BASE + '/admin/short-urls', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    en_short_head = page.locator('.el-table__header').inner_text()
+    check('管理台-国际化: 短链页标题/搜索占位/表头/操作英文',
+          page.locator('.app-page__title').inner_text().strip() == 'Short Links'
+          and page.locator('input[placeholder="Search code / URL / title"]').count() == 1
+          and 'Clicks' in en_short_head and 'Actions' in en_short_head
+          and page.locator('button[aria-label="More actions"]').count() >= 1
+          and page.locator('.head-actions button', has_text='New short link').count() == 1,
+          f"head={en_short_head[:100]}")
+    page.goto(BASE + '/admin/configs', wait_until='networkidle')
+    page.wait_for_timeout(900)
+    en_domains = page.locator('.config-domain__title').all_inner_texts()
+    en_tabs = page.locator('.config-tabs').inner_text()
+    check('管理台-国际化: 系统配置业务域与页签英文',
+          all(d in en_domains for d in ('Site basics', 'Links & members', 'Notifications & SMS', 'Security & rate limits', 'Data & operations'))
+          and 'Parameters' in en_tabs and 'History' in en_tabs,
+          f'domains={en_domains} tabs={en_tabs[:80]}')
+    page.goto(BASE + '/admin/api-keys', wait_until='networkidle')
+    page.wait_for_timeout(700)
+    check('管理台-国际化: API 密钥行操作与更多无障碍名称英文',
+          page.locator('button[aria-label="Edit IP allow-list"]').count() >= 1
+          and page.locator('button[aria-label="More actions"]').count() >= 1)
+    if os.environ.get('UI_EN_SCAN') == '1':
+        scan_pages = [
+            ('/admin/dashboard', 'dashboard'),
+            ('/admin/short-urls', 'short-urls'),
+            ('/admin/members', 'members'),
+            ('/admin/users', 'users'),
+            ('/admin/roles', 'roles'),
+            ('/admin/configs', 'configs'),
+            ('/admin/monitor', 'monitor'),
+            ('/admin/api-keys', 'api-keys'),
+            ('/admin/violations', 'violations'),
+            ('/admin/webhooks', 'webhooks'),
+            ('/admin/domains', 'domains'),
+            ('/admin/audit-logs', 'audit-logs'),
+            ('/admin/workspaces', 'workspaces'),
+            ('/admin/stats', 'stats'),
+            ('/admin/conversions', 'conversions'),
+            ('/admin/api-docs', 'api-docs'),
+            ('/admin/bio-pages', 'bio-pages'),
+        ]
+        scan_results = {}
+        for scan_path, scan_label in scan_pages:
+            page.goto(BASE + scan_path, wait_until='networkidle')
+            page.wait_for_timeout(800)
+            items = page.evaluate("""() => {
+              const skipTags = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE', 'TEXTAREA']);
+              const out = new Set();
+              const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+              let node;
+              while ((node = walker.nextNode())) {
+                const parent = node.parentElement;
+                if (!parent || skipTags.has(parent.tagName) || parent.closest('[aria-hidden="true"]')) continue;
+                const text = (node.nodeValue || '').replace(/\\s+/g, ' ').trim();
+                if (!/[\\u4e00-\\u9fff]/.test(text)) continue;
+                const style = getComputedStyle(parent);
+                if (style.display === 'none' || style.visibility === 'hidden') continue;
+                out.add(text);
+              }
+              for (const el of document.querySelectorAll('[placeholder],[title],[aria-label]')) {
+                if (el.closest('[aria-hidden="true"]')) continue;
+                for (const attr of ['placeholder', 'title', 'aria-label']) {
+                  const val = el.getAttribute(attr);
+                  if (val && /[\\u4e00-\\u9fff]/.test(val)) out.add('@' + attr + '=' + val);
+                }
+              }
+              return [...out];
+            }""")
+            scan_results[scan_label] = items
+            print('EN_SCAN', scan_label, len(items))
+        scan_file = os.path.join(tempfile.gettempdir(), 'dwz_en_scan.json')
+        with open(scan_file, 'w', encoding='utf-8') as sf:
+            json.dump(scan_results, sf, ensure_ascii=False, indent=2)
+        print('EN_SCAN_FILE', scan_file)
     open_appearance(page)
     page.locator('[data-testid="locale-toggle"]').click()
     page.wait_for_load_state('networkidle')
@@ -2096,7 +2222,7 @@ with sync_playwright() as p:
     page.locator('.layout__menu .el-menu-item', has_text='数据分析').click()
     page.wait_for_load_state('networkidle')
     page.wait_for_timeout(700)
-    page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-stats.png'))
+    page.locator('.section-tabs .section-tab').first.wait_for(state='visible', timeout=10000)
     check('管理台-数据分析: 合并页头、二级页签与面包屑正确',
           '/admin/stats' in page.url and page.locator('.app-page__title').inner_text().strip() == '数据分析'
           and '数据分析' in page.locator('.crumbs').inner_text()
@@ -2104,15 +2230,21 @@ with sync_playwright() as p:
           and '点击分析' in page.locator('.section-tabs').inner_text()
           and '转化分析' in page.locator('.section-tabs').inner_text()
           and '点击分析' in page.locator('.section-tab.is-active').inner_text(), page.url)
+    page.locator('.section-tabs .section-tab').first.wait_for(state='visible', timeout=6000)
+    page.wait_for_timeout(1200)
+    page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-stats.png'))
     page.locator('.section-tab', has_text='转化分析').click()
     page.wait_for_load_state('networkidle')
     page.wait_for_timeout(700)
+    page.locator('.section-tab.is-active', has_text='转化分析').wait_for(state='visible', timeout=8000)
     check('管理台-数据分析: 页签切换到转化分析并保留旧路由',
           '/admin/conversions' in page.url and page.locator('.app-page__title').inner_text().strip() == '数据分析'
           and '转化分析' in page.locator('.section-tab.is-active').inner_text(), page.url)
     page.locator('.layout__menu .el-menu-item', has_text='管理员与角色').click()
     page.wait_for_load_state('networkidle')
     page.wait_for_timeout(1200)
+    page.locator('.section-tabs .section-tab').first.wait_for(state='visible', timeout=10000)
+    page.locator('.section-tab.is-active', has_text='管理员账号').wait_for(state='visible', timeout=8000)
     check('管理台-管理员与角色: 合并页头、二级页签与面包屑正确',
           '/admin/users' in page.url and page.locator('.app-page__title').inner_text().strip() == '管理员与角色'
           and '管理员与角色' in page.locator('.crumbs').inner_text()
@@ -2122,6 +2254,7 @@ with sync_playwright() as p:
     page.locator('.section-tab', has_text='角色权限').click()
     page.wait_for_load_state('networkidle')
     page.wait_for_timeout(1000)
+    page.locator('.section-tab.is-active', has_text='角色权限').wait_for(state='visible', timeout=8000)
     check('管理台-管理员与角色: 页签切换到角色权限并保留旧路由',
           '/admin/roles' in page.url and page.locator('.app-page__title').inner_text().strip() == '管理员与角色'
           and '角色权限' in page.locator('.section-tab.is-active').inner_text(), page.url)
@@ -2130,6 +2263,7 @@ with sync_playwright() as p:
     for path, title in [('/admin/stats', '数据分析'), ('/admin/users', '管理员与角色'), ('/admin/roles', '管理员与角色')]:
         page.goto(BASE + path, wait_until='networkidle')
         page.wait_for_timeout(800)
+        page.locator('.section-tabs .section-tab').first.wait_for(state='visible', timeout=10000)
         if page.locator('.app-page__title').count() == 1:
             check(f'管理台-旧路由: {path} 仍可访问且页标题正确',
                   page.locator('.app-page__title').inner_text().strip() == title
@@ -2171,8 +2305,9 @@ with sync_playwright() as p:
           all(t in create_menu for t in ('新建短链', '新建个人主页', '新建 Webhook')), create_menu[:180])
     page.locator('.el-dropdown-menu__item:visible', has_text='新建短链').click()
     page.wait_for_load_state('networkidle')
-    page.wait_for_timeout(700)
     auto_dialog = page.locator('.el-dialog:visible', has_text='新建短链')
+    auto_dialog.wait_for(state='visible', timeout=6000)
+    page.wait_for_function("() => new URLSearchParams(location.search).get('new') !== '1'", timeout=6000)
     check('管理台-顶栏新建: 新建短链自动打开弹窗并清理地址栏参数',
           '/admin/short-urls' in page.url and 'new=1' not in page.url and auto_dialog.count() == 1, page.url)
     auto_dialog.locator('.el-dialog__headerbtn').click()
@@ -2181,8 +2316,9 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     page.locator('.el-dropdown-menu__item:visible', has_text='新建个人主页').click()
     page.wait_for_load_state('networkidle')
-    page.wait_for_timeout(700)
     bio_auto = page.locator('.el-dialog:visible', has_text='新建个人主页')
+    bio_auto.wait_for(state='visible', timeout=6000)
+    page.wait_for_function("() => new URLSearchParams(location.search).get('new') !== '1'", timeout=6000)
     check('管理台-顶栏新建: 新建个人主页自动打开弹窗并清理地址栏参数',
           '/admin/bio-pages' in page.url and 'new=1' not in page.url and bio_auto.count() == 1, page.url)
     bio_auto.locator('.el-dialog__headerbtn').click()
@@ -2191,8 +2327,9 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     page.locator('.el-dropdown-menu__item:visible', has_text='新建 Webhook').click()
     page.wait_for_load_state('networkidle')
-    page.wait_for_timeout(700)
     hook_auto = page.locator('.el-dialog:visible', has_text='新建 Webhook')
+    hook_auto.wait_for(state='visible', timeout=6000)
+    page.wait_for_function("() => new URLSearchParams(location.search).get('new') !== '1'", timeout=6000)
     check('管理台-顶栏新建: 新建 Webhook 自动打开弹窗并清理地址栏参数',
           '/admin/webhooks' in page.url and 'new=1' not in page.url and hook_auto.count() == 1, page.url)
     hook_auto.locator('.el-dialog__headerbtn').click()

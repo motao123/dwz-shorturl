@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Plus, Delete, Refresh, Promotion, Key } from '@element-plus/icons-vue'
+import { Plus, Delete, Refresh, Promotion, Key, ArrowDown } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import { useRoute, useRouter } from 'vue-router'
 import WebhookDeliveryList from './WebhookDeliveryList.vue'
@@ -35,7 +35,7 @@ const initialized = ref(false)
 const rows = ref<WebhookSub[]>([])
 
 /** 骨架列宽与真实列（名称 / 回调 URL / 事件 / 创建时间 / 操作）对齐 */
-const skeletonWidths = ['minmax(120px, 1fr)', 'minmax(220px, 2fr)', '150px', '140px', '120px']
+const skeletonWidths = ['minmax(120px, 1fr)', 'minmax(220px, 2fr)', '150px', '140px', '140px']
 const skeletonRows = 5
 const showSkeleton = computed(() => loading.value && !initialized.value)
 const isBusy = computed(() => loading.value || refreshing.value)
@@ -185,6 +185,12 @@ async function handleRemove(row: WebhookSub) {
   }
 }
 
+/** 行内「更多」菜单：桌面与移动端共用，复用原测试/轮换/删除逻辑。 */
+function handleWebhookCommand(command: string, row: WebhookSub) {
+  if (command === 'rotate') void handleRotateSecret(row)
+  else if (command === 'remove') void handleRemove(row)
+}
+
 function eventLabel(v: string): string {
   return WEBHOOK_EVENTS.find((e) => e.value === v)?.label ?? v
 }
@@ -232,33 +238,33 @@ onMounted(() => loadData(false))
                   <span class="mono">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="170" fixed="right" align="center">
+              <el-table-column label="操作" width="140" fixed="right" align="center">
                 <template #default="{ row }">
-                  <div class="op-row">
-                    <button
-                      class="mini-btn"
+                  <div class="ops">
+                    <el-button
+                      size="small"
                       aria-label="测试 Ping"
                       :disabled="pinging"
-                      title="测试 Ping"
+                      :icon="Promotion"
                       @click="handlePing(row as WebhookSub)"
+                      >测试</el-button
                     >
-                      <el-icon :size="13"><Promotion /></el-icon>
-                    </button>
-                    <button
-                      class="mini-btn"
-                      aria-label="轮换签名密钥"
-                      title="轮换签名密钥"
-                      @click="handleRotateSecret(row as WebhookSub)"
+                    <el-dropdown
+                      trigger="click"
+                      @command="(cmd: string) => handleWebhookCommand(cmd, row as WebhookSub)"
                     >
-                      <el-icon :size="13"><Key /></el-icon>
-                    </button>
-                    <button
-                      class="mini-btn mini-btn--danger"
-                      aria-label="删除订阅"
-                      @click="handleRemove(row as WebhookSub)"
-                    >
-                      <el-icon :size="13"><Delete /></el-icon>
-                    </button>
+                      <el-button size="small" class="more-btn" aria-label="更多操作">
+                        更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                      </el-button>
+                      <template #dropdown>
+                        <el-dropdown-menu>
+                          <el-dropdown-item command="rotate" :icon="Key">轮换签名密钥</el-dropdown-item>
+                          <el-dropdown-item divided command="remove" :icon="Delete" class="menu-danger"
+                            >删除</el-dropdown-item
+                          >
+                        </el-dropdown-menu>
+                      </template>
+                    </el-dropdown>
                   </div>
                 </template>
               </el-table-column>
@@ -285,11 +291,22 @@ onMounted(() => loadData(false))
                   }}</el-tag>
                 </div>
                 <div class="mobile-card__ops">
-                  <el-button size="small" :disabled="pinging" @click="handlePing(row as WebhookSub)"
-                    >测试 Ping</el-button
+                  <el-button size="small" :icon="Promotion" :disabled="pinging" @click="handlePing(row as WebhookSub)"
+                    >测试</el-button
                   >
-                  <el-button size="small" @click="handleRotateSecret(row as WebhookSub)">轮换密钥</el-button>
-                  <el-button size="small" type="danger" plain @click="handleRemove(row as WebhookSub)">删除</el-button>
+                  <el-dropdown trigger="click" @command="(cmd: string) => handleWebhookCommand(cmd, row as WebhookSub)">
+                    <el-button size="small" class="more-btn" aria-label="更多操作">
+                      更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item command="rotate" :icon="Key">轮换签名密钥</el-dropdown-item>
+                        <el-dropdown-item divided command="remove" :icon="Delete" class="menu-danger"
+                          >删除</el-dropdown-item
+                        >
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                 </div>
               </div>
               <el-empty v-if="!loading && !refreshing && !rows.length" description="暂无 Webhook，点击右上角创建" />
@@ -348,6 +365,22 @@ onMounted(() => loadData(false))
 .op-row {
   display: inline-flex;
   gap: 6px;
+}
+
+.ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+}
+
+.more-btn {
+  margin-left: 0;
+}
+
+.el-dropdown-menu__item.menu-danger:not(.is-disabled),
+.el-dropdown-menu__item.menu-danger:not(.is-disabled):hover {
+  color: var(--dwz-bad);
 }
 
 .mini-btn {

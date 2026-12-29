@@ -15,6 +15,7 @@ import {
   Operation
 } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
+import { t } from '@/i18n'
 import {
   getMonitorStatus,
   ensurePartitions,
@@ -113,11 +114,13 @@ const hasNewVersion = computed(() => {
   return Boolean(latest && appVersion && latest !== appVersion)
 })
 const updateText = computed(() => {
-  if (updateChecking.value) return '检查中…'
+  if (updateChecking.value) return t('检查中…')
   const u = updateInfo.value
-  if (!u) return '尚未检查'
-  if (u.error) return `检查失败：${u.error}`
-  return hasNewVersion.value ? `${u.latest_tag}（有新版本）` : `${u.latest_tag}（已是最新）`
+  if (!u) return t('尚未检查')
+  if (u.error) return t('检查失败：{error}', { error: u.error })
+  return hasNewVersion.value
+    ? t('{version}（有新版本）', { version: u.latest_tag })
+    : t('{version}（已是最新）', { version: u.latest_tag })
 })
 /** 新版本标签（统一带 v 前缀，用于提示与手动更新命令） */
 const latestVersionTag = computed(() => {
@@ -371,17 +374,17 @@ const partitionTagType = computed(() => {
 
 const partitionTagText = computed(() => {
   const level = partitions.value?.alert_level
-  if (level === 'critical') return '异常'
-  if (level === 'warning') return '需关注'
-  return '正常'
+  if (level === 'critical') return t('异常')
+  if (level === 'warning') return t('需关注')
+  return t('正常')
 })
 
 /** 已覆盖区间：YYYY-MM ~ YYYY-MM */
 const coverageText = computed(() => {
   const p = partitions.value
   if (!p) return '—'
-  if (!p.available) return '未分区'
-  if (!p.earliest_month || !p.latest_month) return '无月度分区'
+  if (!p.available) return t('未分区')
+  if (!p.earliest_month || !p.latest_month) return t('无月度分区')
   return `${fmtMonth(p.earliest_month)} ~ ${fmtMonth(p.latest_month)}`
 })
 
@@ -389,8 +392,11 @@ const coverageText = computed(() => {
 const behindText = computed(() => {
   const p = partitions.value
   if (!p) return '—'
-  if (p.behind_months <= 0) return `已达标（目标 ${fmtMonth(p.required_month)}）`
-  return `落后 ${p.behind_months} 个月（目标 ${fmtMonth(p.required_month)}）`
+  if (p.behind_months <= 0) return t('已达标（目标 {month}）', { month: fmtMonth(p.required_month) })
+  return t('落后 {n} 个月（目标 {month}）', {
+    n: p.behind_months,
+    month: fmtMonth(p.required_month)
+  })
 })
 
 /** p_future 行数占比：兜底分区涨了说明月度分区没跟上 */
@@ -529,7 +535,7 @@ onBeforeUnmount(() => {
             :type="status.db?.healthy ? 'success' : 'danger'"
             size="small"
             round
-            :aria-label="`数据库状态：${status.db?.healthy ? '正常' : '异常'}`"
+            :aria-label="t(status.db?.healthy ? '数据库状态：正常' : '数据库状态：异常')"
           >
             {{ status.db?.healthy ? '正常' : '异常' }}
           </el-tag>
@@ -564,7 +570,7 @@ onBeforeUnmount(() => {
             :type="status.redis?.healthy ? 'success' : 'danger'"
             size="small"
             round
-            :aria-label="`Redis 状态：${status.redis?.healthy ? '正常' : '异常'}`"
+            :aria-label="t(status.redis?.healthy ? 'Redis 状态：正常' : 'Redis 状态：异常')"
           >
             {{ status.redis?.healthy ? '正常' : '异常' }}
           </el-tag>
@@ -652,7 +658,12 @@ onBeforeUnmount(() => {
       <section class="app-card app-card--content wide">
         <h3 class="card-title">
           <el-icon><Files /></el-icon>点击日志分区
-          <el-tag :type="partitionTagType" size="small" round :aria-label="`点击日志分区状态：${partitionTagText}`">
+          <el-tag
+            :type="partitionTagType"
+            size="small"
+            round
+            :aria-label="t('点击日志分区状态：{status}', { status: partitionTagText })"
+          >
             {{ partitionTagText }}
           </el-tag>
           <el-button
@@ -725,7 +736,7 @@ onBeforeUnmount(() => {
             size="small"
             round
             data-testid="backup-status-tag"
-            :aria-label="`备份状态：${backupTagText(backup?.alert_level)}`"
+            :aria-label="t('备份状态：{status}', { status: backupTagText(backup?.alert_level) })"
           >
             {{ backupTagText(backup?.alert_level) }}
           </el-tag>
@@ -756,8 +767,10 @@ onBeforeUnmount(() => {
           <div>
             <dt>备份数量</dt>
             <dd class="mono" data-testid="backup-count">
-              {{ backup?.backup_count ?? 0 }} 份
-              <template v-if="backup?.total_size_bytes">· 合计 {{ formatBytes(backup?.total_size_bytes) }}</template>
+              {{ t('{n} 份', { n: backup?.backup_count ?? 0 }) }}
+              <template v-if="backup?.total_size_bytes">{{
+                t('· 合计 {size}', { size: formatBytes(backup?.total_size_bytes) })
+              }}</template>
             </dd>
           </div>
           <div v-if="backup?.databases?.length">
@@ -824,7 +837,11 @@ onBeforeUnmount(() => {
           :closable="false"
           class="backup-alert"
           data-testid="health-alert"
-          :title="`有 ${linkHealth.broken} 条启用中的短链目标地址失效，系统不会自动停用；请在短链管理中复核后手动停用或修复目标地址`"
+          :title="
+            t('有 {n} 条启用中的短链目标地址失效，系统不会自动停用；请在短链管理中复核后手动停用或修复目标地址', {
+              n: linkHealth.broken
+            })
+          "
         />
         <dl class="kv">
           <div>
@@ -887,7 +904,7 @@ onBeforeUnmount(() => {
           :closable="false"
           class="backup-alert"
           data-testid="mail-failed-alert"
-          :title="`近 24 小时有 ${mail.failed_24h} 封邮件投递失败，请检查最近失败原因与 SMTP 配置`"
+          :title="t('近 24 小时有 {n} 封邮件投递失败，请检查最近失败原因与 SMTP 配置', { n: mail.failed_24h })"
         />
         <el-alert
           v-else-if="mail && !mail.enabled"
@@ -954,7 +971,11 @@ onBeforeUnmount(() => {
           :closable="false"
           class="backup-alert"
           data-testid="webhook-queue-alert"
-          :title="`近 24 小时有 ${webhookQueue.failed_24h} 个 Webhook 投递任务重试耗尽，可在「Webhook 推送 → 投递队列」手动重试`"
+          :title="
+            t('近 24 小时有 {n} 个 Webhook 投递任务重试耗尽，可在「Webhook 推送 → 投递队列」手动重试', {
+              n: webhookQueue.failed_24h
+            })
+          "
         />
         <dl class="kv">
           <div>
@@ -988,7 +1009,7 @@ onBeforeUnmount(() => {
             >
               <span class="mono mail-recent__time">{{ fmtTime(j.created_at) }}</span>
               <span class="mail-recent__kind">#{{ j.id }} · {{ j.event }}</span>
-              <span>尝试 {{ j.attempts }}/{{ j.max_attempts }}</span>
+              <span>{{ t('尝试 {n}/{m}', { n: j.attempts, m: j.max_attempts }) }}</span>
               <span class="mono">Webhook #{{ j.webhook_id }}</span>
               <span class="mail-recent__subj">{{ j.last_error || '投递失败' }}</span>
             </li>

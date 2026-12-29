@@ -4,6 +4,7 @@
  */
 import dayjs from 'dayjs'
 import type { BackupDrillStatus, BackupStatus } from '@/api/monitor'
+import { locale, t } from '@/i18n'
 
 /** 字节数 → 人类可读（1.0 KB / 2.3 MB / 1.2 GB） */
 export function formatBytes(bytes?: number | null): string {
@@ -21,10 +22,10 @@ export function formatBytes(bytes?: number | null): string {
 
 /** 备份时间：显示「N 小时前」+ 绝对时间，便于一眼判断新鲜度 */
 export function formatAge(hours?: number | null): string {
-  if (hours === null || hours === undefined) return '无备份'
-  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} 分钟前`
-  if (hours < 48) return `${Math.round(hours)} 小时前`
-  return `${Math.round(hours / 24)} 天前`
+  if (hours === null || hours === undefined) return t('无备份')
+  if (hours < 1) return t('{n} 分钟前', { n: Math.max(1, Math.round(hours * 60)) })
+  if (hours < 48) return t('{n} 小时前', { n: Math.round(hours) })
+  return t('{n} 天前', { n: Math.round(hours / 24) })
 }
 
 /** 备份时间戳 → YYYY-MM-DD HH:mm */
@@ -42,26 +43,33 @@ export function backupTagType(level?: BackupStatus['alert_level']): 'success' | 
 }
 
 export function backupTagText(level?: BackupStatus['alert_level']): string {
-  if (level === 'critical') return '需处理'
-  if (level === 'warning') return '需关注'
-  return '正常'
+  if (level === 'critical') return t('需处理')
+  if (level === 'warning') return t('需关注')
+  return t('正常')
 }
 
 /** 备份新鲜度阈值描述（后端默认 48 小时） */
 export function maxAgeText(status?: BackupStatus | null): string {
   const h = status?.max_age_hours ?? 48
-  return `${h} 小时`
+  return t('{n} 小时', { n: h })
 }
 
 /** 最近一次恢复演练的展示文案 */
 export function drillText(drill?: BackupDrillStatus | null): string {
-  if (!drill) return '未找到演练记录'
+  if (!drill) return t('未找到演练记录')
   if (!drill.passed) {
-    if (drill.status !== 'pass') return `失败${drill.message ? '：' + drill.message : ''}`
-    return '结果已过期，请重新演练'
+    if (drill.status !== 'pass') {
+      const sep = locale.value === 'en-US' ? ': ' : '：'
+      return t('失败') + (drill.message ? sep + drill.message : '')
+    }
+    return t('结果已过期，请重新演练')
   }
-  const checked = drill.checked?.length ? `（${drill.checked.join('、')}）` : ''
-  return `通过${checked}`
+  const checked = drill.checked?.length
+    ? locale.value === 'en-US'
+      ? ` (${drill.checked.join(', ')})`
+      : `（${drill.checked.join('、')}）`
+    : ''
+  return t('通过') + checked
 }
 
 /** 演练结果的标签类型 */
@@ -76,8 +84,8 @@ export function drillAgeText(drill?: BackupDrillStatus | null): string {
   if (!drill) return '—'
   const days = Number(drill.age_days ?? 0)
   if (!Number.isFinite(days)) return '—'
-  if (days < 1) return `${Math.max(1, Math.round(days * 24))} 小时内`
-  return `${Math.round(days)} 天前`
+  if (days < 1) return t('{n} 小时内', { n: Math.max(1, Math.round(days * 24)) })
+  return t('{n} 天前', { n: Math.round(days) })
 }
 
 /** 备份卡片是否有需要一眼看到的告警 */

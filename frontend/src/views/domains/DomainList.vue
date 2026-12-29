@@ -267,7 +267,7 @@ function sslDaysLeft(expireAt: string): number {
     <div class="app-page__head">
       <div>
         <h1 class="app-page__title">域名管理</h1>
-        <p class="app-page__desc">共 {{ rows.length }} 个域名</p>
+        <p class="app-page__desc">{{ t('共 {n} 个域名', { n: rows.length }) }}</p>
       </div>
       <div class="head-actions">
         <el-button type="primary" :icon="Plus" @click="openCreate">添加域名</el-button>
@@ -372,7 +372,11 @@ function sslDaysLeft(expireAt: string): number {
                   class="ssl-warn"
                   :class="{ 'ssl-warn--expired': sslDaysLeft(row.ssl_expire_at) < 0 }"
                 >
-                  {{ sslDaysLeft(row.ssl_expire_at) < 0 ? '已过期' : `${sslDaysLeft(row.ssl_expire_at)} 天后到期` }}
+                  {{
+                    sslDaysLeft(row.ssl_expire_at) < 0
+                      ? t('已过期')
+                      : t('{n} 天后到期', { n: sslDaysLeft(row.ssl_expire_at) })
+                  }}
                 </span>
               </template>
               <span v-else class="mono ssl-none">—</span>
@@ -448,7 +452,11 @@ function sslDaysLeft(expireAt: string): number {
                   class="ssl-warn"
                   :class="{ 'ssl-warn--expired': sslDaysLeft(row.ssl_expire_at) < 0 }"
                 >
-                  {{ sslDaysLeft(row.ssl_expire_at) < 0 ? '已过期' : `${sslDaysLeft(row.ssl_expire_at)} 天后到期` }}
+                  {{
+                    sslDaysLeft(row.ssl_expire_at) < 0
+                      ? t('已过期')
+                      : t('{n} 天后到期', { n: sslDaysLeft(row.ssl_expire_at) })
+                  }}
                 </span>
               </template>
             </div>

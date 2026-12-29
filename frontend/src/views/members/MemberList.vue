@@ -550,7 +550,7 @@ onMounted(() => loadData(false))
 
     <el-dialog
       v-model="sessionsVisible"
-      :title="`登录设备 · ${sessionsMember?.username ?? ''}`"
+      :title="t('登录设备 · {name}', { name: sessionsMember?.username ?? '' })"
       width="600px"
       align-center
       :close-on-click-modal="false"

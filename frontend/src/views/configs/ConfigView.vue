@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { t } from '@/i18n'
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
@@ -533,16 +534,26 @@ const mailState = computed(() => {
     }
   }
   if (!c.enabled) {
-    return { tone: 'off', label: '已停用', detail: `服务器 ${c.host}:${c.port} · 邮件推送开关已关闭` }
+    return {
+      tone: 'off',
+      label: '已停用',
+      detail: t('服务器 {host}:{port} · 邮件推送开关已关闭', { host: c.host, port: c.port })
+    }
   }
   if (!c.configured) {
-    return { tone: 'warn', label: '配置不完整', detail: `服务器 ${c.host}:${c.port} · 请补全发信邮箱账号与密码` }
+    return {
+      tone: 'warn',
+      label: '配置不完整',
+      detail: t('服务器 {host}:{port} · 请补全发信邮箱账号与密码', { host: c.host, port: c.port })
+    }
   }
-  const tls = c.ssl ? 'SSL 加密' : '自动 STARTTLS'
+  const tls = c.ssl ? t('SSL 加密') : t('自动 STARTTLS')
   return {
     tone: 'on',
     label: '已启用',
-    detail: `服务器 ${c.host}:${c.port} · ${tls} · 发信邮箱 ${c.user}${c.from && c.from !== c.user ? ` · 发件人 ${c.from}` : ''}`
+    detail:
+      t('服务器 {host}:{port} · {tls} · 发信邮箱 {user}', { host: c.host, port: c.port, tls, user: c.user }) +
+      (c.from && c.from !== c.user ? t(' · 发件人 {from}', { from: c.from }) : '')
   }
 })
 
@@ -554,9 +565,9 @@ async function handleSendTestMail() {
   testMailResult.value = null
   try {
     const res = await sendTestMail(to)
-    const text = `测试邮件已发送至 ${res.to}，请查收收件箱（也请留意垃圾邮件箱）。`
+    const text = t('测试邮件已发送至 {to}，请查收收件箱（也请留意垃圾邮件箱）。', { to: res.to })
     testMailResult.value = { ok: true, text }
-    ElMessage.success('测试邮件已发送')
+    ElMessage.success(t('测试邮件已发送'))
   } catch (err) {
     const text = err instanceof Error ? err.message : '测试邮件发送失败'
     testMailResult.value = { ok: false, text }
@@ -641,8 +652,8 @@ onMounted(() => {
             aria-label="搜索设置项"
           />
           <span class="config-count">
-            共 {{ configs.length }} 项
-            <template v-if="configQuery.trim()">，找到 {{ matchedCount }} 项</template>
+            {{ t('共 {n} 项', { n: configs.length }) }}
+            <template v-if="configQuery.trim()">{{ t('，找到 {n} 项', { n: matchedCount }) }}</template>
           </span>
         </div>
 
@@ -662,7 +673,7 @@ onMounted(() => {
             <el-input
               v-model="testMailTo"
               class="mail-test-card__input"
-              :placeholder="`收件邮箱（留空发给 ${mailConfig.from || '发信邮箱'}）`"
+              :placeholder="t('收件邮箱（留空发给 {email}）', { email: mailConfig.from || t('发信邮箱') })"
               aria-label="测试邮件收件邮箱"
               clearable
             />
@@ -699,14 +710,14 @@ onMounted(() => {
           <section v-for="(domain, di) in domains" :key="domain.key" class="config-domain">
             <header class="config-domain__head">
               <h2 class="config-domain__title">{{ domain.label }}</h2>
-              <span class="config-domain__count">{{ domain.total }} 项</span>
+              <span class="config-domain__count">{{ t('{n} 项', { n: domain.total }) }}</span>
             </header>
 
             <div class="config-domain__groups">
               <section v-for="(group, gi) in domain.groups" :key="group.key" class="config-group app-card">
                 <header class="config-group__head">
                   <h3 class="config-group__title">{{ group.label }}</h3>
-                  <span class="config-group__count">{{ group.items.length }} 项</span>
+                  <span class="config-group__count">{{ t('{n} 项', { n: group.items.length }) }}</span>
                 </header>
 
                 <div class="config-rows">
@@ -729,7 +740,7 @@ onMounted(() => {
                         <el-select
                           :id="`cfg-field-${di}-${gi}-${idx}`"
                           :model-value="edits[item.config_key]"
-                          :aria-label="`${labelOf(item)} 设置值`"
+                          :aria-label="`${t(labelOf(item))} ${t('设置值')}`"
                           @change="
                             (v: unknown) => {
                               edits[item.config_key] = String(v)
@@ -750,7 +761,7 @@ onMounted(() => {
                           <el-switch
                             :id="`cfg-field-${di}-${gi}-${idx}`"
                             :model-value="isEnabled(edits[item.config_key])"
-                            :aria-label="`${labelOf(item)} 开关`"
+                            :aria-label="`${t(labelOf(item))} ${t('开关')}`"
                             @change="
                               (v: string | number | boolean) => {
                                 const s = String(v)
@@ -776,7 +787,7 @@ onMounted(() => {
                               ? '已保存，留空表示不修改；如需更换请填写新密码'
                               : '填写邮箱密码或客户端授权码'
                           "
-                          :aria-label="`${labelOf(item)} 设置值`"
+                          :aria-label="`${t(labelOf(item))} ${t('设置值')}`"
                           @input="(v: string) => onEdit(item.config_key, v)"
                         />
                       </template>
@@ -788,7 +799,7 @@ onMounted(() => {
                           :rows="3"
                           class="config-json"
                           placeholder="请填写合法的 JSON 数据"
-                          :aria-label="`${labelOf(item)} 设置值`"
+                          :aria-label="`${t(labelOf(item))} ${t('设置值')}`"
                           @input="(v: string) => onEdit(item.config_key, v)"
                         />
                       </template>
@@ -800,7 +811,7 @@ onMounted(() => {
                           :rows="2"
                           resize="vertical"
                           :placeholder="descriptionOf(item) || '未设置'"
-                          :aria-label="`${labelOf(item)} 设置值`"
+                          :aria-label="`${t(labelOf(item))} ${t('设置值')}`"
                           @input="(v: string) => onEdit(item.config_key, v)"
                         />
                       </template>
@@ -810,7 +821,7 @@ onMounted(() => {
                           v-model="edits[item.config_key]"
                           :inputmode="item.value_type === 'int' ? 'numeric' : 'text'"
                           placeholder="未设置"
-                          :aria-label="`${labelOf(item)} 设置值`"
+                          :aria-label="`${t(labelOf(item))} ${t('设置值')}`"
                           @input="(v: string) => onEdit(item.config_key, v)"
                         />
                       </template>

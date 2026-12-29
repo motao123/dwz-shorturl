@@ -42,7 +42,7 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: '要发布的 tag（如 v1.35.0）'
+        description: '要发布的 tag（如 v1.36.0）'
         required: true
         type: string
       publish_release:
@@ -53,7 +53,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '演练用的 tag（如 v1.35.0）；只做校验与提取，不创建 Release'
+        description: '演练用的 tag（如 v1.36.0）；只做校验与提取，不创建 Release'
         required: true
         type: string
 

@@ -320,9 +320,9 @@ onMounted(() => {
                 >系统内置</el-tag
               >
               <span class="spacer"></span>
-              <span class="mono perm-count"
-                >{{ Array.isArray(row.permissions) ? row.permissions.length : '—' }} 项权限</span
-              >
+              <span class="mono perm-count">{{
+                t('{n} 项权限', { n: Array.isArray(row.permissions) ? row.permissions.length : '—' })
+              }}</span>
             </div>
             <div class="mobile-card__title">{{ row.display_name }}</div>
             <div class="mobile-card__url">{{ row.description || '暂无描述' }}</div>
@@ -351,7 +351,7 @@ onMounted(() => {
     <!-- 角色编辑弹窗 -->
     <el-dialog
       v-model="dialogVisible"
-      :title="isEdit ? `编辑角色 · ${form.display_name || form.name}` : '新建角色'"
+      :title="isEdit ? t('编辑角色 · {name}', { name: form.display_name || form.name }) : t('新建角色')"
       width="480px"
       :close-on-click-modal="false"
       destroy-on-close
@@ -386,7 +386,7 @@ onMounted(() => {
     <!-- 权限分配弹窗 -->
     <el-dialog
       v-model="permDialogVisible"
-      :title="`分配权限 · ${permRole?.display_name ?? ''}`"
+      :title="t('分配权限 · {name}', { name: permRole?.display_name ?? '' })"
       width="520px"
       :close-on-click-modal="false"
       destroy-on-close
