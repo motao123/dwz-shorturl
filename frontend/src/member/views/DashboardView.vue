@@ -1662,7 +1662,13 @@ onMounted(async () => {
         <div class="create-row">
           <el-input v-model="createForm.url" placeholder="粘贴长网址" class="url-input" />
           <el-input v-model="createForm.title" placeholder="标题（可选）" class="title-input" />
-          <el-button class="fetch-title-btn" :loading="fetchingTitle" @click="handleFetchTitle">获取标题</el-button>
+          <el-button
+            class="fetch-title-btn"
+            :loading="fetchingTitle"
+            title="标题为可选；目标网站响应较慢时可手动填写"
+            @click="handleFetchTitle"
+            >{{ fetchingTitle ? '获取中…' : '获取标题' }}</el-button
+          >
         </div>
         <div class="create-row create-row-options">
           <el-input v-model="createForm.group_name" placeholder="分组（可选）" maxlength="32" class="group-input" />
