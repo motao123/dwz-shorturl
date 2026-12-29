@@ -1,5 +1,23 @@
 # ============================================================
-# 发布自动化（P3-6）：tag v* 推送后自动创建/更新 GitHub Release
+# 发布自动化（P3-6）：校验 tag 并创建/更新 GitHub Release
+#
+# v1.34 起本工作流不再监听 push tag，触发方式只有两种：
+#   - workflow_call：由 release-pipeline 在 E2E 与镜像发布都成功后调用，
+#     并显式传入 publish_release=true、tag=发布标签；此时才真正创建/更新
+#     GitHub Release。
+#   - workflow_dispatch：手工演练（tag 必填）；只做版本/三远端校验与
+#     CHANGELOG 提取，**不创建 Release**。
+#
+# 为什么用显式输入 publish_release 而不是 github.event_name：
+#   可复用工作流里的 github 上下文始终属于「调用方」，被 workflow_call 调用时
+#   github.event_name 是调用方的事件（这里是 push），**不会**变成字符串
+#   'workflow_call'；事件负载也与调用方相同。因此
+#   `if: github.event_name == 'workflow_call'` 永远不会成立，
+#   `if: github.event_name == 'push'` 又会让手工 dispatch 的语义依赖调用方。
+#   这里把「是否写外部状态」收成一个默认 false、只由 release-pipeline 传 true
+#   的显式输入，手动 dispatch 不定义该输入（解析为假）→ 只演练。
+#   同理，输入值统一读 inputs.tag，而不是 github.event.inputs.tag（push 调用方
+#   没有 event.inputs）。
 #
 # 发布动作全部由 deploy/release.sh 完成（GitHub / CNB / 本地共用同一份逻辑）：
 #   1) 版本一致性：frontend/package.json == openapi.json info.version ==
@@ -13,26 +31,36 @@
 # 而"发布判断写错"的代价最高。工作流只负责触发、权限和凭据，逻辑在脚本里。
 #
 # 凭据：只用 workflow 自带的 GITHUB_TOKEN（contents: write），仓库不存任何令牌。
-# 其它远端：如想一并核验 cnb / gitee，在仓库 Variables 里配
-#   DWZ_REMOTE_CNB / DWZ_REMOTE_GITEE（值 = 仓库 URL）
+# 被 release-pipeline 调用时，GitHub 自动把调用方的 GITHUB_TOKEN 授予本工作流，
+# 权限取调用作业与本文件声明的交集。其它远端：如想一并核验 cnb / gitee，在仓库
+# Variables 里配 DWZ_REMOTE_CNB / DWZ_REMOTE_GITEE（值 = 仓库 URL）；
 # 不配则会打印"跳过：<role> 远端缺失"，其余校验照常执行。
 # ============================================================
 name: release
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_call:
+    inputs:
+      tag:
+        description: '要发布的 tag（如 v1.34.0）'
+        required: true
+        type: string
+      publish_release:
+        description: '是否真正创建/更新 GitHub Release（仅 release-pipeline 传 true；默认 false 只演练）'
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
       tag:
-        description: '演练用的 tag（如 v1.1.6）；只做校验与提取，不创建 Release'
+        description: '演练用的 tag（如 v1.34.0）；只做校验与提取，不创建 Release'
         required: true
         type: string
 
-# 同一 tag 的发布串行化：重复推同一 tag 时不并行改同一个 Release
+# 同一 tag 的发布串行化：重复推同一 tag 时不并行改同一个 Release。
+# 字面量前缀避免与 release-pipeline 的并发组（release-pipeline-...）冲突。
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -43,8 +71,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      # tag 名只在 push tag 时存在 ref_name；手动演练用输入值
-      RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      # 可复用调用时用 release-pipeline 传入的 tag；手动演练用输入值。
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
       # 三个远端：github 侧由 checkout 的 origin 自动识别；
       # cnb / gitee 属于"可选的第二/第三镜像"，配了才核验。
       DWZ_REMOTE_CNB: ${{ vars.DWZ_REMOTE_CNB }}
@@ -53,6 +81,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # 按发布 tag 检出：校验读取的 package.json / openapi.json / CHANGELOG
+          # 必须是该 tag 的内容；手动演练旧 tag 时也不能拿当前分支的工作树冒充。
+          ref: ${{ inputs.tag || github.ref_name }}
           # 必须取全历史：annotated tag 的 tag 对象与 ^{} 解引用 commit
           # 都要在本地能读出来（浅克隆只有 commit，判不出 tag 类型）。
           fetch-depth: 0
@@ -71,7 +102,7 @@ jobs:
 
       - name: 本地 tag 自证（必须是 annotated tag）
         run: |
-          # actions/checkout 按 tag 触发检出时，本地 refs/tags/<tag> 可能是指向
+          # actions/checkout 按 tag 检出时，本地 refs/tags/<tag> 可能是指向
           # commit 的轻量引用（它按 commit SHA 拉取，丢掉 tag 对象）；这里按
           # refspec 从 origin 重新拉一次 tag 引用，恢复 annotated tag 对象后再判定。
           git fetch --force --no-tags origin "+refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
@@ -100,14 +131,17 @@ jobs:
           # 这里不加 --strict：cnb / gitee 未配置时属已知跳过（会打印原因）。
           bash deploy/release.sh --tag="$RELEASE_TAG" --dry-run --skip-ci --skip-release
 
-      - name: 正式发布（push tag 才执行）
-        if: github.event_name == 'push'
+      - name: 正式发布（仅 release-pipeline 在 E2E 与镜像成功后调用）
+        # 唯一判据是显式输入 publish_release=true。release-pipeline 只在
+        # needs: publish 通过后传 true；手动 dispatch 不定义该输入（假）→ 跳过。
+        # 不要改回 github.event_name == 'workflow_call'（见文件头说明）。
+        if: inputs.publish_release == true
         run: |
           # 幂等：Release 已存在走 edit、不存在走 create，说明取自 CHANGELOG。
           # 再次执行前面的全部校验（版本 / 三远端 / CI 无需重复），失败直接非零退出。
           bash deploy/release.sh --tag="$RELEASE_TAG" --skip-ci
 
       - name: 演练收尾（手动触发）
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release != true
         run: |
           echo "workflow_dispatch 演练完成：校验通过、发布说明已提取，未创建 GitHub Release。"

@@ -1,0 +1,85 @@
+# ============================================================
+# 发布门禁（v1.34）：tag 推送后 E2E → 镜像 → GitHub Release 串行执行
+#
+# 背景：v1.34 之前 e2e.yml / docker-publish.yml / release.yml 各自监听
+# push tag，三者并行且互不依赖。E2E 失败时镜像与 Release 仍会产出
+# （废弃版本因此进入 GHCR 与 Releases），且 latest 会被失败版本覆盖。
+# 现在 tag 发布的唯一自动入口是本工作流：
+#
+#   e2e (workflow_call)
+#     └─ 成功 → publish (needs: e2e, workflow_call)
+#                 └─ 成功 → release (needs: publish, workflow_call)
+#
+# 任何一环失败，后续 job 不会启动：
+#   * E2E 失败         → 零镜像（含 latest 不变）、零 Release；
+#   * 镜像发布失败     → latest 不推进、Release 不创建（版本标签可能部分已推，
+#                        重跑即可补齐；见 docker-publish.yml 的 latest 语义）；
+#   * Release 失败     → 镜像与 latest 已就绪，仅 Release 需重跑。
+#
+# 三个子工作流自身不再监听 push tag（只保留 workflow_dispatch，e2e 另有
+# pull_request / schedule），因此无法绕过本门禁被 tag 自动触发。
+# 手工补发镜像与手工演练 Release 的边界见 RELEASE-PROCESS.md。
+#
+# 权限：顶层只声明发布所需的最大集合，调用作业再按最小权限下传：
+#   e2e     contents: read
+#   publish contents: read + packages: write
+#   release contents: write
+# 可复用工作流自动获得 github.token / secrets.GITHUB_TOKEN（GitHub 文档：
+# called workflow 自动授予 caller 的 GITHUB_TOKEN；权限只能降不能升），
+# 本流水线不需要任何自定义 secret，故不写 secrets: inherit，避免把仓库里
+# 其它 secret 不必要地暴露给子工作流。release.yml 需要的仓库 Variables
+# （DWZ_REMOTE_CNB / DWZ_REMOTE_GITEE）自动可见，无需传递。
+#
+# 并发：同一 tag 的发布串行、绝不取消（cancel-in-progress: false），
+# 不同 tag 互不阻塞。子工作流各自用不同字面量前缀的组名（e2e-… /
+# docker-publish-… / release-…），避免 caller 与 callee 同组触发并发死锁
+# 或互相取消（GitHub 文档明确警告：可复用工作流里 github.workflow 是调用方
+# 的名字，两端都用它做 group 会让运行中的流程被取消）。
+# ============================================================
+name: release-pipeline
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: release-pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  e2e:
+    name: E2E（整栈 Compose，含恢复演练与 k6 基线）
+    uses: ./.github/workflows/e2e.yml
+    permissions:
+      contents: read
+
+  publish:
+    name: 发布 GHCR 镜像（仅 E2E 通过后）
+    needs: e2e
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      tag: ${{ github.ref_name }}
+      # 发布流水线：三个镜像都成功后把 latest 一起推进到本 tag。
+      # 手工补发走 docker-publish 的 workflow_dispatch，默认不移动 latest。
+      update_latest: true
+    permissions:
+      contents: read
+      packages: write
+
+  release:
+    name: 创建 GitHub Release（仅镜像发布成功后）
+    needs: publish
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ github.ref_name }}
+      # 显式允许写外部状态；release.yml 的手动 dispatch 没有这个输入，
+      # 因此手动入口永远只演练。注意：可复用工作流里的 github.event_name
+      # 是调用方的 push 而不是 workflow_call，不能拿它判断“是否被复用调用”。
+      publish_release: true
+    permissions:
+      contents: write

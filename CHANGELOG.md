@@ -3,6 +3,22 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.34.0 — 2026-12-29
+
+**可信上线与聚焦：公开门面 / 隐私合规、短信安全加固、手机号找回与发布门禁**
+
+- **公开门面与定位**：重写产品官网（`site/`），统一为「面向国内运营与市场团队的自托管活动短链与转化分析平台」；删除旧 PHP 双栈 / 双写对账 / 过期权限数等不实内容，改为 Go 单栈 + Vue 3 + Nginx + MySQL 8 + Redis（可选）架构；快速开始改用 `docker-oneclick.sh` 或根目录 `docker-compose.deploy.yml`（`v1.34.0`）；修复 3 个 404 文档链接；官网静态资源改为纯本地资源。README / README.en 顶部增加官网、在线体验、产品策略、路线图、运维手册、发布流程入口，并新增「产品方向与非目标」。
+- **隐私与协议**：更新 `privacy.html` / `terms.html`（生效日期 2026-12-29），补充手机号与短信验证码、0654 短信服务商委托处理、手机号注册的 `sms_<手机号>@phone.invalid` 占位邮箱、手机号找回密码、Bio 留资与头像、转化事件、OG 图片、实际 Cookie 列表（`dwz_admin_token` / `dwz_admin_refresh` / `dwz_member` / `dwz_member_token` / `dwz_oidc_state` / `dwz_saml_state` / `dwz_plink_*` / `dwz_locale`）与本地存储说明；删除 `privacy@your-domain.com` 与 `abuse@your-domain.com` 占位邮箱，`report.html` 明确在线表单为统一受理通道并说明隐私请求提交方式。
+- **产品与运维文档**：新增根目录 `PRODUCT-STRATEGY.md`（主 ICP、升级包/扩展分层、非目标、指标、10–15 家设计伙伴 90 天计划、待拍板商业化选项）、`ROADMAP.md`（Now / Next / Later 与冻结期）、`OPERATIONS-RUNBOOK.md`（备份与异地同步、恢复演练、监控告警、短信上线清单、匿名治理、容量边界、故障回滚）、`RELEASE-PROCESS.md`（门禁、发布列车、补发与回滚）；新增 Bug / 功能请求 Issue 模板与 PR 模板。
+- **短信注册与传输安全**：`sms.api_url` 强制 HTTPS（仅 localhost / 回环地址允许 HTTP 用于本地测试），HTTP 客户端禁止重定向并做运行时二次校验；移除旧 HTTP IP 回退文案。短信发送改为同号每日上限 + 全站每日预算（`sms.global_daily_limit`，默认 500，`0` = 不限制）均以 Redis 原子预占、失败释放；新增 `ErrSMSGlobalBudget` 与 429 映射；验证码校验后条件原子消费（Redis Lua / 内存互斥），并发同码只有一个请求能建号；手机号唯一冲突返回明确文案。
+- **手机号找回密码（v1.34）**：会员登录页「忘记密码」在短信可用时支持「邮箱找回 / 手机号找回」；新增 `/member.php` 动作 `send_reset_sms_code` 与 `reset_password_sms`：CSRF、IP 限流、手机号校验、未注册号码统一成功响应（不调网关、防枚举）、重置码独立存储且单次使用、成功后更新 bcrypt 密码哈希、清除 reset_token、递增 token_version 并吊销全部登录会话；不自动登录。前端新增独立倒计时、校验和可访问性标签。
+- **配置保存联检与回滚保护**：`BatchUpdate` / 配置历史回滚在合并现有值与掩码解析后校验：注册方式仅支持 `email / both / phone`；启用短信必须提供合法 HTTPS URL、账号、密码、签名与含 `{code}` 的模板；数值在合法范围；强制手机号模式必须先完整启用短信。校验失败返回 400 / 42200 且不落库，避免“切到强制手机号模式后所有新注册不可用”或历史回滚绕过门禁。
+- **可观测性**：`/metrics` 新增 `dwz_sms_sent_total`、`dwz_sms_send_failed_total`、`dwz_sms_budget_rejected_total`；告警规则新增 `DwzSMSSendFailed`、`DwzSMSBudgetExhausted`；管理台配置页新增全站预算说明并更新短信提示文案。
+- **发布门禁**：新增 `release-pipeline.yml`，`push tag v*` 唯一自动入口：`e2e` → `publish` → `release` 串行且前序失败不启动后续；E2E 不再监听 tag，增加高风险路径的 PR 触发；`docker-publish` 只推版本标签，三镜像全部成功后由 `promote-latest` 统一把 `latest` 指向本次 tag，手工补发默认不动 `latest`；`release.yml` 使用显式 `publish_release` 输入，手动 dispatch 仅演练。`deploy/check_manifest.sh` 同步改为断言新接线。
+- **数据与迁移**：新增 `add_v134_sms_hardening.sql`（锚定 `add_v133_sms_registration.sql`，幂等）：为 `members.phone` 增加 STORED 生成列 `phone_unique = NULLIF(phone, '')` 与唯一索引 `uniq_members_phone_unique`（空手机号不冲突；**升级前须先人工清理重复的非空手机号**，迁移不自动删改账号），新增 `sms.global_daily_limit=500` 并更新 `sms.api_url` 描述；`schema_migrations` 共 57 条。
+- **其他修复**：孤儿 OG 图片清理同时检查 `bio_pages.avatar_url`，避免仅被个人主页头像引用的图片在 24 小时后被误删；`tests/integration/v133_test.py` 适配新的配置保存联检，并覆盖全站预算默认值；浏览器回归/配置页/图表产物版本同步至 `v1.34.0`。
+- **测试与文档**：新增短信服务并发/预算/HTTPS/重定向/重置码测试、配置联检测试、手机号找回端到端与并发消费测试、指标测试、前端会员 API 测试；Go 全量、前端 vitest / build / lint / format、API 产物与文档一致性检查通过。发布动作为 tag → 全栈 E2E → 多架构镜像 → GitHub Release。
+
 ## v1.33.0 — 2026-12-29
 
 **短信验证码注册与注册开关（0654 短信通道 3）**

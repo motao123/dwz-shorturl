@@ -1,0 +1,117 @@
+name: "🐛 Bug 报告"
+description: "报告可复现的功能、界面、迁移或升级问题（安全漏洞请走私密披露，不要使用本模板）"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先搜索已有 Issue，并确认这不是安全问题。
+        **安全漏洞 / 绕过 / 可利用细节请勿公开**：请按 [SECURITY.md](https://github.com/motao123/dwz-shorturl/blob/master/SECURITY.md) 私下披露，入口见新建 Issue 页面顶部的「报告安全漏洞（私密披露）」。
+        请对所有日志、截图与配置先脱敏：不要包含密码、Cookie、Token、API Key、短信验证码、完整手机号 / 邮箱、访客 IP 或真实业务数据。
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: "问题描述"
+      description: "发生了什么？期望的行为是什么？"
+      placeholder: "例如：全新部署后 init 容器退出，日志显示……；期望自动迁移完成后服务可访问。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "复现步骤"
+      description: "尽量给出最小可复现步骤；如果问题与特定短链、条件规则、二维码参数或短信配置有关，请说明关键设置（不要贴密钥）。"
+      placeholder: |
+        1. 使用 docker-compose.deploy.yml 启动
+        2. 在管理台创建短链并添加条件规则……
+        3. 访问……
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: "实际行为"
+      description: "包括错误提示、HTTP 状态码、页面表现等。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: "期望行为"
+      description: "你认为正确的行为应该是什么？"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: "部署方式"
+      options:
+        - "Docker Compose（根目录 docker-compose.deploy.yml 或 docker-oneclick.sh）"
+        - "Helm Chart"
+        - "源码 / 裸机部署"
+        - "其他 / 不确定"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: "版本 / 镜像标签"
+      description: "请填写 Release 标签（例如 v1.34.0），不要只写 master 提交号。"
+      placeholder: "v1.34.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: "运行环境（可选）"
+      description: "操作系统 / 架构、MySQL 8、Redis 是否启用、反向代理、浏览器版本等。请勿粘贴密钥或连接串密码。"
+      placeholder: "例如：Ubuntu 24.04 amd64 / Docker Compose / MySQL 8 / Redis 已启用 / Nginx 反代"
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: "影响模块"
+      options:
+        - "短链创建 / 跳转 / 密码与有效期"
+        - "条件规则 / A-B 分流"
+        - "二维码 / 批量导出"
+        - "统计 / 报表 / 转化事件"
+        - "会员中心 / 注册登录 / 短信与找回密码"
+        - "管理台 / 系统配置"
+        - "导入 / 导出 / 迁移"
+        - "工作区 / RBAC / 审计 / SSO / SCIM"
+        - "Webhook / API / MCP / SDK / CLI"
+        - "备份 / 恢复 / 升级 / 发布"
+        - "官网 / 文档 / 协议页"
+        - "不确定 / 其他"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "日志与截图（可选）"
+      description: "请先脱敏。可以粘贴 init / backend / web 容器日志或界面截图；不要包含密码、Token、验证码、手机号、邮箱、访客 IP 等个人信息。"
+      render: markdown
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "提交前确认"
+      options:
+        - label: "我已搜索现有 Issue，未发现重复问题。"
+          required: true
+        - label: "我已阅读 README（以及相关时的运维手册），并尝试过最小复现。"
+          required: true
+        - label: "我确认这不是安全漏洞；如是，我将停止提交并改走私密披露。"
+          required: true
+        - label: "我已对日志、截图和配置脱敏，不包含密钥、验证码、完整手机号 / 邮箱或真实访客数据。"
+          required: true

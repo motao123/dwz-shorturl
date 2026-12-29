@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"dwz-admin/internal/config"
@@ -338,5 +339,207 @@ func TestRuntimeConfig_OIDCSettings(t *testing.T) {
 	}
 	if len(st.AllowedDomains) != 2 || st.AllowedDomains[0] != "example.com" || st.AllowedDomains[1] != "corp.example.com" {
 		t.Errorf("allowed domains = %v", st.AllowedDomains)
+	}
+}
+
+func TestValidateSMSAPIURL(t *testing.T) {
+	valid := []string{
+		"https://ffsms.0654.cn/api/v1/send",
+		"https://sms.example.com:8443/send?x=1",
+		"  https://sms.example.com/send  ",
+		"http://localhost:8080/api/v1/send",
+		"http://localhost./api/v1/send",
+		"http://127.0.0.1:18080/api/v1/send",
+		"http://127.1.2.3:7891/api/v1/send",
+		"http://[::1]:8080/api/v1/send",
+	}
+	for _, raw := range valid {
+		if err := ValidateSMSAPIURL(raw); err != nil {
+			t.Errorf("ValidateSMSAPIURL(%q) = %v, want nil", raw, err)
+		}
+	}
+	invalid := []string{
+		"",
+		"   ",
+		"http://120.26.69.132:7891/api/v1/send",
+		"http://sms.example.com/api/v1/send",
+		"http://127.0.0.1.evil.example/send",
+		"http://localhost.evil.example/send",
+		"ftp://sms.example.com/send",
+		"https://",
+		"https://:443/send",
+		"//sms.example.com/send",
+		"not-a-url",
+		"javascript:alert(1)",
+	}
+	for _, raw := range invalid {
+		if err := ValidateSMSAPIURL(raw); err == nil {
+			t.Errorf("ValidateSMSAPIURL(%q) = nil, want rejection", raw)
+		}
+	}
+}
+
+// validSMSConfigSnapshot is a complete effective config for an enabled
+// gateway; each test mutates exactly one aspect under test.
+func validSMSConfigSnapshot() map[string]string {
+	return map[string]string{
+		KeySMSEnabled:          "true",
+		KeySMSAPIURL:           "https://ffsms.0654.cn/api/v1/send",
+		KeySMSAccount:          "acct",
+		KeySMSPassword:         "secret",
+		KeySMSSign:             "短网址",
+		KeySMSTemplate:         "您的验证码为 {code}，{minutes} 分钟内有效，请勿泄露给他人。",
+		KeySMSCodeTTL:          "300",
+		KeySMSSendInterval:     "60",
+		KeySMSDailyLimit:       "10",
+		KeySMSGlobalDailyLimit: "500",
+		KeyRegistrationMode:    "email",
+	}
+}
+
+func TestValidateSMSConfigSnapshotAcceptsConsistentSnapshots(t *testing.T) {
+	if err := ValidateSMSConfigSnapshot(validSMSConfigSnapshot()); err != nil {
+		t.Fatalf("complete enabled snapshot rejected: %v", err)
+	}
+	if err := ValidateSMSConfigSnapshot(nil); err != nil {
+		t.Fatalf("empty snapshot (defaults: email registration, SMS off) rejected: %v", err)
+	}
+	disabled := map[string]string{
+		KeySMSEnabled:       "false",
+		KeyRegistrationMode: "email",
+	}
+	if err := ValidateSMSConfigSnapshot(disabled); err != nil {
+		t.Fatalf("disabled SMS with email mode rejected: %v", err)
+	}
+	both := map[string]string{KeyRegistrationMode: "both"}
+	if err := ValidateSMSConfigSnapshot(both); err != nil {
+		t.Fatalf("both mode without SMS enabled rejected: %v", err)
+	}
+	// Values are trimmed/case-normalised the same way RuntimeConfig resolves them.
+	for _, mode := range []string{"EMAIL", " Both ", "phone"} {
+		snap := validSMSConfigSnapshot()
+		snap[KeyRegistrationMode] = mode
+		if err := ValidateSMSConfigSnapshot(snap); err != nil {
+			t.Errorf("registration mode %q with complete SMS rejected: %v", mode, err)
+		}
+	}
+	// Missing optional numeric rows fall back to documented defaults (valid).
+	snap := validSMSConfigSnapshot()
+	for _, key := range []string{KeySMSCodeTTL, KeySMSSendInterval, KeySMSDailyLimit, KeySMSGlobalDailyLimit} {
+		delete(snap, key)
+	}
+	if err := ValidateSMSConfigSnapshot(snap); err != nil {
+		t.Fatalf("missing numeric rows should fall back to defaults, got %v", err)
+	}
+	// Explicit boundary values are all accepted.
+	boundaries := []struct{ key, value string }{
+		{KeySMSCodeTTL, "60"}, {KeySMSCodeTTL, "3600"},
+		{KeySMSSendInterval, "10"}, {KeySMSSendInterval, "3600"},
+		{KeySMSDailyLimit, "1"}, {KeySMSDailyLimit, "100"},
+		{KeySMSGlobalDailyLimit, "0"}, {KeySMSGlobalDailyLimit, "100000"},
+		{KeySMSGlobalDailyLimit, "500"},
+	}
+	for _, b := range boundaries {
+		snap := validSMSConfigSnapshot()
+		snap[b.key] = b.value
+		if err := ValidateSMSConfigSnapshot(snap); err != nil {
+			t.Errorf("%s=%s at boundary rejected: %v", b.key, b.value, err)
+		}
+	}
+	// Loopback HTTP is accepted while enabled so the admin can point a local
+	// test gateway at the built-in test server.
+	snap = validSMSConfigSnapshot()
+	snap[KeySMSAPIURL] = "http://127.0.0.1:18080/api/v1/send"
+	if err := ValidateSMSConfigSnapshot(snap); err != nil {
+		t.Fatalf("loopback HTTP URL rejected: %v", err)
+	}
+	// Phone-only registration is valid when SMS is completely enabled.
+	snap = validSMSConfigSnapshot()
+	snap[KeyRegistrationMode] = "phone"
+	if err := ValidateSMSConfigSnapshot(snap); err != nil {
+		t.Fatalf("phone mode with complete SMS rejected: %v", err)
+	}
+}
+
+func TestValidateSMSConfigSnapshotRejectsInvalidValues(t *testing.T) {
+	cases := []struct {
+		name    string
+		mutate  func(map[string]string)
+		wantSub string
+	}{
+		{"invalid registration mode", func(s map[string]string) { s[KeyRegistrationMode] = "carrier-pigeon" }, "注册方式"},
+		{"invalid registration mode sms", func(s map[string]string) { s[KeyRegistrationMode] = "sms" }, "注册方式"},
+		{"enabled without API URL", func(s map[string]string) { delete(s, KeySMSAPIURL) }, "短信接口地址"},
+		{"enabled with empty API URL", func(s map[string]string) { s[KeySMSAPIURL] = "  " }, "短信接口地址"},
+		{"enabled with public plain HTTP URL", func(s map[string]string) { s[KeySMSAPIURL] = "http://120.26.69.132:7891/api/v1/send" }, "HTTPS"},
+		{"enabled with plain HTTP domain", func(s map[string]string) { s[KeySMSAPIURL] = "http://sms.example.com/send" }, "HTTPS"},
+		{"enabled without account", func(s map[string]string) { delete(s, KeySMSAccount) }, "账号"},
+		{"enabled with blank account", func(s map[string]string) { s[KeySMSAccount] = "  " }, "账号"},
+		{"enabled without password", func(s map[string]string) { delete(s, KeySMSPassword) }, "密码"},
+		{"enabled with blank password", func(s map[string]string) { s[KeySMSPassword] = " " }, "密码"},
+		{"enabled without sign", func(s map[string]string) { delete(s, KeySMSSign) }, "签名"},
+		{"enabled with blank sign", func(s map[string]string) { s[KeySMSSign] = " " }, "签名"},
+		{"enabled without template", func(s map[string]string) { delete(s, KeySMSTemplate) }, "模板"},
+		{"enabled template missing {code}", func(s map[string]string) { s[KeySMSTemplate] = "您的验证码已发送" }, "{code}"},
+		{"negative code ttl", func(s map[string]string) { s[KeySMSCodeTTL] = "-1" }, "验证码有效期"},
+		{"code ttl too high", func(s map[string]string) { s[KeySMSCodeTTL] = "3601" }, "验证码有效期"},
+		{"code ttl not a number", func(s map[string]string) { s[KeySMSCodeTTL] = "abc" }, "验证码有效期"},
+		{"send interval too low", func(s map[string]string) { s[KeySMSSendInterval] = "9" }, "发送间隔"},
+		{"send interval too high", func(s map[string]string) { s[KeySMSSendInterval] = "3601" }, "发送间隔"},
+		{"daily limit zero", func(s map[string]string) { s[KeySMSDailyLimit] = "0" }, "每日上限"},
+		{"daily limit too high", func(s map[string]string) { s[KeySMSDailyLimit] = "101" }, "每日上限"},
+		{"daily limit not a number", func(s map[string]string) { s[KeySMSDailyLimit] = "ten" }, "每日上限"},
+		{"negative global limit", func(s map[string]string) { s[KeySMSGlobalDailyLimit] = "-1" }, "全站每日发送上限"},
+		{"global limit too high", func(s map[string]string) { s[KeySMSGlobalDailyLimit] = "100001" }, "全站每日发送上限"},
+		{"global limit not a number", func(s map[string]string) { s[KeySMSGlobalDailyLimit] = "many" }, "全站每日发送上限"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			snap := validSMSConfigSnapshot()
+			tc.mutate(snap)
+			err := ValidateSMSConfigSnapshot(snap)
+			if err == nil {
+				t.Fatalf("snapshot accepted, want error containing %q", tc.wantSub)
+			}
+			if !strings.Contains(err.Error(), tc.wantSub) {
+				t.Fatalf("error = %q, want it to contain %q", err, tc.wantSub)
+			}
+		})
+	}
+}
+
+// Forcing phone-only registration while SMS is not completely enabled would
+// lock every new visitor out of registration, so the save path must refuse it.
+func TestValidateSMSConfigSnapshotRequiresCompleteSMSForPhoneMode(t *testing.T) {
+	// Mode only, no SMS rows at all (fresh DB / partial payload).
+	if err := ValidateSMSConfigSnapshot(map[string]string{KeyRegistrationMode: "phone"}); err == nil ||
+		!strings.Contains(err.Error(), "强制手机号注册") || !strings.Contains(err.Error(), "短信") {
+		t.Fatalf("phone mode without SMS error = %v, want Chinese phone+SMS requirement", err)
+	}
+
+	// SMS explicitly disabled but otherwise filled in.
+	disabled := validSMSConfigSnapshot()
+	disabled[KeySMSEnabled] = "false"
+	disabled[KeyRegistrationMode] = "phone"
+	if err := ValidateSMSConfigSnapshot(disabled); err == nil ||
+		!strings.Contains(err.Error(), "强制手机号注册") || !strings.Contains(err.Error(), "未开启") {
+		t.Fatalf("phone mode with disabled SMS error = %v", err)
+	}
+
+	// Enabled but incomplete (missing sign / template placeholder).
+	for _, missing := range []string{KeySMSPassword, KeySMSSign, KeySMSTemplate, KeySMSAccount, KeySMSAPIURL} {
+		snap := validSMSConfigSnapshot()
+		snap[KeyRegistrationMode] = "phone"
+		delete(snap, missing)
+		if err := ValidateSMSConfigSnapshot(snap); err == nil || !strings.Contains(err.Error(), "强制手机号注册") {
+			t.Errorf("phone mode with missing %s error = %v, want phone-mode rejection", missing, err)
+		}
+	}
+
+	// A complete enabled config passes.
+	ok := validSMSConfigSnapshot()
+	ok[KeyRegistrationMode] = "phone"
+	if err := ValidateSMSConfigSnapshot(ok); err != nil {
+		t.Fatalf("complete phone-mode snapshot rejected: %v", err)
 	}
 }

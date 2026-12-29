@@ -131,16 +131,19 @@ if isinstance(arr, dict):
     arr = arr.get("list") or arr.get("configs") or []
 cfg = {c.get("config_key"): c.get("config_value") for c in arr if isinstance(c, dict)}
 sms_keys = ["sms.enabled", "sms.api_url", "sms.account", "sms.password", "sms.sign",
-            "sms.template", "sms.code_ttl", "sms.send_interval", "sms.daily_limit"]
+            "sms.template", "sms.code_ttl", "sms.send_interval", "sms.daily_limit",
+            "sms.global_daily_limit"]
 reg_keys = ["member.registration_enabled", "member.registration_mode"]
 missing = [k for k in sms_keys + reg_keys if k not in cfg]
-check("配置目录包含短信与注册方式配置项（11 项）", not missing, missing)
+check("配置目录包含短信与注册方式配置项（12 项）", not missing, missing)
 check("注册默认值：开放注册 / 仅邮箱", cfg.get("member.registration_enabled") == "true"
       and cfg.get("member.registration_mode") == "email",
       (cfg.get("member.registration_enabled"), cfg.get("member.registration_mode")))
 check("短信默认关闭且指向 0654 通道3 接口",
       cfg.get("sms.enabled") == "false" and "ffsms.0654.cn" in (cfg.get("sms.api_url") or ""),
       (cfg.get("sms.enabled"), cfg.get("sms.api_url")))
+check("全站每日短信预算默认 500 条", cfg.get("sms.global_daily_limit") == "500",
+      cfg.get("sms.global_daily_limit"))
 
 jar = http.cookiejar.CookieJar()
 boot = member_call(jar, {})
@@ -177,22 +180,18 @@ try:
                            "email": uname + "@example.com", "password": "Passw0rd123"})
     check("默认（仅邮箱）注册成功", r.status == 200 and r.result() == 1, f"{r.status} {r.text()[:160]}")
 
-    # --- 3) mode=phone without SMS configured ---
-    set_configs(auth, {"member.registration_mode": "phone"})
+    # --- 3) mode=phone without SMS configured must be refused at save time ---
+    # v1.34 配置保存联检：强制手机号注册前必须先完整启用短信服务；否则保存
+    # 成功会把所有新注册挡在不可用的必填表单上。旧的运行时 422 断言不再可
+    # 达，这里改为验证 400 + 不落库。
+    r = set_configs(auth, {"member.registration_mode": "phone"})
+    check("短信未配置时保存强制手机号模式被拒（400）",
+          r.status == 400 and "短信" in r.text(), f"{r.status} {r.text()[:200]}")
     jar3 = http.cookiejar.CookieJar()
     boot = member_call(jar3, {})
     bd = boot.data() or {}
-    csrf3 = bd.get("csrf") or ""
-    check("强制手机号模式 bootstrap（sms_available=false）",
-          bd.get("registration_mode") == "phone" and bd.get("sms_available") is False, bd)
-    r = member_call(jar3, {"action": "register", "csrf": csrf3, "agree": "1", "username": "v133phone" + SUFFIX,
-                           "password": "Passw0rd123", "phone": "13800138000", "sms_code": "123456"})
-    check("强制手机号但短信未配置：注册被拒（422 / 10031）",
-          r.status == 422 and r.result() == 10031 and "短信服务尚未配置" in r.text(),
-          f"{r.status} {r.text()[:160]}")
-    r = member_call(jar3, {"action": "send_sms_code", "csrf": csrf3, "phone": "13800138000"})
-    check("短信未配置时发送验证码被拒（422 / 10031）", r.status == 422 and r.result() == 10031,
-          f"{r.status} {r.text()[:160]}")
+    check("保存被拒后注册方式仍为仅邮箱",
+          bd.get("registration_mode") == "email" and bd.get("sms_available") is False, bd)
 
     # --- 4) mode=both: email registration keeps working; sms still not configured ---
     set_configs(auth, {"member.registration_mode": "both"})
@@ -224,6 +223,10 @@ try:
         "sms.sign": "短网址",
     })
     check("写入短信配置成功", r.status == 200, r.text()[:140])
+    r = set_configs(auth, {"member.registration_mode": "phone"})
+    check("短信启用后保存强制手机号模式成功", r.status == 200, r.text()[:140])
+    r = set_configs(auth, {"member.registration_mode": "both"})
+    check("恢复 both 模式用于后续网关失败断言", r.status == 200, r.text()[:140])
     r = request("GET", "/admin/api/configs", headers=auth)
     arr = r.data() or []
     if isinstance(arr, dict):
@@ -243,7 +246,8 @@ try:
           r.status == 502 and r.result() == 10010, f"{r.status} {r.text()[:200]}")
 
     # phone mode with sms configured but gateway down: register without code fails on code check
-    set_configs(auth, {"member.registration_mode": "phone"})
+    r = set_configs(auth, {"member.registration_mode": "phone"})
+    check("网关不可达前保存 phone 模式成功", r.status == 200, r.text()[:140])
     jar5 = http.cookiejar.CookieJar()
     boot = member_call(jar5, {})
     csrf5 = (boot.data() or {}).get("csrf") or ""

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -392,5 +393,172 @@ func TestV133PhoneVerifiedUnlocksBatch(t *testing.T) {
 	}, nil)
 	if r.status == http.StatusForbidden && r.json()["result"] == float64(10022) && strings.Contains(r.text(), "验证邮箱") {
 		t.Fatalf("phone-verified member still blocked from batch: %d %s", r.status, r.text())
+	}
+}
+
+// v1.34: the site-wide daily budget is enforced across phones and both send
+// flows, and the handler maps it to HTTP 429 / result 10005 without calling the
+// gateway again.
+func TestV134SendSMSCodeGlobalBudgetReturns429(t *testing.T) {
+	hf := newLegacyHarness(t)
+	gw, gwURL := newV133SMSGateway(t)
+	cfg := v133SMSConfig(gwURL)
+	cfg["member.registration_mode"] = "both"
+	cfg["sms.global_daily_limit"] = "1"
+	v133SeedConfig(t, hf, cfg)
+
+	jar := newJar(t)
+	_, csrf := hf.freshCSRF(jar)
+	r := hf.memberPost(jar, csrf, url.Values{"action": {"send_sms_code"}, "phone": {"13800138000"}})
+	if r.status != http.StatusOK || r.json()["result"] != float64(1) {
+		t.Fatalf("first send = %d %s", r.status, r.text())
+	}
+	if gw.count() != 1 {
+		t.Fatalf("gateway calls after first send = %d, want 1", gw.count())
+	}
+	// A different phone passes the per-phone caps but hits the site-wide budget.
+	r = hf.memberPost(jar, csrf, url.Values{"action": {"send_sms_code"}, "phone": {"13900139000"}})
+	if r.status != http.StatusTooManyRequests || r.json()["result"] != float64(10005) || !strings.Contains(r.text(), "总量") {
+		t.Fatalf("global budget response = %d %s", r.status, r.text())
+	}
+	if gw.count() != 1 {
+		t.Fatalf("budget rejection must not reach the gateway, calls=%d", gw.count())
+	}
+}
+
+// v1.34: a legacy/public plain-HTTP endpoint must not be advertised as usable
+// or reached. `sms_available` is false and the send endpoint answers 422/10031.
+func TestV134InsecureSMSURLIsNotUsable(t *testing.T) {
+	hf := newLegacyHarness(t)
+	gw, _ := newV133SMSGateway(t)
+	cfg := v133SMSConfig("http://120.26.69.132:7891/api/v1/send")
+	cfg["member.registration_mode"] = "both"
+	v133SeedConfig(t, hf, cfg)
+
+	if data := v133Bootstrap(t, hf); data["sms_available"] != false {
+		t.Fatalf("plain-HTTP SMS endpoint must not report sms_available: %v", data["sms_available"])
+	}
+	jar := newJar(t)
+	_, csrf := hf.freshCSRF(jar)
+	r := hf.memberPost(jar, csrf, url.Values{"action": {"send_sms_code"}, "phone": {"13800138000"}})
+	if r.status != http.StatusUnprocessableEntity || r.json()["result"] != float64(10031) {
+		t.Fatalf("plain-HTTP send response = %d %s", r.status, r.text())
+	}
+	if gw.count() != 0 {
+		t.Fatalf("plain-HTTP endpoint must never be contacted, calls=%d", gw.count())
+	}
+}
+
+// v1.34: two browser sessions racing to register the same phone with the same
+// code must result in exactly one account. The conditional consume
+// (ConsumeRegisterCodeIfMatches) is the gate; the loser keeps the 10034
+// "验证码不正确或已过期" semantics.
+func TestV134ConcurrentPhoneRegistrationConsumesCodeOnce(t *testing.T) {
+	hf := newLegacyHarness(t)
+	gw, gwURL := newV133SMSGateway(t)
+	cfg := v133SMSConfig(gwURL)
+	cfg["member.registration_mode"] = "phone"
+	v133SeedConfig(t, hf, cfg)
+
+	jar := newJar(t)
+	_, csrf := hf.freshCSRF(jar)
+	r := hf.memberPost(jar, csrf, url.Values{"action": {"send_sms_code"}, "phone": {"13800138000"}})
+	if r.status != http.StatusOK || r.json()["result"] != float64(1) {
+		t.Fatalf("send code = %d %s", r.status, r.text())
+	}
+	code := gw.lastCode()
+	if len(code) != 6 {
+		t.Fatalf("code not captured: %q", code)
+	}
+
+	type raceResult struct {
+		status int
+		result float64
+		body   string
+		err    error
+	}
+	const racers = 2
+	jars := make([]http.CookieJar, racers)
+	csrfs := make([]string, racers)
+	usernames := []string{"raceone", "racetwo"}
+	for i := 0; i < racers; i++ {
+		jars[i] = newJar(t)
+		_, csrfs[i] = hf.freshCSRF(jars[i])
+	}
+	results := make([]raceResult, racers)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < racers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			defer func() {
+				if rec := recover(); rec != nil {
+					results[i].err = errors.New("panic in racing register")
+				}
+			}()
+			<-start
+			resp := hf.memberPost(jars[i], csrfs[i], url.Values{
+				"action": {"register"}, "agree": {"1"}, "username": {usernames[i]}, "password": {"Passw0rd123"},
+				"phone": {"13800138000"}, "sms_code": {code},
+			})
+			res, _ := resp.json()["result"].(float64)
+			results[i] = raceResult{status: resp.status, result: res, body: resp.text()}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	successes := 0
+	for i, res := range results {
+		if res.err != nil {
+			t.Fatalf("racer %d: %v", i, res.err)
+		}
+		if res.status == http.StatusOK && res.result == 1 {
+			successes++
+			continue
+		}
+		if res.status != http.StatusBadRequest || res.result != float64(10034) || !strings.Contains(res.body, "验证码") {
+			t.Errorf("loser %d = %d %s, want 400/10034 with 验证码 message", i, res.status, res.body)
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("exactly one concurrent registration must succeed, got %d: %+v", successes, results)
+	}
+	var count int64
+	if err := hf.db.Model(&model.Member{}).Where("phone = ?", "13800138000").Count(&count).Error; err != nil {
+		t.Fatalf("count members: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("members with phone = %d, want exactly 1", count)
+	}
+}
+
+// The members.phone unique index can still fire after the pre-check (e.g. a
+// racing writer from another process). The handler maps that duplicate-key
+// error to the readable "该手机号已注册" / 10033 response instead of the generic
+// username/email message. This guards the error classification for both MySQL
+// and SQLite error shapes.
+func TestV134PhoneUniqueConflictIsReadable(t *testing.T) {
+	if legacyPhoneUniqueConflict(nil) {
+		t.Fatal("nil error must not be classified as a phone conflict")
+	}
+	cases := []struct {
+		msg  string
+		want bool
+	}{
+		{"Error 1062 (23000): Duplicate entry '13800138000' for key 'members.uniq_members_phone_unique'", true},
+		{"Error 1062 (23000): Duplicate entry '13800138000' for key 'phone_unique'", true},
+		{"UNIQUE constraint failed: members.phone", true},
+		{"UNIQUE constraint failed: members.phone_unique", true},
+		{"Error 1062 (23000): Duplicate entry 'bob' for key 'members.uk_username'", false},
+		{"Error 1062 (23000): Duplicate entry 'bob@example.com' for key 'members.uk_email'", false},
+		{"UNIQUE constraint failed: members.username", false},
+		{"connection refused", false},
+	}
+	for _, tc := range cases {
+		if got := legacyPhoneUniqueConflict(errors.New(tc.msg)); got != tc.want {
+			t.Errorf("legacyPhoneUniqueConflict(%q) = %v, want %v", tc.msg, got, tc.want)
+		}
 	}
 }

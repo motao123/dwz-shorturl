@@ -50,9 +50,17 @@ async function phpHtml(action: string, params: Record<string, string> = {}): Pro
   const body = new URLSearchParams(params)
   body.set('action', action)
   if (
-    ['login', 'register', 'send_sms_code', 'logout', 'change_password', 'change_email', 'close_account'].includes(
-      action
-    )
+    [
+      'login',
+      'register',
+      'send_sms_code',
+      'send_reset_sms_code',
+      'reset_password_sms',
+      'logout',
+      'change_password',
+      'change_email',
+      'close_account'
+    ].includes(action)
   ) {
     body.set('csrf', await ensureCsrf())
   }
@@ -225,6 +233,27 @@ export async function sendSmsCode(phone: string): Promise<{ cooldown: number; tt
     cooldown: Number(data.data?.cooldown) > 0 ? Number(data.data.cooldown) : 60,
     ttl: Number(data.data?.ttl) > 0 ? Number(data.data.ttl) : 300
   }
+}
+
+/**
+ * 发送手机号找回密码短信验证码（v1.34）。
+ * 后端对“未注册手机号”与“已注册手机号”返回同一成功信封以防枚举，
+ * 因此前端也统一提示“若该手机号已注册”。返回冷却秒数（默认 60）与有效期。
+ */
+export async function sendResetSmsCode(phone: string): Promise<{ cooldown: number; ttl: number }> {
+  const data = await phpHtml('send_reset_sms_code', { phone })
+  return {
+    cooldown: Number(data.data?.cooldown) > 0 ? Number(data.data.cooldown) : 60,
+    ttl: Number(data.data?.ttl) > 0 ? Number(data.data.ttl) : 300
+  }
+}
+
+/**
+ * 用短信验证码重置密码（v1.34）。
+ * 成功后后端会失效该账号的全部旧会话，但不会自动登录；调用方应回到登录页用新密码登录。
+ */
+export async function resetPasswordBySMS(phone: string, smsCode: string, password: string): Promise<void> {
+  await phpHtml('reset_password_sms', { phone, sms_code: smsCode, password })
 }
 
 export async function logout(): Promise<void> {

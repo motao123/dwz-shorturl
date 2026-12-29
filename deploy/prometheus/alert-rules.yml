@@ -1,4 +1,4 @@
-# dwz-shorturl 告警规则：只覆盖「真正需要有人处理」的三件事。
+# dwz-shorturl 告警规则：只覆盖「真正需要有人处理」的事项。
 #
 # 刻意保持精简——指标导出本身就是最小实现，配套的告警也应如此，避免一上来
 # 就堆满没人看的规则（那和没有告警是一样的效果）。
@@ -124,3 +124,26 @@ groups:
         annotations:
           summary: "Webhook 投递队列积压"
           description: "dwz_webhook_jobs_pending = {{ $value }} 超过 15 分钟未消化，检查 Webhook 推送 → 投递队列、后端 worker 日志与数据库写入延迟。"
+
+      # 12) 短信发送失败：验证码送不出去会直接阻断手机号注册与短信找回密码。
+      #     指标由服务层在网关/传输失败时累加（非 200、返回码非 00、网络错误、
+      #     3xx 重定向均算失败；冷却/同号日限拒绝不计入）。注册与重置共用。
+      - alert: DwzSMSSendFailed
+        expr: increase(dwz_sms_send_failed_total[10m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "近 10 分钟存在短信验证码发送失败"
+          description: "dwz_sms_send_failed_total 在 10 分钟内增加 {{ $value | printf \"%.0f\" }} 次。检查「系统配置 → 短信服务」的接口地址（必须 HTTPS）、账号、密码、签名与含 {code} 的模板，以及服务商余额与通道状态；失败的发送会释放全站预算。"
+
+      # 13) 全站短信预算耗尽：当天所有手机号都无法再收到验证码，需排查是否被刷。
+      #     仅在 sms.global_daily_limit > 0 时可能触发；指标始终导出（未启用为 0）。
+      - alert: DwzSMSBudgetExhausted
+        expr: increase(dwz_sms_budget_rejected_total[10m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "短信全站每日预算已耗尽（出现发送拒绝）"
+          description: "dwz_sms_budget_rejected_total 在 10 分钟内增加 {{ $value | printf \"%.0f\" }} 次：sms.global_daily_limit（默认 500，0=不限）已触顶，当天后续验证码请求返回 429。预算按服务器本地自然日次日重置；先排查异常来源，再评估是否调高预算。"

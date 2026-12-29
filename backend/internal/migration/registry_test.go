@@ -175,6 +175,7 @@ func TestRealRepoDiscoversEverything(t *testing.T) {
 		"php/add_violation_reviews.sql", "php/add_members.sql",
 		"php/legacy_schema.sql", "php/migrate_wjoy_log.sql",
 		"add_violation_report_fields.sql",
+		"add_v133_sms_registration.sql", "add_v134_sms_hardening.sql",
 	} {
 		if !seen[want] {
 			t.Errorf("migration %s was not discovered (got %v)", want, keys(files))
@@ -260,6 +261,9 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		// v1.33 SMS registration extends members (created by the php base) and
 		// seeds system_configs after v1.32 so upgrades and fresh installs agree.
 		{"add_v132_bio_collab.sql", "add_v133_sms_registration.sql"},
+		// v1.34 SMS hardening builds on the members.phone column and the sms.*
+		// config rows seeded by v1.33; it must never run before them.
+		{"add_v133_sms_registration.sql", "add_v134_sms_hardening.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]
@@ -321,6 +325,45 @@ func TestEveryMigrationDeclaresItsPosition(t *testing.T) {
 		}
 		t.Errorf("%s has no declared apply position: add '-- migrate: after <version>' "+
 			"as its first line, or add it to realBase in this test", f.Key)
+	}
+}
+
+// v1.34: the SMS hardening migration must be anchored after v1.33, idempotent,
+// and must stop recommending the old plain-HTTP IP fallback. This guard reads
+// the SQL source directly because the migration is only executed against
+// MySQL/MariaDB in deployments, not in unit tests.
+func TestV134SMSHardeningMigration(t *testing.T) {
+	body := readRepoFile(t, "backend", "migrations", "add_v134_sms_hardening.sql")
+	if !strings.HasPrefix(body, "-- migrate: after add_v133_sms_registration.sql") {
+		t.Fatalf("add_v134_sms_hardening.sql must declare '-- migrate: after add_v133_sms_registration.sql' on its first line")
+	}
+	for _, want := range []string{
+		// Unique non-empty phone via a STORED generated column + unique index
+		// (works on MySQL 8 and MariaDB; NULL values do not collide).
+		"phone_unique",
+		"GENERATED ALWAYS AS (NULLIF(phone, '''')) STORED",
+		"uniq_members_phone_unique",
+		// Every DDL step must be guarded so re-running the migration is safe.
+		"information_schema.COLUMNS",
+		"information_schema.STATISTICS",
+		"SELECT 1",
+		// Site-wide daily budget row.
+		"INSERT IGNORE INTO `system_configs`",
+		"'sms.global_daily_limit'",
+		"'500'",
+		// api_url description now documents HTTPS-only (loopback test exception).
+		"UPDATE `system_configs`",
+		"WHERE `config_key` = 'sms.api_url'",
+		"必须使用 HTTPS",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("add_v134_sms_hardening.sql must contain %q", want)
+		}
+	}
+	for _, banned := range []string{"120.26.69.132", "http://"} {
+		if strings.Contains(body, banned) {
+			t.Errorf("add_v134_sms_hardening.sql must not keep the HTTP fallback %q", banned)
+		}
 	}
 }
 

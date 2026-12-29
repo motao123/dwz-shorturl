@@ -400,13 +400,20 @@ fi
 # 另外 release_drill.sh 要真的在两个平台的门禁里都跑（GitHub 侧
 # test-gate.yml 的 deploy-gate + CNB 侧两处 deploy-gate stage），
 # 只接一处 = 另一条流水线照常放行。
+#
+# v1.34 发布门禁：tag 发布的唯一自动入口是 release-pipeline.yml
+# （e2e → publish → release 串行）。子工作流不得再监听 push tag，
+# 否则 E2E 失败仍会产出镜像/Release——本段同时钉住这条接线。
 # ------------------------------------------------------------
 RELEASE_SH="$ROOT/deploy/release.sh"
 RELEASE_DRILL="$ROOT/deploy/release_drill.sh"
 RELEASE_WF="$ROOT/.github/workflows/release.yml"
+RELEASE_PIPELINE_WF="$ROOT/.github/workflows/release-pipeline.yml"
+E2E_WF="$ROOT/.github/workflows/e2e.yml"
+DOCKER_PUBLISH_WF="$ROOT/.github/workflows/docker-publish.yml"
 GH_TEST_GATE="$ROOT/.github/workflows/test-gate.yml"
 
-for f in "$RELEASE_SH" "$RELEASE_DRILL" "$RELEASE_WF"; do
+for f in "$RELEASE_SH" "$RELEASE_DRILL" "$RELEASE_WF" "$RELEASE_PIPELINE_WF" "$E2E_WF" "$DOCKER_PUBLISH_WF"; do
   [ -f "$f" ] || { echo "缺少 P3-6 发布流程文件：$f" >&2; fail=1; }
 done
 
@@ -430,8 +437,19 @@ if [ -f "$RELEASE_SH" ]; then
 fi
 
 if [ -f "$RELEASE_WF" ]; then
-  # tag v* 推送必须是触发器，否则"发布自动化"退化成手工点按钮。
-  grep -qE '^  push:$' "$RELEASE_WF" && grep -qE "^      - 'v\*'\$" "$RELEASE_WF"     || { echo ".github/workflows/release.yml 未在 push tag 'v*' 时触发" >&2; fail=1; }
+  # v1.34：release.yml 不再监听 push tag，必须可被 release-pipeline 以
+  # workflow_call 串行调用，并保留 workflow_dispatch 作为只读演练入口。
+  grep -qE '^  workflow_call:$' "$RELEASE_WF"     || { echo ".github/workflows/release.yml 未声明 workflow_call（无法被 release-pipeline 串行调用）" >&2; fail=1; }
+  grep -qE '^  workflow_dispatch:$' "$RELEASE_WF"     || { echo ".github/workflows/release.yml 缺少 workflow_dispatch 演练入口" >&2; fail=1; }
+  if grep -qE '^  push:$' "$RELEASE_WF"; then
+    echo ".github/workflows/release.yml 不得再监听 push tag：tag 发布必须经 release-pipeline 串行门禁" >&2
+    fail=1
+  fi
+  # 真正写 Release 只能由 release-pipeline 显式传 publish_release=true 控制。
+  # 注意：可复用工作流里的 github.event_name 是调用方事件（push），不是
+  # workflow_call；这里钉住显式输入条件，确保手动 dispatch（无该输入）只演练。
+  grep -qF 'if: inputs.publish_release == true' "$RELEASE_WF" \
+    || { echo ".github/workflows/release.yml 未用显式输入 publish_release 控制正式发布（手动 dispatch 必须只演练）" >&2; fail=1; }
   # 发布 Release 需要 contents: write；缺了这一步会在最后一步 403。
   grep -qE '^  contents: write$' "$RELEASE_WF"     || { echo ".github/workflows/release.yml 缺少 permissions: contents: write（创建 Release 会 403）" >&2; fail=1; }
   # 必须取全历史，否则本地读不出 annotated tag 对象。
@@ -442,6 +460,37 @@ if [ -f "$RELEASE_WF" ]; then
   grep -qF 'git fetch --force --no-tags origin "+refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"' "$RELEASE_WF" \
     || { echo ".github/workflows/release.yml 未从 origin 重新拉取 annotated tag 对象：tag 触发时自检会误判为轻量 tag" >&2; fail=1; }
 fi
+
+if [ -f "$RELEASE_PIPELINE_WF" ]; then
+  # tag v* 推送必须是唯一自动入口，否则"发布自动化"退化成手工点按钮。
+  if ! { grep -qE '^  push:$' "$RELEASE_PIPELINE_WF" && grep -qE "^      - 'v\*'\$" "$RELEASE_PIPELINE_WF"; }; then
+    echo ".github/workflows/release-pipeline.yml 未在 push tag 'v*' 时触发" >&2
+    fail=1
+  fi
+  # E2E → 镜像 → Release 必须串行：调用关系与 needs 缺一不可。
+  grep -qF 'uses: ./.github/workflows/e2e.yml' "$RELEASE_PIPELINE_WF" \
+    || { echo ".github/workflows/release-pipeline.yml 未调用 e2e.yml" >&2; fail=1; }
+  grep -qF 'uses: ./.github/workflows/docker-publish.yml' "$RELEASE_PIPELINE_WF" \
+    || { echo ".github/workflows/release-pipeline.yml 未调用 docker-publish.yml" >&2; fail=1; }
+  grep -qF 'uses: ./.github/workflows/release.yml' "$RELEASE_PIPELINE_WF" \
+    || { echo ".github/workflows/release-pipeline.yml 未调用 release.yml" >&2; fail=1; }
+  grep -qE '^    needs: e2e$' "$RELEASE_PIPELINE_WF" \
+    || { echo ".github/workflows/release-pipeline.yml 的 publish 缺少 needs: e2e（镜像必须等 E2E 通过）" >&2; fail=1; }
+  grep -qE '^    needs: publish$' "$RELEASE_PIPELINE_WF" \
+    || { echo ".github/workflows/release-pipeline.yml 的 release 缺少 needs: publish（Release 必须等镜像发布成功）" >&2; fail=1; }
+  grep -qF 'publish_release: true' "$RELEASE_PIPELINE_WF" \
+    || { echo ".github/workflows/release-pipeline.yml 未向 release.yml 显式传 publish_release: true" >&2; fail=1; }
+  grep -qE '^  cancel-in-progress: false$' "$RELEASE_PIPELINE_WF" \
+    || { echo ".github/workflows/release-pipeline.yml 同一 tag 的发布必须串行（cancel-in-progress: false）" >&2; fail=1; }
+fi
+
+# 三个子工作流不得再监听 push tag（否则可绕过 release-pipeline 直接产出镜像/Release）。
+for wf in "$E2E_WF" "$DOCKER_PUBLISH_WF" "$RELEASE_WF"; do
+  if [ -f "$wf" ] && grep -qE '^  push:$' "$wf"; then
+    echo "$wf 不得再监听 push tag：只能经 release-pipeline 串行调用，避免绕过 E2E 门禁" >&2
+    fail=1
+  fi
+done
 
 # 5) release.sh 的 dry-run 与本地预检要真的在 CI 里跑（两个平台各至少一处）。
 if [ -f "$CNB_YML" ]; then
@@ -460,4 +509,4 @@ if [ "$fail" -ne 0 ]; then
 fi
 
 echo "演练镜像能力与脚本依赖一致性检查通过"
-echo "发布流程自动化接线检查通过（dry-run 闸门 / annotated tag 解引用 / Release 工作流 / 双平台演练）"
+echo "发布流程自动化接线检查通过（dry-run 闸门 / annotated tag 解引用 / tag→E2E→镜像→Release 串行门禁 / 双平台演练）"

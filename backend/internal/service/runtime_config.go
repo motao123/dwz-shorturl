@@ -2,6 +2,9 @@ package service
 
 import (
 	"errors"
+	"fmt"
+	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -104,6 +107,10 @@ const (
 	KeySMSCodeTTL      = "sms.code_ttl"
 	KeySMSSendInterval = "sms.send_interval"
 	KeySMSDailyLimit   = "sms.daily_limit"
+	// KeySMSGlobalDailyLimit caps the total number of SMS messages the whole
+	// site may send per calendar day (0 = unlimited). Unlike sms.daily_limit
+	// (per phone), this one bounds the bill if the endpoint is abused.
+	KeySMSGlobalDailyLimit = "sms.global_daily_limit"
 
 	// Member registration switches (v1.33): registration_enabled closes public
 	// sign-ups; registration_mode is email / both / phone.
@@ -181,14 +188,18 @@ const (
 	defaultSMSCodeTTL      = 300
 	defaultSMSSendInterval = 60
 	defaultSMSDailyLimit   = 10
+	// defaultSMSGlobalDailyLimit is the site-wide daily SMS budget (0 = no cap).
+	defaultSMSGlobalDailyLimit = 500
 	// Guard rails for operator-tunable SMS limits so a typo cannot turn the
 	// verification endpoint into a free SMS relay (or an unusable form).
-	minSMSCodeTTL      = 60
-	maxSMSCodeTTL      = 3600
-	minSMSSendInterval = 10
-	maxSMSSendInterval = 3600
-	minSMSDailyLimit   = 1
-	maxSMSDailyLimit   = 100
+	minSMSCodeTTL          = 60
+	maxSMSCodeTTL          = 3600
+	minSMSSendInterval     = 10
+	maxSMSSendInterval     = 3600
+	minSMSDailyLimit       = 1
+	maxSMSDailyLimit       = 100
+	minSMSGlobalDailyLimit = 0
+	maxSMSGlobalDailyLimit = 100000
 	// defaultRegistrationMode keeps the historical behaviour (username + email).
 	defaultRegistrationMode = "email"
 )
@@ -741,21 +752,29 @@ func (r *RuntimeConfig) SCIMSettings() SCIMSettings {
 // from the admin "系统配置 → 短信服务" group; defaults keep the gateway off
 // until an operator fills in the account and password.
 type SMSConfig struct {
-	Enabled      bool
-	APIURL       string
-	Account      string
-	Password     string
-	Sign         string
-	Template     string
-	CodeTTL      int // 验证码有效期（秒）
-	SendInterval int // 同一手机号发送间隔（秒）
-	DailyLimit   int // 同一手机号每日发送上限
+	Enabled          bool
+	APIURL           string
+	Account          string
+	Password         string
+	Sign             string
+	Template         string
+	CodeTTL          int // 验证码有效期（秒）
+	SendInterval     int // 同一手机号发送间隔（秒）
+	DailyLimit       int // 同一手机号每日发送上限
+	GlobalDailyLimit int // 全站每日发送上限（0=不限制）
 }
 
 // Configured reports whether the SMS gateway has everything it needs to send.
-// A half-filled form (enabled without credentials) behaves like a disabled one.
+// A half-filled form (enabled without credentials, signature or a {code}
+// template) behaves like a disabled one, and a non-HTTPS API URL (other than a
+// loopback address used by local tests) never counts as configured.
 func (c SMSConfig) Configured() bool {
-	return c.Enabled && strings.TrimSpace(c.APIURL) != "" && strings.TrimSpace(c.Account) != "" && strings.TrimSpace(c.Password) != ""
+	return c.Enabled &&
+		ValidateSMSAPIURL(c.APIURL) == nil &&
+		strings.TrimSpace(c.Account) != "" &&
+		strings.TrimSpace(c.Password) != "" &&
+		strings.TrimSpace(c.Sign) != "" &&
+		strings.Contains(c.Template, "{code}")
 }
 
 // SMSConfig resolves the SMS gateway settings with bounded fallbacks so an
@@ -763,11 +782,12 @@ func (c SMSConfig) Configured() bool {
 // the rate limits that protect the endpoint.
 func (r *RuntimeConfig) SMSConfig() SMSConfig {
 	cfg := SMSConfig{
-		APIURL:       defaultSMSAPIURL,
-		Template:     defaultSMSTemplate,
-		CodeTTL:      defaultSMSCodeTTL,
-		SendInterval: defaultSMSSendInterval,
-		DailyLimit:   defaultSMSDailyLimit,
+		APIURL:           defaultSMSAPIURL,
+		Template:         defaultSMSTemplate,
+		CodeTTL:          defaultSMSCodeTTL,
+		SendInterval:     defaultSMSSendInterval,
+		DailyLimit:       defaultSMSDailyLimit,
+		GlobalDailyLimit: defaultSMSGlobalDailyLimit,
 	}
 	if r == nil {
 		return cfg
@@ -791,7 +811,137 @@ func (r *RuntimeConfig) SMSConfig() SMSConfig {
 	if v := r.Int(KeySMSDailyLimit, defaultSMSDailyLimit); v >= minSMSDailyLimit && v <= maxSMSDailyLimit {
 		cfg.DailyLimit = v
 	}
+	if v := r.Int(KeySMSGlobalDailyLimit, defaultSMSGlobalDailyLimit); v >= minSMSGlobalDailyLimit && v <= maxSMSGlobalDailyLimit {
+		cfg.GlobalDailyLimit = v
+	}
 	return cfg
+}
+
+// ValidateSMSAPIURL enforces the v1.34 transport rule for the SMS gateway: the
+// endpoint must use HTTPS. Plain HTTP is tolerated only for local development
+// and tests, i.e. when the host is localhost or a loopback IP (127.0.0.0/8,
+// ::1). The old public HTTP IP fallback is intentionally no longer accepted:
+// account credentials and verification codes must not travel in clear text.
+func ValidateSMSAPIURL(raw string) error {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return errors.New("短信接口地址不能为空，请填写 HTTPS 地址")
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme == "" || u.Host == "" || u.Hostname() == "" {
+		return errors.New("短信接口地址格式不正确，请填写完整的 HTTPS 地址")
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		// HTTPS is always acceptable, including for loopback test servers
+		// fronted by TLS.
+		return nil
+	case "http":
+		if isLoopbackSMSHost(u.Hostname()) {
+			return nil
+		}
+		return errors.New("短信接口地址必须使用 HTTPS（仅 localhost / 回环地址允许 HTTP 用于本地测试）")
+	default:
+		return errors.New("短信接口地址必须使用 HTTPS（仅 localhost / 回环地址允许 HTTP 用于本地测试）")
+	}
+}
+
+func isLoopbackSMSHost(host string) bool {
+	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if h == "localhost" {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		return ip.IsLoopback()
+	}
+	return false
+}
+
+// ValidateSMSConfigSnapshot validates the effective configuration after a
+// BatchUpdate has merged the existing rows with the incoming (mask-resolved)
+// values. BatchUpdate saves many keys at once, so a per-key check is not
+// enough: enabling SMS with half a configuration, or switching registration to
+// phone-only while SMS is disabled, would otherwise leave the public
+// registration page in a state nobody can complete.
+//
+// It returns a user-facing Chinese error; a nil error means the snapshot is
+// consistent and safe to persist.
+func ValidateSMSConfigSnapshot(values map[string]string) error {
+	mode := ""
+	if raw, ok := values[KeyRegistrationMode]; ok {
+		mode = strings.ToLower(strings.TrimSpace(raw))
+		switch mode {
+		case "", "email", "both", "phone":
+		default:
+			return errors.New("注册方式取值无效：仅支持仅邮箱注册（email）、邮箱或手机号均可（both）或强制手机号注册（phone）")
+		}
+	}
+
+	enabled := parseBool(values[KeySMSEnabled], false)
+	if enabled || mode == "phone" {
+		if err := validateSMSEnabledSnapshot(values); err != nil {
+			if mode == "phone" {
+				return fmt.Errorf("强制手机号注册要求先完整启用短信服务：%s", err)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// validateSMSEnabledSnapshot requires a complete, working gateway when
+// sms.enabled is on. The checks mirror SMSConfig.Configured() but report the
+// exact field instead of silently falling back, so an operator can fix the
+// form in one pass.
+func validateSMSEnabledSnapshot(values map[string]string) error {
+	if !parseBool(values[KeySMSEnabled], false) {
+		return errors.New("短信服务未开启")
+	}
+	apiURL := strings.TrimSpace(values[KeySMSAPIURL])
+	if err := ValidateSMSAPIURL(apiURL); err != nil {
+		return err
+	}
+	if strings.TrimSpace(values[KeySMSAccount]) == "" {
+		return errors.New("短信接口账号不能为空")
+	}
+	if strings.TrimSpace(values[KeySMSPassword]) == "" {
+		return errors.New("短信接口密码不能为空")
+	}
+	if strings.TrimSpace(values[KeySMSSign]) == "" {
+		return errors.New("短信签名不能为空")
+	}
+	template := strings.TrimSpace(values[KeySMSTemplate])
+	if template == "" {
+		return errors.New("验证码短信模板不能为空")
+	}
+	if !strings.Contains(template, "{code}") {
+		return errors.New("验证码短信模板必须包含 {code} 占位符，否则用户无法收到验证码")
+	}
+	for _, rule := range []struct {
+		key   string
+		label string
+		min   int
+		max   int
+	}{
+		{KeySMSCodeTTL, "验证码有效期", minSMSCodeTTL, maxSMSCodeTTL},
+		{KeySMSSendInterval, "同一手机号发送间隔", minSMSSendInterval, maxSMSSendInterval},
+		{KeySMSDailyLimit, "同一手机号每日上限", minSMSDailyLimit, maxSMSDailyLimit},
+		{KeySMSGlobalDailyLimit, "全站每日发送上限", minSMSGlobalDailyLimit, maxSMSGlobalDailyLimit},
+	} {
+		raw := strings.TrimSpace(values[rule.key])
+		if raw == "" {
+			// Runtime falls back to the documented default, which is valid.
+			continue
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			return fmt.Errorf("%s必须是整数（%d-%d）", rule.label, rule.min, rule.max)
+		}
+		if n < rule.min || n > rule.max {
+			return fmt.Errorf("%s必须在 %d-%d 之间", rule.label, rule.min, rule.max)
+		}
+	}
+	return nil
 }
 
 // RegistrationEnabled reports whether public self-service registration is open.

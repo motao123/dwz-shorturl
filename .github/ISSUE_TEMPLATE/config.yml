@@ -1,0 +1,13 @@
+# 新建 Issue 时的入口引导。
+# 安全问题不走公开 Issue：请通过 GitHub 私密漏洞报告或 SECURITY.md 的兜底流程私下披露。
+blank_issues_enabled: false
+contact_links:
+  - name: "🔐 报告安全漏洞（私密披露）"
+    url: "https://github.com/motao123/dwz-shorturl/security/advisories/new"
+    about: "请勿在公开 Issue 中提交安全漏洞、利用方式或复现细节；先阅读 SECURITY.md 的披露流程。"
+  - name: "🤝 设计伙伴计划（10–15 家 / 90 天）"
+    url: "https://github.com/motao123/dwz-shorturl/issues/new?template=feature_request.yml"
+    about: "先阅读 PRODUCT-STRATEGY.md 与 ROADMAP.md，再在功能请求模板中选择「设计伙伴计划申请」；请勿公开敏感商业信息或联系方式。"
+  - name: "📖 使用、部署与运维文档"
+    url: "https://github.com/motao123/dwz-shorturl/blob/master/README.md"
+    about: "安装、部署、迁移与 FAQ 先看 README；备份恢复与短信上线见 OPERATIONS-RUNBOOK.md，发布与回滚见 RELEASE-PROCESS.md。"

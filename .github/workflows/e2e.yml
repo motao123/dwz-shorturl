@@ -3,24 +3,52 @@
 #
 # CNB 云原生构建阶段没有 Docker daemon（仓库不使用 docker-in-docker），
 # 因此 deploy/e2e.sh 无法作为 CNB PR 门禁。GitHub 托管 runner 自带 Docker，
-# 在这里补上「整栈启动 + 冒烟 + 集成测试」的自动执行：
-#   * workflow_dispatch：手工触发（发布前/排查时）
-#   * schedule：每日夜间跑一次，回归不沉默
-#   * push tag v*：发布标签上跑一次，确认产物可启动
+# 在这里补上「整栈启动 + 冒烟 + 集成测试」的自动执行。
+#
+# 触发方式（v1.34 起，不再监听 push tag）：
+#   * workflow_call：由 release-pipeline 在 tag 发布时串行调用；E2E 不通过，
+#     后续的镜像发布与 GitHub Release 都不会启动（失败即零产物）。
+#   * pull_request：按 paths 过滤，高风险改动在 PR 阶段就跑到整栈 E2E；
+#     未命中路径的 PR（如纯文档/站点改动）不跑，tag 发布仍会无条件跑 E2E。
+#   * workflow_dispatch：手工触发（发布前预检 / 排查）。
+#   * schedule：每日夜间跑一次，回归不沉默。
+#
+# 直接推 tag 不再触发本工作流：tag 只能经 release-pipeline 进入发布，
+# 避免有人绕过 E2E 直接触发镜像/Release（子工作流各自保留手动入口）。
 # ============================================================
 name: e2e
 
 on:
-  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    # 维护原则：只列「一旦改动就可能让整栈起不来 / 行为漂移」的路径。
+    # 注意 paths 过滤意味着：即使本文件不在 paths 里，只要其他路径命中也会跑；
+    # 改本文件本身也要跑一次，确认触发与执行仍然正常。
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'assets/**'
+      - '*.html'
+      - 'openapi.json'
+      - 'deploy/**'
+      - 'docker-compose*.yml'
+      - 'tests/integration/**'
+      - 'tests/e2e/**'
+      - 'tests/load/**'
+      - '.github/workflows/e2e.yml'
+      - '.github/workflows/release-pipeline.yml'
   schedule:
     - cron: '0 18 * * *'   # 02:00 Asia/Shanghai
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
 
+# 并发：PR 上反复推送时取消旧的 E2E（省 runner，也只看最新提交）；
+# tag 发布（经 release-pipeline 调用时 github.event_name 仍是调用方的 push）、
+# 手动与定时一律排队、不取消——发布门禁的 E2E 必须完整跑完。
+# 组名前缀是字面量而不是 github.workflow：可复用工作流里 github.workflow
+# 是调用方名字，与 caller 共用组会触发并发死锁/互相取消。
 concurrency:
   group: e2e-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

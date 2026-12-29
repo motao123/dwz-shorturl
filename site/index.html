@@ -1,64 +1,40 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<link rel="canonical" href="https://1.xk7.cn/site/">
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/assets/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DWZ ShortURL · 自托管链接管理与归因平台</title>
-<meta name="description" content="DWZ ShortURL：面向国内团队的自托管链接管理与归因平台，Go 单栈 + Vue3 管理台/会员中心，覆盖短链、条件分流、转化归因、二维码物料与团队治理。">
-<meta property="og:title" content="DWZ ShortURL · 自托管链接管理与归因平台">
-<meta property="og:description" content="Go 单栈 + Vue3 架构短链接服务：SSRF 防护、2FA、GeoIP 分析、RBAC、Webhook、自动化运维。">
+<title>DWZ ShortURL · 自托管活动短链与转化分析平台</title>
+<meta name="description" content="DWZ ShortURL 是面向国内运营与市场团队的自托管活动短链与转化分析平台：活动短链、条件分流与 A/B、二维码 2.0、短信与线下物料、转化记录、UTM 与团队治理。Go 单栈 + Vue3，数据留在自己的服务器。">
+<link rel="canonical" href="https://1.xk7.cn/site/">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://motao123.github.io/dwz-shorturl/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:site_name" content="DWZ ShortURL">
+<meta property="og:title" content="DWZ ShortURL · 自托管活动短链与转化分析平台">
+<meta property="og:description" content="面向国内运营与市场团队的自托管活动短链与转化分析平台：条件分流与 A/B、二维码 2.0、短信与线下物料、转化记录、UTM、导入迁移与 SSO/SCIM。">
+<meta property="og:url" content="https://1.xk7.cn/site/">
 <meta property="og:image" content="https://1.xk7.cn/assets/og-cover.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="DWZ ShortURL · 自托管链接管理与归因平台">
+<meta property="og:image:alt" content="DWZ ShortURL · 自托管活动短链与转化分析平台">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="DWZ ShortURL · 自托管链接管理与归因平台">
-<meta name="twitter:description" content="Go 单栈 + Vue3 架构短链接服务：SSRF 防护、2FA、GeoIP 分析、RBAC、Webhook、自动化运维。">
-<meta name="twitter:image" content="https://motao123.github.io/dwz-shorturl/assets/og-cover.png">
-<meta name="color-scheme" content="light">
-<!-- 字体：优先国内镜像（fonts.googleapis.cn，大陆可达），失败回退官方源；
-     display=swap 不阻塞渲染，两者都失败时回退系统字体。
-     脚本兜底：CSS onerror 只在样式表本身加载失败时触发，镜像返回 200 但内容
-     异常（CDN 劫持 / 半开连接）时不会触发，这里用「字体是否真的就绪」探测补一层。 -->
-<link rel="preconnect" href="https://fonts.googleapis.cn">
-<link rel="preconnect" href="https://fonts.gstatic.cn" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.cn/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
-      onerror="this.onerror=null;this.href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap'">
-<script>
-  // 镜像被劫持/超时时静默换成官方源；字体最终仍不可用则回退系统字体（不阻塞渲染）。
-  (function () {
-    if (!document.fonts || !document.fonts.ready) return;
-    var switched = false;
-    setTimeout(function () {
-      document.fonts.ready.then(function () {
-        if (switched || document.fonts.check('16px Inter')) return;
-        switched = true;
-        var link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap';
-        document.head.appendChild(link);
-      });
-    }, 3000);
-  })();
-</script>
-<link rel="stylesheet" href="assets/site.css">
+<meta name="twitter:title" content="DWZ ShortURL · 自托管活动短链与转化分析平台">
+<meta name="twitter:description" content="面向国内运营与市场团队的自托管活动短链与转化分析平台：条件分流与 A/B、二维码 2.0、转化记录、团队治理与开放 API。">
+<meta name="twitter:image" content="https://1.xk7.cn/assets/og-cover.png">
+<!-- 使用系统字体栈（Inter / JetBrains Mono 本机已安装时优先），不加载第三方字体或脚本。 -->
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%235e6ad2'/><text x='50' y='66' font-size='44' font-weight='600' text-anchor='middle' fill='white' font-family='monospace'>/</text></svg>">
-  <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://1.xk7.cn/"},{"@type":"ListItem","position":2,"name":"产品官网","item":"https://1.xk7.cn/site/"}]}
-  </script>
+<link rel="stylesheet" href="assets/site.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://1.xk7.cn/"},{"@type":"ListItem","position":2,"name":"产品官网","item":"https://1.xk7.cn/site/"}]}
+</script>
 </head>
 <body>
 
 <!-- ============ 导航 ============ -->
 <header class="nav">
   <div class="container nav-inner">
-    <a class="brand" href="#top">
+    <a class="brand" href="#top" aria-label="DWZ ShortURL 首页">
       <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-name">DWZ&nbsp;ShortURL</span>
     </a>
@@ -83,11 +59,11 @@
 <section class="hero">
   <div class="hero-mesh" aria-hidden="true"></div>
   <div class="container hero-copy">
-    <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Go · Vue3</p>
-    <h1>让每条链接，都成为可追踪的增长入口。</h1>
+    <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>自托管 · Go 单栈 · 活动短链与转化分析</p>
+    <h1>让每一条活动链接，都可分流、可追踪、可复盘。</h1>
     <p class="lead">
-      DWZ ShortURL 是面向国内团队的自托管链接管理与归因平台：
-      运营活动投放、短信与线下物料、团队治理，一套系统全部覆盖。
+      DWZ ShortURL 是面向国内运营与市场团队的自托管活动短链与转化分析平台：
+      活动短链、条件分流与 A/B、二维码物料、短信与线下投放、转化记录，一套系统跑通，数据留在自己的服务器。
     </p>
     <div class="hero-actions">
       <a class="btn btn-primary" href="https://1.xk7.cn/" target="_blank" rel="noopener">在线体验 ↗</a>
@@ -96,15 +72,15 @@
     </div>
     <ul class="hero-points">
       <li><span class="tick" aria-hidden="true"></span>自托管 · 数据与域名归你</li>
-      <li><span class="tick" aria-hidden="true"></span>条件分流 · 转化归因</li>
-      <li><span class="tick" aria-hidden="true"></span>工作区 · SSO · 审计</li>
+      <li><span class="tick" aria-hidden="true"></span>条件分流 / A/B · 转化记录</li>
+      <li><span class="tick" aria-hidden="true"></span>团队治理作为升级包</li>
     </ul>
   </div>
 
   <div class="container">
-    <div class="app-panel" role="img" aria-label="短链接管理列表界面示意">
+    <div class="app-panel" role="img" aria-label="短链管理列表界面示意">
       <div class="app-bar">
-        <span class="app-bar-title mono">/r/links</span>
+        <span class="app-bar-title mono">/r/links · 界面示意</span>
         <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
       </div>
       <div class="app-row app-row-head">
@@ -114,25 +90,25 @@
         <span class="status">Status</span>
       </div>
       <div class="app-row">
-        <span class="code">/ab3x9</span>
-        <span class="url">example.com/promotion/spring-2026</span>
+        <span class="code">/promo/2026</span>
+        <span class="url">example.com/campaign/spring</span>
         <span class="clicks">1,284</span>
         <span class="badge ok">Active</span>
       </div>
       <div class="app-row">
-        <span class="code">/k2q7f</span>
-        <span class="url">example.com/docs/api-reference</span>
+        <span class="code">/sms-offer</span>
+        <span class="url">example.com/landing/sms-offer</span>
         <span class="clicks">847</span>
         <span class="badge ok">Active</span>
       </div>
       <div class="app-row">
-        <span class="code">/m4h2w</span>
-        <span class="url">example.com/campaign/launch-notes</span>
+        <span class="code">/poster-a</span>
+        <span class="url">example.com/landing/store-poster</span>
         <span class="clicks">526</span>
         <span class="badge warn">Review</span>
       </div>
       <div class="app-row">
-        <span class="code">/p8t1c</span>
+        <span class="code">/launch</span>
         <span class="url">example.com/archive/2025-report</span>
         <span class="clicks">192</span>
         <span class="badge err">Expired</span>
@@ -141,15 +117,46 @@
   </div>
 </section>
 
-<!-- ============ 数据 ============ -->
-<section class="band">
+<!-- ============ 关键数字 ============ -->
+<section class="band" aria-label="项目关键数字">
   <div class="container">
     <div class="metrics">
-      <div class="metric"><b class="tnum">3</b><span>核心引擎</span></div>
-      <div class="metric"><b class="tnum">22</b><span>权限点</span></div>
-      <div class="metric"><b class="tnum">13</b><span>审计批次</span></div>
-      <div class="metric"><b class="tnum">7</b><span>幂等迁移</span></div>
+      <div class="metric"><b class="tnum">1</b><span>Go 后端服务</span></div>
+      <div class="metric"><b class="tnum">277</b><span>OpenAPI 操作</span></div>
+      <div class="metric"><b class="tnum">8</b><span>MCP 工具</span></div>
+      <div class="metric"><b class="tnum">57</b><span>条数据库迁移</span></div>
     </div>
+  </div>
+</section>
+
+<!-- ============ 定位 ============ -->
+<section id="positioning" class="section">
+  <div class="container">
+    <div class="sec-head reveal">
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>/ Positioning</span>
+      <h2>先把活动投放跑通，再按需启用治理能力</h2>
+      <p>面向国内运营与市场团队：聚焦活动短链、条件分流、二维码物料、转化记录与复盘；团队治理是升级包，Bio 与 MCP 是扩展。</p>
+    </div>
+
+    <div class="card-grid">
+      <article class="card reveal">
+        <div class="tags"><span class="tag">主 ICP</span><span class="tag">运营 / 市场</span></div>
+        <h3>活动短链与转化复盘</h3>
+        <p>活动、短信、海报与门店物料共用一套短码和二维码；按设备、地区、时段、来源与查询参数分流或做 A/B；用 UTM 与转化事件记录结果，在报表里完成复盘。</p>
+      </article>
+      <article class="card reveal">
+        <div class="tags"><span class="tag">升级包</span><span class="tag">团队 / 企业</span></div>
+        <h3>需要时再上治理能力</h3>
+        <p>多工作区、RBAC、审计日志、两步验证与高风险操作二次验证、OIDC / SAML 单点登录、SCIM 2.0 与 Webhook 投递队列，按团队规模和合规要求逐步启用。</p>
+      </article>
+      <article class="card reveal">
+        <div class="tags"><span class="tag">扩展</span><span class="tag">Bio 2.0 · MCP</span></div>
+        <h3>个人主页与开放接口</h3>
+        <p>Bio 2.0 个人主页、vCard 与留资表单承担名片和线索收集；MCP 端点、OpenAPI、SDK / CLI 与 Webhook 让 AI 助手和内部系统接入。</p>
+      </article>
+    </div>
+
+    <p class="callout reveal"><strong>当前边界：</strong>广告平台的转化回传尚未接入，本站不会宣称已对接广告平台回传；当前通过转化事件 API 与落地页脚本记录转化。是否以及何时接入，将在<a href="https://github.com/motao123/dwz-shorturl/blob/master/ROADMAP.md" target="_blank" rel="noopener">路线图</a>与<a href="https://github.com/motao123/dwz-shorturl/blob/master/PRODUCT-STRATEGY.md" target="_blank" rel="noopener">产品策略</a>中明确后再排期。</p>
   </div>
 </section>
 
@@ -158,70 +165,55 @@
   <div class="container">
     <div class="sec-head reveal">
       <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>/ Features</span>
-      <h2>功能矩阵</h2>
-      <p>前台体验、后台运营、安全防护、流量洞察与自动化运维，五大维度全覆盖。</p>
+      <h2>围绕一次活动投放的完整闭环</h2>
+      <p>从建链、分流、物料、转化到复盘，再把团队治理与开放能力按需接上。</p>
     </div>
 
     <div class="card-grid">
       <article class="card reveal">
-        <div class="tags"><span class="tag">/r/:code</span><span class="tag">/do.php</span><span class="tag">302</span></div>
-        <h3>Go 单栈跳转</h3>
-        <p>Go 单栈统一承接首页、历史 .php 入口与 /r/:code 跳转，Nginx 只做静态托管与反代。短链创建、解析、重定向同源实现，P99 毫秒级响应。</p>
+        <div class="tags"><span class="tag">设备 / 时段 / 地域</span><span class="tag">来源 / 参数</span><span class="tag">加权 A/B</span></div>
+        <h3>条件分流 2.0 与 A/B</h3>
+        <p>按设备、系统、浏览器与内置浏览器、语言、国家与省市、访客 IP/CIDR、查询参数、星期与时间段、日期范围、来源域名匹配；多规则按优先级求值，命中后跳固定地址或按权重做确定性 A/B（同一访客稳定命中）。</p>
       </article>
       <article class="card reveal">
-        <div class="tags"><span class="tag">SSRF</span><span class="tag">2FA</span><span class="tag">JWT</span><span class="tag">HMAC</span></div>
-        <h3>企业级安全</h3>
-        <p>SSRF 双向防护阻断私网与云元数据地址；TOTP 双因素认证；JWT 双令牌 + Redis 登出黑名单；链接密码保护与违规检测。</p>
+        <div class="tags"><span class="tag">1–3 段短码</span><span class="tag">二维码 2.0</span><span class="tag">短信 / 线下物料</span></div>
+        <h3>活动短链与二维码物料</h3>
+        <p>1–3 段自定义短码、多域名、生效时间、有效期、最大访问次数与密码保护；二维码支持颜色、Logo、SVG / PDF 与卡片、海报模板，并可按短链批量导出 ZIP。短信、海报、包装与门店物料共用一套链接。</p>
       </article>
       <article class="card reveal">
-        <div class="tags"><span class="tag">ip2region</span></div>
-        <h3>GeoIP 地域分析</h3>
-        <p>自研 ip2region v1 读取器与 ISO 国家映射，零第三方依赖。</p>
+        <div class="tags"><span class="tag">转化事件</span><span class="tag">UTM</span><span class="tag">实时统计</span></div>
+        <h3>转化记录与投放复盘</h3>
+        <p>转化事件 API 记录事件名、金额、币种、元数据与来源，落地页脚本把行为与点击标识关联；UTM 构建器与预设统一投放参数。点击明细、Bot 过滤、IP 隐私模式、GeoIP 与 7/30/90 天对比，配合实时访问、CSV 导出与定时报表完成复盘。</p>
       </article>
       <article class="card reveal">
-        <div class="tags"><span class="tag">search</span></div>
-        <h3>Referer 来源</h3>
-        <p>搜索引擎 / 社交媒体 / 直接访问自动归类，Top N 可视化。</p>
+        <div class="tags"><span class="tag">YOURLS</span><span class="tag">Kutt</span><span class="tag">Shlink</span><span class="tag">Bitly</span></div>
+        <h3>导入迁移</h3>
+        <p>支持 YOURLS / Kutt / Shlink / Bitly 导出文件，以及 Shlink / Kutt / Bitly 远端 API 拉取；导入前先预览校验，逐行返回可导入、复用已有或失败原因，失败明细可下载 CSV。</p>
       </article>
       <article class="card reveal">
-        <div class="tags"><span class="tag">audit</span></div>
-        <h3>RBAC 权限</h3>
-        <p>4 个内置角色、40 个权限点，支持自定义角色与工作区隔离。</p>
+        <div class="tags"><span class="tag">工作区</span><span class="tag">RBAC</span><span class="tag">SSO / SCIM</span></div>
+        <h3>团队治理升级包</h3>
+        <p>多工作区隔离短链、域名、API 密钥、Webhook 与审计；RBAC 角色权限、操作审计、两步验证与高风险操作二次验证；支持 OIDC / SAML 单点登录与 SCIM 2.0 用户/组同步，按需启用。</p>
       </article>
       <article class="card reveal">
-        <div class="tags"><span class="tag">domains</span></div>
-        <h3>域名池</h3>
-        <p>多域名短链 + 负载均衡 + DNS/SSL 健康检测，自动切换。</p>
+        <div class="tags"><span class="tag">手机号注册</span><span class="tag">短信找回</span><span class="tag">全站日预算</span></div>
+        <h3>会员短信验证与找回</h3>
+        <p>会员可用邮箱或手机号注册，后台可关闭注册或在仅邮箱 / 邮箱或手机号 / 强制手机号之间切换。v1.34 起登录页「忘记密码」支持邮箱或手机号找回；短信仅对接 0654 短信通道 3，接口强制 HTTPS、禁止重定向，并以同号冷却、每号日限与全站每日预算（sms.global_daily_limit，默认 500，0 = 不限）约束发送。</p>
       </article>
       <article class="card reveal">
-        <div class="tags"><span class="tag">events</span></div>
-        <h3>Webhook 事件</h3>
-        <p>created / clicked / expired / deleted 订阅，HMAC 签名重试。</p>
+        <div class="tags"><span class="tag">POST /mcp</span><span class="tag">OpenAPI</span><span class="tag">SDK / CLI</span></div>
+        <h3>MCP 与开放 API</h3>
+        <p>MCP 端点提供 8 个工具，让 AI 助手按 API Key 权限建链、更新、查统计与域名/主页信息；OpenAPI 覆盖 223 条路径 / 277 个操作，配套 JS / Python / Go SDK、CLI、在线 Try it 与 Webhook 持久化投递队列。</p>
       </article>
       <article class="card reveal">
-        <div class="tags"><span class="tag">-dry-run</span></div>
-        <h3>迁移版本管理</h3>
-        <p>cmd/migrate + schema_migrations，全部幂等可重复执行。</p>
+        <div class="tags"><span class="tag">SSRF</span><span class="tag">2FA</span><span class="tag">举报审核</span></div>
+        <h3>安全与合规</h3>
+        <p>SSRF 双向防护、防伪造 X-Forwarded-For、速率限制、Bot 过滤、访客 IP 三档隐私模式、违规词库与举报审核（16 位查询编号）、目标健康巡检（只提示不自动停用）；敏感配置脱敏、CSRF 与签名会话、账号锁定。</p>
       </article>
       <article class="card reveal">
-        <div class="tags"><span class="tag">TOTP</span></div>
-        <h3>2FA</h3>
-        <p>TOTP 双因素认证，支持 Google Authenticator。</p>
-      </article>
-      <article class="card reveal">
-        <div class="tags"><span class="tag">HMAC</span></div>
-        <h3>链接密码</h3>
-        <p>共享 HMAC Cookie 校验，敏感链接安全分发。</p>
-      </article>
-      <article class="card reveal">
-        <div class="tags"><span class="tag">rules</span></div>
-        <h3>违规检测</h3>
-        <p>关键词规则库，三态审核流。</p>
-      </article>
-      <article class="card reveal">
-        <div class="tags"><span class="tag">click_logs</span></div>
-        <h3>双写对账</h3>
-        <p>点击计数校准，click_logs 自动分区。</p>
+        <div class="tags"><span class="tag">Docker Compose</span><span class="tag">Helm</span><span class="tag">自动备份</span></div>
+        <h3>部署与运维</h3>
+        <p>预构建多架构镜像一条命令拉起，init 自动建库、执行迁移、创建管理员并下载 GeoIP；同时支持 Helm 与源码部署。内置每日备份、AES-256 加密与恢复演练，提供 Prometheus 指标与 Grafana 面板；迁移只向前，升级先备份。</p>
       </article>
     </div>
   </div>
@@ -232,33 +224,38 @@
   <div class="container">
     <div class="sec-head reveal">
       <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>/ Architecture</span>
-      <h2>系统架构</h2>
-      <p>三层解耦 + 双写对账，前后台数据永远一致。</p>
+      <h2>Go 单栈，边界清晰</h2>
+      <p>一个 Go 进程承接跳转、管理 / 会员 / 公开 API、MCP、定时任务与 Webhook worker；Nginx 托管 Vue3 构建产物、文档与站点静态页并反代动态请求；MySQL 8 存储业务数据，Redis（可选）承担缓存、限流、验证码与会话吊销。</p>
     </div>
-    <div class="arch reveal" role="img" aria-label="DWZ 短网址平台三层架构图">
-      <pre>                  ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
-                  │ <b>访客浏览器</b>   │   │ <b>管理后台</b>    │   │ <b>会员中心</b>    │
-                  │  Go 前台      │   │  Vue3 + EP   │   │  Vue3 SPA   │
-                  └──────┬──────┘   └──────┬──────┘   └──────┬──────┘
-                         │                  │                  │
-                         ▼                  ▼                  ▼
-                  ┌────────────────────────────────────────────────┐
-                  │              <b>Nginx 反向代理</b>                │
-                  └───┬──────────────┬────────────────┬───────────┘
-                      │ /do.php      │ /admin/api     │ /r/:code
-                      ▼              ▼                ▼
-               ┌────────────┐  ┌──────────────────────────┐  ┌──────────────┐
-               │ <b>Go 单栈前台</b> │  │  <b>Go 后端</b> (Gin+GORM)   │  │ <b>跳转网关</b>     │
-               │ 限流/SSRF  │  │ JWT/RBAC/2FA/Cron/Wbhk  │  │ GeoIP/Referer│
-               └─────┬──────┘  └────┬────┬────┬────┬──────┘  └──────┬───────┘
-                     │              │    │    │    │                │
-                     ▼              ▼    ▼    ▼    ▼                ▼
-               ┌────────┐    ┌────────┐ ┌──────┐ ┌────────┐  ┌──────────┐
-               │ MySQL  │◄──►│ MySQL  │ │ Redis│ │ MySQL  │  │ ip2region│
-               │wjoy_log│ 双写│ dwz    │ │JWT黑名│ │click_  │  │ GeoIP 库 │
-               │ 对账    │     │ admin  │ │单/限流│ │logs 分区│  └──────────┘
-               └────────┘    └────────┘ └──────┘ └────────┘</pre>
+
+    <p class="arch-hint" aria-hidden="true">← 左右滑动查看完整架构图 →</p>
+    <div class="arch reveal" role="img" aria-label="DWZ ShortURL 架构图：Nginx 托管 Vue3 静态资源并反向代理到 Go 单进程，Go 进程连接 MySQL 8 与可选 Redis">
+<pre>         Visitors / Admin console / Member center / Open API / MCP
+                                     | HTTPS
+                                     v
++--------------------------------------------------------------------------+
+| <b>Nginx (Web container)</b>                                                    |
+| static: Vue3 admin / member center / docs / product site & legal         |
+| proxy:  /admin/api /member/api /public/api /r /bio /mcp /scim ...        |
++------------------------------------+-------------------------------------+
+                                     | dynamic requests
+                                     v
++--------------------------------------------------------------------------+
+| <b>Go single process (Gin + GORM)</b>                                           |
+| redirects / admin, member & public APIs / MCP / legacy .php entries      |
+| cron jobs / webhook worker / security checks / metrics & health          |
++-----------------+------------------------------------+-------------------+
+                  |                                    |
+                  v                                    v
++-----------------------------------+  +-----------------------------------+
+| <b>MySQL 8 (single database)</b>         |  | <b>Redis (optional)</b>                  |
+| links / partitioned click logs    |  | cache / rate limits / codes       |
+| audits / configs / members        |  | session revocation / SSE pub/sub  |
+| webhooks / migrations             |
++-----------------------------------+  +-----------------------------------+</pre>
     </div>
+
+    <p class="callout reveal"><strong>组件说明：</strong>Vue3 负责管理台与会员中心，文档、官网与协议页为静态页面；历史 <span class="mono">.php</span> 入口由 Go 兼容承接，不运行 PHP；Redis 用于缓存、限流、验证码与会话吊销，一键 Compose 默认包含 Redis，生产与多实例部署建议启用。短信验证码通过 0654 短信通道 3（HTTPS）发送，邮件走站点配置的 SMTP，企业单点登录对接 OIDC / SAML 身份提供方。</p>
   </div>
 </section>
 
@@ -268,31 +265,32 @@
     <div class="sec-head reveal">
       <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>/ Quickstart</span>
       <h2>快速开始</h2>
-      <p>Docker 一条命令起服务，三分钟跑通全部依赖。</p>
+      <p>服务器只需 Docker Engine 与 Docker Compose v2。预构建镜像支持 linux/amd64 与 linux/arm64，init 容器会自动建库、执行迁移、创建管理员并下载 GeoIP。</p>
     </div>
-    <div class="quick-grid">
+
+    <div class="quick-grid quick-grid--stack">
       <div class="code-block reveal">
         <div class="code-head">
-          <span class="mono">docker-compose</span>
+          <span class="mono">方式一 · docker-oneclick.sh</span>
           <button class="copy-btn" data-copy="c1">复制</button>
         </div>
-        <pre id="c1"><span class="cm"># 一键起服务</span>
-git <span class="fn">clone</span> https://github.com/motao123/dwz-shorturl.git
-<span class="fn">cd</span> dwz-shorturl
-<span class="fn">cp</span> deploy/.env.example deploy/.env
-docker compose -f deploy/docker-compose.yml <span class="fn">up -d</span></pre>
+        <pre id="c1"><span class="cm"># 空目录即可执行；脚本会准备 compose 与 .env、生成密码并等待就绪</span>
+<span class="fn">bash</span> &lt;(<span class="fn">curl</span> -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
+  --url=https://s.example.com --tag=v1.34.0</pre>
       </div>
       <div class="code-block reveal">
         <div class="code-head">
-          <span class="mono">local-dev</span>
+          <span class="mono">方式二 · docker-compose.deploy.yml</span>
           <button class="copy-btn" data-copy="c2">复制</button>
         </div>
-        <pre id="c2"><span class="cm"># 本地开发</span>
-<span class="fn">cd</span> backend && <span class="fn">go run</span> ./cmd/server
-<span class="fn">cd</span> frontend && npm install && npm run dev
-<span class="fn">go run</span> ./cmd/migrate -status</pre>
+        <pre id="c2"><span class="cm"># 根目录 compose（含自动 init）；先填写 .env 的 4 个必填项</span>
+<span class="fn">cp</span> .env.example .env
+<span class="fn">DWZ_IMAGE_TAG</span>=v1.34.0 docker compose -f docker-compose.deploy.yml <span class="fn">up</span> -d
+docker compose -f docker-compose.deploy.yml <span class="fn">logs</span> init</pre>
       </div>
     </div>
+
+    <p class="callout reveal"><strong>启动后：</strong>访问 <span class="mono">/admin/</span> 管理台（账号见 <span class="mono">.env</span> 的 <span class="mono">ADMIN_USERNAME</span> / <span class="mono">ADMIN_PASSWORD</span>）、<span class="mono">/member/</span> 会员中心、<span class="mono">/</span> 公开首页与 <span class="mono">/health</span> 健康检查。生产环境请固定版本标签，不要使用 <span class="mono">latest</span>；Helm、源码安装与分库部署请见 <a href="https://github.com/motao123/dwz-shorturl/blob/master/README.md" target="_blank" rel="noopener">README</a>。</p>
   </div>
 </section>
 
@@ -302,40 +300,65 @@ docker compose -f deploy/docker-compose.yml <span class="fn">up -d</span></pre>
     <div class="sec-head reveal">
       <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>/ Docs</span>
       <h2>项目文档</h2>
-      <p>从接口说明到架构审计，一站式了解 DWZ 短网址平台。</p>
+      <p>从部署、运维到产品方向与安全披露，所有入口都在这里。</p>
     </div>
     <div class="docs-grid">
       <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/README.md" target="_blank" rel="noopener">
-        <h3>README</h3><p>项目总览、架构与部署指引。</p>
+        <h3>README</h3><p>项目总览、部署、迁移与常见问题。</p>
         <span class="go">readme →</span>
       </a>
-      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/api.html" target="_blank" rel="noopener">
-        <h3>API 文档</h3><p>接口说明、错误码表、curl 示例。</p>
+      <a class="doc-card reveal" href="https://1.xk7.cn/api.html" target="_blank" rel="noopener">
+        <h3>API 文档</h3><p>接口参考、错误码、curl 示例与 Try it。</p>
         <span class="go">api.html →</span>
       </a>
-      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/docs/BACKEND_ADMIN_DESIGN.md" target="_blank" rel="noopener">
-        <h3>后台设计</h3><p>管理后台技术架构与设计文档。</p>
-        <span class="go">design →</span>
+      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/PRODUCT-STRATEGY.md" target="_blank" rel="noopener">
+        <h3>产品策略</h3><p>主 ICP、非目标、指标与设计伙伴计划。</p>
+        <span class="go">product-strategy →</span>
       </a>
-      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/docs/FEATURE_ROADMAP.md" target="_blank" rel="noopener">
-        <h3>功能路线图</h3><p>5 个 Phase / 10 大模块规划。</p>
+      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/ROADMAP.md" target="_blank" rel="noopener">
+        <h3>路线图</h3><p>Now / Next / Later，以及未来 90 天冻结新模块的边界。</p>
         <span class="go">roadmap →</span>
       </a>
-      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/docs/ANALYSIS_REPORT_2026-08.md" target="_blank" rel="noopener">
-        <h3>分析报告</h3><p>四维审计 + 13 批修复记录。</p>
-        <span class="go">report →</span>
+      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/OPERATIONS-RUNBOOK.md" target="_blank" rel="noopener">
+        <h3>运维手册</h3><p>备份恢复、监控告警、短信上线清单与匿名建链治理。</p>
+        <span class="go">runbook →</span>
       </a>
-      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/issues" target="_blank" rel="noopener">
-        <h3>Issues</h3><p>提 Bug、提需求、参与共建。</p>
+      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/RELEASE-PROCESS.md" target="_blank" rel="noopener">
+        <h3>发布流程</h3><p>tag → E2E → 镜像 → Release 的门禁与回滚说明。</p>
+        <span class="go">release-process →</span>
+      </a>
+      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/CHANGELOG.md" target="_blank" rel="noopener">
+        <h3>更新日志</h3><p>版本变更、升级注意事项与修复记录。</p>
+        <span class="go">changelog →</span>
+      </a>
+      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/SECURITY.md" target="_blank" rel="noopener">
+        <h3>安全策略</h3><p>漏洞私密披露流程与安全边界说明。</p>
+        <span class="go">security →</span>
+      </a>
+      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/CONTRIBUTING.md" target="_blank" rel="noopener">
+        <h3>开发与贡献</h3><p>本地开发、测试矩阵、提交与发布约定。</p>
+        <span class="go">contributing →</span>
+      </a>
+      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/DESIGN.md" target="_blank" rel="noopener">
+        <h3>设计基线</h3><p>管理台 / 会员中心 / 主站页面的设计 token、语义色与无障碍基线。</p>
+        <span class="go">design →</span>
+      </a>
+      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/blob/master/LICENSE" target="_blank" rel="noopener">
+        <h3>开源许可</h3><p>MIT 许可证；可自托管、修改与分发。</p>
+        <span class="go">license →</span>
+      </a>
+      <a class="doc-card reveal" href="https://github.com/motao123/dwz-shorturl/issues/new/choose" target="_blank" rel="noopener">
+        <h3>反馈与共建</h3><p>Bug 报告、功能建议与设计伙伴申请。</p>
         <span class="go">issues →</span>
       </a>
     </div>
 
     <div class="cta-band reveal">
-      <h2>准备好缩短你的第一个链接了吗？</h2>
+      <h2>准备把第一条活动短链握在自己手里了吗？</h2>
       <div class="hero-actions hero-actions--center">
-        <a class="btn btn-primary" href="https://github.com/motao123/dwz-shorturl" target="_blank" rel="noopener">Star 支持</a>
-        <a class="btn btn-secondary" href="https://github.com/motao123/dwz-shorturl/fork" target="_blank" rel="noopener">Fork</a>
+        <a class="btn btn-primary" href="https://1.xk7.cn/" target="_blank" rel="noopener">在线体验 ↗</a>
+        <a class="btn btn-secondary" href="#quickstart">3 分钟 Docker 部署</a>
+        <a class="btn btn-ghost" href="https://github.com/motao123/dwz-shorturl" target="_blank" rel="noopener">Star 支持</a>
       </div>
     </div>
   </div>
@@ -346,12 +369,11 @@ docker compose -f deploy/docker-compose.yml <span class="fn">up -d</span></pre>
 <!-- ============ 页脚 ============ -->
 <footer class="footer">
   <div class="container footer-inner">
-    <p>© 2026 <b>DWZ ShortURL</b> · 作者 <a href="https://github.com/motao123" target="_blank" rel="noopener">陌涛</a> · MIT License</p>
-    <p class="mono">Vercel minimal · Built with ❤️</p>
+    <p>© 2026 <b>DWZ ShortURL</b> · 作者 <a href="https://github.com/motao123" target="_blank" rel="noopener">陌涛</a> · MIT License · <a href="https://1.xk7.cn/privacy.html">隐私政策</a> · <a href="https://1.xk7.cn/terms.html">用户协议</a> · <a href="https://1.xk7.cn/report.html">违法信息举报</a></p>
+    <p class="mono">自托管 · Go 单栈 · 数据归你</p>
   </div>
 </footer>
 
 <script src="assets/site.js"></script>
-<script src="../assets/public-i18n.js" defer></script>
 </body>
 </html>

@@ -148,6 +148,15 @@ func (h *LegacyFrontHandler) registerByPhone(c *gin.Context, sess *legacySession
 		memberRespond(c, http.StatusServiceUnavailable, 0, "系统繁忙，请稍后再试", 10003, nil)
 		return
 	}
+	// The check above is intentionally non-consuming so a username/email
+	// collision does not burn a valid code. Consumption happens here, right
+	// before the INSERT, and is atomic (Redis Lua / mutex): when two requests
+	// race with the same phone and code, only one can consume it and create an
+	// account; the other gets the standard 10034 "验证码..." response.
+	if !h.sms.ConsumeRegisterCodeIfMatches(c.Request.Context(), phone, smsCode) {
+		memberRespond(c, http.StatusBadRequest, 0, "验证码不正确或已过期，请重新获取", codeSMSCodeInvalid, nil)
+		return
+	}
 	storedEmail := email
 	if storedEmail == "" {
 		storedEmail = memberPhonePlaceholderEmail(phone)
@@ -162,14 +171,34 @@ func (h *LegacyFrontHandler) registerByPhone(c *gin.Context, sess *legacySession
 	}
 	if err := h.pdb().Create(&m).Error; err != nil {
 		if legacyIsDuplicateError(err) {
+			// v1.34 adds a unique index on members.phone (non-empty values via
+			// the generated phone_unique column). A race that slips past the
+			// pre-check lands here; give the user the phone-specific message
+			// instead of the generic "信息已被占用".
+			if legacyPhoneUniqueConflict(err) {
+				memberRespond(c, http.StatusBadRequest, 0, "该手机号已注册，请直接登录", codePhoneTaken, nil)
+				return
+			}
 			memberRespond(c, http.StatusBadRequest, 0, "注册信息已被占用，请更换后重试", 10017, nil)
 			return
 		}
 		memberRespond(c, http.StatusServiceUnavailable, 0, "注册失败，请稍后再试", 10003, nil)
 		return
 	}
-	h.sms.ConsumeRegisterCode(c.Request.Context(), phone)
 	h.finishRegisterLogin(c, sess, ip, ua, username, password)
+}
+
+// legacyPhoneUniqueConflict reports whether a duplicate-key error came from the
+// members.phone unique index rather than username/email. MySQL names the index
+// (uniq_members_phone_unique / phone_unique); SQLite reports the column.
+func legacyPhoneUniqueConflict(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "phone_unique") ||
+		strings.Contains(msg, "uniq_members_phone") ||
+		strings.Contains(msg, "members.phone")
 }
 
 // finishRegisterLogin signs a freshly created member in and returns the legacy
@@ -229,6 +258,8 @@ func (h *LegacyFrontHandler) handleSendSMSCode(c *gin.Context, ip string) {
 		case errors.As(err, &cd):
 			memberRespond(c, http.StatusTooManyRequests, 0, err.Error(), 10005, nil)
 		case errors.Is(err, service.ErrSMSDailyLimit):
+			memberRespond(c, http.StatusTooManyRequests, 0, err.Error(), 10005, nil)
+		case errors.Is(err, service.ErrSMSGlobalBudget):
 			memberRespond(c, http.StatusTooManyRequests, 0, err.Error(), 10005, nil)
 		case errors.Is(err, service.ErrSMSNotConfigured):
 			memberRespond(c, http.StatusUnprocessableEntity, 0, "短信服务尚未配置，请联系管理员", codeSMSNotConfigured, nil)
