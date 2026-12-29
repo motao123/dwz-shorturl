@@ -3,9 +3,12 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Search, Plus, EditPen, Delete, RefreshLeft, Lock, Monitor } from '@element-plus/icons-vue'
+import { Search, Plus, EditPen, ArrowDown, Lock } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import QRCode from 'qrcode'
+import { t } from '@/i18n'
+import { hasPermission } from '@/utils/permission'
+import SectionTabs from '@/components/SectionTabs.vue'
 import {
   listUsers,
   createUser,
@@ -30,6 +33,12 @@ import { useListPage } from '@/composables/useListPage'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 
 const allRoles = ref<Role[]>([])
+const accountTabs = computed(() => {
+  const items: { label: string; to: string }[] = []
+  if (hasPermission('users.read')) items.push({ label: t('管理员账号'), to: '/users' })
+  if (hasPermission('roles.read')) items.push({ label: t('角色权限'), to: '/roles' })
+  return items
+})
 
 /**
  * 列表骨架：分页 / 筛选 / 加载 / 竞态防护统一由 useListPage 提供。
@@ -392,6 +401,24 @@ function roleDisplayName(name: string): string {
   return allRoles.value.find((r) => r.name === name)?.display_name || map[name] || name
 }
 
+/** 行内「更多」下拉命令分发：桌面与移动端共用，均复用原处理函数与确认流程。 */
+function handleUserCommand(command: string, row: AdminUser) {
+  switch (command) {
+    case 'reset-password':
+      void handleResetPassword(row)
+      break
+    case 'totp':
+      void openTotp(row)
+      break
+    case 'sessions':
+      openSessions(row)
+      break
+    case 'remove':
+      void handleRemove(row)
+      break
+  }
+}
+
 onMounted(() => {
   loadRoles()
   // loadData 由 useListPage 在 onMounted 中按 URL 还原后的条件自动触发
@@ -402,11 +429,13 @@ onMounted(() => {
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">用户管理</h1>
-        <p class="app-page__desc">共 {{ total }} 个管理员账户</p>
+        <h1 class="app-page__title">{{ t('管理员与角色') }}</h1>
+        <p class="app-page__desc">{{ t('共 {n} 个管理员账户', { n: total }) }}</p>
       </div>
-      <el-button type="primary" :icon="Plus" @click="openCreate">新建用户</el-button>
+      <el-button type="primary" :icon="Plus" @click="openCreate">新建管理员</el-button>
     </div>
+
+    <SectionTabs :items="accountTabs" aria-label="管理员与角色分区" />
 
     <section class="app-card">
       <div class="app-toolbar">
@@ -477,46 +506,34 @@ onMounted(() => {
               <span v-else class="user-cell__sub">从未登录</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="200" fixed="right" align="center">
+          <el-table-column label="操作" width="140" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip content="编辑" placement="top">
-                  <button class="mini-btn" aria-label="编辑用户" @click="openEdit(row as AdminUser)">
+                  <button class="mini-btn" aria-label="编辑管理员" @click="openEdit(row as AdminUser)">
                     <el-icon :size="13"><EditPen /></el-icon>
                   </button>
                 </el-tooltip>
-                <el-tooltip content="重置密码" placement="top">
-                  <button class="mini-btn" aria-label="重置用户密码" @click="handleResetPassword(row as AdminUser)">
-                    <el-icon :size="13"><RefreshLeft /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip
-                  :content="(row as AdminUser).totp_enabled ? '2FA 已开启，管理' : '开启两步验证'"
-                  placement="top"
-                >
-                  <button class="mini-btn" aria-label="管理两步验证" @click="openTotp(row as AdminUser)">
-                    <el-icon :size="13"><Lock /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip content="登录设备" placement="top">
-                  <button class="mini-btn" aria-label="查看登录设备" @click="openSessions(row as AdminUser)">
-                    <el-icon :size="13"><Monitor /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip content="删除" placement="top">
-                  <button
-                    class="mini-btn mini-btn--danger"
-                    aria-label="删除用户"
-                    @click="handleRemove(row as AdminUser)"
-                  >
-                    <el-icon :size="13"><Delete /></el-icon>
-                  </button>
-                </el-tooltip>
+                <el-dropdown trigger="click" @command="(cmd: string) => handleUserCommand(cmd, row as AdminUser)">
+                  <el-button size="small" class="more-btn" aria-label="更多操作">
+                    更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="reset-password">重置密码</el-dropdown-item>
+                      <el-dropdown-item command="totp">{{
+                        (row as AdminUser).totp_enabled ? '2FA 管理' : '开启 2FA'
+                      }}</el-dropdown-item>
+                      <el-dropdown-item command="sessions">登录设备</el-dropdown-item>
+                      <el-dropdown-item divided command="remove" class="menu-danger">删除</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </template>
           </el-table-column>
           <template #empty>
-            <el-empty description="暂无用户数据" />
+            <el-empty description="暂无管理员数据" />
           </template>
         </el-table>
       </div>
@@ -559,15 +576,22 @@ onMounted(() => {
             </div>
             <div class="mobile-card__ops">
               <el-button size="small" @click="openEdit(row as AdminUser)">编辑</el-button>
-              <el-button size="small" @click="handleResetPassword(row as AdminUser)">重置密码</el-button>
-              <el-button size="small" @click="openTotp(row as AdminUser)">{{
-                row.totp_enabled ? '2FA 管理' : '开启 2FA'
-              }}</el-button>
-              <el-button size="small" @click="openSessions(row as AdminUser)">登录设备</el-button>
-              <el-button size="small" type="danger" plain @click="handleRemove(row as AdminUser)">删除</el-button>
+              <el-dropdown trigger="click" @command="(cmd: string) => handleUserCommand(cmd, row as AdminUser)">
+                <el-button size="small" class="more-btn" aria-label="更多操作">
+                  更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="reset-password">重置密码</el-dropdown-item>
+                    <el-dropdown-item command="totp">{{ row.totp_enabled ? '2FA 管理' : '开启 2FA' }}</el-dropdown-item>
+                    <el-dropdown-item command="sessions">登录设备</el-dropdown-item>
+                    <el-dropdown-item divided command="remove" class="menu-danger">删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </div>
-          <el-empty v-if="!loading && !rows.length" description="暂无用户数据" />
+          <el-empty v-if="!loading && !rows.length" description="暂无管理员数据" />
         </template>
       </div>
 
@@ -589,7 +613,7 @@ onMounted(() => {
     <!-- 新建 / 编辑弹窗 -->
     <el-dialog
       v-model="dialogVisible"
-      :title="isEdit ? `编辑用户 · ${form.username}` : '新建用户'"
+      :title="isEdit ? `编辑管理员 · ${form.username}` : '新建管理员'"
       width="540px"
       :close-on-click-modal="false"
       destroy-on-close
@@ -807,8 +831,18 @@ onMounted(() => {
 
 .ops {
   display: inline-flex;
+  align-items: center;
   gap: 6px;
   justify-content: center;
+}
+
+.more-btn {
+  margin-left: 0;
+}
+
+.el-dropdown-menu__item.menu-danger:not(.is-disabled),
+.el-dropdown-menu__item.menu-danger:not(.is-disabled):hover {
+  color: var(--dwz-bad);
 }
 
 :deep(.el-form-item__label) {

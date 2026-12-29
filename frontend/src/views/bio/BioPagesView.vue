@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, nextTick, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import BioPagesManager from '@/components/BioPagesManager.vue'
 import { t } from '@/i18n'
 import { uploadOGImage } from '@/api/short-urls'
@@ -12,6 +14,24 @@ import {
   deleteBioLead,
   exportBioLeads
 } from '@/api/bio'
+
+const route = useRoute()
+const router = useRouter()
+const autoCreate = computed(() => route.query.new === '1')
+
+/** 顶栏「新建个人主页」带 ?new=1 进入：打开创建弹窗后清理地址栏参数 */
+function clearNewQuery() {
+  if (route.query.new !== '1') return
+  const query = { ...route.query }
+  delete query.new
+  void router.replace({ path: route.path, query, hash: route.hash })
+}
+onMounted(() => {
+  if (autoCreate.value) void nextTick(clearNewQuery)
+})
+watch(autoCreate, (open) => {
+  if (open) void nextTick(clearNewQuery)
+})
 
 /** 导出留资线索 CSV 并触发下载（管理台） */
 async function exportAdminBioLeads(id: number, slug?: string) {
@@ -52,6 +72,7 @@ async function exportAdminBioLeads(id: number, slug?: string) {
       :delete-lead="deleteBioLead"
       :export-leads="exportAdminBioLeads"
       :translate="t"
+      :auto-create="autoCreate"
       heading-hidden
     />
   </div>

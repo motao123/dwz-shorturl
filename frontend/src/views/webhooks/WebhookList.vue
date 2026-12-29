@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Plus, Delete, Refresh, Promotion, Key } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import WebhookDeliveryList from './WebhookDeliveryList.vue'
 import WebhookJobList from './WebhookJobList.vue'
 import {
@@ -24,6 +24,7 @@ const { isMobile } = useResponsive()
 const pinging = ref(false)
 
 const route = useRoute()
+const router = useRouter()
 const activeTab = ref(
   ['subs', 'deliveries', 'jobs'].includes(String(route.query.tab || '')) ? String(route.query.tab) : 'subs'
 )
@@ -87,6 +88,20 @@ function openCreate() {
   Object.assign(form, { name: '', url: '', events: ['link.created'], secret: '' })
   dialogVisible.value = true
 }
+
+/**
+ * 顶栏「新建 → 新建 Webhook」会跳到 /webhooks?new=1：
+ * 自动打开新建弹窗并清理地址栏的 new 参数（保留 tab 等其它 query）。
+ */
+function consumeNewQuery() {
+  if (route.query.new !== '1') return
+  openCreate()
+  const query = { ...route.query }
+  delete query.new
+  void router.replace({ path: route.path, query, hash: route.hash })
+}
+
+watch(() => route.query.new, consumeNewQuery, { immediate: true })
 
 async function handleSubmit() {
   if (!formRef.value) return

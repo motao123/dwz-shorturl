@@ -65,6 +65,12 @@ def check(name, cond, detail=''):
         print(f'FAIL  {name} — {detail}')
 
 
+def open_appearance(page):
+    """语言与主题收进顶栏「外观」弹层（v1.35）：先展开再操作内部按钮。"""
+    page.locator('[data-testid="appearance-trigger"]').click()
+    page.wait_for_timeout(250)
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -149,7 +155,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.34.1',
+    'update_tag': 'v1.35.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -219,6 +225,8 @@ CONFIGS = [
     {'id': 12, 'config_key': 'smtp.from', 'config_value': '', 'value_type': 'string', 'description': '发件人邮箱地址', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
     {'id': 13, 'config_key': 'smtp.from_name', 'config_value': '短网址', 'value_type': 'string', 'description': '发件人显示名称', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
     {'id': 14, 'config_key': 'security.admin_require_2fa', 'config_value': 'false', 'value_type': 'bool', 'description': '强制管理员两步验证', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 15, 'config_key': 'shorturl.allow_custom_code', 'config_value': 'true', 'value_type': 'bool', 'description': '允许自定义短码', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 16, 'config_key': 'analytics.filter_bots', 'config_value': 'true', 'value_type': 'bool', 'description': '过滤机器人访问', 'is_public': 0, 'updated_by': 1, 'updated_at': '2026-12-16T10:00:00Z'},
 ]
 # 证书到期 mock 必须相对当前时间（+15 天）：固定日期过期后，前端会从
 # 「N 天后到期」变成「已过期」，导致域名临期提示断言在过期后必败。
@@ -1187,11 +1195,21 @@ with sync_playwright() as p:
           and page.locator('[data-testid="dash-new-link"]').count() == 1
           and page.locator('[data-testid="dash-go-stats"]').count() == 1,
           page.locator('[data-testid="dash-hero"]').inner_text()[:140] if page.locator('[data-testid="dash-hero"]').count() else 'missing')
-    check('管理台-仪表盘: 新装引导卡片展示 5 步初始化清单',
+    check('管理台-仪表盘: 新装引导卡片展示 3 步初始化清单',
           page.locator('[data-testid="onboarding-card"]').count() == 1
-          and page.locator('.onboarding-step').count() == 5
+          and page.locator('.onboarding-step').count() == 3
           and '创建第一条短链' in page.locator('[data-testid="onboarding-card"]').inner_text(),
           page.locator('[data-testid="onboarding-card"]').inner_text()[:140])
+    check('管理台-仪表盘: 首屏不再提供冗余刷新按钮', page.locator('[data-testid="dash-hero"] button[aria-label="刷新数据"]').count() == 0)
+    page.locator('[data-testid="onboarding-more"]').click()
+    page.wait_for_timeout(300)
+    onboarding_menu = ' '.join(page.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-仪表盘: 示例数据入口收进引导头部更多菜单',
+          '生成示例数据' in onboarding_menu and '清理示例数据' in onboarding_menu
+          and page.locator('[data-testid="onboarding-card"] button', has_text='生成示例数据').count() == 0,
+          onboarding_menu[:160])
+    page.locator('.dash-hero__title').click()
+    page.wait_for_timeout(250)
     page.locator('[data-testid="onboarding-dismiss"]').click()
     page.wait_for_timeout(250)
     check('管理台-仪表盘: 不再提示后隐藏引导并记住本地偏好',
@@ -1265,6 +1283,13 @@ with sync_playwright() as p:
           and 'security.admin_require_2fa' not in cfg_text and 'string' not in cfg_text,
           cfg_text[:200])
     check('管理台-配置: 安全分组展示强制管理员两步验证开关', '强制管理员两步验证' in cfg_text and '安全与访问' in cfg_text, cfg_text[:240])
+    cfg_tabs = ' | '.join(page.locator('.config-tabs .el-tabs__item').all_inner_texts())
+    check('管理台-配置: 按 5 个业务域分组且页签收敛为参数配置/变更历史',
+          all(t in cfg_text for t in ('基础站点', '短链与会员', '通知与短信', '安全与限流', '数据与运行'))
+          and page.locator('.config-domain').count() >= 5
+          and '参数配置' in cfg_tabs and '变更历史' in cfg_tabs and '运维操作' not in cfg_tabs
+          and page.locator('.app-page__head button', has_text='保存更改').count() == 0,
+          f'domains={page.locator(".config-domain").count()} tabs={cfg_tabs}')
     check('管理台-配置: SEO 长描述使用多行输入框', page.locator('.config-row textarea').count() >= 2)
     check('管理台-配置: 邮件推送分组展示中文设置项且不暴露内部键名',
           '邮件推送' in cfg_text and '邮件服务器地址' in cfg_text and '发信邮箱账号' in cfg_text and '邮箱密码 / 授权码' in cfg_text
@@ -1387,15 +1412,18 @@ with sync_playwright() as p:
     # dark mode toggle
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(600)
+    open_appearance(page)
     page.locator('button[aria-label="切换主题"]').click()
     page.wait_for_timeout(300)
     check('管理台-主题: 暗色切换生效', page.evaluate("document.documentElement.classList.contains('dark')"))
+    open_appearance(page)
     page.locator('button[aria-label="切换主题"]').click()
+    page.wait_for_timeout(300)
     # monitor: version/update card (mock update-check returns v1.1.3 == package version)
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.34.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.35.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1415,7 +1443,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.34.1'
+    state['update_tag'] = 'v1.35.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1458,6 +1486,22 @@ with sync_playwright() as p:
         page.wait_for_timeout(500)
         check('管理台-监控: 立即巡检按钮触发 check_link_health 任务', state.get('run_task') == 'check_link_health', str(state.get('run_task')))
 
+    # v1.35：运维操作从系统配置迁入系统监控
+    ops_card = page.locator('[data-testid="ops-card"]')
+    ops_text = ops_card.inner_text() if ops_card.count() else ''
+    check('管理台-监控: 运维操作区域展示全部任务且带谨慎操作标记',
+          ops_card.count() == 1 and '运维操作' in ops_text
+          and all(t in ops_text for t in ('标记过期短链', '双写对账', '点击数校准', '清理过期点击日志', '违规深度扫描', '清理过期审计日志'))
+          and ops_card.locator('.ops-danger-tag').count() >= 2, ops_text[:200])
+    if ops_card.count() == 1:
+        ops_card.locator('[data-testid="ops-task-mark_expired"] button', has_text='立即执行').click()
+        page.wait_for_timeout(300)
+        page.locator('.el-message-box__btns button', has_text='执行').click()
+        page.wait_for_timeout(700)
+        check('管理台-监控: 运维任务确认后立即执行并反馈结果',
+              state.get('run_task') == 'mark_expired'
+              and ('执行完成' in ' '.join(page.locator('.el-message').all_inner_texts())), str(state.get('run_task')))
+
     # 列表/文档布局守卫：桌面 1440 宽下全部列可见，文档卡片留有内边距
     page.goto(BASE + '/admin/members', wait_until='networkidle')
     page.wait_for_timeout(700)
@@ -1472,9 +1516,66 @@ with sync_playwright() as p:
     health_badges = page.locator('.health-badge').all_inner_texts()
     check('管理台-短链管理: 目标健康状态徽标展示正常/失效与状态码', any('目标正常' in t for t in health_badges) and any('目标失效' in t for t in health_badges) and any('404' in t for t in health_badges), str(health_badges[:4]))
     check('管理台-短链管理: 提供按目标健康状态筛选', page.locator('[data-testid="health-filter"]').count() == 1)
+    page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-short-urls.png'))
+    # v1.35：页头收敛、筛选折叠、选择条与行内「更多」
+    head_btns = ' '.join(page.locator('.head-actions button').all_inner_texts())
+    check('管理台-短链管理: 页头只保留导入/新建短链/更多',
+          '导入' in head_btns and '新建短链' in head_btns and '更多' in head_btns
+          and all(t not in head_btns for t in ('批量删除', '批量修改', '查找替换', '二维码', '导出 CSV', '回收站')),
+          head_btns[:160])
+    check('管理台-短链管理: 高级筛选默认折叠且不再有查询按钮',
+          page.locator('[data-testid="more-filters"]').count() == 1
+          and not page.locator('.filter-advanced').is_visible()
+          and page.locator('.short-url-filters button', has_text='查询').count() == 0,
+          'more-filters or query button mismatch')
+    page.locator('[data-testid="more-filters"]').click()
+    page.wait_for_timeout(250)
+    check('管理台-短链管理: 展开更多筛选后健康状态/域名/日期范围可见',
+          page.locator('.filter-advanced').is_visible()
+          and page.locator('[data-testid="health-filter"]').is_visible()
+          and page.locator('.filter-advanced [aria-label="按域名筛选"]').count() == 1
+          and page.locator('.filter-advanced .el-date-editor').count() == 1)
+    page.locator('[data-testid="more-filters"]').click()
+    page.wait_for_timeout(200)
+    page.locator('[data-testid="short-url-more"]').click()
+    page.wait_for_timeout(300)
+    head_more = ' '.join(page.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-短链管理: 页头更多菜单提供导出 CSV 与回收站',
+          '导出 CSV' in head_more and '回收站' in head_more, head_more[:160])
+    page.locator('.app-page__title').click()
+    page.wait_for_timeout(250)
+    page.locator('.el-table__row').first.locator('button[aria-label="更多操作"]').click()
+    page.wait_for_timeout(300)
+    row_more = ' '.join(page.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-短链管理: 行内更多菜单保留访问/分享/检查/历史/删除',
+          all(t in row_more for t in ('访问短链', '公开统计分享', '检查目标', '变更历史', '删除')), row_more[:200])
+    page.locator('.app-page__title').click()
+    page.wait_for_timeout(250)
+    check('管理台-短链管理: 规则按钮仍在行内可直接点击', page.locator('[data-testid="short-url-rules-1"]').is_visible())
+    page.locator('.el-table__row').first.locator('.el-checkbox').click()
+    page.wait_for_timeout(300)
+    batch_bar = page.locator('[data-testid="short-url-batch-bar"]')
+    bar_text = batch_bar.inner_text() if batch_bar.count() else ''
+    check('管理台-短链管理: 选中后出现批量选择条与全部批量动作',
+          batch_bar.count() == 1 and '已选 1 项' in bar_text
+          and page.locator('[data-testid="short-url-batch-replace"]').count() == 1
+          and all(t in bar_text for t in ('批量修改', '查找替换', '二维码', '批量删除', '取消选择')), bar_text[:200])
+    batch_bar.locator('button', has_text='取消选择').click()
+    page.wait_for_timeout(250)
+    check('管理台-短链管理: 取消选择后选择条消失', page.locator('[data-testid="short-url-batch-bar"]').count() == 0)
     page.goto(BASE + '/admin/short-urls?health=broken&keyword=abc', wait_until='networkidle')
     page.wait_for_timeout(700)
     check('管理台-短链管理: 地址栏还原健康状态与关键词筛选', any('health=broken' in q and 'keyword=abc' in q for q in state['short_urls_queries'] if 'health=' in q) or any('health=broken' in q for q in state['short_urls_queries']), str(state['short_urls_queries'][-2:]))
+    check('管理台-短链管理: health=broken 跳转自动展开高级筛选并回填',
+          page.locator('[data-testid="health-filter"]').is_visible()
+          and '目标失效' in page.locator('.filter-advanced').inner_text())
+    page.goto(BASE + '/admin/short-urls?new=1', wait_until='networkidle')
+    page.wait_for_timeout(600)
+    auto_form = page.locator('.el-dialog:visible', has_text='新建短链')
+    check('管理台-短链管理: ?new=1 自动打开新建弹窗并清理 new 参数',
+          auto_form.count() == 1 and 'new=1' not in page.url, f'url={page.url}')
+    auto_form.locator('.el-dialog__headerbtn').click()
+    page.locator('.el-dialog:visible', has_text='新建短链').wait_for(state='detached')
     # ============================================================
     # v1.21.0：条件重定向规则（设备 + 查询参数 + A/B 权重分流）
     # ============================================================
@@ -1861,7 +1962,9 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/users', wait_until='networkidle')
     page.wait_for_timeout(700)
     user_row = page.locator('.el-table__row', has_text='operator')
-    user_row.locator('button[aria-label="查看登录设备"]').click()
+    user_row.locator('button[aria-label="更多操作"]').click()
+    page.wait_for_timeout(300)
+    page.locator('.el-dropdown-menu__item:visible', has_text='登录设备').last.click()
     page.wait_for_timeout(650)
     udialog = page.locator('.el-dialog:visible', has_text='登录设备')
     check('管理台-用户设备: 用户管理可查看指定用户的登录设备',
@@ -1957,6 +2060,7 @@ with sync_playwright() as p:
     # 中英文切换：切到 English 后导航、页面标题、登录页与仪表盘待办均切换，再切回中文
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(500)
+    open_appearance(page)
     page.locator('[data-testid="locale-toggle"]').click()
     page.wait_for_load_state('networkidle')
     page.wait_for_timeout(800)
@@ -1970,10 +2074,129 @@ with sync_playwright() as p:
           'Action items' in todo_en and 'Review queue' in todo_en and 'pending' in todo_en,
           todo_en[:180])
     page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-english.png'))
+    open_appearance(page)
     page.locator('[data-testid="locale-toggle"]').click()
     page.wait_for_load_state('networkidle')
     page.wait_for_timeout(800)
     check('管理台-国际化: 切回简体中文后导航恢复中文', '仪表盘' in page.locator('.layout__menu').inner_text())
+
+    # ============================================================
+    # v1.35.0：管理台信息架构（5 组 14 项 / 合并页 / 顶栏新建 / API 文档入口）
+    # ============================================================
+    page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
+    page.wait_for_timeout(600)
+    menu_groups = [x.strip() for x in page.locator('.layout__menu-group').all_inner_texts()]
+    menu_text = page.locator('.layout__menu').inner_text()
+    check('管理台-导航: 侧栏收敛为 5 组 14 项并统一命名',
+          menu_groups == ['工作台', '链接运营', '团队与合规', '系统', '开发者']
+          and page.locator('.layout__menu .el-menu-item').count() == 14
+          and all(t in menu_text for t in ('仪表盘', '数据分析', '会员', '管理员与角色', 'Webhook'))
+          and all(t not in menu_text for t in ('用户管理', '注册用户', '角色管理', '转化追踪', 'API 文档')),
+          f'groups={menu_groups} items={page.locator(".layout__menu .el-menu-item").count()}')
+    page.locator('.layout__menu .el-menu-item', has_text='数据分析').click()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(700)
+    page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-stats.png'))
+    check('管理台-数据分析: 合并页头、二级页签与面包屑正确',
+          '/admin/stats' in page.url and page.locator('.app-page__title').inner_text().strip() == '数据分析'
+          and '数据分析' in page.locator('.crumbs').inner_text()
+          and page.locator('.section-tabs .section-tab').count() == 2
+          and '点击分析' in page.locator('.section-tabs').inner_text()
+          and '转化分析' in page.locator('.section-tabs').inner_text()
+          and '点击分析' in page.locator('.section-tab.is-active').inner_text(), page.url)
+    page.locator('.section-tab', has_text='转化分析').click()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(700)
+    check('管理台-数据分析: 页签切换到转化分析并保留旧路由',
+          '/admin/conversions' in page.url and page.locator('.app-page__title').inner_text().strip() == '数据分析'
+          and '转化分析' in page.locator('.section-tab.is-active').inner_text(), page.url)
+    page.locator('.layout__menu .el-menu-item', has_text='管理员与角色').click()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(1200)
+    check('管理台-管理员与角色: 合并页头、二级页签与面包屑正确',
+          '/admin/users' in page.url and page.locator('.app-page__title').inner_text().strip() == '管理员与角色'
+          and '管理员与角色' in page.locator('.crumbs').inner_text()
+          and '管理员账号' in page.locator('.section-tab.is-active').inner_text()
+          and '角色权限' in page.locator('.section-tabs').inner_text(),
+          f"url={page.url} title={page.locator('.app-page__title').inner_text()!r} crumbs={page.locator('.crumbs').inner_text()!r} active={page.locator('.section-tab.is-active').all_inner_texts()} tabs={page.locator('.section-tabs').inner_text()!r}")
+    page.locator('.section-tab', has_text='角色权限').click()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(1000)
+    check('管理台-管理员与角色: 页签切换到角色权限并保留旧路由',
+          '/admin/roles' in page.url and page.locator('.app-page__title').inner_text().strip() == '管理员与角色'
+          and '角色权限' in page.locator('.section-tab.is-active').inner_text(), page.url)
+
+    # 合并页的旧入口直接访问仍可用
+    for path, title in [('/admin/stats', '数据分析'), ('/admin/users', '管理员与角色'), ('/admin/roles', '管理员与角色')]:
+        page.goto(BASE + path, wait_until='networkidle')
+        page.wait_for_timeout(800)
+        if page.locator('.app-page__title').count() == 1:
+            check(f'管理台-旧路由: {path} 仍可访问且页标题正确',
+                  page.locator('.app-page__title').inner_text().strip() == title
+                  and page.locator('.section-tabs').count() == 1,
+                  f"url={page.url} title={page.locator('.app-page__title').inner_text()!r} tabs={page.locator('.section-tabs').count()}")
+        else:
+            page.screenshot(path=os.path.join(SHOT_DIR, 'reg-old-route-failure.png'))
+            check(f'管理台-旧路由: {path} 仍可访问且页标题正确', False,
+                  f"url={page.url} body={page.locator('body').inner_text()[:220]!r}")
+
+    # API 文档退出侧栏，但 API 密钥页与命令面板保留入口
+    page.goto(BASE + '/admin/api-keys', wait_until='networkidle')
+    page.wait_for_timeout(600)
+    docs_btn = page.locator('.app-page__head button', has_text='API 文档')
+    check('管理台-API 文档: 侧栏不再展示但 API 密钥页提供入口', docs_btn.count() == 1)
+    docs_btn.click()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(600)
+    check('管理台-API 文档: 入口跳转至 /admin/api-docs', '/admin/api-docs' in page.url, page.url)
+    page.keyboard.press('Control+k')
+    page.wait_for_timeout(300)
+    palette_hidden = []
+    for keyword in ('角色权限', '转化分析', 'API 文档'):
+        page.fill('.palette__search input', keyword)
+        page.wait_for_timeout(250)
+        palette_hidden.append(keyword in page.locator('.palette').inner_text())
+    palette_all_text = page.locator('.palette').inner_text()
+    check('管理台-命令面板: 保留角色权限/转化分析/API 文档隐藏入口且不显式暴露路径',
+          all(palette_hidden) and all(p not in palette_all_text for p in ('/roles', '/conversions', '/api-docs')),
+          str(palette_hidden))
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(200)
+
+    # 顶栏「新建」下拉按权限提供短链/个人主页/Webhook，并自动打开创建弹窗后清理 new=1
+    page.locator('[data-testid="global-create"]').click()
+    page.wait_for_timeout(300)
+    create_menu = ' '.join(page.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-顶栏新建: 按权限提供新建短链/个人主页/Webhook',
+          all(t in create_menu for t in ('新建短链', '新建个人主页', '新建 Webhook')), create_menu[:180])
+    page.locator('.el-dropdown-menu__item:visible', has_text='新建短链').click()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(700)
+    auto_dialog = page.locator('.el-dialog:visible', has_text='新建短链')
+    check('管理台-顶栏新建: 新建短链自动打开弹窗并清理地址栏参数',
+          '/admin/short-urls' in page.url and 'new=1' not in page.url and auto_dialog.count() == 1, page.url)
+    auto_dialog.locator('.el-dialog__headerbtn').click()
+    page.locator('.el-dialog:visible', has_text='新建短链').wait_for(state='detached')
+    page.locator('[data-testid="global-create"]').click()
+    page.wait_for_timeout(300)
+    page.locator('.el-dropdown-menu__item:visible', has_text='新建个人主页').click()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(700)
+    bio_auto = page.locator('.el-dialog:visible', has_text='新建个人主页')
+    check('管理台-顶栏新建: 新建个人主页自动打开弹窗并清理地址栏参数',
+          '/admin/bio-pages' in page.url and 'new=1' not in page.url and bio_auto.count() == 1, page.url)
+    bio_auto.locator('.el-dialog__headerbtn').click()
+    page.locator('.el-dialog:visible', has_text='新建个人主页').wait_for(state='detached')
+    page.locator('[data-testid="global-create"]').click()
+    page.wait_for_timeout(300)
+    page.locator('.el-dropdown-menu__item:visible', has_text='新建 Webhook').click()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(700)
+    hook_auto = page.locator('.el-dialog:visible', has_text='新建 Webhook')
+    check('管理台-顶栏新建: 新建 Webhook 自动打开弹窗并清理地址栏参数',
+          '/admin/webhooks' in page.url and 'new=1' not in page.url and hook_auto.count() == 1, page.url)
+    hook_auto.locator('.el-dialog__headerbtn').click()
+    page.locator('.el-dialog:visible', has_text='新建 Webhook').wait_for(state='detached')
 
     page.goto(BASE + '/admin/api-docs', wait_until='networkidle')
     page.wait_for_timeout(500)
@@ -2078,7 +2301,13 @@ with sync_playwright() as p:
     check('管理台-移动端: 卡片保留关键信息', 'abc123' in m.locator('.shortlink-mobile').inner_text() and '2,846' in m.locator('.shortlink-mobile').inner_text())
     m.locator('.shortlink-card .el-checkbox').first.click()
     m.wait_for_timeout(250)
-    check('管理台-移动端: 勾选卡片后批量按钮可用', m.locator('.head-actions button', has_text='批量删除').is_enabled())
+    check('管理台-移动端: 勾选卡片后选择条出现且批量删除可用',
+          m.locator('[data-testid="short-url-batch-bar"]').count() == 1
+          and m.locator('[data-testid="short-url-batch-bar"] button', has_text='批量删除').is_enabled()
+          and m.locator('.head-actions button', has_text='批量删除').count() == 0)
+    m.locator('[data-testid="short-url-batch-bar"] button', has_text='取消选择').click()
+    m.wait_for_timeout(200)
+    check('管理台-移动端: 取消选择后选择条消失', m.locator('[data-testid="short-url-batch-bar"]').count() == 0)
     check('管理台-移动端: 短链页无横向溢出', not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
     # other table pages switch to card views as well (roles / api keys / webhooks / audit)
     mobile_pages = [
@@ -2109,23 +2338,40 @@ with sync_playwright() as p:
     m.wait_for_timeout(800)
     u_text = m.locator('.user-mobile').inner_text()
     check('管理台-移动端: 用户卡片保留账号/角色/最近登录', 'admin' in u_text and 'admin@example.com' in u_text and '超级管理员' in u_text and '最近登录' in u_text, u_text[:160])
-    check('管理台-移动端: 用户卡片保留全部操作', all(t in u_text for t in ('编辑', '重置密码', '删除')) and ('2FA' in u_text), u_text[:200])
+    check('管理台-移动端: 用户卡片保留常用操作与更多', all(t in u_text for t in ('编辑', '更多')), u_text[:200])
+    m.locator('.user-card button[aria-label="更多操作"]').first.click()
+    m.wait_for_timeout(300)
+    u_more = ' '.join(m.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-移动端: 用户更多菜单保留重置密码/2FA/登录设备/删除',
+          all(t in u_more for t in ('重置密码', '2FA', '登录设备', '删除')), u_more[:200])
+    m.locator('.app-page__title').click()
+    m.wait_for_timeout(250)
     # 域名：勾选后批量启用/停用可用（行为与桌面端一致）
     m.goto(BASE + '/admin/domains', wait_until='networkidle')
     m.wait_for_timeout(800)
     d_text = m.locator('.domain-mobile').inner_text()
     check('管理台-移动端: 域名卡片保留域名/健康/证书到期', 'verify-ssl.example.com' in d_text and 'DNS' in d_text and 'SSL' in d_text and SSL_EXPIRE_DATE in d_text, d_text[:160])
     check('管理台-移动端: 域名卡片保留编辑/检测/删除', all(t in d_text for t in ('编辑', '检测', '删除')), d_text[:160])
-    check('管理台-移动端: 域名单选前批量按钮禁用', m.locator('.head-actions button', has_text='批量启用').is_disabled())
+    check('管理台-移动端: 域名单选前不出现批量选择条且页头无批量按钮',
+          m.locator('[data-testid="batch-bar"]').count() == 0
+          and m.locator('.head-actions button', has_text='批量启用').count() == 0)
     m.locator('.domain-card .el-checkbox').first.click()
     m.wait_for_timeout(250)
-    check('管理台-移动端: 勾选域名卡片后批量按钮可用', m.locator('.head-actions button', has_text='批量启用').is_enabled())
+    check('管理台-移动端: 勾选域名卡片后选择条中的批量启用可用',
+          m.locator('[data-testid="batch-bar"] button', has_text='批量启用').is_enabled())
     # 注册用户：卡片保留验证/两步验证状态与全部操作
     m.goto(BASE + '/admin/members', wait_until='networkidle')
     m.wait_for_timeout(800)
     mem_text = m.locator('.member-mobile').inner_text()
     check('管理台-移动端: 注册用户卡片保留邮箱验证与两步验证状态', '邮箱已验证' in mem_text and '邮箱未验证' in mem_text and '两步验证已开启' in mem_text, mem_text[:200])
-    check('管理台-移动端: 注册用户卡片保留禁用/重置密码/登录设备/删除', all(t in mem_text for t in ('禁用', '重置密码', '登录设备', '删除')), mem_text[:200])
+    check('管理台-移动端: 会员卡片保留常用操作与更多', all(t in mem_text for t in ('禁用', '登录设备', '更多')), mem_text[:200])
+    m.locator('.member-card button[aria-label="更多操作"]').first.click()
+    m.wait_for_timeout(300)
+    m_more = ' '.join(m.locator('.el-dropdown-menu__item:visible').all_inner_texts())
+    check('管理台-移动端: 会员更多菜单保留重置密码/验证邮箱/删除',
+          all(t in m_more for t in ('重置密码', '手动验证邮箱', '删除')), m_more[:200])
+    m.locator('.app-page__title').click()
+    m.wait_for_timeout(250)
     m.locator('.member-card button', has_text='登录设备').first.click()
     m.wait_for_timeout(500)
     check('管理台-移动端: 会员登录设备弹窗可在窄屏打开', m.locator('.el-dialog__title', has_text='登录设备').count() == 1 and not m.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'))
@@ -2606,6 +2852,7 @@ with sync_playwright() as p:
         axe_check(ap, label)
     # 暗色模式同样要过 axe：语义色在暗底上是另一套值（如主色 #6ea0ff 配白字只有
     # 2.58:1），亮色过不代表暗色过 —— 本轮就是这么抓到暗色主按钮与配置项类型标签的。
+    open_appearance(ap)
     ap.locator('button[aria-label="切换主题"]').click()
     ap.wait_for_timeout(400)
     for path, label in [('/admin/dashboard', '管理台仪表盘（暗色）'), ('/admin/configs', '管理台系统配置（暗色）')]:
@@ -2613,6 +2860,7 @@ with sync_playwright() as p:
         ap.wait_for_timeout(700)
         axe_load(ap)
         axe_check(ap, label)
+    open_appearance(ap)
     ap.locator('button[aria-label="切换主题"]').click()
     ap.wait_for_timeout(300)
 

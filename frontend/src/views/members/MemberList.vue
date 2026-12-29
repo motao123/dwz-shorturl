@@ -4,8 +4,9 @@ import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Search, Delete, RefreshLeft, CircleCheck, CircleClose, Monitor, Key } from '@element-plus/icons-vue'
+import { Search, CircleCheck, CircleClose, ArrowDown } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
+import { t } from '@/i18n'
 import {
   listMembers,
   updateMemberStatus,
@@ -48,8 +49,8 @@ const skeletonRows = computed(() => Math.min(query.per_page || 20, 20))
 /** 骨架列宽与真实列（用户 / 邮箱 / 验证 / 状态 / 两步验证 / 最近登录 / 注册 / 操作）对齐 */
 const skeletonWidths = computed(() =>
   isNarrow.value
-    ? ['minmax(142px, 1fr)', 'minmax(160px, 1fr)', '84px', '74px', '84px', '142px', '204px']
-    : ['minmax(142px, 1fr)', 'minmax(160px, 1fr)', '84px', '74px', '84px', '142px', '142px', '204px']
+    ? ['minmax(142px, 1fr)', 'minmax(160px, 1fr)', '84px', '74px', '84px', '142px', '130px']
+    : ['minmax(142px, 1fr)', 'minmax(160px, 1fr)', '84px', '74px', '84px', '142px', '142px', '130px']
 )
 
 const showSkeleton = computed(() => loading.value && !initialized.value)
@@ -283,6 +284,30 @@ async function handleResetTotp(row: Member) {
   }
 }
 
+/**
+ * 行内「更多」下拉命令分发：桌面表格与移动端卡片共用。
+ * 所有动作仍复用原处理函数（含二次确认、禁用条件与登录设备弹窗）。
+ */
+function handleMemberCommand(command: string, row: Member) {
+  switch (command) {
+    case 'sessions':
+      void openSessions(row)
+      break
+    case 'reset-password':
+      void handleResetPassword(row)
+      break
+    case 'verify-email':
+      void handleVerifyEmail(row)
+      break
+    case 'reset-totp':
+      void handleResetTotp(row)
+      break
+    case 'remove':
+      void handleRemove(row)
+      break
+  }
+}
+
 onMounted(() => loadData(false))
 </script>
 
@@ -290,8 +315,8 @@ onMounted(() => loadData(false))
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">注册用户</h1>
-        <p class="app-page__desc">共 {{ total }} 个注册用户</p>
+        <h1 class="app-page__title">{{ t('会员') }}</h1>
+        <p class="app-page__desc">{{ t('共 {n} 个会员', { n: total }) }}</p>
       </div>
     </div>
 
@@ -406,7 +431,7 @@ onMounted(() => loadData(false))
               <span class="mono user-cell__sub">{{ dayjs(row.created_at).format('YYYY-MM-DD HH:mm') }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="204" fixed="right" align="center">
+          <el-table-column label="操作" width="130" fixed="right" align="center">
             <template #default="{ row }">
               <div class="ops">
                 <el-tooltip :content="row.status === 1 ? '禁用' : '启用'" placement="top">
@@ -418,41 +443,27 @@ onMounted(() => loadData(false))
                     <el-icon :size="13"><component :is="row.status === 1 ? CircleClose : CircleCheck" /></el-icon>
                   </button>
                 </el-tooltip>
-                <el-tooltip :content="row.email_verified === 1 ? '邮箱已验证' : '手动验证邮箱'" placement="top">
-                  <button
-                    class="mini-btn"
-                    :aria-label="row.email_verified === 1 ? '邮箱已验证' : '手动验证会员邮箱'"
-                    :disabled="row.email_verified === 1"
-                    @click="handleVerifyEmail(row as Member)"
-                  >
-                    <el-icon :size="13"><CircleCheck /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip content="重置密码" placement="top">
-                  <button class="mini-btn" aria-label="重置会员密码" @click="handleResetPassword(row as Member)">
-                    <el-icon :size="13"><RefreshLeft /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip content="登录设备 / 强制下线" placement="top">
-                  <button class="mini-btn" aria-label="查看会员登录设备" @click="openSessions(row as Member)">
-                    <el-icon :size="13"><Monitor /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip v-if="row.totp_enabled === 1" content="重置两步验证" placement="top">
-                  <button class="mini-btn" aria-label="重置会员两步验证" @click="handleResetTotp(row as Member)">
-                    <el-icon :size="13"><Key /></el-icon>
-                  </button>
-                </el-tooltip>
-                <el-tooltip content="删除" placement="top">
-                  <button class="mini-btn mini-btn--danger" aria-label="删除会员" @click="handleRemove(row as Member)">
-                    <el-icon :size="13"><Delete /></el-icon>
-                  </button>
-                </el-tooltip>
+                <el-dropdown trigger="click" @command="(cmd: string) => handleMemberCommand(cmd, row as Member)">
+                  <el-button size="small" class="more-btn" aria-label="更多操作">
+                    更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="sessions">登录设备</el-dropdown-item>
+                      <el-dropdown-item command="reset-password">重置密码</el-dropdown-item>
+                      <el-dropdown-item command="verify-email" :disabled="row.email_verified === 1"
+                        >手动验证邮箱</el-dropdown-item
+                      >
+                      <el-dropdown-item v-if="row.totp_enabled === 1" command="reset-totp">重置 2FA</el-dropdown-item>
+                      <el-dropdown-item divided command="remove" class="menu-danger">删除</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </template>
           </el-table-column>
           <template #empty>
-            <el-empty description="暂无注册用户" />
+            <el-empty description="暂无会员" />
           </template>
         </el-table>
       </div>
@@ -495,18 +506,25 @@ onMounted(() => loadData(false))
               <el-button size="small" @click="handleToggleStatus(row as Member)">{{
                 row.status === 1 ? '禁用' : '启用'
               }}</el-button>
-              <el-button size="small" :disabled="row.email_verified === 1" @click="handleVerifyEmail(row as Member)">
-                {{ row.email_verified === 1 ? '已验证' : '验证邮箱' }}
-              </el-button>
-              <el-button size="small" @click="handleResetPassword(row as Member)">重置密码</el-button>
               <el-button size="small" @click="openSessions(row as Member)">登录设备</el-button>
-              <el-button v-if="row.totp_enabled === 1" size="small" @click="handleResetTotp(row as Member)"
-                >重置 2FA</el-button
-              >
-              <el-button size="small" type="danger" plain @click="handleRemove(row as Member)">删除</el-button>
+              <el-dropdown trigger="click" @command="(cmd: string) => handleMemberCommand(cmd, row as Member)">
+                <el-button size="small" class="more-btn" aria-label="更多操作">
+                  更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="reset-password">重置密码</el-dropdown-item>
+                    <el-dropdown-item command="verify-email" :disabled="row.email_verified === 1"
+                      >手动验证邮箱</el-dropdown-item
+                    >
+                    <el-dropdown-item v-if="row.totp_enabled === 1" command="reset-totp">重置 2FA</el-dropdown-item>
+                    <el-dropdown-item divided command="remove" class="menu-danger">删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </div>
-          <el-empty v-if="!loading && !rows.length" description="暂无注册用户" />
+          <el-empty v-if="!loading && !rows.length" description="暂无会员" />
         </template>
       </div>
 
@@ -644,8 +662,19 @@ onMounted(() => loadData(false))
 
 .ops {
   display: inline-flex;
+  align-items: center;
   gap: 4px;
   justify-content: center;
+}
+
+.more-btn {
+  margin-left: 0;
+}
+
+/* 「更多」菜单里的删除项：保持与行内危险操作一致的语义色 */
+.el-dropdown-menu__item.menu-danger:not(.is-disabled),
+.el-dropdown-menu__item.menu-danger:not(.is-disabled):hover {
+  color: var(--dwz-bad);
 }
 
 .session-bar {

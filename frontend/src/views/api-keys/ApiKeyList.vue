@@ -3,8 +3,18 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { Plus, DocumentCopy, CircleClose, DataLine, WarningFilled, Location, Refresh } from '@element-plus/icons-vue'
+import {
+  Plus,
+  DocumentCopy,
+  CircleClose,
+  DataLine,
+  WarningFilled,
+  Location,
+  Refresh,
+  Document
+} from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
+import { useRouter } from 'vue-router'
 import {
   listApiKeys,
   createApiKey,
@@ -21,6 +31,7 @@ import { API_KEY_STATUS } from '@/utils/constants'
 import { copyText } from '@/utils/clipboard'
 
 const { isCompact, isNarrow } = useResponsive()
+const router = useRouter()
 const loading = ref(false)
 /** 首次加载是否完成：首屏骨架 → 内容，此后翻页不再整表遮罩（见 DESIGN.md 加载态规范） */
 const initialized = ref(false)
@@ -264,7 +275,10 @@ onMounted(loadData)
         <h1 class="app-page__title">API 密钥</h1>
         <p class="app-page__desc">共 {{ total }} 个密钥 · 明文仅在创建时展示一次</p>
       </div>
-      <el-button type="primary" :icon="Plus" @click="openCreate">创建密钥</el-button>
+      <div class="head-actions">
+        <el-button :icon="Document" @click="router.push('/api-docs')">API 文档</el-button>
+        <el-button type="primary" :icon="Plus" @click="openCreate">创建密钥</el-button>
+      </div>
     </div>
 
     <section class="app-card">

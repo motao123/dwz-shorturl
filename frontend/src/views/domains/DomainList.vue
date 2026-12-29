@@ -4,9 +4,10 @@ import { useRoute } from 'vue-router'
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { confirmDanger } from '@/utils/confirm'
-import type { FormRules, FormInstance } from 'element-plus'
+import type { FormRules, FormInstance, TableInstance } from 'element-plus'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { Search, Plus, EditPen, Delete, Refresh, CircleCheck, CircleClose } from '@element-plus/icons-vue'
+import { t } from '@/i18n'
 import {
   listDomains,
   createDomain,
@@ -29,6 +30,7 @@ const showSkeleton = computed(() => loading.value && !initialized.value)
 const skeletonWidths = ['44px', 'minmax(180px, 1fr)', '70px', '90px', '70px', 'minmax(150px, 1fr)', '160px']
 const rows = ref<Domain[]>([])
 const selected = ref<Domain[]>([])
+const tableRef = ref<TableInstance>()
 
 // 全局搜索跳转带 ?keyword=…：初始化与同页跳转时同步到搜索框并重新加载
 const route = useRoute()
@@ -246,6 +248,12 @@ function isSelected(row: Domain): boolean {
   return selected.value.some((r) => r.id === row.id)
 }
 
+/** 取消选择：同时清空桌面表格勾选与移动端卡片勾选（两者共用 selected） */
+function clearSelection() {
+  tableRef.value?.clearSelection()
+  selected.value = []
+}
+
 onMounted(loadData)
 
 /** 证书剩余天数：负数表示已过期 */
@@ -262,14 +270,20 @@ function sslDaysLeft(expireAt: string): number {
         <p class="app-page__desc">共 {{ rows.length }} 个域名</p>
       </div>
       <div class="head-actions">
-        <el-button :icon="CircleCheck" :disabled="!selected.length" @click="handleBatchStatus(1)">
-          批量启用<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
-        </el-button>
-        <el-button :icon="CircleClose" :disabled="!selected.length" @click="handleBatchStatus(0)">
-          批量停用<span v-if="selected.length" class="mono">&nbsp;({{ selected.length }})</span>
-        </el-button>
         <el-button type="primary" :icon="Plus" @click="openCreate">添加域名</el-button>
       </div>
+    </div>
+
+    <!-- 选择条：仅在有勾选时出现，未选中不渲染/不占位 -->
+    <div v-if="selected.length" class="batch-bar" role="region" aria-label="批量操作" data-testid="batch-bar">
+      <span class="batch-bar__count">{{ t('已选 {n} 项', { n: selected.length }) }}</span>
+      <el-button size="small" type="primary" plain :icon="CircleCheck" @click="handleBatchStatus(1)"
+        >批量启用</el-button
+      >
+      <el-button size="small" type="primary" plain :icon="CircleClose" @click="handleBatchStatus(0)"
+        >批量停用</el-button
+      >
+      <el-button size="small" text aria-label="取消选择" @click="clearSelection">取消选择</el-button>
     </div>
 
     <section class="app-card">
@@ -301,6 +315,7 @@ function sslDaysLeft(expireAt: string): number {
         <!-- 首屏骨架：尺寸与真实列对齐，避免 CLS -->
         <TableSkeleton v-if="showSkeleton" :rows="8" :widths="skeletonWidths" />
         <el-table
+          ref="tableRef"
           v-show="!showSkeleton"
           :data="filteredRows"
           row-key="id"
@@ -522,6 +537,30 @@ function sslDaysLeft(expireAt: string): number {
 .head-actions {
   display: flex;
   gap: 10px;
+}
+
+/* 选中后的批量选择条（与短链管理/会员中心一致的口径） */
+.batch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--dwz-petrol) 25%, var(--dwz-line));
+  border-radius: 10px;
+  background: var(--dwz-brand-soft);
+}
+
+.batch-bar__count {
+  margin-right: 4px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--dwz-petrol);
+}
+
+.batch-bar .el-button {
+  margin-left: 0;
 }
 
 .domain {

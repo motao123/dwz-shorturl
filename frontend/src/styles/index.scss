@@ -179,6 +179,36 @@ body {
 .u-w-260 {
     width: 260px;
 }
+/* Element Plus 2.9 的 .el-select 以同权重声明 width: var(--el-select-width)，
+   会覆盖上面的通用宽度工具类，导致筛选下拉塌缩成图标宽度且占位符不可见。
+   这里提高一级权重，保证列表筛选与弹窗里的下拉宽度/占位符正常。 */
+.el-select.u-w-120 {
+    width: 120px;
+}
+.el-select.u-w-130 {
+    width: 130px;
+}
+.el-select.u-w-140 {
+    width: 140px;
+}
+.el-select.u-w-160 {
+    width: 160px;
+}
+.el-select.u-w-180 {
+    width: 180px;
+}
+.el-select.u-w-200 {
+    width: 200px;
+}
+.el-select.u-w-250 {
+    width: 250px;
+}
+.el-select.u-w-260 {
+    width: 260px;
+}
+.el-select.u-w-full {
+    width: 100%;
+}
 .u-pt-16 {
     padding-top: 16px;
 }
@@ -307,6 +337,35 @@ body {
 .app-toolbar .el-input,
 .app-toolbar .el-select {
     width: auto;
+}
+/* 工具栏默认 auto 宽度会覆盖筛选下拉的 u-w-* 工具类（此前导致状态/分组等下拉
+   塌缩成图标宽度、占位符不可见）；带宽度工具类时按工具类生效。 */
+.app-toolbar .el-select.u-w-120 {
+    width: 120px;
+}
+.app-toolbar .el-select.u-w-130 {
+    width: 130px;
+}
+.app-toolbar .el-select.u-w-140 {
+    width: 140px;
+}
+.app-toolbar .el-select.u-w-160 {
+    width: 160px;
+}
+.app-toolbar .el-select.u-w-180 {
+    width: 180px;
+}
+.app-toolbar .el-select.u-w-200 {
+    width: 200px;
+}
+.app-toolbar .el-select.u-w-250 {
+    width: 250px;
+}
+.app-toolbar .el-select.u-w-260 {
+    width: 260px;
+}
+.app-toolbar .el-select.u-w-full {
+    width: 100%;
 }
 
 .app-toolbar__spacer {

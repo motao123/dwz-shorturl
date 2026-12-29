@@ -70,8 +70,8 @@ DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转�
 | ![仪表盘](media/screenshots/dashboard.png) | ![短链管理](media/screenshots/short-urls.png) |
 | **工作区成员** | **统计可信设置（Bot 过滤 / IP 脱敏）** |
 | ![工作区成员](media/screenshots/workspace-members.png) | ![统计可信设置](media/screenshots/config-analytics.png) |
-| **统计分析** | **Webhook 投递队列** |
-| ![统计分析](media/screenshots/stats.png) | ![Webhook 投递队列](media/screenshots/webhook-jobs.png) |
+| **数据分析** | **Webhook 投递队列** |
+| ![数据分析](media/screenshots/stats.png) | ![Webhook 投递队列](media/screenshots/webhook-jobs.png) |
 
 ## 快速上手
 
@@ -82,7 +82,7 @@ DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转�
 ```bash
 # 在任意空目录执行；脚本会下载 compose 与 .env 模板、生成随机密码并启动服务
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.34.1
+  --url=https://s.example.com --tag=v1.35.0
 ```
 
 脚本结束会打印管理员账号密码与访问地址。启动后可访问：
@@ -92,13 +92,13 @@ bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master
 - `/member/` 会员中心
 - `/health` 健康检查，`/api.html` / `/api.en.html` 中英文 API 文档
 
-> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.34.1`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
+> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.35.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
 
 ### 2. 三分钟体验路径
 
 1. 打开 `/admin/` 登录，在「短链管理 → 新建」粘贴长网址，按需填写自定义短码（1–3 段，如 `promo/2026`）、选择域名、设置密码/有效期/最大访问次数。
 2. 需要按设备/地区/语言/IP/查询参数分流或做 A/B 测试时，点击列表中的「条件跳转规则」图标配置规则并保存，改动即时生效。
-3. 在列表中生成二维码（可调尺寸、颜色、容错级别并上传 Logo，支持批量导出 ZIP），在「统计分析」查看实时访问、来源、设备与国家分布。
+3. 在列表中生成二维码（可调尺寸、颜色、容错级别并上传 Logo，支持批量导出 ZIP），在「数据分析 → 点击分析」查看实时访问、来源、设备与国家分布；「转化分析」查看转化事件与短链归因。
 4. 访问 `/member/`：普通用户注册后可管理自己的短链、导入导出、查看数据中心并创建 `/bio/:slug` 个人主页；首页游客建链后登录可一键保存到账号。
 
 ### 3. 邮件与自有域名（可选）
@@ -244,7 +244,7 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 - **Web 容器（纯 Nginx）**：托管预构建的 Vue 管理台/会员中心、API 文档与静态页面，并把首页 `/`、历史 `.php` 入口、`/sitemap.xml`、`/r/<code>`、`/<短码>`、`/admin/api`、`/member/api`、`/public/api`、`/scim`、`/bio`、`/conv.js`、`/health`、`/metrics` 反代到后端。
 - **MySQL 8（单库）+ Redis**：短链、点击明细分区分表、工作区、Webhook 队列、API 密钥、审计日志、系统配置与会员等；Redis 承担短链缓存、限流与令牌吊销；共享卷存放 `config.yaml`、GeoIP 与加密备份。
 
-**管理后台要点**：支持 `Ctrl+K` 全局搜索（按当前管理员权限过滤短链、会员、域名、举报编号并直达）、顶栏通知中心（违规审核、证书到期、投递失败、待验证会员、过期/失效短链）、账号安全（登录设备管理、自助 TOTP、高风险操作 step-up）、多工作区切换、Webhook 投递队列与手动重试、统计可信与隐私设置、条件规则编辑、实时访问（SSE）、在线 Try it、保存筛选与自定义报表、全视图英文切换（400+ 词条）等。
+**管理后台要点**：侧栏按职能分为 5 组 14 项——工作台、链接运营、团队与合规、系统、开发者；管理员与角色、点击分析/转化分析以二级页签合并，API 文档在 API 密钥页与命令面板进入。顶栏「＋ 新建」按权限直达新建短链、个人主页与 Webhook；列表页把批量动作收进选择条、低频动作收进行内「更多」，短链页的高级筛选按需展开，系统配置按 5 个业务域分组、运维操作归入系统监控。支持 `Ctrl+K` 全局搜索（按当前管理员权限过滤短链、会员、域名、举报编号并直达）、通知中心（违规审核、证书到期、投递失败、待验证会员、过期/失效短链）、账号安全（登录设备管理、自助 TOTP、高风险操作 step-up）、多工作区切换、Webhook 投递队列与手动重试、统计可信与隐私设置、条件规则编辑、实时访问（SSE）、在线 Try it、保存筛选与自定义报表、全视图英文切换等。
 
 **条件规则明细**（管理端接口 `GET/PUT /admin/api/short-urls/:id/rules`）：条件支持设备、语言（`Accept-Language` 前缀）、国家/地区（ISO 两字母码，Docker 部署自动下载 ip2region）、访客 IP/CIDR、查询参数（等于/不等于/包含/存在/不存在），v1.31 增加操作系统、浏览器 / 内置浏览器、星期、时间段（可跨午夜）、日期范围、来源域名（后缀匹配）、省份 / 城市（自动忽略「省 / 市」后缀）；多条件为 AND、多规则按优先级匹配；动作支持固定跳转与加权 A/B（`crc32(uid|访客IP)` 确定性粘滞，同一访客稳定命中同一目标）。`/r/:code`、`/<短码>` 与历史 `do.php` 共用同一份求值实现，避免入口行为分叉。
 
@@ -314,7 +314,7 @@ CI 在 GitHub Actions 与 CNB 双平台运行：Go 竞态测试、覆盖率棘�
 
 ## 版本与发布
 
-当前发布版本：`v1.34.1`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+当前发布版本：`v1.35.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 相关链接
 

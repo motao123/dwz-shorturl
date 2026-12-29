@@ -37,6 +37,8 @@ import { useChartTheme } from '@/composables/useChartTheme'
 import { useExportCsv } from '@/composables/useExportCsv'
 import { useAuthStore } from '@/stores/auth'
 import { hasPermission } from '@/utils/permission'
+import { t } from '@/i18n'
+import SectionTabs from '@/components/SectionTabs.vue'
 import { startClickStream, type ClickStreamEvent, type ClickStreamStatus } from '@/utils/clickStream'
 import { loadReportPresets, saveReportPreset, removeReportPreset, type ReportPreset } from '@/utils/reportPresets'
 import { previousRange, alignPreviousSeries, sumClicks, changePercent } from '@/utils/statsCompare'
@@ -44,6 +46,13 @@ import { parseStatsShareQuery, buildStatsShareUrl } from '@/utils/statsShare'
 
 const auth = useAuthStore()
 const canExport = computed(() => auth.isSuperAdmin || hasPermission('stats.export'))
+const analysisTabs = computed(() => {
+  if (!hasPermission('stats.read')) return []
+  return [
+    { label: t('点击分析'), to: '/stats' },
+    { label: t('转化分析'), to: '/conversions' }
+  ]
+})
 
 const { exporting, exportCsv } = useExportCsv({
   fetcher: () => exportStatsCsv({ granularity: granularity.value, ...dateParams() }),
@@ -667,7 +676,7 @@ onUnmounted(() => {
   <div class="app-page">
     <div class="app-page__head">
       <div>
-        <h1 class="app-page__title">统计分析</h1>
+        <h1 class="app-page__title">{{ t('数据分析') }}</h1>
       </div>
       <div class="filter-bar">
         <el-radio-group v-model="granularity" size="default" @change="handleFilterChange">
@@ -714,6 +723,8 @@ onUnmounted(() => {
         >
       </div>
     </div>
+
+    <SectionTabs :items="analysisTabs" aria-label="数据分析分区" />
 
     <!-- 实时访问（SSE，v1.17）：展示当前工作区最新发生的非机器人点击 -->
     <section class="app-card live-card" data-testid="live-clicks-card">

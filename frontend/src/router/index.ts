@@ -47,19 +47,19 @@ const routes: RouteRecordRaw[] = [
         path: 'users',
         name: 'Users',
         component: () => import('@/views/users/UserList.vue'),
-        meta: { title: '用户管理', icon: 'User', perm: 'users.read' }
+        meta: { title: '管理员与角色', icon: 'User', perm: 'users.read' }
       },
       {
         path: 'members',
         name: 'Members',
         component: () => import('@/views/members/MemberList.vue'),
-        meta: { title: '注册用户', icon: 'UserFilled', perm: 'members.read' }
+        meta: { title: '会员', icon: 'UserFilled', perm: 'members.read' }
       },
       {
         path: 'roles',
         name: 'Roles',
         component: () => import('@/views/roles/RoleList.vue'),
-        meta: { title: '角色管理', icon: 'Stamp', perm: 'roles.read' }
+        meta: { title: '管理员与角色', icon: 'Stamp', perm: 'roles.read' }
       },
       {
         path: 'bio-pages',
@@ -71,13 +71,13 @@ const routes: RouteRecordRaw[] = [
         path: 'conversions',
         name: 'Conversions',
         component: () => import('@/views/conversions/ConversionsView.vue'),
-        meta: { title: '转化追踪', icon: 'Aim', perm: 'stats.read' }
+        meta: { title: '数据分析', icon: 'Aim', perm: 'stats.read' }
       },
       {
         path: 'stats',
         name: 'Stats',
         component: () => import('@/views/stats/StatsView.vue'),
-        meta: { title: '统计分析', icon: 'TrendCharts', perm: 'stats.read' }
+        meta: { title: '数据分析', icon: 'TrendCharts', perm: 'stats.read' }
       },
       {
         path: 'monitor',

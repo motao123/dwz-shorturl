@@ -253,7 +253,9 @@ with sync_playwright() as p:
         # 列表可见：按新建的短码搜索，行里出现该短码
         page.goto(BASE + '/admin/short-urls', wait_until='networkidle')
         page.fill('.app-toolbar input[placeholder*="搜索短码"]', admin_uid)
-        page.locator('.app-toolbar button', has_text='查询').click()
+        # v1.35：列表页去掉「查询」按钮，回车即查询
+        page.keyboard.press('Enter')
+        page.wait_for_timeout(800)
         page.wait_for_timeout(900)
         list_text = page.locator('.app-table-wrap').inner_text() if page.locator('.app-table-wrap').count() else ''
         check('管理台: 新建短链在列表中可见', admin_uid in list_text, list_text[:160])

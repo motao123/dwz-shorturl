@@ -8,7 +8,7 @@ import QRCode from 'qrcode'
 import {
   Odometer,
   Link,
-  User,
+  Postcard,
   UserFilled,
   Stamp,
   TrendCharts,
@@ -82,6 +82,8 @@ interface MenuEntry {
   title: string
   icon: typeof Odometer
   perm?: string
+  /** 合并页面保留旧路由：这些路径也应激活本菜单并显示同一面包屑标题 */
+  aliases?: string[]
 }
 
 interface MenuGroup {
@@ -89,50 +91,61 @@ interface MenuGroup {
   entries: MenuEntry[]
 }
 
-// 后台菜单按职能分组：总览 / 短链业务 / 用户与权限 / 系统运维 / 开放能力。
+// 后台菜单按职能分组：工作台 / 链接运营 / 团队与合规 / 系统 / 开发者（5 组 14 项）。
 // perm 为该菜单项所需权限点，无权限时整项隐藏，分组内全部隐藏时整组隐藏。
+const canAdminRoles = computed(() => hasPermission('users.read') || hasPermission('roles.read'))
+const adminRolePath = computed(() => (hasPermission('users.read') ? '/users' : '/roles'))
 const menuGroups = computed<MenuGroup[]>(() => [
   {
-    title: t('总览'),
+    title: t('工作台'),
     entries: [{ path: '/dashboard', title: t('仪表盘'), icon: Odometer, perm: 'stats.read' }]
   },
   {
-    title: t('短链业务'),
+    title: t('链接运营'),
     entries: [
       { path: '/short-urls', title: t('短链管理'), icon: Link, perm: 'short_urls.read' },
-      { path: '/domains', title: t('域名管理'), icon: Connection, perm: 'domains.read' },
+      {
+        path: '/stats',
+        title: t('数据分析'),
+        icon: TrendCharts,
+        perm: 'stats.read',
+        aliases: ['/conversions']
+      },
       { path: '/bio-pages', title: t('个人主页'), icon: Link, perm: 'short_urls.read' },
-      { path: '/stats', title: t('统计分析'), icon: TrendCharts, perm: 'stats.read' },
-      { path: '/conversions', title: t('转化追踪'), icon: TrendCharts, perm: 'stats.read' }
+      { path: '/domains', title: t('域名管理'), icon: Connection, perm: 'domains.read' }
     ]
   },
   {
-    title: t('用户与权限'),
+    title: t('团队与合规'),
     entries: [
-      { path: '/users', title: t('用户管理'), icon: User, perm: 'users.read' },
-      { path: '/members', title: t('注册用户'), icon: UserFilled, perm: 'members.read' },
-      { path: '/roles', title: t('角色管理'), icon: Stamp, perm: 'roles.read' },
-      { path: '/workspaces', title: t('工作区'), icon: OfficeBuilding }
-    ]
-  },
-  {
-    title: t('内容与安全'),
-    entries: [{ path: '/violations', title: t('违规审核'), icon: WarningFilled, perm: 'violations.read' }]
-  },
-  {
-    title: t('系统运维'),
-    entries: [
-      { path: '/monitor', title: t('系统监控'), icon: Monitor, perm: 'monitor.read' },
-      { path: '/configs', title: t('系统配置'), icon: Setting, perm: 'configs.read' },
+      { path: '/members', title: t('会员'), icon: UserFilled, perm: 'members.read' },
+      ...(canAdminRoles.value
+        ? [
+            {
+              path: adminRolePath.value,
+              title: t('管理员与角色'),
+              icon: Stamp,
+              aliases: ['/users', '/roles']
+            }
+          ]
+        : []),
+      { path: '/workspaces', title: t('工作区'), icon: OfficeBuilding },
+      { path: '/violations', title: t('违规审核'), icon: WarningFilled, perm: 'violations.read' },
       { path: '/audit-logs', title: t('审计日志'), icon: Document, perm: 'audit.read' }
     ]
   },
   {
-    title: t('开放能力'),
+    title: t('系统'),
+    entries: [
+      { path: '/monitor', title: t('系统监控'), icon: Monitor, perm: 'monitor.read' },
+      { path: '/configs', title: t('系统配置'), icon: Setting, perm: 'configs.read' }
+    ]
+  },
+  {
+    title: t('开发者'),
     entries: [
       { path: '/api-keys', title: t('API 密钥'), icon: Key, perm: 'api_keys.read' },
-      { path: '/api-docs', title: t('API 文档'), icon: Document, perm: 'api_keys.read' },
-      { path: '/webhooks', title: t('Webhook 推送'), icon: BellFilled, perm: 'webhooks.read' }
+      { path: '/webhooks', title: t('Webhook'), icon: BellFilled, perm: 'webhooks.read' }
     ]
   }
 ])
@@ -149,11 +162,24 @@ const allMenus = computed(() =>
   visibleMenus.value.flatMap((g) => g.entries.map((entry) => ({ ...entry, group: g.title })))
 )
 
-const activeMenu = computed(() => '/' + (route.path.split('/')[1] || 'dashboard'))
+const routeSection = computed(() => '/' + (route.path.split('/')[1] || 'dashboard'))
+const activeMenu = computed(() => {
+  const section = routeSection.value
+  return allMenus.value.find((m) => m.path === section || m.aliases?.includes(section))?.path ?? section
+})
 
 const crumbs = computed(() => {
-  const current = allMenus.value.find((m) => m.path === activeMenu.value)
-  return [{ title: t('首页'), path: '/dashboard' }, ...(current ? [{ title: current.title, path: current.path }] : [])]
+  const section = routeSection.value
+  const current = allMenus.value.find((m) => m.path === section || m.aliases?.includes(section))
+  if (current) {
+    return [
+      { title: t('首页'), path: '/dashboard' },
+      { title: current.title, path: current.path }
+    ]
+  }
+  // 已移出侧栏但保留路由的页面（如 API 文档）也要有正确的面包屑标题
+  const metaTitle = typeof route.meta.title === 'string' ? t(route.meta.title) : ''
+  return [{ title: t('首页'), path: '/dashboard' }, ...(metaTitle ? [{ title: metaTitle, path: route.path }] : [])]
 })
 
 watch(crumbs, (val) => appStore.setBreadcrumbs(val), { immediate: true })
@@ -161,9 +187,26 @@ watch(crumbs, (val) => appStore.setBreadcrumbs(val), { immediate: true })
 const paletteOpen = ref(false)
 const paletteQuery = ref('')
 const paletteInput = ref<HTMLInputElement | null>(null)
+// 命令面板补充侧栏不再展示的入口；仍按权限过滤，且不与当前菜单路径重复。
+const hiddenPages = computed(() => {
+  const candidates: (MenuEntry & { group: string })[] = [
+    { path: '/roles', title: t('角色权限'), icon: Stamp, group: t('团队与合规'), perm: 'roles.read' },
+    {
+      path: '/conversions',
+      title: t('转化分析'),
+      icon: TrendCharts,
+      group: t('链接运营'),
+      perm: 'stats.read'
+    },
+    { path: '/api-docs', title: t('API 文档'), icon: Document, group: t('开发者'), perm: 'api_keys.read' }
+  ]
+  return candidates.filter((p) => (!p.perm || hasPermission(p.perm)) && !allMenus.value.some((m) => m.path === p.path))
+})
 const paletteResults = computed(() => {
   const q = paletteQuery.value.trim().toLowerCase()
-  return allMenus.value.filter((m) => !q || m.title.toLowerCase().includes(q) || m.group.toLowerCase().includes(q))
+  return [...allMenus.value, ...hiddenPages.value].filter(
+    (m) => !q || m.title.toLowerCase().includes(q) || m.group.toLowerCase().includes(q)
+  )
 })
 
 // 业务数据搜索（P1-6）：输入 ≥2 个字符后防抖请求 /admin/api/search，
@@ -339,6 +382,29 @@ function handleWorkspaceCommand(cmd: string) {
 function handleLocaleToggle() {
   toggleLocale()
   window.location.reload()
+}
+
+/* ---------------- 顶栏：新建入口 / 外观 ---------------- */
+const appearanceOpen = ref(false)
+function handleAppearanceTheme() {
+  themeStore.toggle()
+  appearanceOpen.value = false
+}
+
+const createActions = computed(() => {
+  const items: { path: string; label: string; icon: typeof Odometer }[] = []
+  if (hasPermission('short_urls.create')) {
+    items.push({ path: '/short-urls?new=1', label: t('新建短链'), icon: Link })
+    items.push({ path: '/bio-pages?new=1', label: t('新建个人主页'), icon: Postcard })
+  }
+  if (hasPermission('webhooks.create')) {
+    items.push({ path: '/webhooks?new=1', label: t('新建 Webhook'), icon: BellFilled })
+  }
+  return items
+})
+
+function handleCreateCommand(path: string) {
+  navigateAdmin(path)
 }
 
 async function handleLogout() {
@@ -667,9 +733,19 @@ function handleUserCommand(cmd: string) {
             <span class="search-trigger__text">{{ t('搜索功能 / 数据') }}</span>
             <kbd>⌘K</kbd>
           </button>
-          <button class="quick-btn" type="button" @click="router.push('/short-urls')">
-            <el-icon :size="14"><Plus /></el-icon><span>{{ t('短链管理') }}</span>
-          </button>
+          <el-dropdown v-if="createActions.length" trigger="click" @command="handleCreateCommand">
+            <button class="quick-btn" type="button" data-testid="global-create" aria-label="新建">
+              <el-icon :size="14"><Plus /></el-icon><span>{{ t('新建') }}</span>
+              <el-icon :size="11" class="quick-btn__caret"><ArrowDown /></el-icon>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-for="item in createActions" :key="item.path" :command="item.path">
+                  <el-icon><component :is="item.icon" /></el-icon>{{ item.label }}
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
           <el-dropdown trigger="click" @command="handleUserCommand">
             <div class="user-chip" data-testid="user-menu-trigger">
               <span class="user-chip__avatar">{{ authStore.displayName.slice(0, 1).toUpperCase() }}</span>
@@ -699,24 +775,56 @@ function handleUserCommand(cmd: string) {
             </template>
           </el-dropdown>
 
-          <button
-            class="icon-btn locale-toggle"
-            type="button"
-            data-testid="locale-toggle"
-            :aria-label="`${locale === 'zh-CN' ? 'EN' : '中'} · ${t('切换语言')}`"
-            :title="t('切换语言')"
-            @click="handleLocaleToggle"
+          <el-popover
+            v-model:visible="appearanceOpen"
+            placement="bottom-end"
+            :width="250"
+            trigger="click"
+            popper-class="appearance-popover"
           >
-            {{ locale === 'zh-CN' ? 'EN' : '中' }}
-          </button>
-          <button
-            class="icon-btn"
-            aria-label="切换主题"
-            :title="themeStore.dark ? t('切换到浅色') : t('切换到深色')"
-            @click="themeStore.toggle()"
-          >
-            <el-icon :size="17"><component :is="themeStore.dark ? Sunny : Moon" /></el-icon>
-          </button>
+            <template #reference>
+              <button
+                class="icon-btn appearance-trigger"
+                type="button"
+                data-testid="appearance-trigger"
+                aria-label="外观与语言"
+                :title="t('外观与语言')"
+              >
+                <el-icon :size="17"><Setting /></el-icon>
+                <span class="appearance-trigger__text">{{ t('外观') }}</span>
+              </button>
+            </template>
+            <div class="appearance-panel">
+              <p class="appearance-panel__title">{{ t('外观与语言') }}</p>
+              <div class="appearance-row">
+                <span class="appearance-row__label">{{ t('界面语言') }}</span>
+                <span class="appearance-row__value">{{ locale === 'zh-CN' ? '简体中文' : 'English' }}</span>
+                <button
+                  class="appearance-mini-btn"
+                  type="button"
+                  data-testid="locale-toggle"
+                  :aria-label="`${locale === 'zh-CN' ? 'EN' : '中'} · ${t('切换语言')}`"
+                  :title="t('切换语言')"
+                  @click="handleLocaleToggle"
+                >
+                  {{ locale === 'zh-CN' ? 'EN' : '中' }}
+                </button>
+              </div>
+              <div class="appearance-row">
+                <span class="appearance-row__label">{{ t('主题') }}</span>
+                <span class="appearance-row__value">{{ themeStore.dark ? t('深色') : t('浅色') }}</span>
+                <button
+                  class="appearance-mini-btn"
+                  type="button"
+                  aria-label="切换主题"
+                  :title="themeStore.dark ? t('切换到浅色') : t('切换到深色')"
+                  @click="handleAppearanceTheme"
+                >
+                  <el-icon :size="14"><component :is="themeStore.dark ? Sunny : Moon" /></el-icon>
+                </button>
+              </div>
+            </div>
+          </el-popover>
         </div>
       </el-header>
 
@@ -1166,6 +1274,80 @@ html.dark .layout__aside {
 html.dark .quick-btn {
   background: var(--dwz-petrol);
   border-color: var(--dwz-petrol);
+}
+.quick-btn__caret {
+  margin-left: 1px;
+}
+
+/* 顶栏「外观」入口：语言与主题收进同一个弹层，减少常驻图标 */
+.appearance-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-width: 34px;
+  padding: 0 9px;
+  color: var(--dwz-text-dim);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.appearance-trigger__text {
+  line-height: 1;
+}
+.appearance-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 2px 4px;
+}
+.appearance-panel__title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dwz-text-dim);
+}
+.appearance-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.appearance-row__label {
+  font-size: 12.5px;
+  color: var(--dwz-text);
+}
+.appearance-row__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dwz-text-dim);
+  font-size: 12px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.appearance-mini-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--dwz-line);
+  border-radius: 7px;
+  background: var(--dwz-surface);
+  color: var(--dwz-text);
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.appearance-mini-btn:hover {
+  border-color: var(--dwz-petrol);
+  color: var(--dwz-petrol);
+}
+.appearance-mini-btn:focus-visible {
+  outline: 2px solid var(--dwz-petrol);
+  outline-offset: 2px;
 }
 
 .user-chip {
@@ -1656,9 +1838,14 @@ html.dark .user-chip__avatar {
   .user-chip__caret,
   .search-trigger__text,
   .search-trigger kbd,
+  .appearance-trigger__text,
   .quick-btn span,
   .workspace-chip {
     display: none;
+  }
+  .appearance-trigger {
+    width: 34px;
+    padding: 0;
   }
   .search-trigger {
     min-width: 34px;
