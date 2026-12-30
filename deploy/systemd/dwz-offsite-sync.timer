@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily encrypted DWZ backup offsite sync (enable after target is configured)
+Requires=dwz-offsite-sync.service
+
+[Timer]
+OnCalendar=*-*-* 14:30:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

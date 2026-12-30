@@ -1,0 +1,10 @@
+[Unit]
+Description=Sync encrypted DWZ backups offsite
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/data/dwz/dwz-shorturl/deploy/backup_offsite.sh
+Nice=10
+IOSchedulingClass=idle
