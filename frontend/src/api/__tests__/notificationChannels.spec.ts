@@ -10,10 +10,10 @@ import {
 } from '../notificationChannels'
 
 type RequestMock = {
-  get: typeof request.get
-  post: typeof request.post
-  put: typeof request.put
-  delete: typeof request.delete
+  get: (url: string) => Promise<unknown>
+  post: (url: string, data?: unknown) => Promise<unknown>
+  put: (url: string, data?: unknown) => Promise<unknown>
+  delete: (url: string) => Promise<unknown>
 }
 
 const original = {
