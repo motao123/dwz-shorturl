@@ -169,6 +169,15 @@
 - **告警链路口径**：Alertmanager → 本地 `dwz-alert-gateway` 保持不变；网关优先以 Bearer 令牌从后台拉取已启用渠道（默认 TTL 15 秒），并缓存到 root 600 文件。后台故障或重启时使用缓存/本地 `alert_channels.json` 兜底，保证 `DwzBackendDown` 仍可发送；远程成功返回空列表是权威结果，不降级到旧本地文件。
 - **可访问性与回归**：新增入口使用 `data-testid`（`notify-add`、`notify-test-{id}`、`notify-edit-{id}`、`notify-delete-{id}`、`notify-gateway-toggle` 等）；英文文案进入 `admin-en-extra.json`；浏览器回归覆盖创建/编辑/删除、测试成功与失败、掩码保留、网关令牌、英文切换与移动端卡片。
 
+## UTM 投放分析（v1.39.0）
+
+- **借鉴来源**：对照 Dub / Umami 的 UTM 归因模型与报表，把现有 UTM 构建器从“写入参数”补到“按来源/媒介/活动复盘点击与转化”。不照搬其商业版分析页面，也不新增外部服务。
+- **采集口径**：只在跳转管线生成**最终目标 URL**（条件规则/A-B、额外路径转发、查询透传合并后）时解析 `utm_source` / `utm_medium` / `utm_campaign` / `utm_term` / `utm_content`，随点击事件入队并写入 `click_logs` 的 5 个快照列。未开启 `forward_query` 时，访客附在短链上的 `utm_*` 不属于投放归因，不采集；每个值 trim 并限制 128 字符。`/r/:code` 与 `/do.php` 共用同一管线。
+- **历史与去重口径**：迁移 `add_v139_utm_attribution.sql` 不回填旧点击；旧点击与目标不含 UTM 的点击显示为「未标记」，不拿当前目标 URL 改写历史。Bot 点击仍以 `is_bot=1` 记录，但点击、转化统计一律排除。
+- **统计接口**：`GET /admin/api/stats/utm`（`stats.read`，工作区隔离）。`date_from` / `date_to` 可选，未传默认近 30 天；`limit` 默认 8、最大 20，对五个维度分别取 Top N。返回 `total_clicks` / `tagged_clicks` / `untagged_clicks` / `total_conversions` 以及 `sources`、`mediums`、`campaigns`、`terms`、`contents` 行；每行含 `label`、`clicks`、`conversions`、`values`（币种 → 金额，按币种分别求和，不跨币种相加）。转化通过 `conversions.click_id = click_logs.click_id` 关联，按转化时间过滤。
+- **页面**：数据分析（点击分析）页新增「UTM 投放分析」卡片，展示来源/媒介/活动三列（点击、转化、转化金额），包含「未标记」行；顶部显示已标记点击/总点击/转化总数。卡片跟随页面日期范围、刷新与保存筛选自动刷新；≤1100px 单列；移动端不横向溢出；中英文词条补齐。
+- **边界**：首版只做管理台点击/转化复盘；会员端、公开只读 API、CSV 导出、标签专属分析、二维码来源归因与跨触点归因列为后续。UTM 分析不改跳转行为、不新增 PII、不访问外部服务。
+
 ## 管理台新增交互约定（v1.10.0）
 
 - **通知中心**：顶栏铃铛按钮的 `aria-label` 必须包含未读数字（若显示角标），满足

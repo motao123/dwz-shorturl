@@ -41,6 +41,12 @@ type ClickEvent struct {
 	// ClickID is the conversion attribution id appended as dwz_cid when the
 	// link has conv_track enabled (v1.21); empty for ordinary clicks.
 	ClickID string
+	// UTM snapshot parsed from the final redirect target (v1.39).
+	UTMSource   string
+	UTMMedium   string
+	UTMCampaign string
+	UTMTerm     string
+	UTMContent  string
 }
 
 // AnalyticsPolicy is the runtime configuration the click pipeline consults:
@@ -346,15 +352,20 @@ func (q *ClickQueue) persist(events []ClickEvent) {
 		isBot := filterBots && pkg.IsBotUserAgent(e.UserAgent)
 		reg := q.regionFor(e.IP)
 		clickLogs = append(clickLogs, &model.ClickLog{
-			ShortUrlID: e.ShortUrlID,
-			IP:         q.storedIP(e.IP, ipMode), // country resolves from the raw IP first
-			UserAgent:  e.UserAgent,
-			Referer:    e.Referer,
-			Country:    reg.Country,
-			Province:   reg.Province,
-			City:       reg.City,
-			ClickID:    e.ClickID,
-			IsBot:      isBot,
+			ShortUrlID:  e.ShortUrlID,
+			IP:          q.storedIP(e.IP, ipMode), // country resolves from the raw IP first
+			UserAgent:   e.UserAgent,
+			Referer:     e.Referer,
+			Country:     reg.Country,
+			Province:    reg.Province,
+			City:        reg.City,
+			ClickID:     e.ClickID,
+			UTMSource:   e.UTMSource,
+			UTMMedium:   e.UTMMedium,
+			UTMCampaign: e.UTMCampaign,
+			UTMTerm:     e.UTMTerm,
+			UTMContent:  e.UTMContent,
+			IsBot:       isBot,
 		})
 		if isBot {
 			atomic.AddInt64(&q.botsIgnored, 1)
@@ -771,7 +782,7 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 	// scripts) that fires the configured image beacons before landing on the
 	// target. Bots skip it so crawlers/link previews still see a direct 302.
 	if record.InterstitialEnabled && !isBot {
-		h.enqueueClick(c, record, linkCode, clickID)
+		h.enqueueClick(c, record, linkCode, clickID, target)
 		h.renderInterstitialPage(c, record, target, clickID)
 		return
 	}
@@ -787,17 +798,18 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 	c.Header("X-Robots-Tag", "noindex, nofollow")
 
 	// Enqueue click event (non-blocking)
-	h.enqueueClick(c, record, linkCode, clickID)
+	h.enqueueClick(c, record, linkCode, clickID, target)
 
 	c.Redirect(http.StatusFound, target)
 }
 
 // enqueueClick queues one click event for the record. Shared by the plain
 // redirect path and the interstitial page path so both count identically.
-func (h *RedirectHandler) enqueueClick(c *gin.Context, record *model.ShortUrl, linkCode, clickID string) {
+func (h *RedirectHandler) enqueueClick(c *gin.Context, record *model.ShortUrl, linkCode, clickID, target string) {
 	if h.clickQueue == nil {
 		return
 	}
+	utm := pkg.ExtractUTMParams(target)
 	h.clickQueue.Enqueue(ClickEvent{
 		ShortUrlID:  record.ID,
 		WorkspaceID: record.WorkspaceID,
@@ -806,6 +818,11 @@ func (h *RedirectHandler) enqueueClick(c *gin.Context, record *model.ShortUrl, l
 		UserAgent:   c.Request.UserAgent(),
 		Referer:     c.GetHeader("Referer"),
 		ClickID:     clickID,
+		UTMSource:   utm.Source,
+		UTMMedium:   utm.Medium,
+		UTMCampaign: utm.Campaign,
+		UTMTerm:     utm.Term,
+		UTMContent:  utm.Content,
 	})
 }
 

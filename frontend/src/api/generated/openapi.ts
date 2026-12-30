@@ -142,6 +142,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "GET", path: "/admin/api/stats/stream", tag: "stats", summary: "GET /admin/api/stats/stream", deprecated: false, auth: "adminCookie", permission: "stats.read" },
   { method: "GET", path: "/admin/api/stats/top", tag: "stats", summary: "GET /admin/api/stats/top", deprecated: false, auth: "adminCookie", permission: "stats.read" },
   { method: "GET", path: "/admin/api/stats/trend", tag: "stats", summary: "GET /admin/api/stats/trend", deprecated: false, auth: "adminCookie", permission: "stats.read" },
+  { method: "GET", path: "/admin/api/stats/utm", tag: "stats", summary: "GET /admin/api/stats/utm", deprecated: false, auth: "adminCookie", permission: "stats.read" },
   { method: "GET", path: "/admin/api/system/geoip-check", tag: "public", summary: "GET /admin/api/system/geoip-check", deprecated: false, auth: "public", permission: "monitor.read" },
   { method: "GET", path: "/admin/api/todo", tag: "public", summary: "GET /admin/api/todo", deprecated: false, auth: "public", permission: "stats.read" },
   { method: "GET", path: "/admin/api/users", tag: "users", summary: "GET /admin/api/users", deprecated: false, auth: "adminCookie", permission: "users.read" },
@@ -301,7 +302,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "GET", path: "/share/{token}", tag: "public", summary: "GET /share/{token}", deprecated: false, auth: "public", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 284
+export const API_OPERATION_COUNT = 285
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {

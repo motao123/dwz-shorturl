@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-30
 >
-> 当前版本：v1.38.0（版本号已同步；实际发布以 git tag / GitHub Release 为准）
+> 当前版本：v1.39.0（版本号已同步；实际发布以 git tag / GitHub Release 为准）
 >
 > 状态图例：✅ 已完成并进入版本 ｜ 🔄 已实现、待发布验证 ｜ ⬜ 待办 ｜ ⏸ 待决策 / 暂缓
 >
@@ -17,7 +17,8 @@
 | ✅ | v1.35.0 | 管理后台信息架构与交互收敛：5 组 14 项导航；管理员与角色、数据分析合并页签（旧路由保留）；API 文档移出侧栏保留入口；顶栏「新建」下拉与「外观」弹层；短链页动作分层/选择条/高级筛选折叠；配置 5 个业务域与运维操作迁入系统监控；仪表盘 3 步引导；修复筛选下拉宽度被全局样式覆盖。 |
 | ✅ | v1.36.0 | 管理后台收尾：API 密钥/Webhook/违规审核行操作统一为「常用动作 + 更多」；新增管理台英文扩展词典近 600 条并修复 DOM 翻译器对后代元素 `placeholder`/`title`/`aria-label` 的翻译；主要列表计数与通知/配置无障碍标签改用 `t()`；README 旧截图、ROADMAP、DESIGN 与版本同步。 |
 | ✅ | v1.37.0 | 公开只读管理台 Demo：独立只读演示工作区 + `demo_readonly` 角色 + 后端 `DemoReadOnly` 中间件（除退出登录外写请求 403）；待办/通知按工作区与权限隔离；外层 Nginx 收紧公网 `/metrics`；README/官网/运维手册同步账号、边界与重置方式。 |
-| ✅ | v1.38.0 | 通知设置：参考 [netcccyun/dnsmgr](https://github.com/netcccyun/dnsmgr) 的通知实现，在后台新增「通知设置」（侧栏 5 组 15 项），可视化维护企业微信/钉钉/飞书群机器人、Telegram、WxPusher、自定义 Webhook 六类监控告警渠道，支持启用开关、编辑、删除、行内测试与「保存并测试」；凭据 AES-256-GCM 加密并脱敏；新增网关令牌与 `gateway-config` 拉取接口；本地告警网关支持远程拉取 + TTL 缓存 + 后台故障降级；迁移 `add_v138_notification_channels.sql`（`schema_migrations` 58 条）。真实外部渠道凭据仍待提供后实测。 |
+| ✅ | v1.38.0 | 通知设置：参考 [netcccyun/dnsmgr](https://github.com/netcccyun/dnsmgr) 的通知实现，在后台新增「通知设置」（侧栏 5 组 15 项），可视化维护企业微信/钉钉/飞书群机器人、Telegram、WxPusher、自定义 Webhook 六类监控告警渠道，支持启用开关、编辑、删除、行内测试与「保存并测试」；凭据 AES-256-GCM 加密并脱敏；新增网关令牌与 `gateway-config` 拉取接口；本地告警网关支持远程拉取 + TTL 缓存 + 后台故障降级；迁移 `add_v138_notification_channels.sql`（`schema_migrations` 58 条）。生产随后已接入真实 WxPusher 渠道并通过 Alertmanager firing/resolved 端到端实测。 |
+| ✅ | v1.39.0 | UTM 投放分析：对照 Shlink/Dub/Umami 等优秀项目，补齐「UTM 构建器 → 点击/转化复盘」闭环。跳转最终目标解析 `utm_*` 并随点击写入 `click_logs`（5 个快照列，历史点击不回填）；新增 `/admin/api/stats/utm` 按来源/媒介/活动等维度聚合点击与按币种转化金额（Bot/工作区/日期隔离）；数据分析页新增 UTM 投放分析卡片；迁移 `add_v139_utm_attribution.sql`（`schema_migrations` 59 条）、OpenAPI 229 路径 / 285 操作。 |
 
 > 维护版本不改变路线图的冻结边界；Next / Later 仍按下文门槛与待决策推进。v1.37.0 的只读 Demo 与工作区待办隔离、v1.38.0 的通知设置与告警网关联动由项目负责人要求补齐，属于既有监控/通知能力的交付与安全加固，不新增业务模块；冻结边界保持不变。管理台英文覆盖面向界面标签、提示与无障碍名称，用户输入/业务数据（如站点名称、自定义分组、GeoIP 地名）保持原值。
 
@@ -31,7 +32,7 @@
 | --- | --- | --- |
 | ✅ | Go 单栈架构 | Go（Gin + GORM）单进程承接跳转、管理 / 会员 / 公开 API、MCP、定时任务与 Webhook worker；Vue3 管理台 / 会员中心 + Nginx + MySQL 8 + Redis（可选）；历史 `.php` 入口由 Go 兼容承接，不运行 PHP |
 | ✅ | 活动投放核心链路 | 条件分流 2.0 与加权 A/B、转化事件 API 与 `/conv.js`、二维码 2.0（SVG / PDF / 卡片 / 海报、批量 ZIP）、UTM 构建器与预设、导入迁移（YOURLS / Kutt / Shlink / Bitly） |
-| ✅ | 团队治理与扩展 | 多工作区、RBAC、审计、2FA / 高风险操作二次验证、OIDC / SAML、SCIM 2.0、Webhook 持久化队列、MCP（8 个工具）、OpenAPI（228 条路径 / 284 个操作）、SDK / CLI |
+| ✅ | 团队治理与扩展 | 多工作区、RBAC、审计、2FA / 高风险操作二次验证、OIDC / SAML、SCIM 2.0、Webhook 持久化队列、MCP（8 个工具）、OpenAPI（229 条路径 / 285 个操作）、SDK / CLI |
 | ✅ | 稳定性与运维基础 | SSRF 防护、限流、Bot 过滤、IP 隐私模式、违规举报与审核、健康巡检、备份加密与恢复演练、Prometheus / Grafana |
 | ✅ | 短信注册（v1.33） | 0654 短信通道 3 可配置；注册开关与「仅邮箱 / 邮箱或手机号 / 强制手机号」三种注册方式；短信默认关闭 |
 
@@ -77,7 +78,7 @@
 | ✅ | 后台只读 Demo（v1.37.0） | 已上线生产只读 Demo（`https://1.xk7.cn/admin/login`，账号 `demo`）；专用「只读演示工作区」仅含 4 条示例短链与合成点击；`demo_readonly` 角色只授予读取/导出权限，后端 `DemoReadOnly` 中间件拒绝除退出登录外的一切写请求；重置脚本 `deploy/demo/readonly_demo.py`，边界与步骤见 [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md) 第 8 节。 |
 | ⬜ | 广告平台回传：先决策后评估 | 在 90 天验证的第一次月度复盘前完成「是否做、为何做、合规边界与宣传口径」决策；如批准，仅做受控试点，不同时扩大宣传口径；未拍板继续维持「未接入」表述 |
 | ⬜ | 匿名建链治理 | 评估公网部署是否应默认收紧（如引导开启 `shorturl.require_registration` 或关闭注册）；评估验证码、URL 信誉或自动下架是否立项。**生产 1.xk7.cn 已设为 `shorturl.require_registration=true`**；代码默认值、验证码与自动下架仍待决策（评估记录见 [PRODUCT-STRATEGY.md](PRODUCT-STRATEGY.md) 8.2）。当前**没有**自动风险识别 / 自动下架，不得对外暗示已具备 |
-| ⬜ | 监控与异地备份落地（部分完成） | 2026-12-30 生产已部署 Prometheus/Grafana/Alertmanager（仅回环，13 条规则、看板、告警路由验证）并完成真实恢复演练；v1.38.0 已上线后台「通知设置」与告警网关远程拉取/缓存降级；生产以临时自定义渠道验证「后台加密存储 → gateway-config → 网关 → 模拟 Webhook」全链路后清理，本地模拟验证了 6 渠道与故障降级；**管理员随后已通过后台新增真实 WxPusher 渠道「测试」并测试发送成功，网关已自动拉取（source=remote, channels=1）**。异地同步脚本 `deploy/backup_offsite.sh` 已就绪并通过本地暂存演练。**仍待**：用真实 Alertmanager 告警确认端到端值班送达，以及异地备份目标/凭据与远端回取恢复演练；默认安装不声称已接入监控，本项以实际验证记录为准 |
+| ⬜ | 监控与异地备份落地（部分完成） | 2026-12-30 生产已部署 Prometheus/Grafana/Alertmanager（仅回环，13 条规则、看板、告警路由验证）并完成真实恢复演练；v1.38.0 已上线后台「通知设置」与告警网关远程拉取/缓存降级；生产以临时自定义渠道验证「后台加密存储 → gateway-config → 网关 → 模拟 Webhook」全链路后清理，本地模拟验证了 6 渠道与故障降级；**管理员随后已通过后台新增真实 WxPusher 渠道「测试」并测试发送成功，网关已自动拉取；13:27–13:28 经真实 Alertmanager 发送 `DwzV138RealChannelTest` firing/resolved，网关两次 `channel=测试 type=wxpusher ok=True`、`POST /alerts` 200，活动告警清空，真实外部值班送达已端到端验证通过**。异地同步脚本 `deploy/backup_offsite.sh` 已就绪并通过本地暂存演练。**仍待**：异地备份目标/凭据与远端回取恢复演练；默认安装不声称已接入监控，本项以实际验证记录为准 |
 | ⬜ | 迁移与升级体验 | 依据设计伙伴的导入 / 升级记录，补齐高频失败原因、文档与工具；追踪迁移完成率、升级成功率与工单分布；是否新增能力以证据为准 |
 
 ## Later：更多渠道与商业化落地（待决策）

@@ -20,6 +20,7 @@ import {
   getProvinces,
   getCities,
   getReferrerTypes,
+  getUTMStats,
   exportStatsCsv,
   listReportSchedules,
   createReportSchedule,
@@ -29,6 +30,7 @@ import {
   type TrendGranularity,
   type RecentUrl,
   type TrendPoint,
+  type UTMStatsResult,
   type ReportSchedule
 } from '@/api/stats'
 import { SOURCE_LABELS, shortUrlOf } from '@/utils/constants'
@@ -87,6 +89,8 @@ const countryRows = ref<TrendPoint[]>([])
 const provinceRows = ref<TrendPoint[]>([])
 const cityRows = ref<TrendPoint[]>([])
 const refTypeRows = ref<TrendPoint[]>([])
+const utmLoading = ref(false)
+const utmStats = ref<UTMStatsResult | null>(null)
 
 /** ISO 3166-1 alpha-2 → 中文名 + 旗帜 emoji（地域分布展示） */
 const COUNTRY_NAMES: Record<string, string> = {
@@ -187,6 +191,43 @@ async function loadGeoDistribution() {
   } finally {
     geoLoading.value = false
   }
+}
+
+async function loadUTM() {
+  utmLoading.value = true
+  try {
+    utmStats.value = (await getUTMStats({ limit: 8, ...dateParams() })) ?? null
+  } catch {
+    utmStats.value = null
+  } finally {
+    utmLoading.value = false
+  }
+}
+
+const utmDimensions = computed(() => {
+  const data = utmStats.value
+  if (!data) return []
+  return [
+    { key: 'sources', title: t('来源'), code: 'utm_source', label: t('来源'), rows: data.sources ?? [] },
+    { key: 'mediums', title: t('媒介'), code: 'utm_medium', label: t('媒介'), rows: data.mediums ?? [] },
+    { key: 'campaigns', title: t('活动'), code: 'utm_campaign', label: t('活动'), rows: data.campaigns ?? [] }
+  ]
+})
+
+function utmValueText(values?: Record<string, number>): string {
+  if (!values) return '—'
+  const parts = Object.entries(values).filter(([, value]) => Number(value) !== 0)
+  if (!parts.length) return '—'
+  return parts
+    .map(([currency, value]) => {
+      const amount = Number(value).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+      return `${currency || t('未指定币种')} ${amount}`
+    })
+    .join(' / ')
+}
+
+function utmLabel(label: string): string {
+  return label === '未标记' ? t('未标记') : label
 }
 
 /** #rrggbb → rgba(r,g,b,a)，用于 areaStyle 渐变与主题色保持一致 */
@@ -412,11 +453,13 @@ function reload() {
   loadTrend()
   loadTop()
   loadRecent()
+  loadUTM()
 }
 
 function handleFilterChange() {
   loadTrend()
   loadTop()
+  loadUTM()
 }
 
 async function handleCopy(row: RecentUrl) {
@@ -889,6 +932,54 @@ onUnmounted(() => {
       </section>
     </div>
 
+    <!-- UTM 投放分析（v1.39）：点击时快照最终目标 URL 的 utm_*，并按来源/媒介/活动归因点击与转化 -->
+    <section class="app-card chart-card utm-card" data-testid="stats-utm-card">
+      <header class="chart-card__head utm-head">
+        <div>
+          <h3 class="chart-card__title">{{ t('UTM 投放分析') }}</h3>
+          <p class="utm-sub">
+            {{
+              t(
+                '按跳转最终目标的 utm_source / utm_medium / utm_campaign 归因；旧点击与未带 UTM 的链接计入「未标记」，转化按 click_id 关联。'
+              )
+            }}
+          </p>
+        </div>
+        <span v-if="utmStats" class="utm-meta mono">
+          {{
+            t('已标记 {tagged} / 共 {total} 次点击 · {conversions} 次转化', {
+              tagged: utmStats.tagged_clicks.toLocaleString(),
+              total: utmStats.total_clicks.toLocaleString(),
+              conversions: utmStats.total_conversions.toLocaleString()
+            })
+          }}
+        </span>
+      </header>
+      <div v-loading="utmLoading" class="utm-body">
+        <div v-if="utmStats && utmStats.total_clicks > 0" class="utm-grid">
+          <div v-for="dim in utmDimensions" :key="dim.key" class="utm-col" :data-testid="`utm-${dim.key}`">
+            <h4 class="utm-col__title">
+              {{ dim.title }}<span class="utm-code mono">{{ dim.code }}</span>
+            </h4>
+            <el-table v-if="dim.rows.length" :data="dim.rows" size="small">
+              <el-table-column :label="dim.label" min-width="86" show-overflow-tooltip>
+                <template #default="{ row }">{{ utmLabel(row.label) }}</template>
+              </el-table-column>
+              <el-table-column prop="clicks" :label="t('点击')" width="62" align="center" />
+              <el-table-column prop="conversions" :label="t('转化')" width="62" align="center" />
+              <el-table-column :label="t('转化金额')" min-width="100">
+                <template #default="{ row }">
+                  <span class="mono utm-values">{{ utmValueText(row.values) }}</span>
+                </template>
+              </el-table-column>
+            </el-table>
+            <p v-else class="utm-empty">{{ t('暂无数据') }}</p>
+          </div>
+        </div>
+        <el-empty v-else-if="!utmLoading" :description="t('当前区间暂无 UTM 数据')" :image-size="56" />
+      </div>
+    </section>
+
     <div class="split">
       <!-- 省份分布（v1.31） -->
       <section class="app-card chart-card" data-testid="stats-provinces-card">
@@ -1122,6 +1213,90 @@ onUnmounted(() => {
 @media (max-width: 1100px) {
   .split {
     grid-template-columns: 1fr;
+  }
+}
+
+/* UTM 投放分析（v1.39） */
+.utm-card {
+  margin-bottom: 16px;
+}
+
+.utm-head {
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.utm-sub {
+  max-width: 860px;
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--dwz-text-dim);
+}
+
+.utm-meta {
+  font-size: 11.5px;
+  color: var(--dwz-text-dim);
+  white-space: nowrap;
+}
+
+.utm-body {
+  min-height: 80px;
+  padding-top: 6px;
+}
+
+.utm-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.utm-col {
+  min-width: 0;
+}
+
+.utm-col__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dwz-ink);
+}
+
+.utm-code {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--dwz-text-dim);
+}
+
+.utm-values {
+  font-size: 11px;
+  color: var(--dwz-text-dim-strong);
+  word-break: break-word;
+}
+
+.utm-empty {
+  margin: 10px 0;
+  font-size: 12px;
+  color: var(--dwz-text-dim);
+}
+
+@media (max-width: 1100px) {
+  .utm-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .utm-head {
+    gap: 4px;
+  }
+  .utm-meta {
+    white-space: normal;
   }
 }
 

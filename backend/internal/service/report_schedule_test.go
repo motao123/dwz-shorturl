@@ -35,6 +35,9 @@ func (f *fakeReportStats) SharedLinkStats(string) (*SharedLinkStatsResult, error
 func (f *fakeReportStats) ReferrerTypes(int) ([]TrendPoint, error) {
 	return []TrendPoint{{Label: "direct", Clicks: 5}}, nil
 }
+func (f *fakeReportStats) UTMStats(*time.Time, *time.Time, int) (*UTMStatsResult, error) {
+	return &UTMStatsResult{}, nil
+}
 func (f *fakeReportStats) Clicks(ClickFilter) ([]ClickRecord, int64, error) { return nil, 0, nil }
 
 func TestParseReportRecipients(t *testing.T) {

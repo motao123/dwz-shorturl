@@ -203,7 +203,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.38.0',
+    'update_tag': 'v1.39.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -244,7 +244,7 @@ state = {
     'step_up_428': 0,
     'config_put_with_header': 0,
     'revoked_others': False,
-    # v1.38.0：通知设置（通知渠道可视化配置 + 告警网关接入）
+    # v1.39.0：通知设置（通知渠道可视化配置 + 告警网关接入）
     'notification_channels': [
         {'id': 1, 'name': 'Ops alerts', 'type': 'wecom', 'enabled': True, 'config': {'url': '******'},
          'created_at': '2026-12-28T09:00:00Z', 'updated_at': '2026-12-29T09:00:00Z'},
@@ -419,6 +419,29 @@ STATS_REF_TYPES = [
     {'label': '搜索引擎', 'clicks': 900},
     {'label': '直接访问', 'clicks': 500},
 ]
+UTM_STATS = {
+    'total_clicks': 1280,
+    'tagged_clicks': 1080,
+    'untagged_clicks': 200,
+    'total_conversions': 12,
+    'sources': [
+        {'label': 'wechat', 'clicks': 620, 'conversions': 8, 'values': {'CNY': 880.5}},
+        {'label': 'newsletter', 'clicks': 260, 'conversions': 2, 'values': {'USD': 20}},
+        {'label': '未标记', 'clicks': 200, 'conversions': 1, 'values': {'CNY': 30}},
+    ],
+    'mediums': [
+        {'label': 'social', 'clicks': 620, 'conversions': 8, 'values': {'CNY': 880.5}},
+        {'label': 'email', 'clicks': 260, 'conversions': 2, 'values': {'USD': 20}},
+        {'label': '未标记', 'clicks': 400, 'conversions': 2, 'values': {'CNY': 30}},
+    ],
+    'campaigns': [
+        {'label': 'spring', 'clicks': 620, 'conversions': 8, 'values': {'CNY': 880.5}},
+        {'label': 'winter', 'clicks': 260, 'conversions': 2, 'values': {'USD': 20}},
+        {'label': '未标记', 'clicks': 400, 'conversions': 2, 'values': {'CNY': 30}},
+    ],
+    'terms': [],
+    'contents': [],
+}
 MONITOR_STATUS = {
     'uptime': '3d 4h',
     'start_time': '2026-12-14T06:00:00Z',
@@ -685,6 +708,8 @@ def admin_route(route):
         return json_resp(route, STATS_CITIES)
     if path.endswith('/admin/api/stats/referrer-types'):
         return json_resp(route, STATS_REF_TYPES)
+    if path.endswith('/admin/api/stats/utm'):
+        return json_resp(route, UTM_STATS)
     if path.endswith('/admin/api/stats/export'):
         return route.fulfill(status=200, content_type='text/csv; charset=utf-8', body='label,clicks\n12-16,800\n')
     if path.endswith('/admin/api/roles') and method == 'GET':
@@ -702,7 +727,7 @@ def admin_route(route):
         return json_resp(route, None)
     if path.endswith('/admin/api/members') and method == 'GET':
         return paginated(route, MEMBERS)
-    # v1.38.0：通知设置（渠道 CRUD / 测试发送 / 告警网关令牌）
+    # v1.39.0：通知设置（渠道 CRUD / 测试发送 / 告警网关令牌）
     if path.endswith('/admin/api/notification-channels/gateway-token') and method == 'GET':
         state['notification_gateway_token_calls'] = state.get('notification_gateway_token_calls', 0) + 1
         return json_resp(route, {'token': 'mock-gateway-token-0123456789',
@@ -1574,7 +1599,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.38.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.39.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1594,7 +1619,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.38.0'
+    state['update_tag'] = 'v1.39.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -2212,7 +2237,7 @@ with sync_playwright() as p:
           wq_text[:200])
 
     # ============================================================
-    # v1.38.0：通知设置（通知渠道可视化配置 + 测试发送 + 告警网关接入）
+    # v1.39.0：通知设置（通知渠道可视化配置 + 测试发送 + 告警网关接入）
     # ============================================================
     state['notification_channel_tested'] = None
     state['notification_channel_deleted'] = None
@@ -2402,6 +2427,15 @@ with sync_playwright() as p:
           and 'Send test' in en_notify_text
           and all(t not in en_notify_text for t in ('通知设置', '新增渠道', '测试发送', '企业微信群机器人')),
           f"title={page.locator('.app-page__title').inner_text()!r} head={en_notify_head[:120]!r}")
+    page.goto(BASE + '/admin/stats', wait_until='networkidle')
+    page.wait_for_timeout(1000)
+    en_utm_card = page.locator('[data-testid="stats-utm-card"]')
+    en_utm_text = en_utm_card.inner_text() if en_utm_card.count() else ''
+    check('管理台-国际化: UTM 投放分析卡片标题/维度/未标记标签英文',
+          en_utm_card.count() == 1
+          and all(t in en_utm_text for t in ('UTM attribution', 'Source', 'Medium', 'Campaign', 'Conversion value', 'Untagged'))
+          and all(t not in en_utm_text for t in ('UTM 投放分析', '未标记', '转化金额')),
+          en_utm_text[:220])
     page.goto(BASE + '/admin/api-keys', wait_until='networkidle')
     page.wait_for_timeout(700)
     check('管理台-国际化: API 密钥行操作与更多无障碍名称英文',
@@ -2468,7 +2502,7 @@ with sync_playwright() as p:
     check('管理台-国际化: 切回简体中文后导航恢复中文', '仪表盘' in page.locator('.layout__menu').inner_text())
 
     # ============================================================
-    # v1.35.0/v1.38.0：管理台信息架构（5 组 15 项 / 合并页 / 顶栏新建 / API 文档入口）
+    # v1.35.0/v1.39.0：管理台信息架构（5 组 15 项 / 合并页 / 顶栏新建 / API 文档入口）
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(600)
@@ -2804,6 +2838,16 @@ with sync_playwright() as p:
           and '深圳市' in m.locator('[data-testid="stats-cities-card"]').inner_text(),
           (m.locator('[data-testid="stats-provinces-card"]').inner_text()[:80]
            if m.locator('[data-testid="stats-provinces-card"]').count() else 'missing'))
+    utm_card = m.locator('[data-testid="stats-utm-card"]')
+    utm_text = utm_card.inner_text() if utm_card.count() else ''
+    check('管理台-统计: UTM 投放分析卡片按来源/媒介/活动归因点击与转化',
+          utm_card.count() == 1
+          and m.locator('[data-testid="utm-sources"]').count() == 1
+          and m.locator('[data-testid="utm-mediums"]').count() == 1
+          and m.locator('[data-testid="utm-campaigns"]').count() == 1
+          and all(t in utm_text for t in ('wechat', 'newsletter', 'spring', 'social', 'CNY 880.5', 'USD 20', '未标记'))
+          and '已标记' in utm_text and '次转化' in utm_text,
+          utm_text[:220])
     live_card = m.locator('[data-testid="live-clicks-card"]')
     live_text = live_card.inner_text() if live_card.count() else ''
     check('管理台-实时访问: 统计页展示实时点击流卡片并收到推送事件',

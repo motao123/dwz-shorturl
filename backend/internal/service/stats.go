@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -63,6 +64,32 @@ type SharedLinkStatsResult struct {
 	UpdatedAt     time.Time    `json:"updated_at"`
 }
 
+// UTMStatRow is one dimension value (e.g. utm_source=wechat) in the UTM
+// attribution report (v1.39). Values are keyed by currency so amounts in
+// different currencies are never summed together.
+type UTMStatRow struct {
+	Label       string             `json:"label"`
+	Clicks      int64              `json:"clicks"`
+	Conversions int64              `json:"conversions"`
+	Values      map[string]float64 `json:"values,omitempty"`
+}
+
+// UTMStatsResult is the admin UTM attribution report (v1.39): clicks are taken
+// from click_logs.utm_* snapshots and conversions are joined through
+// conversions.click_id = click_logs.click_id. Historical clicks without UTM
+// values are reported under 未标记 and are never backfilled.
+type UTMStatsResult struct {
+	TotalClicks      int64        `json:"total_clicks"`
+	TaggedClicks     int64        `json:"tagged_clicks"`
+	UntaggedClicks   int64        `json:"untagged_clicks"`
+	TotalConversions int64        `json:"total_conversions"`
+	Sources          []UTMStatRow `json:"sources"`
+	Mediums          []UTMStatRow `json:"mediums"`
+	Campaigns        []UTMStatRow `json:"campaigns"`
+	Terms            []UTMStatRow `json:"terms"`
+	Contents         []UTMStatRow `json:"contents"`
+}
+
 type StatsService interface {
 	Overview() (*OverviewResult, error)
 	Trend(granularity string, dateFrom, dateTo *time.Time) ([]TrendPoint, error)
@@ -80,6 +107,10 @@ type StatsService interface {
 	SharedLinkStats(token string) (*SharedLinkStatsResult, error)
 	// ReferrerTypes returns the global referrer-type breakdown.
 	ReferrerTypes(limit int) ([]TrendPoint, error)
+	// UTMStats aggregates clicks and conversion attribution by the UTM snapshot
+	// captured on each click (v1.39). dateFrom/dateTo are optional; the caller
+	// may pass nil to include all stored click history.
+	UTMStats(dateFrom, dateTo *time.Time, limit int) (*UTMStatsResult, error)
 	// Clicks returns a paginated list of human (non-bot) click records for the
 	// current workspace, optionally filtered by link uid / id and date range.
 	Clicks(filter ClickFilter) ([]ClickRecord, int64, error)
@@ -679,6 +710,195 @@ func (s *statsService) ReferrerTypes(limit int) ([]TrendPoint, error) {
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+// UTMStats aggregates human clicks and conversion attribution by the UTM
+// snapshot stored on each click (v1.39). Click counts are grouped by
+// click_logs; conversion counts/values are joined via click_id and grouped by
+// conversion currency. Bot clicks are always excluded and workspaces never
+// leak into each other.
+func (s *statsService) UTMStats(dateFrom, dateTo *time.Time, limit int) (*UTMStatsResult, error) {
+	if limit <= 0 {
+		limit = 8
+	}
+	if limit > 50 {
+		limit = 50
+	}
+	res := &UTMStatsResult{
+		Sources:   []UTMStatRow{},
+		Mediums:   []UTMStatRow{},
+		Campaigns: []UTMStatRow{},
+		Terms:     []UTMStatRow{},
+		Contents:  []UTMStatRow{},
+	}
+	sourceAgg := map[string]*utmAggregate{}
+	mediumAgg := map[string]*utmAggregate{}
+	campaignAgg := map[string]*utmAggregate{}
+	termAgg := map[string]*utmAggregate{}
+	contentAgg := map[string]*utmAggregate{}
+
+	type utmClickRow struct {
+		UTMSource   string `gorm:"column:utm_source"`
+		UTMMedium   string `gorm:"column:utm_medium"`
+		UTMCampaign string `gorm:"column:utm_campaign"`
+		UTMTerm     string `gorm:"column:utm_term"`
+		UTMContent  string `gorm:"column:utm_content"`
+		Clicks      int64  `gorm:"column:clicks"`
+	}
+	clickQuery := s.db.Table("click_logs AS cl").
+		Select("cl.utm_source, cl.utm_medium, cl.utm_campaign, cl.utm_term, cl.utm_content, COUNT(*) AS clicks").
+		Where("cl.is_bot = 0")
+	if s.workspaceID > 0 {
+		clickQuery = clickQuery.Where("cl.short_url_id IN (?)",
+			s.db.Model(&model.ShortUrl{}).Select("id").Where("workspace_id = ?", s.workspaceID))
+	}
+	if dateFrom != nil {
+		clickQuery = clickQuery.Where("cl.created_at >= ?", *dateFrom)
+	}
+	if dateTo != nil {
+		clickQuery = clickQuery.Where("cl.created_at <= ?", *dateTo)
+	}
+	var clickRows []utmClickRow
+	if err := clickQuery.
+		Group("cl.utm_source, cl.utm_medium, cl.utm_campaign, cl.utm_term, cl.utm_content").
+		Scan(&clickRows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range clickRows {
+		if row.Clicks <= 0 {
+			continue
+		}
+		res.TotalClicks += row.Clicks
+		utm := pkg.UTMParams{
+			Source: row.UTMSource, Medium: row.UTMMedium, Campaign: row.UTMCampaign,
+			Term: row.UTMTerm, Content: row.UTMContent,
+		}
+		if utm.HasAny() {
+			res.TaggedClicks += row.Clicks
+		} else {
+			res.UntaggedClicks += row.Clicks
+		}
+		addUTMClick(sourceAgg, row.UTMSource, row.Clicks)
+		addUTMClick(mediumAgg, row.UTMMedium, row.Clicks)
+		addUTMClick(campaignAgg, row.UTMCampaign, row.Clicks)
+		addUTMClick(termAgg, row.UTMTerm, row.Clicks)
+		addUTMClick(contentAgg, row.UTMContent, row.Clicks)
+	}
+
+	type utmConversionRow struct {
+		UTMSource   string  `gorm:"column:utm_source"`
+		UTMMedium   string  `gorm:"column:utm_medium"`
+		UTMCampaign string  `gorm:"column:utm_campaign"`
+		UTMTerm     string  `gorm:"column:utm_term"`
+		UTMContent  string  `gorm:"column:utm_content"`
+		Currency    string  `gorm:"column:currency"`
+		Conversions int64   `gorm:"column:conversions"`
+		TotalValue  float64 `gorm:"column:total_value"`
+	}
+	convQuery := s.db.Table("conversions AS cv").
+		Joins("JOIN click_logs AS cl ON cl.click_id = cv.click_id AND cl.is_bot = 0").
+		Select("cl.utm_source, cl.utm_medium, cl.utm_campaign, cl.utm_term, cl.utm_content, " +
+			"cv.currency AS currency, COUNT(*) AS conversions, COALESCE(SUM(cv.value), 0) AS total_value").
+		Where("cv.click_id <> ''")
+	if s.workspaceID > 0 {
+		convQuery = convQuery.Where("cv.workspace_id = ?", s.workspaceID)
+	}
+	if dateFrom != nil {
+		convQuery = convQuery.Where("cv.created_at >= ?", *dateFrom)
+	}
+	if dateTo != nil {
+		convQuery = convQuery.Where("cv.created_at <= ?", *dateTo)
+	}
+	var convRows []utmConversionRow
+	if err := convQuery.
+		Group("cl.utm_source, cl.utm_medium, cl.utm_campaign, cl.utm_term, cl.utm_content, cv.currency").
+		Scan(&convRows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range convRows {
+		if row.Conversions <= 0 {
+			continue
+		}
+		res.TotalConversions += row.Conversions
+		addUTMConversion(sourceAgg, row.UTMSource, row.Conversions, row.TotalValue, row.Currency)
+		addUTMConversion(mediumAgg, row.UTMMedium, row.Conversions, row.TotalValue, row.Currency)
+		addUTMConversion(campaignAgg, row.UTMCampaign, row.Conversions, row.TotalValue, row.Currency)
+		addUTMConversion(termAgg, row.UTMTerm, row.Conversions, row.TotalValue, row.Currency)
+		addUTMConversion(contentAgg, row.UTMContent, row.Conversions, row.TotalValue, row.Currency)
+	}
+	res.Sources = utmRows(sourceAgg, limit)
+	res.Mediums = utmRows(mediumAgg, limit)
+	res.Campaigns = utmRows(campaignAgg, limit)
+	res.Terms = utmRows(termAgg, limit)
+	res.Contents = utmRows(contentAgg, limit)
+	return res, nil
+}
+
+const utmUntaggedLabel = "未标记"
+
+type utmAggregate struct {
+	clicks      int64
+	conversions int64
+	values      map[string]float64
+}
+
+func utmLabel(label string) string {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return utmUntaggedLabel
+	}
+	return label
+}
+
+func addUTMClick(m map[string]*utmAggregate, label string, clicks int64) {
+	key := utmLabel(label)
+	agg := m[key]
+	if agg == nil {
+		agg = &utmAggregate{}
+		m[key] = agg
+	}
+	agg.clicks += clicks
+}
+
+func addUTMConversion(m map[string]*utmAggregate, label string, conversions int64, value float64, currency string) {
+	key := utmLabel(label)
+	agg := m[key]
+	if agg == nil {
+		agg = &utmAggregate{}
+		m[key] = agg
+	}
+	agg.conversions += conversions
+	if agg.values == nil {
+		agg.values = map[string]float64{}
+	}
+	agg.values[currency] += value
+}
+
+func utmRows(m map[string]*utmAggregate, limit int) []UTMStatRow {
+	rows := make([]UTMStatRow, 0, len(m))
+	for label, agg := range m {
+		row := UTMStatRow{Label: label, Clicks: agg.clicks, Conversions: agg.conversions}
+		if len(agg.values) > 0 {
+			row.Values = make(map[string]float64, len(agg.values))
+			for currency, value := range agg.values {
+				row.Values[currency] = math.Round(value*100) / 100
+			}
+		}
+		rows = append(rows, row)
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Clicks != rows[j].Clicks {
+			return rows[i].Clicks > rows[j].Clicks
+		}
+		if rows[i].Conversions != rows[j].Conversions {
+			return rows[i].Conversions > rows[j].Conversions
+		}
+		return rows[i].Label < rows[j].Label
+	})
+	if len(rows) > limit {
+		rows = rows[:limit]
+	}
+	return rows
 }
 
 // Clicks lists human click records for the scoped workspace (v1.20). Bot rows

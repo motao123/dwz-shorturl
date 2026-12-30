@@ -187,6 +187,27 @@ func (h *StatsHandler) ReferrerTypes(c *gin.Context) {
 	pkg.Success(c, result)
 }
 
+// UTMStats returns the UTM attribution report (v1.39): click counts plus
+// conversion counts/value-by-currency grouped by source / medium / campaign /
+// term / content. Without an explicit date range the last 30 days are used.
+func (h *StatsHandler) UTMStats(c *gin.Context) {
+	dateFrom, dateTo := queryDateRange(c)
+	if dateFrom == nil && dateTo == nil {
+		from := time.Now().AddDate(0, 0, -30)
+		dateFrom = &from
+	}
+	limit := queryLimit(c, 8)
+	if limit > 20 {
+		limit = 20
+	}
+	result, err := h.scoped(c).UTMStats(dateFrom, dateTo, limit)
+	if err != nil {
+		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "failed to get utm analytics")
+		return
+	}
+	pkg.Success(c, result)
+}
+
 // Export writes the currently filtered analytics as CSV. The permission for
 // this route (stats.export) was removed in v1.0.0 because it had no handler —
 // this is the handler that makes the switch meaningful again. It reuses the
