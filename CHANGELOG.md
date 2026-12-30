@@ -3,6 +3,16 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.39.1 — 2026-12-30
+
+**修复：未固定 `APP_SECRET_KEY` 时 `init` 每次重建都会轮换 JWT/会员密钥，导致会话、成员 TOTP、通知渠道密文与告警网关令牌失效**
+
+- **根因**：旧部署 `.env` 中 `APP_SECRET_KEY` 为空（源码时代遗留）。`initdb` 在变量缺失时每次执行都随机生成新密钥并覆盖共享 `config.yaml` 的 `jwt.secret` / `jwt.member_secret`；升级 v1.39.0 后，已固定的告警网关令牌（由旧 `member_secret` 派生）被后台 401 拒绝，网关回退到缓存；同时 v1.38 创建的通知渠道 `config_enc`（旧密钥加密）无法解密。检查确认生产管理员/会员均未启用 TOTP，无 TOTP 锁死；通知渠道可用网关缓存中的明文快照恢复。
+- **代码修复**：`cmd/initdb` 在 `APP_SECRET_KEY` 未提供时读取现有 `config.yaml` 的 `jwt.member_secret`（回退 `jwt.secret`）并沿用，仅在首次安装、配置不存在或现有值是不可用占位符时随机生成；显式提供 `APP_SECRET_KEY` 仍优先（支持有意的密钥轮换）。`.env.example`、README / README.en、OPERATIONS-RUNBOOK 2.3 补充固定密钥与升级前检查说明。
+- **生产处置（2026-12-30）**：将当前 `member_secret` 写入生产 `.env` 的 `APP_SECRET_KEY`（root 600；备份 `.env.bak-pre-secretpin-20261230-165308`）；用网关缓存中的明文快照重新加密通知渠道「测试」；按当前密钥刷新 `/data/dwz/monitoring/alert_gateway.env` 令牌并重启网关。修复后 `GET /admin/api/notification-channels/gateway-config` 返回 200/code=0/channels=1，网关 `/health` 回到 `source=remote, channels=1`。**旧密钥不可恢复，升级前已签发的管理员/会员会话与密码保护短链 Cookie 已失效，需要重新登录；无 TOTP 账号受影响；通知渠道已恢复可用。**
+- **测试**：`cmd/initdb` 新增现有密钥沿用（含 `jwt.member_secret` 优先、回退 `jwt.secret`、单双引号/注释/缺失场景）、占位值不沿用与显式 `APP_SECRET_KEY` 覆盖测试；Go test/vet/staticcheck、前端 137 项单测/build/lint/format、全量浏览器回归 320 项、API/产物/文档/版本门禁与 CI 通过。无数据库迁移（`schema_migrations` 仍 59）；`v1.39.0` tag 不移动。
+- **生产 v1.39.0 上线记录**：迁移 `add_v139_utm_attribution.sql` 已应用（`schema_migrations=59`、`click_logs` 5 个 UTM 列存在）；`/openapi.json` 1.39.0 / 229 路径 / 285 操作；临时短链经真实 `/r/<code>` 跳转验证 `utm_source/medium/campaign/term/content` 全部写入 `click_logs`（`is_bot=0`、clicks+1），随后清理临时链接与点击；`/admin/api/stats/utm` 未认证 401、`/admin/stats` 页面 200。相关事件与恢复步骤记录于生产 `UPGRADE-NOTES.md`。
+
 ## v1.39.0 — 2026-12-30
 
 **UTM 投放分析：把 UTM 构建器接上点击与转化归因复盘（参考 Dub / Umami）**

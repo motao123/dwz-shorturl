@@ -91,7 +91,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.39.0
+  --url=https://s.example.com --tag=v1.39.1
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -101,7 +101,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.39.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.39.1`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -187,7 +187,7 @@ DWZ_IMAGE_TAG=vX.Y.Z docker compose -f docker-compose.deploy.yml up -d --force-r
 docker compose -f docker-compose.deploy.yml logs init
 ```
 
-For script deployments use `bash docker-oneclick.sh --tag=vX.Y.Z`. `pull_policy: always` pulls the matching images, `init` re-runs migrations (already-applied ones are skipped) and regenerates config. For source-built `docker-compose.yml`, run `git fetch --tags && git checkout vX.Y.Z` then `docker compose up -d --build --force-recreate`.
+For script deployments use `bash docker-oneclick.sh --tag=vX.Y.Z`. `pull_policy: always` pulls the matching images, `init` re-runs migrations (already-applied ones are skipped) and regenerates config. **Before upgrading, make sure `APP_SECRET_KEY` is pinned in `.env`**: since v1.39.1, when it is omitted, `init` keeps the existing JWT secret from `config.yaml` instead of rotating it; pinning it explicitly is still safest, because changing it invalidates existing sign-in sessions, password-protected links, member TOTP secrets, encrypted notification channels and the alert gateway token. For source-built `docker-compose.yml`, run `git fetch --tags && git checkout vX.Y.Z` then `docker compose up -d --build --force-recreate`.
 
 **Source / bare-metal upgrade:**
 
@@ -324,7 +324,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.39.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.39.1`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 

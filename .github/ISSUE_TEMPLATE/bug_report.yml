@@ -63,8 +63,8 @@ body:
     id: version
     attributes:
       label: "版本 / 镜像标签"
-      description: "请填写 Release 标签（例如 v1.39.0），不要只写 master 提交号。"
-      placeholder: "v1.39.0"
+      description: "请填写 Release 标签（例如 v1.39.1），不要只写 master 提交号。"
+      placeholder: "v1.39.1"
     validations:
       required: true
 

@@ -312,7 +312,7 @@
         </div>
         <pre id="c1"><span class="cm"># 空目录即可执行；脚本会准备 compose 与 .env、生成密码并等待就绪</span>
 <span class="fn">bash</span> &lt;(<span class="fn">curl</span> -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.39.0</pre>
+  --url=https://s.example.com --tag=v1.39.1</pre>
       </div>
       <div class="code-block reveal">
         <div class="code-head">
@@ -321,7 +321,7 @@
         </div>
         <pre id="c2"><span class="cm"># 根目录 compose（含自动 init）；先填写 .env 的 4 个必填项</span>
 <span class="fn">cp</span> .env.example .env
-<span class="fn">DWZ_IMAGE_TAG</span>=v1.39.0 docker compose -f docker-compose.deploy.yml <span class="fn">up</span> -d
+<span class="fn">DWZ_IMAGE_TAG</span>=v1.39.1 docker compose -f docker-compose.deploy.yml <span class="fn">up</span> -d
 docker compose -f docker-compose.deploy.yml <span class="fn">logs</span> init</pre>
       </div>
     </div>

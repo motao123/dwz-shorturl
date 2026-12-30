@@ -183,14 +183,83 @@ func (c *initConfig) validateAndFill() error {
 		return errors.New("DB_NAME 只允许字母/数字/下划线。")
 	}
 	if c.AppKey == "" {
-		buf := make([]byte, 32)
-		if _, err := cryptorand.Read(buf); err != nil {
-			return fmt.Errorf("生成 APP_SECRET_KEY 失败：%w", err)
+		// Preserve an existing deployment's jwt secret/config.yaml instead of
+		// silently rotating on every init container recreation. Rotating
+		// invalidates admin/member sessions and password-link cookies, makes
+		// member TOTP secrets unreadable and breaks member_secret-encrypted
+		// notification channel configs + the alert gateway token. Only generate
+		// a fresh key on a first-time install (or when the existing value is a
+		// known insecure placeholder).
+		if existing := existingAppKeyFromConfig(c.ConfigDir); existing != "" && !isPlaceholderAppKey(existing) {
+			c.AppKey = existing
+			logLine("未提供 APP_SECRET_KEY，沿用现有 config.yaml 中的密钥（不会轮换已有会话/加密数据）；建议在 .env 固定 APP_SECRET_KEY。")
+		} else {
+			buf := make([]byte, 32)
+			if _, err := cryptorand.Read(buf); err != nil {
+				return fmt.Errorf("生成 APP_SECRET_KEY 失败：%w", err)
+			}
+			c.AppKey = hex.EncodeToString(buf)
+			logLine("未提供 APP_SECRET_KEY，本次随机生成（容器重建后会失效，建议在 .env 中固定）。")
 		}
-		c.AppKey = hex.EncodeToString(buf)
-		logLine("未提供 APP_SECRET_KEY，本次随机生成（容器重建后会失效，建议在 .env 中固定）。")
 	}
 	return nil
+}
+
+// existingAppKeyFromConfig reads jwt.member_secret (falling back to jwt.secret)
+// from an existing config.yaml. Returning the previous key lets initdb avoid
+// rotating user-visible secrets on upgrades when APP_SECRET_KEY was not pinned.
+func existingAppKeyFromConfig(configDir string) string {
+	if strings.TrimSpace(configDir) == "" {
+		return ""
+	}
+	data, err := os.ReadFile(filepath.Join(configDir, "config.yaml"))
+	if err != nil {
+		return ""
+	}
+	inJWT := false
+	fallback := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+			inJWT = strings.HasPrefix(strings.TrimSpace(line), "jwt:")
+			continue
+		}
+		if !inJWT {
+			continue
+		}
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "member_secret:") {
+			if v := unquoteInitScalar(strings.TrimPrefix(trimmed, "member_secret:")); v != "" {
+				return v
+			}
+		}
+		if strings.HasPrefix(trimmed, "secret:") {
+			if v := unquoteInitScalar(strings.TrimPrefix(trimmed, "secret:")); v != "" {
+				fallback = v
+			}
+		}
+	}
+	return fallback
+}
+
+func unquoteInitScalar(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if i := strings.Index(raw, " #"); i >= 0 {
+		raw = strings.TrimSpace(raw[:i])
+	}
+	if len(raw) >= 2 {
+		if (raw[0] == '"' && raw[len(raw)-1] == '"') || (raw[0] == '\'' && raw[len(raw)-1] == '\'') {
+			raw = raw[1 : len(raw)-1]
+		}
+	}
+	return strings.TrimSpace(raw)
+}
+
+func isPlaceholderAppKey(key string) bool {
+	switch key {
+	case "change-me-to-random-32-bytes!!", "change-me-in-production-32bytes!":
+		return true
+	}
+	return false
 }
 
 // buildYAML renders the shared backend config.yaml (0644 in the shared volume;

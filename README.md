@@ -91,7 +91,7 @@ DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转�
 ```bash
 # 在任意空目录执行；脚本会下载 compose 与 .env 模板、生成随机密码并启动服务
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.39.0
+  --url=https://s.example.com --tag=v1.39.1
 ```
 
 脚本结束会打印管理员账号密码与访问地址。启动后可访问：
@@ -101,7 +101,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master
 - `/member/` 会员中心
 - `/health` 健康检查，`/api.html` / `/api.en.html` 中英文 API 文档
 
-> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.39.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
+> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.39.1`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
 
 ### 2. 三分钟体验路径
 
@@ -187,7 +187,7 @@ DWZ_IMAGE_TAG=vX.Y.Z docker compose -f docker-compose.deploy.yml up -d --force-r
 docker compose -f docker-compose.deploy.yml logs init
 ```
 
-脚本部署可简写为 `bash docker-oneclick.sh --tag=vX.Y.Z`。`pull_policy: always` 会自动拉取对应版本镜像，`init` 会重跑迁移并生成配置，已应用的迁移不会重复执行；确认日志无报错、后台可登录即可。若仍使用源码构建的 `docker-compose.yml`，改为 `git fetch --tags && git checkout vX.Y.Z` 后执行 `docker compose up -d --build --force-recreate`。
+脚本部署可简写为 `bash docker-oneclick.sh --tag=vX.Y.Z`。`pull_policy: always` 会自动拉取对应版本镜像，`init` 会重跑迁移并生成配置，已应用的迁移不会重复执行；确认日志无报错、后台可登录即可。**升级前请确认 `.env` 已固定 `APP_SECRET_KEY`**：v1.39.1 起即使漏填，`init` 也会沿用现有 `config.yaml` 的 JWT 密钥而不再轮换；但显式固定最稳妥——该密钥变化会使旧登录会话、密码保护短链、成员 TOTP、通知渠道密文与告警网关令牌失效。若仍使用源码构建的 `docker-compose.yml`，改为 `git fetch --tags && git checkout vX.Y.Z` 后执行 `docker compose up -d --build --force-recreate`。
 
 **源码 / 裸机更新：**
 
@@ -324,7 +324,7 @@ CI 在 GitHub Actions 与 CNB 双平台运行：Go 竞态测试、覆盖率棘�
 
 ## 版本与发布
 
-当前发布版本：`v1.39.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+当前发布版本：`v1.39.1`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 相关链接
 
