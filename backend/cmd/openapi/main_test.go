@@ -238,6 +238,73 @@ func TestSpecHasNoSecretFields(t *testing.T) {
 	}
 }
 
+// v1.38 通知设置：所有渠道管理端点都必须进入规范，写操作带 adminCookie 且
+// 请求体包含 name/type/config；网关配置端点使用独立 gatewayBearer 方案，
+// 不能被误标成公开端点。
+func TestNotificationChannelRoutesDocumented(t *testing.T) {
+	root, err := repoRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := specFromRouterFile(root+"/backend/internal/router/router.go", "1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := spec["paths"].(map[string]any)
+	collection, ok := paths["/admin/api/notification-channels"].(map[string]any)
+	if !ok {
+		t.Fatal("missing /admin/api/notification-channels")
+	}
+	for _, method := range []string{"get", "post"} {
+		op, ok := collection[method].(map[string]any)
+		if !ok {
+			t.Fatalf("missing %s /admin/api/notification-channels", method)
+		}
+		if raw, _ := json.Marshal(op["security"]); !strings.Contains(string(raw), "adminCookie") {
+			t.Errorf("%s collection route must require adminCookie, got %s", method, raw)
+		}
+	}
+	post := collection["post"].(map[string]any)
+	body, _ := json.Marshal(post["requestBody"])
+	for _, want := range []string{`"name"`, `"type"`, `"enabled"`, `"config"`} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("POST notification-channels requestBody missing %s: %.300s", want, body)
+		}
+	}
+	// PUT/DELETE/测试发送/网关令牌均需管理员会话。
+	for _, p := range []struct {
+		path   string
+		method string
+	}{
+		{"/admin/api/notification-channels/{id}", "put"},
+		{"/admin/api/notification-channels/{id}", "delete"},
+		{"/admin/api/notification-channels/{id}/test", "post"},
+		{"/admin/api/notification-channels/gateway-token", "get"},
+	} {
+		op, ok := paths[p.path].(map[string]any)[p.method].(map[string]any)
+		if !ok {
+			t.Fatalf("missing %s %s", strings.ToUpper(p.method), p.path)
+		}
+		if raw, _ := json.Marshal(op["security"]); !strings.Contains(string(raw), "adminCookie") {
+			t.Errorf("%s %s must require adminCookie, got %s", strings.ToUpper(p.method), p.path, raw)
+		}
+	}
+	gw, ok := paths["/admin/api/notification-channels/gateway-config"].(map[string]any)["get"].(map[string]any)
+	if !ok {
+		t.Fatal("missing GET gateway-config")
+	}
+	if raw, _ := json.Marshal(gw["security"]); !strings.Contains(string(raw), "gatewayBearer") {
+		t.Errorf("gateway-config must use gatewayBearer security, got %s", raw)
+	}
+	if desc, _ := gw["description"].(string); !strings.Contains(desc, "告警网关令牌") {
+		t.Errorf("gateway-config description must document bearer token: %q", desc)
+	}
+	secSchemes := spec["components"].(map[string]any)["securitySchemes"].(map[string]any)
+	if _, ok := secSchemes["gatewayBearer"]; !ok {
+		t.Error("components.securitySchemes missing gatewayBearer")
+	}
+}
+
 // api.html 是给人读的字段级说明，openapi.json 是机读规范：两者必须讲同一件事。
 // 这里做的是「文档里出现的字段都进了规范」这一方向的断言（反向由人工 review 保证），
 // 至少能拦住「新增字段只写了文档没进 schema」这类漂移。

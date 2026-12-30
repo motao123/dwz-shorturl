@@ -51,6 +51,8 @@ type Handlers struct {
 	// v1.32
 	LinkCollab *handler.LinkCollabHandler
 	MCP        *handler.MCPHandler
+	// v1.38
+	NotificationChannel *handler.NotificationChannelHandler
 	// Legacy fronts the retired PHP public entry points on their historical
 	// URLs (/api.php, /batch.php, /member.php, /report.php, /do.php, /index.php,
 	// /sitemap.php, /rum.php, /stats.php) now served by Go.
@@ -412,6 +414,11 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 
 		// Public domain routes (no auth required) - registered before /:id to avoid route conflict
 		admin.GET("/domains/active", h.Domain.Active)
+		// Local Alertmanager notification gateway pulls enabled channel configs
+		// with a bearer token derived from jwt.member_secret (no admin session).
+		admin.GET("/notification-channels/gateway-config",
+			middleware.RateLimitByIP(rateLimiter, "notify-gateway-config", 120, time.Minute),
+			h.NotificationChannel.GatewayConfig)
 
 		// Authenticated routes
 		auth := admin.Group("")
@@ -660,6 +667,18 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				configs.PUT("", middleware.RequirePermission("configs", "update"), stepUp, h.Config.BatchUpdate)
 				// 测试发信：用当前生效的 SMTP 配置发一封探测邮件，仅授予可改配置的角色。
 				configs.POST("/mail/test", middleware.RequirePermission("configs", "update"), stepUp, h.Config.SendTestMail)
+			}
+
+			// 通知设置（v1.38）：多渠道告警通知渠道 CRUD、测试发送与网关令牌。
+			// 复用 configs 权限；写操作与测试发送沿用 configs 的二次验证策略。
+			notificationChannels := scoped.Group("/notification-channels")
+			{
+				notificationChannels.GET("", middleware.RequirePermission("configs", "read"), h.NotificationChannel.List)
+				notificationChannels.GET("/gateway-token", middleware.RequirePermission("configs", "update"), h.NotificationChannel.GatewayToken)
+				notificationChannels.POST("", middleware.RequirePermission("configs", "update"), stepUp, h.NotificationChannel.Create)
+				notificationChannels.PUT("/:id", middleware.RequirePermission("configs", "update"), stepUp, h.NotificationChannel.Update)
+				notificationChannels.DELETE("/:id", middleware.RequirePermission("configs", "update"), stepUp, h.NotificationChannel.Delete)
+				notificationChannels.POST("/:id/test", middleware.RequirePermission("configs", "update"), stepUp, h.NotificationChannel.Test)
 			}
 
 			// Audit Logs

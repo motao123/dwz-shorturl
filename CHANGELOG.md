@@ -3,6 +3,25 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.38.0 — 2026-12-30
+
+**通知设置：后台可视化配置监控告警渠道，告警网关动态拉取（参考 dnsmgr）**
+
+- **后台「通知设置」**：系统分组新增「通知设置」（侧栏 5 组 15 项），支持可视化维护监控告警通知渠道：
+  - 六类渠道：企业微信群机器人、钉钉群机器人、飞书群机器人、Telegram Bot、WxPusher、自定义 Webhook；按类型展示动态表单（Webhook 地址、@全体成员/@手机号、Bot Token/Chat ID/Topic ID、AppToken/UID/Topic ID、请求方式/Header/Content-Type/请求体模板）。
+  - 渠道列表支持启用开关、行内测试发送、编辑、删除与二次确认；新增/编辑弹窗支持「保存」与「保存并测试」；移动端（≤640px）切换卡片视图；所有静态文案接入中英文词典。
+  - 凭据脱敏：列表与编辑回显仅显示 `******`；保持 `******` 或留空表示不修改已保存凭据；渠道类型创建后不可修改；更新非敏感字段不会覆盖已存 URL/Token/敏感 Header。
+  - 权限与审计：查看需 `configs.read`；新增、编辑、删除、测试与网关令牌需 `configs.update`，写操作沿用高风险操作二次验证（step-up）；测试发送按管理员限流 10 次/10 分钟；操作写入 `notification_channel_*` 审计（不记录凭据）。只读管理员看不到接入令牌与写操作。
+  - 「告警网关接入（运维）」折叠区仅 `configs.update` 可见，按需显示/复制本地网关令牌、配置接口与 `ALERT_CONFIG_*` 环境变量片段。
+- **后端与存储**：
+  - 新增迁移 `add_v138_notification_channels.sql`（锚定 `add_v134_sms_hardening.sql`，`schema_migrations` 共 58 条）：创建 `notification_channels` 表，渠道 JSON 配置以 AES-256-GCM 密文存于 `config_enc`，密钥由部署 `jwt.member_secret` 派生（`SHA-256("dwz-notify-channel:" + member_secret)`），凭据不落明文、不入审计。
+  - 新增 `/admin/api/notification-channels` 管理 API（GET/POST/PUT/DELETE、`/:id/test`、`/gateway-token`）与 `GET /admin/api/notification-channels/gateway-config`（Bearer 网关令牌，HMAC-SHA256 由 `jwt.member_secret` 派生，常量时间比较，按 IP 限流）。网关令牌不等同管理员会话，只返回已启用渠道的解密配置。
+  - 测试/发送器覆盖六类渠道的负载格式与供应商错误解析；复用 SSRF 安全 HTTP 客户端并校验机器人域名白名单（企业微信/钉钉/飞书）；传输错误不回显含 Token/URL 的请求地址；更新/加密/解密/类型不可变等错误映射为明确 HTTP 状态。
+- **告警网关联动（运维）**：`deploy/monitoring/alert_gateway.py` 支持通过 `ALERT_CONFIG_URL` + `ALERT_CONFIG_TOKEN` 从后台拉取已启用渠道（`ALERT_CONFIG_TTL` 默认 15 秒），并原子写入 root 600 缓存文件 `alert_channels.cache.json`；远程失败时依次使用缓存、本地 `alert_channels.json`，保证短链后台不可用或重启期间仍可发送 `DwzBackendDown` 等告警。远程成功返回空列表视为权威（停用全部渠道）；`/health` 增加 `source` 与 `cache_age_seconds` 且不泄露 Token/URL；`dwz-alert-gateway.service` 增加可选 `EnvironmentFile=-/data/dwz/monitoring/alert_gateway.env`；新增 `alert_gateway.env.example`。Alertmanager 仍投递到独立本地网关（`dwz-gateway`），不依赖短链后端存活。监控目录 README 与根目录运维手册同步接入步骤和缓存降级语义。
+- **文档与门禁**：OpenAPI 更新为 228 条路径 / 284 个操作（新增通知渠道管理端点与 `gatewayBearer` 安全方案）；README / README.en、DESIGN、SECURITY、ROADMAP、OPERATIONS-RUNBOOK、`deploy/selfcheck.sh`（关键迁移 29/29 与通知渠道表）同步；官网与 Issue/Workflow 示例版本更新为 v1.38.0。
+- **测试**：新增通知配置加解密、渠道服务（掩码/保留密文/校验/测试发送）、六类发送器、handler 权限与网关令牌、路由匿名拒绝、迁移注册表、OpenAPI 生成器与前端 API 契约测试；`go test ./...`、`go vet ./...`、前端 137 项单测 / build / lint / format、全量浏览器回归 318 项通过（含新增通知设置页创建/编辑/删除/测试成功与失败/掩码保留/网关令牌/英文切换/移动端卡片与 axe 无障碍检查）、API/文档/版本一致性门禁通过。
+- **未闭环（外部条件）**：真实外部通知渠道凭据仍未提供，生产默认不配置任何渠道（`/health` 为 `channels=0`，仅写本地审计日志）；填入真实 Webhook/Token 后可通过本页「测试发送」或 Alertmanager 实测送达。本页仅管理监控告警渠道，验证码/找回密码等邮件仍走「系统配置」的 SMTP 设置。
+
 ## v1.37.0 — 2026-12-30
 
 **公开只读管理台 Demo、工作区待办隔离与监控入口加固**

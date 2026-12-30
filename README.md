@@ -30,7 +30,7 @@
 - **AI 与协作**：MCP 端点 `POST /mcp` 让 AI 助手按 API Key 权限建链、查统计；链接支持内部备注、变更历史与批量查找替换（先预览后执行、单事务回滚）。
 - **团队级治理**：多工作区隔离、角色权限（RBAC）、审计日志、两步验证与恢复码、登录设备管理、高风险操作二次验证、OIDC / SAML 单点登录与 SCIM 2.0 用户/组同步。
 - **安全与合规**：SSRF 防护、防伪造 `X-Forwarded-For`、限流桶、Bot 过滤、访客 IP 三档隐私模式（截断/哈希/不存）、违规举报与审核、链接健康巡检（只提示不自动停用）；短信验证码默认关闭，启用后通过 0654 短信通道 3 发送，接口强制 HTTPS、禁止重定向，并受同号冷却、每号每日上限与全站每日预算约束。
-- **开发者友好**：223 条 OpenAPI 路径（277 个操作）、中英双语 API 文档、JS/Python/Go SDK、CLI、Webhook 持久化投递队列、Prometheus 指标与 Grafana 面板。
+- **开发者友好**：228 条 OpenAPI 路径（284 个操作）、中英双语 API 文档、JS/Python/Go SDK、CLI、Webhook 持久化投递队列、Prometheus 指标与 Grafana 面板。
 - **中文优先**：完整的简体中文界面与文档，支持 简体中文 / English 切换；支持 YOURLS / Kutt / Shlink / Bitly 文件导入，以及 Shlink / Kutt / Bitly 远端 API 拉取。
 
 **三大场景**：
@@ -58,7 +58,7 @@ DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转�
 | 会员中心 | 游客短链、我的短链（复制、编辑、二维码、点击统计、批量改分组/续期/删除、CSV 导入导出）、导入预览三步向导、数据中心、个人主页、两步验证与恢复码、登录设备、修改密码/邮箱、注销账号；v1.33 支持手机号 + 短信验证码注册（0654 短信通道 3 可配置）、注册开关与「仅邮箱 / 邮箱或手机号 / 强制手机号」三种注册方式；v1.34 支持通过注册邮箱或已绑定手机号找回密码。 |
 | 团队与企业 | 多工作区（短链、域名、API 密钥、Webhook、审计与统计按工作区隔离）、RBAC 角色权限、管理员与会员双体系、审计日志、全局搜索（`Ctrl+K`）、通知中心、OIDC / SAML 单点登录、SCIM 2.0、管理员两步验证与高风险操作 step-up。 |
 | 安全与治理 | 违规词库拦截、举报页（16 位查询编号）、违规审核、URL 分类、目标健康巡检（每 2 小时检查，失效仅提示不自动停用）、短链停用、敏感配置脱敏、速率限制、CSRF 与签名会话、账号锁定；短信接口强制 HTTPS、禁止重定向，手机号唯一，注册/找回共享同号冷却、每号日限与全站每日预算（`sms.global_daily_limit`，默认 500，0 = 不限）。 |
-| 开放与集成 | OpenAPI 223 条路径 / 277 个操作（`/public/api/v1/*`）、API Key 权限与工作区隔离、**MCP 端点 `/mcp`**（JSON-RPC 2.0，8 个工具：建链 / 查询 / 更新 / 统计 / 域名 / 个人主页）与 `llms.txt`、Webhook 持久化队列、JS/Python/Go SDK、CLI、在线 Try it、ShareX 预设、Chrome/Edge 浏览器扩展、Prometheus `/metrics`、Grafana 面板与告警规则。 |
+| 开放与集成 | OpenAPI 228 条路径 / 284 个操作（`/public/api/v1/*`）、API Key 权限与工作区隔离、**MCP 端点 `/mcp`**（JSON-RPC 2.0，8 个工具：建链 / 查询 / 更新 / 统计 / 域名 / 个人主页）与 `llms.txt`、Webhook 持久化队列、JS/Python/Go SDK、CLI、在线 Try it、ShareX 预设、Chrome/Edge 浏览器扩展、Prometheus `/metrics`、Grafana 面板与告警规则。 |
 | 部署与运维 | Docker Compose 一键/手动部署、Helm Chart、源码部署；Go `initdb` 自动建库/迁移/GeoIP/管理员；AES-256 加密备份与校验、每日自动备份、恢复脚本与恢复演练、迁移只向前（支持 `-status` / `-dry-run` / `-baseline`）。 |
 
 ## 界面预览
@@ -91,7 +91,7 @@ DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转�
 ```bash
 # 在任意空目录执行；脚本会下载 compose 与 .env 模板、生成随机密码并启动服务
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.37.0
+  --url=https://s.example.com --tag=v1.38.0
 ```
 
 脚本结束会打印管理员账号密码与访问地址。启动后可访问：
@@ -101,7 +101,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master
 - `/member/` 会员中心
 - `/health` 健康检查，`/api.html` / `/api.en.html` 中英文 API 文档
 
-> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.37.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
+> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.38.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
 
 ### 2. 三分钟体验路径
 
@@ -232,6 +232,7 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
   ```
 - **恢复演练**：`bash deploy/restore.sh --check` 会将备份导入临时库并核对表数量与关键行数，结果写入 `restore_drill.json`（需具备 CREATE/DROP 权限的账号）。
 - **监控告警**：`/metrics` 暴露点击队列、Webhook 队列、邮件 outbox、备份与恢复演练新鲜度等指标；`deploy/prometheus/alert-rules.yml` 提供告警规则，`deploy/grafana/dwz-shorturl-dashboard.json` 提供可直接导入的 Grafana 面板（见 [deploy/grafana/README.md](deploy/grafana/README.md)）。
+- **通知设置（v1.38）**：在管理后台「通知设置」可视化维护监控告警通知渠道——企业微信群机器人、钉钉群机器人、飞书群机器人、Telegram Bot、WxPusher 或自定义 Webhook；支持启用开关、编辑、删除、行内测试与「保存并测试」，凭据 AES-256-GCM 加密保存且界面仅显示 `******`。本地告警网关（`deploy/monitoring/alert_gateway.py`）使用独立派生令牌从后台拉取已启用渠道并缓存，后台不可用或重启期间仍可用缓存发送 `DwzBackendDown` 等告警；真实外部渠道需填写自己的 Webhook/Token 后实测，邮件验证码/找回密码仍由「系统配置」的 SMTP 管理。
 
 备份与恢复演练、监控告警接收人、短信上线清单与匿名建链治理的完整步骤见 [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md)。
 
@@ -253,7 +254,7 @@ DWZ_DB_USER=root DWZ_DB_PASS='密码' ./ops/one_click_migrate.sh \
 - **Web 容器（纯 Nginx）**：托管预构建的 Vue 管理台/会员中心、API 文档与静态页面，并把首页 `/`、历史 `.php` 入口、`/sitemap.xml`、`/r/<code>`、`/<短码>`、`/admin/api`、`/member/api`、`/public/api`、`/scim`、`/bio`、`/conv.js`、`/health`、`/metrics` 反代到后端。
 - **MySQL 8（单库）+ Redis**：短链、点击明细分区分表、工作区、Webhook 队列、API 密钥、审计日志、系统配置与会员等；Redis 承担短链缓存、限流与令牌吊销；共享卷存放 `config.yaml`、GeoIP 与加密备份。
 
-**管理后台要点**：侧栏按职能分为 5 组 14 项——工作台、链接运营、团队与合规、系统、开发者；管理员与角色、点击分析/转化分析以二级页签合并，API 文档在 API 密钥页与命令面板进入。顶栏「＋ 新建」按权限直达新建短链、个人主页与 Webhook；列表页把批量动作收进选择条、低频动作收进行内「更多」，短链页的高级筛选按需展开，系统配置按 5 个业务域分组、运维操作归入系统监控。支持 `Ctrl+K` 全局搜索（按当前管理员权限过滤短链、会员、域名、举报编号并直达）、通知中心（违规审核、证书到期、投递失败、待验证会员、过期/失效短链）、账号安全（登录设备管理、自助 TOTP、高风险操作 step-up）、多工作区切换、Webhook 投递队列与手动重试、统计可信与隐私设置、条件规则编辑、实时访问（SSE）、在线 Try it、保存筛选与自定义报表、全视图英文切换等。
+**管理后台要点**：侧栏按职能分为 5 组 15 项——工作台、链接运营、团队与合规、系统、开发者；管理员与角色、点击分析/转化分析以二级页签合并，API 文档在 API 密钥页与命令面板进入。顶栏「＋ 新建」按权限直达新建短链、个人主页与 Webhook；列表页把批量动作收进选择条、低频动作收进行内「更多」，短链页的高级筛选按需展开，系统配置按 5 个业务域分组、运维操作归入系统监控，监控告警渠道在「通知设置」可视化配置。支持 `Ctrl+K` 全局搜索（按当前管理员权限过滤短链、会员、域名、举报编号并直达）、通知中心（违规审核、证书到期、投递失败、待验证会员、过期/失效短链）、账号安全（登录设备管理、自助 TOTP、高风险操作 step-up）、多工作区切换、Webhook 投递队列与手动重试、通知设置与测试发送、统计可信与隐私设置、条件规则编辑、实时访问（SSE）、在线 Try it、保存筛选与自定义报表、全视图英文切换等。
 
 **条件规则明细**（管理端接口 `GET/PUT /admin/api/short-urls/:id/rules`）：条件支持设备、语言（`Accept-Language` 前缀）、国家/地区（ISO 两字母码，Docker 部署自动下载 ip2region）、访客 IP/CIDR、查询参数（等于/不等于/包含/存在/不存在），v1.31 增加操作系统、浏览器 / 内置浏览器、星期、时间段（可跨午夜）、日期范围、来源域名（后缀匹配）、省份 / 城市（自动忽略「省 / 市」后缀）；多条件为 AND、多规则按优先级匹配；动作支持固定跳转与加权 A/B（`crc32(uid|访客IP)` 确定性粘滞，同一访客稳定命中同一目标）。`/r/:code`、`/<短码>` 与历史 `do.php` 共用同一份求值实现，避免入口行为分叉。
 
@@ -323,7 +324,7 @@ CI 在 GitHub Actions 与 CNB 双平台运行：Go 竞态测试、覆盖率棘�
 
 ## 版本与发布
 
-当前发布版本：`v1.37.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+当前发布版本：`v1.38.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 相关链接
 

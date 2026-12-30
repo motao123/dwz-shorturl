@@ -176,6 +176,7 @@ func TestRealRepoDiscoversEverything(t *testing.T) {
 		"php/legacy_schema.sql", "php/migrate_wjoy_log.sql",
 		"add_violation_report_fields.sql",
 		"add_v133_sms_registration.sql", "add_v134_sms_hardening.sql",
+		"add_v138_notification_channels.sql",
 	} {
 		if !seen[want] {
 			t.Errorf("migration %s was not discovered (got %v)", want, keys(files))
@@ -264,6 +265,8 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		// v1.34 SMS hardening builds on the members.phone column and the sms.*
 		// config rows seeded by v1.33; it must never run before them.
 		{"add_v133_sms_registration.sql", "add_v134_sms_hardening.sql"},
+		// v1.38 notification channels only depend on the v1.34 hardening chain.
+		{"add_v134_sms_hardening.sql", "add_v138_notification_channels.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]
@@ -363,6 +366,35 @@ func TestV134SMSHardeningMigration(t *testing.T) {
 	for _, banned := range []string{"120.26.69.132", "http://"} {
 		if strings.Contains(body, banned) {
 			t.Errorf("add_v134_sms_hardening.sql must not keep the HTTP fallback %q", banned)
+		}
+	}
+}
+
+// v1.38: notification channels are stored encrypted and the migration must be
+// anchored after the v1.34 chain, idempotent, and free of plaintext credential
+// columns.
+func TestV138NotificationChannelsMigration(t *testing.T) {
+	body := readRepoFile(t, "backend", "migrations", "add_v138_notification_channels.sql")
+	if !strings.HasPrefix(body, "-- migrate: after add_v134_sms_hardening.sql") {
+		t.Fatalf("add_v138_notification_channels.sql must declare '-- migrate: after add_v134_sms_hardening.sql' on its first line")
+	}
+	for _, want := range []string{
+		"CREATE TABLE IF NOT EXISTS `notification_channels`",
+		"`name` varchar(64) NOT NULL",
+		"`type` varchar(32) NOT NULL",
+		"`enabled` tinyint(1) NOT NULL DEFAULT 1",
+		"`config_enc` text NOT NULL",
+		"KEY `idx_notification_channels_type` (`type`)",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("add_v138_notification_channels.sql must contain %q", want)
+		}
+	}
+	// Secrets must only ever be persisted inside config_enc, never as dedicated
+	// plaintext columns.
+	for _, banned := range []string{"webhook_url", "bot_token", "app_token", "`config` text", "`config` json"} {
+		if strings.Contains(strings.ToLower(body), strings.ToLower(banned)) {
+			t.Errorf("add_v138_notification_channels.sql must not define plaintext credential column %q", banned)
 		}
 	}
 }

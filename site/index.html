@@ -122,9 +122,9 @@
   <div class="container">
     <div class="metrics">
       <div class="metric"><b class="tnum">1</b><span>Go 后端服务</span></div>
-      <div class="metric"><b class="tnum">277</b><span>OpenAPI 操作</span></div>
+      <div class="metric"><b class="tnum">284</b><span>OpenAPI 操作</span></div>
       <div class="metric"><b class="tnum">8</b><span>MCP 工具</span></div>
-      <div class="metric"><b class="tnum">57</b><span>条数据库迁移</span></div>
+      <div class="metric"><b class="tnum">58</b><span>条数据库迁移</span></div>
     </div>
   </div>
 </section>
@@ -203,7 +203,7 @@
       <article class="card reveal">
         <div class="tags"><span class="tag">POST /mcp</span><span class="tag">OpenAPI</span><span class="tag">SDK / CLI</span></div>
         <h3>MCP 与开放 API</h3>
-        <p>MCP 端点提供 8 个工具，让 AI 助手按 API Key 权限建链、更新、查统计与域名/主页信息；OpenAPI 覆盖 223 条路径 / 277 个操作，配套 JS / Python / Go SDK、CLI、在线 Try it 与 Webhook 持久化投递队列。</p>
+        <p>MCP 端点提供 8 个工具，让 AI 助手按 API Key 权限建链、更新、查统计与域名/主页信息；OpenAPI 覆盖 228 条路径 / 284 个操作，配套 JS / Python / Go SDK、CLI、在线 Try it 与 Webhook 持久化投递队列。</p>
       </article>
       <article class="card reveal">
         <div class="tags"><span class="tag">SSRF</span><span class="tag">2FA</span><span class="tag">举报审核</span></div>
@@ -213,7 +213,7 @@
       <article class="card reveal">
         <div class="tags"><span class="tag">Docker Compose</span><span class="tag">Helm</span><span class="tag">自动备份</span></div>
         <h3>部署与运维</h3>
-        <p>预构建多架构镜像一条命令拉起，init 自动建库、执行迁移、创建管理员并下载 GeoIP；同时支持 Helm 与源码部署。内置每日备份、AES-256 加密与恢复演练，提供 Prometheus 指标与 Grafana 面板；迁移只向前，升级先备份。</p>
+        <p>预构建多架构镜像一条命令拉起，init 自动建库、执行迁移、创建管理员并下载 GeoIP；同时支持 Helm 与源码部署。内置每日备份、AES-256 加密与恢复演练，提供 Prometheus 指标与 Grafana 面板；后台「通知设置」可配置企业微信/钉钉/飞书/Telegram/WxPusher/自定义 Webhook 并发送测试；迁移只向前，升级先备份。</p>
       </article>
     </div>
   </div>
@@ -312,7 +312,7 @@
         </div>
         <pre id="c1"><span class="cm"># 空目录即可执行；脚本会准备 compose 与 .env、生成密码并等待就绪</span>
 <span class="fn">bash</span> &lt;(<span class="fn">curl</span> -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.37.0</pre>
+  --url=https://s.example.com --tag=v1.38.0</pre>
       </div>
       <div class="code-block reveal">
         <div class="code-head">
@@ -321,7 +321,7 @@
         </div>
         <pre id="c2"><span class="cm"># 根目录 compose（含自动 init）；先填写 .env 的 4 个必填项</span>
 <span class="fn">cp</span> .env.example .env
-<span class="fn">DWZ_IMAGE_TAG</span>=v1.37.0 docker compose -f docker-compose.deploy.yml <span class="fn">up</span> -d
+<span class="fn">DWZ_IMAGE_TAG</span>=v1.38.0 docker compose -f docker-compose.deploy.yml <span class="fn">up</span> -d
 docker compose -f docker-compose.deploy.yml <span class="fn">logs</span> init</pre>
       </div>
     </div>

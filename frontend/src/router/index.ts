@@ -92,6 +92,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '系统配置', icon: 'Setting', perm: 'configs.read' }
       },
       {
+        path: 'notification-settings',
+        name: 'NotificationSettings',
+        component: () => import('@/views/notifications/NotificationSettingsView.vue'),
+        meta: { title: '通知设置', icon: 'Bell', perm: 'configs.read' }
+      },
+      {
         path: 'audit-logs',
         name: 'AuditLogs',
         component: () => import('@/views/audit/AuditLogList.vue'),

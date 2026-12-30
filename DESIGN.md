@@ -136,7 +136,7 @@
 
 ## 管理台信息架构与动作分层（v1.35.0）
 
-- **侧栏 5 组 14 项**：工作台（仪表盘）；链接运营（短链管理、数据分析、个人主页、域名管理）；团队与合规（会员、管理员与角色、工作区、违规审核、审计日志）；系统（系统监控、系统配置）；开发者（API 密钥、Webhook）。分组标题与菜单文案面向运营角色命名，不出现内部模块名或权限点。
+- **侧栏 5 组 15 项**：工作台（仪表盘）；链接运营（短链管理、数据分析、个人主页、域名管理）；团队与合规（会员、管理员与角色、工作区、违规审核、审计日志）；系统（系统监控、系统配置、通知设置）；开发者（API 密钥、Webhook）。分组标题与菜单文案面向运营角色命名，不出现内部模块名或权限点（`通知设置` 为 v1.38 新增）。
 - **合并页面与旧路由**：`/users` 与 `/roles` 共用「管理员与角色」页头，页内 `.section-tab` 切换「管理员账号 / 角色权限」；`/stats` 与 `/conversions` 共用「数据分析」页头，切换「点击分析 / 转化分析」。旧路由全部保留，菜单激活态与面包屑按路径别名归并到合并页标题；仅具备 `users.read` 或 `roles.read` 之一时，「管理员与角色」菜单仍可见并指向有权限的页面。
 - **API 文档入口**：`/api-docs` 移出侧栏，保留路由；API 密钥页页头与命令面板（隐藏页条目）提供入口，仍按 `api_keys.read` 过滤。
 - **顶栏**：唯一主新建入口为「＋ 新建」下拉，按 `short_urls.create` / `webhooks.create` 显示新建短链、新建个人主页、新建 Webhook；跳转带 `?new=1`，列表页自动打开创建弹窗并用 `router.replace` 清理该参数（保留其它 query）。语言与主题收进「外观」弹层，内部保留 `data-testid="locale-toggle"` 与 `aria-label="切换主题"` 供回归定位。
@@ -158,6 +158,16 @@
 - **数据边界**：只读演示工作区独立于默认工作区，仅含 `demo/seed` 生成的示例短链与合成点击。演示角色只授予 `short_urls.read/export`、`stats.read/export`、`domains.read`、`api_keys.read`、`webhooks.read`；不开放配置、监控、管理员 / 角色、会员、违规审核与审计。重置执行 `deploy/demo/readonly_demo.py`（cleanup + seed，并撤销演示会话）。
 - **待办与通知隔离**：`TodoService.Summary(workspaceID)` 只按工作区统计域名证书、Webhook 失败、过期 / 失效短链，全局模块保持全局计数；`/admin/api/todo` 与 `/admin/api/notifications` 统一按调用者权限过滤条目（工作台保留有权限的 0 值行，通知中心只展示 >0 项）。新增工作区级统计项必须带 `workspace_id` 条件；新增待办 key 必须同时补 `notificationPermission` 映射。
 - **公网 `/metrics`**：`deploy/docker/web/nginx.conf` 的 allow/deny 看到的是反代来源 IP；存在外层反向代理时，必须在外层 Nginx 对公网精确拒绝 `/metrics`（`location = /metrics { return 404; }`），本机抓取仍走 `127.0.0.1:8088/metrics`。
+
+## 通知设置与告警联动（v1.38.0）
+
+- **页面定位**：系统分组新增「通知设置」（`/notification-settings`，权限 `configs.read`），集中管理监控告警渠道；验证码、找回密码等邮件通知仍归属「系统配置 → 邮件推送」，不在此页重复。
+- **列表与操作**：桌面端表格展示渠道名称、类型、启用状态、更新时间与操作；≤640px 切换移动端卡片。`configs.read` 只读，`configs.update` 才显示新增、启用开关、测试发送、编辑、删除与网关接入；测试发送按管理员限流 10 次/10 分钟，测试失败直接展示后端返回的具体原因。
+- **渠道表单**：按类型动态呈现字段——企业微信/钉钉/飞书为群机器人 Webhook 地址（钉钉/飞书可选 @ 配置）；Telegram 为 Bot Token / Chat ID / Topic ID；WxPusher 为 AppToken / UID / Topic ID；自定义 Webhook 为 URL / 方法 / Content-Type / Header / 请求体模板。弹窗底部固定「取消 / 保存 / 保存并测试」，保存并测试先落库再以已保存配置发送一条测试消息。
+- **凭据约定**：列表与编辑回显仅显示 `******`；更新时保留 `******` 或留空表示不修改已保存凭据，写入新值才替换；渠道类型创建后不可修改。后端以 `jwt.member_secret` 派生密钥做 AES-256-GCM 加密存储；页面、审计日志、错误消息均不回显明文凭据。
+- **告警网关接入**：折叠区仅 `configs.update` 可见，按需获取 64 位十六进制网关令牌，展示配置接口与 `ALERT_CONFIG_URL` / `ALERT_CONFIG_TOKEN` 片段；用于配置本地 `dwz-alert-gateway.service`。令牌由 `jwt.member_secret` 经 HMAC-SHA256 派生，不等同管理员会话，只可读取已启用渠道配置。
+- **告警链路口径**：Alertmanager → 本地 `dwz-alert-gateway` 保持不变；网关优先以 Bearer 令牌从后台拉取已启用渠道（默认 TTL 15 秒），并缓存到 root 600 文件。后台故障或重启时使用缓存/本地 `alert_channels.json` 兜底，保证 `DwzBackendDown` 仍可发送；远程成功返回空列表是权威结果，不降级到旧本地文件。
+- **可访问性与回归**：新增入口使用 `data-testid`（`notify-add`、`notify-test-{id}`、`notify-edit-{id}`、`notify-delete-{id}`、`notify-gateway-toggle` 等）；英文文案进入 `admin-en-extra.json`；浏览器回归覆盖创建/编辑/删除、测试成功与失败、掩码保留、网关令牌、英文切换与移动端卡片。
 
 ## 管理台新增交互约定（v1.10.0）
 

@@ -2,8 +2,20 @@
 """Loopback Alertmanager notification gateway.
 
 Receives Alertmanager webhook payloads on 127.0.0.1:9095, always appends an
-audit record to alerts.log, and fans the formatted alert out to the channels
-configured in alert_channels.json (if that file exists):
+audit record to alerts.log, and fans the formatted alert out to notification
+channels loaded with the following priority:
+
+  remote     GET ALERT_CONFIG_URL with a Bearer token, refreshed at most once
+             per ALERT_CONFIG_TTL and cached in memory + ALERT_CONFIG_CACHE so
+             alerts still go out while the backend is down (including the
+             DwzBackendDown alert for that outage).
+  cache      the last successful remote result from memory or the cache file,
+             used even when expired if a remote refresh fails.
+  local      ALERT_CHANNELS_FILE (default alert_channels.json): the fallback
+             when no cache is available, or the only source (hot-read on every
+             request) when ALERT_CONFIG_URL is not set.
+
+The six supported channel types are:
 
   wecom      WeCom (企业微信) group robot webhook
   dingtalk   DingTalk (钉钉) group robot webhook
@@ -17,13 +29,18 @@ channels of netcccyun/dnsmgr (MIT, https://github.com/netcccyun/dnsmgr); this
 file is an independent Python implementation for the dwz-shorturl monitoring
 stack, not a copy of the PHP project.
 
-Security: bind only to loopback; alert_channels.json must be root-readable only
-(0600) because it contains webhook URLs / bot tokens. Channel URLs and tokens
-are never written to stdout or alerts.log.
+Security: bind only to loopback; alert_channels.json and the channel cache must
+be root-readable only (0600) because they contain webhook URLs / bot tokens.
+Channel URLs, bot tokens and ALERT_CONFIG_TOKEN are never written to stdout,
+alerts.log or /health responses.
 """
 import html
 import json
+import math
 import os
+import socket
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -34,9 +51,14 @@ from socketserver import ThreadingMixIn
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("ALERT_GATEWAY_PORT", "9095"))
 LOG_PATH = os.environ.get("ALERT_SINK_LOG", "/data/dwz/monitoring/alerts.log")
-CHANNELS_FILE = os.environ.get("ALERT_CHANNELS_FILE", "/data/dwz/monitoring/alert_channels.json")
-TIMEOUT = float(os.environ.get("ALERT_HTTP_TIMEOUT", "8"))
 SUPPORTED_TYPES = ("wecom", "dingtalk", "feishu", "telegram", "wxpusher", "webhook")
+DEFAULT_CHANNELS_FILE = "/data/dwz/monitoring/alert_channels.json"
+DEFAULT_CONFIG_CACHE = "/data/dwz/monitoring/alert_channels.cache.json"
+DEFAULT_CONFIG_TTL = 15.0
+DEFAULT_CONFIG_TIMEOUT = 3.0
+REMOTE_FAILURE_LOG_INTERVAL = 60.0
+CONFIG_MAX_BYTES = 2 * 1024 * 1024
+CACHE_VERSION = 1
 
 
 class ConfigError(Exception):
@@ -47,22 +69,36 @@ def log(message):
     print("[alert-gateway] " + str(message), flush=True)
 
 
+def env_float(name, default, allow_zero=True):
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        log("warning: invalid %s, using default %s" % (name, default))
+        return default
+    if not math.isfinite(value) or value < 0 or (value == 0 and not allow_zero):
+        log("warning: %s out of range, using default %s" % (name, default))
+        return default
+    return value
+
+
+CHANNELS_FILE = os.environ.get("ALERT_CHANNELS_FILE", DEFAULT_CHANNELS_FILE)
+TIMEOUT = float(os.environ.get("ALERT_HTTP_TIMEOUT", "8"))
+CONFIG_URL = os.environ.get("ALERT_CONFIG_URL", "").strip()
+CONFIG_TOKEN = os.environ.get("ALERT_CONFIG_TOKEN", "").strip()
+CONFIG_CACHE = os.environ.get("ALERT_CONFIG_CACHE", DEFAULT_CONFIG_CACHE)
+CONFIG_TTL = env_float("ALERT_CONFIG_TTL", DEFAULT_CONFIG_TTL, allow_zero=True)
+CONFIG_TIMEOUT = env_float("ALERT_CONFIG_TIMEOUT", DEFAULT_CONFIG_TIMEOUT, allow_zero=False)
+
+
 def clip(text, limit):
     text = str(text)
     return text if len(text) <= limit else text[: max(0, limit - 3)] + "..."
 
 
-def load_channels():
-    if not CHANNELS_FILE or not os.path.exists(CHANNELS_FILE):
-        return []
-    try:
-        with open(CHANNELS_FILE, encoding="utf-8") as fh:
-            data = json.load(fh)
-    except OSError as exc:
-        raise ConfigError("cannot read channels file: %s" % exc)
-    except ValueError as exc:
-        raise ConfigError("invalid channels JSON: %s" % exc)
-    items = data.get("channels", []) if isinstance(data, dict) else data
+def normalize_channels(items):
     if not isinstance(items, list):
         raise ConfigError("channels must be a JSON array")
     out = []
@@ -78,6 +114,325 @@ def load_channels():
         merged["name"] = name
         out.append(merged)
     return out
+
+
+def load_local_channels():
+    """Return (channels, file_exists) from ALERT_CHANNELS_FILE."""
+    if not CHANNELS_FILE or not os.path.exists(CHANNELS_FILE):
+        return [], False
+    try:
+        with open(CHANNELS_FILE, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except OSError as exc:
+        raise ConfigError("cannot read channels file: %s" % exc)
+    except ValueError as exc:
+        raise ConfigError("invalid channels JSON: %s" % exc)
+    items = data.get("channels", []) if isinstance(data, dict) else data
+    return normalize_channels(items), True
+
+
+def cache_document(channels, fetched_at):
+    return {"version": CACHE_VERSION, "fetched_at": fetched_at, "channels": channels}
+
+
+def write_config_cache(channels, fetched_at):
+    """Atomically replace ALERT_CONFIG_CACHE with mode 0600 (best effort)."""
+    if not CONFIG_CACHE:
+        return
+    directory = os.path.dirname(os.path.abspath(CONFIG_CACHE))
+    fd = None
+    tmp_path = None
+    try:
+        fd, tmp_path = tempfile.mkstemp(prefix=".alert_channels.", suffix=".tmp", dir=directory)
+        if hasattr(os, "fchmod"):
+            try:
+                os.fchmod(fd, 0o600)
+            except OSError:
+                pass
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fd = None
+            json.dump(cache_document(channels, fetched_at), fh, ensure_ascii=False)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, CONFIG_CACHE)
+        tmp_path = None
+        try:
+            os.chmod(CONFIG_CACHE, 0o600)
+        except OSError:
+            pass
+    except Exception as exc:  # noqa: BLE001 - cache is best effort; alerts must still send
+        log("cannot write config cache: %s: %s" % (type(exc).__name__, exc))
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
+def read_config_cache():
+    """Return (channels, fetched_at) from ALERT_CONFIG_CACHE or raise ConfigError."""
+    if not CONFIG_CACHE:
+        raise ConfigError("cache disabled")
+    if not os.path.exists(CONFIG_CACHE):
+        raise ConfigError("cache missing")
+    try:
+        with open(CONFIG_CACHE, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except OSError:
+        raise ConfigError("cache unreadable")
+    except ValueError:
+        raise ConfigError("cache invalid JSON")
+    if not isinstance(data, dict) or not isinstance(data.get("channels"), list):
+        raise ConfigError("cache invalid structure")
+    try:
+        channels = normalize_channels(data["channels"])
+    except ConfigError:
+        raise ConfigError("cache invalid channel config")
+    fetched_at = data.get("fetched_at")
+    if isinstance(fetched_at, bool) or not isinstance(fetched_at, (int, float)):
+        fetched_at = None
+    else:
+        fetched_at = float(fetched_at)
+        if not math.isfinite(fetched_at) or fetched_at <= 0:
+            fetched_at = None
+    if fetched_at is None:
+        try:
+            fetched_at = os.path.getmtime(CONFIG_CACHE)
+        except OSError:
+            fetched_at = time.time()
+    return channels, fetched_at
+
+
+def parse_remote_config(payload):
+    if not isinstance(payload, dict):
+        raise ConfigError("invalid payload")
+    if "code" in payload and payload.get("code") not in (0, "0"):
+        raise ConfigError("backend error code")
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise ConfigError("invalid payload")
+    items = data.get("channels")
+    if not isinstance(items, list):
+        raise ConfigError("invalid channels list")
+    flattened = []
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            raise ConfigError("invalid channel #%d" % (index + 1))
+        config = item.get("config")
+        if config is None:
+            config = {}
+        if not isinstance(config, dict):
+            raise ConfigError("invalid channel #%d" % (index + 1))
+        merged = dict(config)
+        for key in ("id", "name", "type"):
+            if key in item:
+                merged[key] = item[key]
+        flattened.append(merged)
+    try:
+        return normalize_channels(flattened)
+    except ConfigError:
+        raise ConfigError("invalid channel definition")
+
+
+def _network_reason(exc):
+    reason = getattr(exc, "reason", exc)
+    if isinstance(reason, (socket.timeout, TimeoutError)):
+        return "timeout"
+    if "timed out" in str(reason).lower():
+        return "timeout"
+    return "connection failed"
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+# The config endpoint is local and carries a bearer token: never route it through
+# an environment proxy and never follow redirects (which could leak the token).
+_CONFIG_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirectHandler)
+
+
+def fetch_remote_config():
+    parts = urllib.parse.urlsplit(CONFIG_URL)
+    if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
+        raise ConfigError("unsupported config URL")
+    headers = {
+        "Accept": "application/json",
+        "Authorization": "Bearer " + CONFIG_TOKEN,
+        "User-Agent": "dwz-alert-gateway/1.38",
+    }
+    req = urllib.request.Request(CONFIG_URL, headers=headers, method="GET")
+    try:
+        resp = _CONFIG_OPENER.open(req, timeout=CONFIG_TIMEOUT)
+        try:
+            status = getattr(resp, "status", None)
+            if status is None:
+                status = resp.getcode()
+            raw = resp.read(CONFIG_MAX_BYTES + 1)
+        finally:
+            resp.close()
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+        try:
+            exc.close()
+        except Exception:  # noqa: BLE001
+            pass
+        raise ConfigError("HTTP %s" % code)
+    except urllib.error.URLError as exc:
+        raise ConfigError("network error: %s" % _network_reason(exc))
+    except (OSError, ValueError) as exc:
+        raise ConfigError("network error: %s" % _network_reason(exc))
+    if status < 200 or status >= 300:
+        raise ConfigError("HTTP %s" % status)
+    if len(raw) > CONFIG_MAX_BYTES:
+        raise ConfigError("response too large")
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise ConfigError("invalid JSON")
+    return parse_remote_config(payload)
+
+
+class ConfigState(object):
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.attempt_at = None
+        self.channels = []
+        self.source = "none"
+        self.fetched_at = None
+        self.has_remote_cache = False
+        self.config_error = None
+        self.last_attempt_failed = False
+        self.last_failure_log_at = 0.0
+
+    def _log_failure(self, reason, source, cache_note):
+        now = time.time()
+        if now - self.last_failure_log_at < REMOTE_FAILURE_LOG_INTERVAL:
+            return
+        self.last_failure_log_at = now
+        if source == "cache":
+            using = "cache"
+        elif source == "file":
+            using = "local channels file"
+        else:
+            using = "no channels (audit log only)"
+        message = "remote config unavailable (%s), using %s" % (reason, using)
+        if cache_note and source != "cache":
+            message += " [%s]" % cache_note
+        log(message)
+
+    def _refresh_locked(self):
+        try:
+            channels = fetch_remote_config()
+        except Exception as exc:  # noqa: BLE001 - remote failure must never fail alerts
+            reason = str(exc) if isinstance(exc, ConfigError) else type(exc).__name__
+            cache_note = None
+            if self.has_remote_cache:
+                channels = self.channels
+                fetched_at = self.fetched_at
+                source = "cache"
+            else:
+                try:
+                    channels, fetched_at = read_config_cache()
+                    source = "cache"
+                    self.has_remote_cache = True
+                except ConfigError as cache_exc:
+                    cache_note = str(cache_exc)
+                    try:
+                        channels, exists = load_local_channels()
+                    except ConfigError as local_exc:
+                        self.channels = []
+                        self.source = "none"
+                        self.fetched_at = None
+                        self.has_remote_cache = False
+                        self.config_error = str(local_exc)
+                        self.last_attempt_failed = True
+                        self.attempt_at = time.time()
+                        self._log_failure(reason, "none", cache_note)
+                        return
+                    self.has_remote_cache = False
+                    if exists:
+                        source = "file"
+                        fetched_at = None
+                    else:
+                        source = "none"
+                        fetched_at = None
+            self.channels = channels
+            self.source = source
+            self.fetched_at = fetched_at
+            self.config_error = None
+            self.last_attempt_failed = True
+            self.attempt_at = time.time()
+            self._log_failure(reason, source, cache_note)
+            return
+
+        fetched_at = time.time()
+        self.channels = channels
+        self.source = "remote"
+        self.fetched_at = fetched_at
+        self.has_remote_cache = True
+        self.config_error = None
+        self.attempt_at = fetched_at
+        if self.last_attempt_failed:
+            log("remote config available again, channels=%d" % len(channels))
+        self.last_attempt_failed = False
+        write_config_cache(channels, fetched_at)
+
+    def snapshot(self):
+        with self.lock:
+            now = time.time()
+            if self.attempt_at is None or now - self.attempt_at >= CONFIG_TTL:
+                self._refresh_locked()
+            if self.config_error is not None:
+                raise ConfigError(self.config_error)
+            now = time.time()
+            age = None
+            if self.source in ("remote", "cache") and self.fetched_at is not None:
+                age = round(max(0.0, now - self.fetched_at), 1)
+            return {"channels": self.channels, "source": self.source, "cache_age_seconds": age}
+
+
+_CONFIG_STATE = ConfigState()
+
+
+def get_config_snapshot():
+    if not CONFIG_URL:
+        channels, exists = load_local_channels()
+        return {"channels": channels, "source": "file" if exists else "none", "cache_age_seconds": None}
+    return _CONFIG_STATE.snapshot()
+
+
+def load_channels():
+    return get_config_snapshot()["channels"]
+
+
+def safe_endpoint(url):
+    """Return a log-safe scheme://host[:port]/path label without query or userinfo."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname
+        if not host:
+            return "(configured)"
+        if ":" in host:
+            host = "[" + host + "]"
+        try:
+            port = parts.port
+        except ValueError:
+            port = None
+        if port is not None:
+            host = "%s:%d" % (host, port)
+        return "%s://%s%s" % (parts.scheme or "?", host, parts.path or "")
+    except Exception:  # noqa: BLE001
+        return "(configured)"
 
 
 def build_message(payload):
@@ -372,10 +727,24 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
             return
         try:
-            channels = load_channels()
-            self._json(200, {"status": "ok", "channels": len(channels), "channel_names": [c["name"] for c in channels]})
+            snapshot = get_config_snapshot()
+            channels = snapshot["channels"]
+            self._json(200, {
+                "status": "ok",
+                "channels": len(channels),
+                "channel_names": [c["name"] for c in channels],
+                "source": snapshot["source"],
+                "cache_age_seconds": snapshot["cache_age_seconds"],
+            })
         except ConfigError as exc:
-            self._json(200, {"status": "config_error", "channels": 0, "error": str(exc)})
+            self._json(200, {
+                "status": "config_error",
+                "channels": 0,
+                "channel_names": [],
+                "source": "none",
+                "cache_age_seconds": None,
+                "error": str(exc),
+            })
 
     def do_POST(self):
         if self.path != "/alerts":
@@ -416,7 +785,7 @@ class Handler(BaseHTTPRequestHandler):
 
         message = build_message(payload)
         try:
-            channels = load_channels()
+            channels = get_config_snapshot()["channels"]
         except ConfigError as exc:
             log("channel config error: %s" % exc)
             self._json(502, {"status": "config_error", "error": str(exc)})
@@ -445,7 +814,15 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     server = ThreadedHTTPServer((HOST, PORT), Handler)
-    log("listening on %s:%d, log=%s, channels=%s" % (HOST, PORT, LOG_PATH, CHANNELS_FILE))
+    if CONFIG_URL:
+        log("listening on %s:%d, log=%s, config=remote endpoint=%s, cache=%s, ttl=%ss, timeout=%ss" % (
+            HOST, PORT, LOG_PATH, safe_endpoint(CONFIG_URL), CONFIG_CACHE or "(disabled)", CONFIG_TTL, CONFIG_TIMEOUT))
+        if not CONFIG_TOKEN:
+            log("warning: ALERT_CONFIG_TOKEN is empty; remote config requests will be rejected until it is set")
+        if not CONFIG_CACHE:
+            log("warning: ALERT_CONFIG_CACHE is empty; remote channels are only cached in memory")
+    else:
+        log("listening on %s:%d, log=%s, config=file channels=%s" % (HOST, PORT, LOG_PATH, CHANNELS_FILE))
     try:
         server.serve_forever()
     except KeyboardInterrupt:
