@@ -1,0 +1,49 @@
+{
+  "channels": [
+    {
+      "name": "企业微信群",
+      "type": "wecom",
+      "url": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=REPLACE_ME"
+    },
+    {
+      "name": "钉钉群",
+      "type": "dingtalk",
+      "url": "https://oapi.dingtalk.com/robot/send?access_token=REPLACE_ME",
+      "at_mobiles": [],
+      "at_all": false
+    },
+    {
+      "name": "飞书群",
+      "type": "feishu",
+      "url": "https://open.feishu.cn/open-apis/bot/v2/hook/REPLACE_ME",
+      "at_all": false
+    },
+    {
+      "name": "Telegram",
+      "type": "telegram",
+      "bot_token": "REPLACE_ME",
+      "chat_id": "REPLACE_ME",
+      "topic_id": 0,
+      "api_base": "https://api.telegram.org"
+    },
+    {
+      "name": "WxPusher",
+      "type": "wxpusher",
+      "app_token": "AT_REPLACE_ME",
+      "uids": ["UID_REPLACE_ME"],
+      "topic_ids": [],
+      "api_base": "https://wxpusher.zjiecode.com"
+    },
+    {
+      "name": "自定义 Webhook",
+      "type": "webhook",
+      "url": "https://example.com/dwz-alerts",
+      "method": "POST",
+      "headers": {
+        "Authorization": "Bearer REPLACE_ME"
+      },
+      "content_type": "application/json",
+      "body_template": "{\"title\":\"{title}\",\"content\":\"{content}\",\"status\":\"{status}\"}"
+    }
+  ]
+}

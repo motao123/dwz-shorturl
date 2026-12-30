@@ -1,22 +1,23 @@
-# Local alert sink test receiver.
+# Local notification gateway receiver (127.0.0.1:9095).
 #
 # A real on-call receiver (WeCom / DingTalk / Feishu webhook, pager, or an
-# external SMTP relay) still has to be supplied by the operator. Keep the
-# local-sink receiver for delivery tests, add a real receiver below, and route
-# critical/warning alerts to it when available.
+# external SMTP relay) is configured in alert_channels.json behind this local
+# gateway. The gateway always appends an audit record to alerts.log; without a
+# channels file it delivers nowhere else. See README.md and
+# alert_channels.example.json.
 route:
-  receiver: local-sink
+  receiver: dwz-gateway
   group_by: ['alertname', 'severity']
   group_wait: 10s
   group_interval: 1m
   repeat_interval: 4h
   routes:
     - matchers: ['severity="critical"']
-      receiver: local-sink
+      receiver: dwz-gateway
       repeat_interval: 1h
 
 receivers:
-  - name: local-sink
+  - name: dwz-gateway
     webhook_configs:
       - url: 'http://127.0.0.1:9095/alerts'
         send_resolved: true

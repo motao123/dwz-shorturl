@@ -305,7 +305,7 @@ curl -fsS https://s.example.com/health
 ### 3.1 现状：默认没有接入监控
 
 - 后端暴露 Prometheus 文本格式的 `/metrics`；仓库提供 `deploy/prometheus/prometheus.yml`、`deploy/prometheus/alert-rules.yml`、`deploy/grafana/dwz-shorturl-dashboard.json`。
-- **Compose 不包含 Prometheus、Alertmanager、Grafana 服务；仓库不提供任何默认通知渠道。** 不部署抓取时没有指标；只部署 Prometheus 不部署 Alertmanager/接收人时，告警不会通知到人；`alert-rules.yml` 里没有自动发送短信/IM 的逻辑。
+- **主应用 Compose 不包含 Prometheus、Alertmanager、Grafana 服务；仓库不附带任何真实通知渠道凭据。** `deploy/monitoring/` 提供参考监控栈与多渠道告警网关（`alertmanager.yml` + `alert_gateway.py` + `alert_channels.example.json`），默认只有本地落盘；必须配置真实渠道并在 3.4 实测送达。不部署抓取时没有指标；只部署 Prometheus 不部署 Alertmanager/接收人时，告警不会通知到人；`alert-rules.yml` 里没有自动发送短信/IM 的逻辑。
 - 请把"部署监控 + 配置 Alertmanager 接收人 + 实测一条告警送达"列为上线必做项；不要因为部署后没收到告警就认为系统健康。
 
 ### 3.2 `/metrics` 访问
@@ -362,7 +362,7 @@ scrape_configs:
 
 ### 3.4 Alertmanager：必须配置可达接收人
 
-仓库**不提供** Alertmanager 及其配置。请自行部署 Alertmanager（或兼容的告警路由），在 `prometheus.yml` 的 `alerting.alertmanagers` 指向它，并配置真实可达的接收人（邮件、IM 机器人、Webhook、值班平台等）。最小示例（`alertmanager.yml`，请替换为你的地址/凭据）：
+主应用 Compose 不包含 Alertmanager。可以使用 `deploy/monitoring/` 的参考栈（Alertmanager + 多渠道通知网关，见该目录 README），也可以自行部署 Alertmanager（或兼容告警路由）：在 `prometheus.yml` 的 `alerting.alertmanagers` 指向它，并配置真实可达的接收人（邮件、IM 机器人、Webhook、值班平台等）。参考网关的渠道配置在 `alert_channels.json`（企业微信/钉钉/飞书群机器人、Telegram、WxPusher、自定义 Webhook）；以下为通用最小示例（`alertmanager.yml`，请替换为你的地址/凭据）：
 
 ```yaml
 route:
@@ -473,7 +473,7 @@ curl -fsS -X POST http://127.0.0.1:9093/api/v2/alerts \
 
 ### 3.8 单机 Compose 参考部署（`deploy/monitoring/`）
 
-仓库新增 [deploy/monitoring/](deploy/monitoring/README.md) 参考实现：Prometheus v2.55.1、Alertmanager v0.27.0、Grafana OSS 11.3.1 以独立 Compose 项目运行，全部 `network_mode: host` 且只监听 `127.0.0.1`（9090 / 9093 / 3000），并设置内存上限；Prometheus 抓取 `127.0.0.1:8088/metrics`，Grafana 自动配置数据源和 `deploy/grafana/dwz-shorturl-dashboard.json`。其中 `alertmanager.yml` 默认只有本地 `alert_sink.py` 测试接收端（日志 `alerts.log`），用于验证 routing，**不是真实值班通知**；接入真实 Webhook/值班平台后替换 receiver，并按 3.4 实测送达。完整操作见该目录 README。
+仓库新增 [deploy/monitoring/](deploy/monitoring/README.md) 参考实现：Prometheus v2.55.1、Alertmanager v0.27.0、Grafana OSS 11.3.1 以独立 Compose 项目运行，全部 `network_mode: host` 且只监听 `127.0.0.1`（9090 / 9093 / 3000），并设置内存上限；Prometheus 抓取 `127.0.0.1:8088/metrics`，Grafana 自动配置数据源和 `deploy/grafana/dwz-shorturl-dashboard.json`。Alertmanager 路由到本地告警网关 `alert_gateway.py`（`127.0.0.1:9095`）：网关始终写审计日志 `alerts.log`，并按 root 600 的 `alert_channels.json` 转发到企业微信 / 钉钉 / 飞书群机器人、Telegram、WxPusher 或自定义 Webhook（负载格式参考 MIT 许可的 [netcccyun/dnsmgr](https://github.com/netcccyun/dnsmgr)）；未配置渠道文件时仅落盘，**不是真实值班通知**。渠道配置、测试与失败语义见该目录 README；真实送达仍按 3.4 实测。
 
 生产 `1.xk7.cn` 已按此结构部署（2026-12-30）：Prometheus Targets `dwz-backend` = up、13 条规则加载、Grafana 数据源健康检查通过且看板自动导入（26 面板）；`DwzTestAlert` 的 firing/resolved 已投递到本地 sink；随后完成一次真实恢复演练，`DwzRestoreDrillNotHealthy` 消失、当前无活动告警。**尚未接入外部告警接收人**，因此仍不能算完整值班告警；异地备份目标也待提供（见 2.4.1）。默认安装/Compose 仍不自动携带本监控栈，本项以实际部署验证记录为准。
 
@@ -767,7 +767,7 @@ DWZ_ADMIN_USERNAME=admin DWZ_ADMIN_PASSWORD='<生产管理员密码>' \
 - [deploy/backup.sh](deploy/backup.sh)、[deploy/restore.sh](deploy/restore.sh) — 源码/裸机备份恢复脚本
 - [docker-compose.deploy.yml](docker-compose.deploy.yml) — 预构建镜像 Compose（含自动备份服务）
 - [deploy/prometheus/prometheus.yml](deploy/prometheus/prometheus.yml)、[deploy/prometheus/alert-rules.yml](deploy/prometheus/alert-rules.yml)、[deploy/grafana/README.md](deploy/grafana/README.md) — 监控配置与面板说明
-- [deploy/monitoring/README.md](deploy/monitoring/README.md) — 单机 Prometheus + Alertmanager + Grafana 参考部署（含本地告警测试接收端与本机告警接入步骤）
+- [deploy/monitoring/README.md](deploy/monitoring/README.md) — 单机 Prometheus + Alertmanager + Grafana 参考部署与多渠道告警网关（`alert_gateway.py`、`alert_channels.example.json`）
 - [deploy/backup_offsite.sh](deploy/backup_offsite.sh)、[deploy/offsite.env.example](deploy/offsite.env.example)、[deploy/systemd/](deploy/systemd/) — Compose 备份卷加密备份的异地 rclone 同步脚本、配置模板与每日 systemd timer
 - [deploy/helm/dwz-shorturl/README.md](deploy/helm/dwz-shorturl/README.md) — Helm 部署与备份注意事项
 - [deploy/demo/readonly_demo.py](deploy/demo/readonly_demo.py) — 公开只读 Demo 的幂等创建 / 重置脚本
