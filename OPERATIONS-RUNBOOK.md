@@ -300,6 +300,14 @@ curl -fsS https://s.example.com/health
 ### 3.2 `/metrics` 访问
 
 - Nginx 的 `/metrics` 只允许 `127.0.0.1`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`，其余 `deny all`（见 `deploy/docker/web/nginx.conf`）。指标包含队列深度、连接/投递状态等运维信息，**不要**把它暴露到公网。
+- **外层反向代理必须另行拦截**：若 Web 容器前还有宿主机 Nginx / 宝塔反代（例如 `1.xk7.cn → 127.0.0.1:8088`），容器看到的来源 IP 是代理地址（通常落在 allow 网段），上面的 allow/deny 不会挡住公网请求。必须在外层入口增加精确拦截，例如：
+
+  ```nginx
+  location = /metrics { return 404; }
+  location ^~ /metrics/ { return 404; }
+  ```
+
+  生产 `1.xk7.cn` 已在宝塔 nginx 的 `extension/1.xk7.cn/metrics-deny.conf` 中配置（变更前备份至 `/data/dwz/backups/nginx-pre-metrics-deny-*`），验证公网 `https://1.xk7.cn/metrics` 返回 404、宿主机直连 `http://127.0.0.1:8088/metrics` 仍返回 200。不要把带 `/metrics` 的 allow 规则做成公网可达。
 - Compose 下后端端口未发布到宿主机；可在容器内直连后端验证，或让 Prometheus 与 `dwz-net` 同网络后抓 `backend:8080`。
 
 ```bash
@@ -584,6 +592,8 @@ SELECT COUNT(*) FROM schema_migrations;   -- v1.34.0 共 57 条（以 cmd/migrat
 
 **风险**：默认配置面向公开互联网时，任何访客都能匿名生成短链，任何人都能注册账号；可能被用于钓鱼/诈骗/垃圾推广/违法内容、刷点击/消耗存储、批量注册、短信轰炸（有全站预算和同号/IP 限流但仍是成本与滥用面）。公开运营需要**运营治理与值守**，不能只依赖软件默认值。
 
+> **生产现状（2026-12-29 起）**：`1.xk7.cn` 已在后台系统配置中将 `shorturl.require_registration` 设为 `true`，公网匿名建链关闭，只有登录后的管理员 / 会员可建链；`member.registration_enabled=true`、`member.registration_mode=email`（注册仍开放但需邮箱验证），短信仍关闭。代码默认值仍为 `false`，其他部署请按自己的开放策略设置。
+
 现有能力（防止误判为"已有完整防护"）：URL 违规词库拦截、举报入口与违规审核队列（人工处理）、目标链接健康巡检（只提示、不自动停用）、IP 限流、会员链接配额、Bot 过滤。**未实现/规划项**：图形或行为验证码、URL 信誉库/威胁情报自动判定、自动下架、自动化的举报 SLA 保障。不要对外宣称这些已自动识别或自动拦截。
 
 ### 5.2 内部/受控使用（推荐）
@@ -697,7 +707,43 @@ SELECT COUNT(*) FROM schema_migrations;   -- v1.34.0 共 57 条（以 cmd/migrat
 
 ---
 
-## 8. 相关文件
+## 8. 公开只读 Demo（生产）
+
+### 8.1 入口、账号与只读边界
+
+- 入口：`https://1.xk7.cn/admin/login`；账号：`demo`；默认密码：`DwzDemo#2026`（官网与 README 同步公布）。只读演示密码可公开，但不要复用到任何其他账号。
+- 数据：使用独立「只读演示工作区」（**不是**默认工作区），仅包含 `demo/seed` 生成的 4 条示例短链与近 7 天合成点击；示例目标为 `example.com`。不读取默认工作区的真实短链、点击明细、系统配置、管理员、会员、违规记录或审计。
+- 权限与成员：`demo_readonly` 角色只授予 `short_urls.read`、`short_urls.export`、`stats.read`、`stats.export`、`domains.read`、`api_keys.read`、`webhooks.read`。菜单只显示工作台、链接运营、工作区与开发者中的只读页面；不显示系统配置、系统监控、会员、管理员与角色、违规审核、审计日志。演示工作区成员只有两个合成账号：`demo_owner`（工作区所有者，随机密码不公开）与 `demo`（普通成员）；真实管理员不在演示工作区成员列表中，`demo` / `demo_owner` 也不属于默认工作区。
+- 写保护：除权限点外，后端 `DemoReadOnly` 中间件对持有 `demo_readonly` 的账号拒绝除 `POST /admin/api/auth/logout` 外的所有非 GET/HEAD/OPTIONS 请求（403），覆盖新建工作区、TOTP 绑定、会话撤销等没有独立权限点的自服务路由；前端显示「只读演示环境」横幅并隐藏工作区写入口、首次引导与登录设备/两步验证菜单。
+- 边界：只读演示账号是共享账号，可能被多名访客同时登录；它只能读取示例工作区，任何写操作均被拒绝。演示短链若被公网访问，点击只会进入演示工作区的示例统计，重置时清除。
+
+### 8.2 初始化与重置
+
+使用仓库内的幂等脚本（管理员凭据只从环境变量读取，不写入命令历史 / 仓库）：
+
+```bash
+cd /data/dwz/dwz-shorturl   # 或任意仓库检出目录
+DWZ_ADMIN_USERNAME=admin DWZ_ADMIN_PASSWORD='<生产管理员密码>' \
+  python3 deploy/demo/readonly_demo.py --base-url https://1.xk7.cn
+```
+
+脚本依次：创建/校正 `demo_readonly` 角色与精确权限集 → 创建/校正「只读演示工作区」→ 创建/校正合成所有者 `demo_owner`（随机密码、只读角色）与公开 `demo` 账号（重置密码、关闭 TOTP）→ 将 `demo` 以 `member` 加入演示工作区、把真实管理员与其他成员移出演示工作区，并把两个演示账号移出其他工作区 → 在演示工作区执行 `DELETE /admin/api/demo/cleanup` 与 `POST /admin/api/demo/seed` → 撤销 `demo` 现有登录会话。可加 `--skip-reset` 只校正角色/账号/成员关系，不重建示例数据；可用 `--demo-password` 或 `DWZ_DEMO_PASSWORD` 修改演示密码（同步更新官网、README / README.en 与本节）。
+
+注意：脚本通过正式管理 API 执行，要求管理员具备角色、用户与工作区管理权限，且 `security.admin_step_up=false`（默认）；若启用二次验证策略，请先在后台界面完成同样的创建/重置操作。脚本拒绝把默认工作区（id=1）当作演示工作区。
+
+**周期性重置**：只读账号不会产生写入，但演示短链被访问时会累积点击。建议在活动推广或演示前执行一次脚本重置示例数据；脚本同时让现有演示会话失效。
+
+### 8.3 验证清单
+
+- [ ] 用 `demo` 登录后，顶部出现「只读演示环境」横幅；菜单仅含仪表盘、短链管理、数据分析、个人主页、域名管理、工作区、API 密钥与 Webhook。
+- [ ] 仪表盘、短链列表、数据分析展示的均为「只读演示工作区」示例数据（4 条短链、合成点击），不含默认工作区的真实短链；待办/通知不出现其他工作区计数。
+- [ ] 访问 `/admin/configs`、`/admin/monitor`、`/admin/members`、`/admin/users`、`/admin/roles`、`/admin/violations`、`/admin/audit-logs` 或直接调用对应 API 被拒绝（403/无权限）。
+- [ ] 尝试新建短链、新建工作区、修改配置、创建 API 密钥或 Webhook 等写操作返回 403；`POST /admin/api/auth/logout` 可正常退出。
+- [ ] 若需验证公网 `/metrics`：`curl -sS -o /dev/null -w '%{http_code}\n' https://1.xk7.cn/metrics` 应为 `404`；宿主机 `curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8088/metrics` 应为 `200`。
+
+---
+
+## 9. 相关文件
 
 - [RELEASE-PROCESS.md](RELEASE-PROCESS.md) — 发布门禁、版本/tag 规范、失败重跑、手工补发与回滚决策
 - [.github/workflows/release-pipeline.yml](.github/workflows/release-pipeline.yml) — tag 发布串行门禁
@@ -705,5 +751,6 @@ SELECT COUNT(*) FROM schema_migrations;   -- v1.34.0 共 57 条（以 cmd/migrat
 - [docker-compose.deploy.yml](docker-compose.deploy.yml) — 预构建镜像 Compose（含自动备份服务）
 - [deploy/prometheus/prometheus.yml](deploy/prometheus/prometheus.yml)、[deploy/prometheus/alert-rules.yml](deploy/prometheus/alert-rules.yml)、[deploy/grafana/README.md](deploy/grafana/README.md) — 监控配置与面板说明
 - [deploy/helm/dwz-shorturl/README.md](deploy/helm/dwz-shorturl/README.md) — Helm 部署与备份注意事项
+- [deploy/demo/readonly_demo.py](deploy/demo/readonly_demo.py) — 公开只读 Demo 的幂等创建 / 重置脚本
 - [.env.example](.env.example) — 必填项、备份密钥与加密说明
 - [CHANGELOG.md](CHANGELOG.md)、[CONTRIBUTING.md](CONTRIBUTING.md)

@@ -46,7 +46,7 @@
     </nav>
     <div class="nav-actions">
       <a class="btn btn-nav" href="https://github.com/motao123/dwz-shorturl" target="_blank" rel="noopener">GitHub</a>
-      <a class="btn btn-nav" href="https://1.xk7.cn/" target="_blank" rel="noopener">在线体验</a>
+      <a class="btn btn-nav" href="#demo">只读 Demo</a>
       <a class="btn btn-nav-primary" href="#quickstart">快速开始</a>
     </div>
     <button class="nav-toggle" id="navToggle" aria-label="切换导航" aria-expanded="false" aria-controls="navLinks">☰</button>
@@ -66,7 +66,7 @@
       活动短链、条件分流与 A/B、二维码物料、短信与线下投放、转化记录，一套系统跑通，数据留在自己的服务器。
     </p>
     <div class="hero-actions">
-      <a class="btn btn-primary" href="https://1.xk7.cn/" target="_blank" rel="noopener">在线体验 ↗</a>
+      <a class="btn btn-primary" href="#demo">打开只读 Demo</a>
       <a class="btn btn-secondary" href="#quickstart">3 分钟 Docker 部署</a>
       <a class="btn btn-ghost" href="https://github.com/motao123/dwz-shorturl" target="_blank" rel="noopener">查看源码</a>
     </div>
@@ -259,6 +259,42 @@
   </div>
 </section>
 
+<!-- ============ 在线只读 Demo ============ -->
+<section id="demo" class="section" aria-labelledby="demo-title">
+  <div class="container">
+    <div class="sec-head reveal">
+      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>/ Read-only demo</span>
+      <h2 id="demo-title">先看后台，不用部署</h2>
+      <p>公开只读 Demo 使用独立示例工作区；账号只读，写操作由后端一律拒绝，不会展示或修改默认工作区的真实数据。</p>
+    </div>
+
+    <div class="card-grid">
+      <article class="card reveal">
+        <div class="tags"><span class="tag">只读</span><span class="tag">示例数据</span><span class="tag">无需部署</span></div>
+        <h3>后台只读 Demo</h3>
+        <p>登录即可浏览仪表盘、短链管理、数据分析、个人主页、域名、API 密钥、Webhook 与工作区页面。</p>
+        <p class="demo-cred">账号 <span class="mono">demo</span><br />密码 <span class="mono">DwzDemo#2026</span></p>
+      </article>
+      <article class="card reveal">
+        <div class="tags"><span class="tag">demo_readonly</span><span class="tag">写操作 403</span><span class="tag">独立工作区</span></div>
+        <h3>只读边界</h3>
+        <p>演示账号没有创建、修改、删除、配置或审核权限；后端中间件进一步拒绝除「退出登录」外的所有写请求，并把待办与通知的统计限制在当前工作区。</p>
+        <p>演示工作区不读取默认工作区的真实短链、点击明细、系统配置、管理员或会员数据。</p>
+      </article>
+      <article class="card reveal">
+        <div class="tags"><span class="tag">4 条示例短链</span><span class="tag">合成点击</span><span class="tag">可重置</span></div>
+        <h3>示例数据与重置</h3>
+        <p>演示数据为 4 条示例短链与近 7 天合成点击，全部位于专用「只读演示工作区」。</p>
+        <p>运维执行 <span class="mono">deploy/demo/readonly_demo.py</span> 可幂等重建角色、账号与示例数据；重置后演示会话失效。详见运维手册第 8 节。</p>
+      </article>
+    </div>
+
+    <p class="demo-cta">
+      <a class="btn btn-primary" href="https://1.xk7.cn/admin/login" target="_blank" rel="noopener">打开只读管理台 ↗</a>
+    </p>
+  </div>
+</section>
+
 <!-- ============ 快速开始 ============ -->
 <section id="quickstart" class="section">
   <div class="container">
@@ -276,7 +312,7 @@
         </div>
         <pre id="c1"><span class="cm"># 空目录即可执行；脚本会准备 compose 与 .env、生成密码并等待就绪</span>
 <span class="fn">bash</span> &lt;(<span class="fn">curl</span> -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.36.0</pre>
+  --url=https://s.example.com --tag=v1.37.0</pre>
       </div>
       <div class="code-block reveal">
         <div class="code-head">
@@ -285,7 +321,7 @@
         </div>
         <pre id="c2"><span class="cm"># 根目录 compose（含自动 init）；先填写 .env 的 4 个必填项</span>
 <span class="fn">cp</span> .env.example .env
-<span class="fn">DWZ_IMAGE_TAG</span>=v1.36.0 docker compose -f docker-compose.deploy.yml <span class="fn">up</span> -d
+<span class="fn">DWZ_IMAGE_TAG</span>=v1.37.0 docker compose -f docker-compose.deploy.yml <span class="fn">up</span> -d
 docker compose -f docker-compose.deploy.yml <span class="fn">logs</span> init</pre>
       </div>
     </div>
@@ -356,7 +392,7 @@ docker compose -f docker-compose.deploy.yml <span class="fn">logs</span> init</p
     <div class="cta-band reveal">
       <h2>准备把第一条活动短链握在自己手里了吗？</h2>
       <div class="hero-actions hero-actions--center">
-        <a class="btn btn-primary" href="https://1.xk7.cn/" target="_blank" rel="noopener">在线体验 ↗</a>
+        <a class="btn btn-primary" href="#demo">打开只读 Demo</a>
         <a class="btn btn-secondary" href="#quickstart">3 分钟 Docker 部署</a>
         <a class="btn btn-ghost" href="https://github.com/motao123/dwz-shorturl" target="_blank" rel="noopener">Star 支持</a>
       </div>

@@ -254,6 +254,17 @@ a:hover { color: var(--link-deep); }
 .card h3 { font-size: 18px; font-weight: 600; letter-spacing: -0.4px; margin-bottom: 8px; color: var(--ink); }
 .card p { font-size: 14px; color: var(--body); line-height: 1.55; }
 
+/* ================= 只读 Demo ================= */
+.demo-cred {
+  margin-top: 14px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 2;
+  color: var(--ink) !important;
+}
+.demo-cred .mono { color: var(--ink); }
+.demo-cta { margin-top: 28px; }
+
 /* ================= 架构（Vercel showcase-band-dark：墨黑极性翻转） ================= */
 .arch {
   background: var(--ink);

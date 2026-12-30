@@ -9,9 +9,9 @@
 ![Docker amd64 / arm64](https://img.shields.io/badge/Docker-linux%2Famd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**官网**：[产品官网](https://1.xk7.cn/site/) · **在线体验**：[1.xk7.cn](https://1.xk7.cn/) · **产品文档**：[产品策略](PRODUCT-STRATEGY.md) · [路线图](ROADMAP.md) · [运维手册](OPERATIONS-RUNBOOK.md) · [发布流程](RELEASE-PROCESS.md)
+**官网**：[产品官网](https://1.xk7.cn/site/) · **只读 Demo**：[后台只读演示](https://1.xk7.cn/admin/login)（账号 `demo` / 密码 `DwzDemo#2026`） · **产品文档**：[产品策略](PRODUCT-STRATEGY.md) · [路线图](ROADMAP.md) · [运维手册](OPERATIONS-RUNBOOK.md) · [发布流程](RELEASE-PROCESS.md)
 
-> **先看再装**：不想先部署？打开[在线体验环境](https://1.xk7.cn/)查看界面与功能（请勿提交真实业务数据或敏感信息）；界面截图见[界面预览](#界面预览)，三分钟上手路径见[三分钟体验路径](#2-三分钟体验路径)。
+> **先看再装**：不想先部署？打开[后台只读 Demo](https://1.xk7.cn/admin/login)（账号 `demo` / 密码 `DwzDemo#2026`）浏览仪表盘、短链、数据分析、域名、API 密钥与 Webhook 页面；演示仅使用示例数据，写操作均已禁用。也可打开[公开首页](https://1.xk7.cn/)；界面截图见[界面预览](#界面预览)，三分钟上手路径见[三分钟体验路径](#2-三分钟体验路径)。
 
 **面向国内运营与市场团队的自托管活动短链与转化分析平台。**
 
@@ -63,7 +63,7 @@ DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转�
 
 ## 界面预览
 
-在线体验：[1.xk7.cn](https://1.xk7.cn/)；以下截图位于 `media/screenshots/`。
+只读 Demo：[后台只读演示](https://1.xk7.cn/admin/login)（账号 `demo` / 密码 `DwzDemo#2026`）；公开站点：[1.xk7.cn](https://1.xk7.cn/)。以下截图位于 `media/screenshots/`。
 
 | 仪表盘 | 短链管理 |
 | --- | --- |
@@ -72,6 +72,15 @@ DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转�
 | ![工作区成员](media/screenshots/workspace-members.png) | ![系统配置](media/screenshots/config-analytics.png) |
 | **数据分析** | **Webhook 投递队列** |
 | ![数据分析](media/screenshots/stats.png) | ![Webhook 投递队列](media/screenshots/webhook-jobs.png) |
+
+## 在线只读 Demo
+
+不想先部署？可直接登录 [只读管理台 Demo](https://1.xk7.cn/admin/login)：
+
+- 账号：`demo`
+- 密码：`DwzDemo#2026`
+
+演示使用独立「只读演示工作区」的内置示例数据（4 条示例短链与近 7 天合成点击），可浏览仪表盘、短链管理、数据分析、个人主页、域名、API 密钥、Webhook 与工作区页面。`demo_readonly` 角色仅授予读取 / 导出权限，后端中间件会拒绝除退出登录外的一切写请求；演示账号看不到默认工作区中的真实短链、统计与系统配置。只读边界、重置方式见 [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md) 第 8 节。请勿在演示环境中提交真实业务数据或敏感信息。
 
 ## 快速上手
 
@@ -82,7 +91,7 @@ DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转�
 ```bash
 # 在任意空目录执行；脚本会下载 compose 与 .env 模板、生成随机密码并启动服务
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.36.0
+  --url=https://s.example.com --tag=v1.37.0
 ```
 
 脚本结束会打印管理员账号密码与访问地址。启动后可访问：
@@ -92,7 +101,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master
 - `/member/` 会员中心
 - `/health` 健康检查，`/api.html` / `/api.en.html` 中英文 API 文档
 
-> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.36.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
+> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.37.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
 
 ### 2. 三分钟体验路径
 
@@ -314,7 +323,7 @@ CI 在 GitHub Actions 与 CNB 双平台运行：Go 竞态测试、覆盖率棘�
 
 ## 版本与发布
 
-当前发布版本：`v1.36.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+当前发布版本：`v1.37.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 相关链接
 

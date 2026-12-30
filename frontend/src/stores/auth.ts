@@ -27,6 +27,9 @@ export const useAuthStore = defineStore('auth', () => {
   const roles = computed<string[]>(() => userInfo.value?.roles ?? [])
   const permissions = computed<string[]>(() => userInfo.value?.permissions ?? [])
   const isSuperAdmin = computed(() => roles.value.includes('super_admin'))
+  // 公开只读演示账号：后端中间件会拒绝所有非安全方法，前端只用于展示只读提示
+  // 与隐藏无意义的演示写入口。
+  const isDemoReadonly = computed(() => roles.value.includes('demo_readonly'))
 
   /** 用户名密码登录（Cookie 由后端设置） */
   async function login(params: LoginParams): Promise<void> {
@@ -94,6 +97,7 @@ export const useAuthStore = defineStore('auth', () => {
     roles,
     permissions,
     isSuperAdmin,
+    isDemoReadonly,
     login,
     fetchMe,
     ensureSession,

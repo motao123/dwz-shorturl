@@ -33,7 +33,7 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: '要构建并发布的发布标签（如 v1.36.0）'
+        description: '要构建并发布的发布标签（如 v1.37.0）'
         required: true
         type: string
       update_latest:
@@ -44,7 +44,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要构建并发布的发布标签（如 v1.36.0）'
+        description: '要构建并发布的发布标签（如 v1.37.0）'
         required: true
         type: string
       update_latest:

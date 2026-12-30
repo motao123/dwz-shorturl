@@ -152,6 +152,13 @@
 - **DOM 翻译器**：英文模式下新增子树必须同时翻译文本节点与后代元素的 `placeholder` / `title` / `aria-label` / `alt`；动态计数与可访问名称优先用 `t('模板 {n}', { n })` 生成，不依赖对完整中文句子的精确匹配。
 - **覆盖边界**：界面静态标签、按钮、表头、提示与无障碍名称应翻译；用户输入、业务数据与第三方返回的地名/邮件主题保持原值。浏览器回归在英文模式下扫描主要管理台页面，除数据值外不出现残留中文 UI 控件。
 
+## 只读 Demo 与工作区待办隔离（v1.37.0）
+
+- **只读演示账号**：`demo_readonly` 是公开只读 Demo 的角色契约名称。`DemoReadOnly` 中间件在认证后拒绝所有非 GET/HEAD/OPTIONS 请求（仅放行 `POST /admin/api/auth/logout`），覆盖工作区创建、TOTP 绑定、会话撤销等没有独立权限点的自服务写入路由；前端仅以 `roles.includes('demo_readonly')` 展示只读横幅，并隐藏工作区写入口、首次引导、登录设备与两步验证菜单。
+- **数据边界**：只读演示工作区独立于默认工作区，仅含 `demo/seed` 生成的示例短链与合成点击。演示角色只授予 `short_urls.read/export`、`stats.read/export`、`domains.read`、`api_keys.read`、`webhooks.read`；不开放配置、监控、管理员 / 角色、会员、违规审核与审计。重置执行 `deploy/demo/readonly_demo.py`（cleanup + seed，并撤销演示会话）。
+- **待办与通知隔离**：`TodoService.Summary(workspaceID)` 只按工作区统计域名证书、Webhook 失败、过期 / 失效短链，全局模块保持全局计数；`/admin/api/todo` 与 `/admin/api/notifications` 统一按调用者权限过滤条目（工作台保留有权限的 0 值行，通知中心只展示 >0 项）。新增工作区级统计项必须带 `workspace_id` 条件；新增待办 key 必须同时补 `notificationPermission` 映射。
+- **公网 `/metrics`**：`deploy/docker/web/nginx.conf` 的 allow/deny 看到的是反代来源 IP；存在外层反向代理时，必须在外层 Nginx 对公网精确拒绝 `/metrics`（`location = /metrics { return 404; }`），本机抓取仍走 `127.0.0.1:8088/metrics`。
+
 ## 管理台新增交互约定（v1.10.0）
 
 - **通知中心**：顶栏铃铛按钮的 `aria-label` 必须包含未读数字（若显示角标），满足

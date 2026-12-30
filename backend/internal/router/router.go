@@ -417,6 +417,9 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		auth := admin.Group("")
 		auth.Use(middleware.Auth())
 		auth.Use(middleware.LoadPermissions(permFunc))
+		// 公开只读演示账号：除退出登录外拒绝一切非安全方法，防止利用
+		// 工作区创建、TOTP/会话自助接口等无权限点路由写入数据。
+		auth.Use(middleware.DemoReadOnly())
 		{
 			// Auth
 			auth.POST("/auth/logout", h.Auth.Logout)

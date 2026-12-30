@@ -28,7 +28,11 @@ type TodoSummary struct {
 
 // TodoService builds the admin dashboard workbench.
 type TodoService interface {
-	Summary() (*TodoSummary, error)
+	// Summary builds the workbench for one workspace. Workspace-owned items
+	// (domains, webhooks, short links) are scoped to that workspace; global
+	// modules (violations, members, mail outbox) remain global and are filtered
+	// by the handler according to the caller's permissions.
+	Summary(workspaceID uint64) (*TodoSummary, error)
 }
 
 type todoService struct {
@@ -42,7 +46,7 @@ func NewTodoService(db *gorm.DB, violationRepo repository.ViolationRepo, domainR
 	return &todoService{db: db, violationRepo: violationRepo, domainRepo: domainRepo, memberRepo: memberRepo}
 }
 
-func (s *todoService) Summary() (*TodoSummary, error) {
+func (s *todoService) Summary(workspaceID uint64) (*TodoSummary, error) {
 	now := time.Now()
 	out := &TodoSummary{GeneratedAt: now}
 	items := make([]TodoItem, 0, 8)
@@ -66,18 +70,24 @@ func (s *todoService) Summary() (*TodoSummary, error) {
 
 	// 2. Domains whose TLS certificate is expired or expiring within 30 days.
 	var sslExpired, sslExpiring int64
-	if s.domainRepo != nil {
-		if domains, err := s.domainRepo.List(nil); err == nil {
-			deadline := now.Add(30 * 24 * time.Hour)
-			for _, d := range domains {
-				if d.Status != 1 || d.SSLExpireAt == nil {
-					continue
-				}
-				if d.SSLExpireAt.Before(now) {
-					sslExpired++
-				} else if d.SSLExpireAt.Before(deadline) {
-					sslExpiring++
-				}
+	var domains []model.Domain
+	if s.db != nil && workspaceID > 0 {
+		_ = s.db.Where("workspace_id = ?", workspaceID).Find(&domains).Error
+	} else if s.domainRepo != nil {
+		if list, err := s.domainRepo.List(nil); err == nil {
+			domains = list
+		}
+	}
+	if len(domains) > 0 {
+		deadline := now.Add(30 * 24 * time.Hour)
+		for _, d := range domains {
+			if d.Status != 1 || d.SSLExpireAt == nil {
+				continue
+			}
+			if d.SSLExpireAt.Before(now) {
+				sslExpired++
+			} else if d.SSLExpireAt.Before(deadline) {
+				sslExpiring++
 			}
 		}
 	}
@@ -99,9 +109,14 @@ func (s *todoService) Summary() (*TodoSummary, error) {
 
 	// 3. Webhook deliveries that failed in the last 24 hours.
 	var failedWebhooks int64
-	if s.db != nil {
+	if s.db != nil && workspaceID > 0 {
+		// Deliveries only carry webhook_id; join the subscription to scope the
+		// count to the active workspace. Include deleted subscriptions so an
+		// old failure is still actionable, matching the previous global count.
 		_ = s.db.Model(&model.WebhookDelivery{}).
-			Where("success = 0 AND created_at >= ?", now.Add(-24*time.Hour)).
+			Joins("JOIN webhooks ON webhooks.id = webhook_deliveries.webhook_id").
+			Where("webhooks.workspace_id = ? AND webhook_deliveries.success = 0 AND webhook_deliveries.created_at >= ?",
+				workspaceID, now.Add(-24*time.Hour)).
 			Count(&failedWebhooks).Error
 	}
 	items = append(items, TodoItem{
@@ -115,9 +130,9 @@ func (s *todoService) Summary() (*TodoSummary, error) {
 
 	// 3b. Durable webhook jobs that exhausted retries in the last 24 hours.
 	var failedWebhookJobs int64
-	if s.db != nil {
+	if s.db != nil && workspaceID > 0 {
 		_ = s.db.Model(&model.WebhookJob{}).
-			Where("status = ? AND finished_at >= ?", "failed", now.Add(-24*time.Hour)).
+			Where("workspace_id = ? AND status = ? AND finished_at >= ?", workspaceID, "failed", now.Add(-24*time.Hour)).
 			Count(&failedWebhookJobs).Error
 	}
 	items = append(items, TodoItem{
@@ -145,9 +160,9 @@ func (s *todoService) Summary() (*TodoSummary, error) {
 
 	// 5. Expired links that are still marked active (needs cleanup / renewal).
 	var staleExpired int64
-	if s.db != nil {
+	if s.db != nil && workspaceID > 0 {
 		_ = s.db.Model(&model.ShortUrl{}).
-			Where("deleted_at IS NULL AND status = 1 AND expire_at IS NOT NULL AND expire_at < ?", now).
+			Where("workspace_id = ? AND deleted_at IS NULL AND status = 1 AND expire_at IS NOT NULL AND expire_at < ?", workspaceID, now).
 			Count(&staleExpired).Error
 	}
 	items = append(items, TodoItem{
@@ -161,10 +176,10 @@ func (s *todoService) Summary() (*TodoSummary, error) {
 
 	// 6. Active links whose destination failed the health check (P1-5).
 	var brokenLinks int64
-	if s.db != nil {
+	if s.db != nil && workspaceID > 0 {
 		_ = s.db.Model(&model.ShortUrl{}).
-			Where("deleted_at IS NULL AND status = 1 AND (expire_at IS NULL OR expire_at > ?) AND health_status = ?",
-				now, "broken").
+			Where("workspace_id = ? AND deleted_at IS NULL AND status = 1 AND (expire_at IS NULL OR expire_at > ?) AND health_status = ?",
+				workspaceID, now, "broken").
 			Count(&brokenLinks).Error
 	}
 	items = append(items, TodoItem{

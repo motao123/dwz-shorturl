@@ -42,6 +42,34 @@ var notificationPermission = map[string]string{
 	"mail_failed":   "monitor.read",
 }
 
+// filterTodoByPermission returns a copy of summary containing only items the
+// caller has permission to see. dropZero removes all-clear rows (used by the
+// notification bell, which only lists actionable items), while the dashboard
+// workbench keeps zero-count rows for permitted modules so operators can see
+// that everything is healthy.
+func filterTodoByPermission(c *gin.Context, summary *service.TodoSummary, dropZero bool) *service.TodoSummary {
+	out := &service.TodoSummary{Items: []service.TodoItem{}}
+	if summary == nil {
+		return out
+	}
+	out.GeneratedAt = summary.GeneratedAt
+	for _, item := range summary.Items {
+		if dropZero && item.Count <= 0 {
+			continue
+		}
+		perm, known := notificationPermission[item.Key]
+		if !known {
+			continue
+		}
+		if !adminHasPermission(c, perm) {
+			continue
+		}
+		out.Items = append(out.Items, item)
+		out.Total += item.Count
+	}
+	return out
+}
+
 func adminHasPermission(c *gin.Context, required string) bool {
 	if v, ok := c.Get("roles"); ok {
 		if roles, ok := v.([]string); ok {
@@ -72,28 +100,16 @@ func (h *NotificationHandler) List(c *gin.Context) {
 		pkg.Fail(c, http.StatusServiceUnavailable, pkg.CodeInternalError, "通知服务不可用")
 		return
 	}
-	summary, err := h.todo.Summary()
+	summary, err := h.todo.Summary(workspaceID(c))
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "通知查询失败")
 		return
 	}
+	filtered := filterTodoByPermission(c, summary, true)
 	out := NotificationSummary{
-		Items:       []service.TodoItem{},
-		GeneratedAt: summary.GeneratedAt,
-	}
-	for _, item := range summary.Items {
-		if item.Count <= 0 {
-			continue
-		}
-		perm, known := notificationPermission[item.Key]
-		if !known {
-			continue
-		}
-		if !adminHasPermission(c, perm) {
-			continue
-		}
-		out.Items = append(out.Items, item)
-		out.Total += item.Count
+		Items:       filtered.Items,
+		Total:       filtered.Total,
+		GeneratedAt: filtered.GeneratedAt,
 	}
 	out.Pending = len(out.Items)
 	pkg.Success(c, out)

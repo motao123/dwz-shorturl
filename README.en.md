@@ -9,9 +9,9 @@ English | [简体中文](README.md)
 ![Docker amd64 / arm64](https://img.shields.io/badge/Docker-linux%2Famd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**Website**: [Product site](https://1.xk7.cn/site/) · **Live demo**: [1.xk7.cn](https://1.xk7.cn/) · **Docs**: [Product strategy](PRODUCT-STRATEGY.md) · [Roadmap](ROADMAP.md) · [Operations runbook](OPERATIONS-RUNBOOK.md) · [Release process](RELEASE-PROCESS.md)
+**Website**: [Product site](https://1.xk7.cn/site/) · **Read-only demo**: [admin demo](https://1.xk7.cn/admin/login) (user `demo` / password `DwzDemo#2026`) · **Docs**: [Product strategy](PRODUCT-STRATEGY.md) · [Roadmap](ROADMAP.md) · [Operations runbook](OPERATIONS-RUNBOOK.md) · [Release process](RELEASE-PROCESS.md)
 
-> **Try before you deploy**: open the [live demo](https://1.xk7.cn/) to explore the UI (do not submit real business data or sensitive information); screenshots are in [Screenshots](#screenshots), and the three-minute tour is under [A three-minute tour](#2-a-three-minute-tour).
+> **Try before you deploy**: sign in to the [read-only admin demo](https://1.xk7.cn/admin/login) (user `demo` / password `DwzDemo#2026`) to explore the dashboard, short links, analytics, domains, API keys and webhooks. The demo uses sample data only and every write operation is disabled. You can also open the [public homepage](https://1.xk7.cn/); screenshots are in [Screenshots](#screenshots), and the three-minute tour is under [A three-minute tour](#2-a-three-minute-tour).
 
 **A self-hosted campaign short-link and conversion analytics platform for operations and marketing teams.**
 
@@ -63,7 +63,7 @@ DWZ ShortURL focuses on **self-hosted campaign short links and conversion analyt
 
 ## Screenshots
 
-Live demo: [1.xk7.cn](https://1.xk7.cn/); screenshots live under `media/screenshots/`.
+Read-only demo: [admin demo](https://1.xk7.cn/admin/login) (user `demo` / password `DwzDemo#2026`); public site: [1.xk7.cn](https://1.xk7.cn/). Screenshots live under `media/screenshots/`.
 
 | Dashboard | Short links |
 | --- | --- |
@@ -72,6 +72,15 @@ Live demo: [1.xk7.cn](https://1.xk7.cn/); screenshots live under `media/screensh
 | ![Workspace members](media/screenshots/workspace-members.png) | ![Settings](media/screenshots/config-analytics.png) |
 | **Analytics** | **Webhook delivery queue** |
 | ![Analytics](media/screenshots/stats.png) | ![Webhook queue](media/screenshots/webhook-jobs.png) |
+
+## Read-only online demo
+
+Don't want to deploy first? Sign in to the [read-only admin demo](https://1.xk7.cn/admin/login):
+
+- Username: `demo`
+- Password: `DwzDemo#2026`
+
+The demo uses a dedicated "Read-only demo workspace" seeded with four sample short links and synthetic clicks from the last seven days. You can browse the dashboard, short links, analytics, bio pages, domains, API keys, webhooks and workspaces. The `demo_readonly` role only grants read/export permissions, and a backend middleware rejects every write request except logout; the demo cannot see real links, statistics or settings from the default workspace. The boundary and reset procedure are documented in section 8 of [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md). Do not submit real business data or sensitive information in the demo.
 
 ## Quick start
 
@@ -82,7 +91,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.36.0
+  --url=https://s.example.com --tag=v1.37.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -92,7 +101,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.36.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.37.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -314,7 +323,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.36.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.37.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 

@@ -26,6 +26,7 @@ const wsStore = useWorkspaceStore()
 const loading = ref(false)
 const rows = computed(() => wsStore.workspaces)
 const isSuper = computed(() => authStore.isSuperAdmin)
+const isDemoReadonly = computed(() => authStore.isDemoReadonly)
 
 function roleLabel(role: string | undefined): string {
   if (role === 'owner') return t('所有者')
@@ -34,11 +35,11 @@ function roleLabel(role: string | undefined): string {
 }
 
 function canManage(ws: Workspace): boolean {
-  return isSuper.value || ws.my_role === 'owner' || ws.my_role === 'admin'
+  return !isDemoReadonly.value && (isSuper.value || ws.my_role === 'owner' || ws.my_role === 'admin')
 }
 
 function canDelete(ws: Workspace): boolean {
-  return ws.id !== 1 && (isSuper.value || ws.my_role === 'owner')
+  return !isDemoReadonly.value && ws.id !== 1 && (isSuper.value || ws.my_role === 'owner')
 }
 
 async function refresh() {
@@ -231,7 +232,13 @@ onMounted(() => {
       </div>
       <div class="head-actions">
         <el-button :icon="Refresh" :loading="loading" @click="refresh">{{ t('刷新') }}</el-button>
-        <el-button type="primary" :icon="Plus" data-testid="workspace-create" @click="openCreate">
+        <el-button
+          v-if="!isDemoReadonly"
+          type="primary"
+          :icon="Plus"
+          data-testid="workspace-create"
+          @click="openCreate"
+        >
           {{ t('新建工作区') }}
         </el-button>
       </div>
