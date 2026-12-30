@@ -305,6 +305,85 @@ func TestNotificationChannelRoutesDocumented(t *testing.T) {
 	}
 }
 
+// v1.40 链接多标签：标签 CRUD、短链批量打标与列表筛选必须进入规范；管理台端点
+// 需要管理员会话，会员端点需要会员凭证，创建/编辑请求体包含 tag_ids。
+func TestTagRoutesDocumented(t *testing.T) {
+	root, err := repoRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := specFromRouterFile(root+"/backend/internal/router/router.go", "1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := spec["paths"].(map[string]any)
+	for _, p := range []struct {
+		path   string
+		method string
+	}{
+		{"/admin/api/tags", "get"},
+		{"/admin/api/tags", "post"},
+		{"/admin/api/tags/{id}", "put"},
+		{"/admin/api/tags/{id}", "delete"},
+		{"/admin/api/short-urls/batch-tags", "post"},
+	} {
+		op, ok := paths[p.path].(map[string]any)[p.method].(map[string]any)
+		if !ok {
+			t.Fatalf("missing %s %s", strings.ToUpper(p.method), p.path)
+		}
+		if raw, _ := json.Marshal(op["security"]); !strings.Contains(string(raw), "adminCookie") {
+			t.Errorf("%s %s must require adminCookie, got %s", strings.ToUpper(p.method), p.path, raw)
+		}
+	}
+	for _, method := range []string{"get", "post"} {
+		op, ok := paths["/member/api/tags"].(map[string]any)[method].(map[string]any)
+		if !ok {
+			t.Fatalf("missing %s /member/api/tags", method)
+		}
+		if raw, _ := json.Marshal(op["security"]); !strings.Contains(string(raw), "memberCookie") {
+			t.Errorf("%s /member/api/tags must require memberCookie, got %s", method, raw)
+		}
+	}
+	collection := paths["/admin/api/tags"].(map[string]any)
+	postBody, _ := json.Marshal(collection["post"].(map[string]any)["requestBody"])
+	for _, want := range []string{`"name"`, `"color"`} {
+		if !strings.Contains(string(postBody), want) {
+			t.Errorf("POST tags requestBody missing %s: %.300s", want, postBody)
+		}
+	}
+	getResp, _ := json.Marshal(collection["get"].(map[string]any)["responses"])
+	if !strings.Contains(string(getResp), "link_count") || !strings.Contains(string(getResp), "workspace_id") {
+		t.Errorf("GET tags response must describe Tag fields (link_count/workspace_id): %.300s", getResp)
+	}
+	batchBody, _ := json.Marshal(paths["/admin/api/short-urls/batch-tags"].(map[string]any)["post"].(map[string]any)["requestBody"])
+	for _, want := range []string{`"ids"`, `"add_tag_ids"`, `"remove_tag_ids"`} {
+		if !strings.Contains(string(batchBody), want) {
+			t.Errorf("batch-tags requestBody missing %s: %.300s", want, batchBody)
+		}
+	}
+	for _, p := range []struct{ path, method string }{
+		{"/admin/api/short-urls", "post"},
+		{"/admin/api/short-urls/{id}", "put"},
+		{"/member/api/links", "post"},
+		{"/member/api/links/{id}", "put"},
+	} {
+		op, ok := paths[p.path].(map[string]any)[p.method].(map[string]any)
+		if !ok {
+			t.Fatalf("missing %s %s", strings.ToUpper(p.method), p.path)
+		}
+		body, _ := json.Marshal(op["requestBody"])
+		if !strings.Contains(string(body), `"tag_ids"`) {
+			t.Errorf("%s %s requestBody missing tag_ids: %.300s", strings.ToUpper(p.method), p.path, body)
+		}
+	}
+	for _, path := range []string{"/admin/api/short-urls", "/member/api/links"} {
+		params, _ := json.Marshal(paths[path].(map[string]any)["get"].(map[string]any)["parameters"])
+		if !strings.Contains(string(params), `"tag_ids"`) {
+			t.Errorf("GET %s query parameters missing tag_ids: %.300s", path, params)
+		}
+	}
+}
+
 // api.html 是给人读的字段级说明，openapi.json 是机读规范：两者必须讲同一件事。
 // 这里做的是「文档里出现的字段都进了规范」这一方向的断言（反向由人工 review 保证），
 // 至少能拦住「新增字段只写了文档没进 schema」这类漂移。

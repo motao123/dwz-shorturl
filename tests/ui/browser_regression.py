@@ -135,6 +135,41 @@ def json_resp(route, data, code=0, msg='success'):
     route.fulfill(status=200, content_type='application/json', body=json.dumps({'code': code, 'msg': msg, 'data': data}))
 
 
+def tag_briefs(tag_ids):
+    """v1.40 mock：把标签 ID 列表映射成链接上的 {id,name,color} 摘要。"""
+    wanted = {int(x) for x in (tag_ids or [])}
+    return [{'id': t['id'], 'name': t['name'], 'color': t.get('color', '')} for t in state['tags'] if t['id'] in wanted]
+
+
+def refresh_tag_counts():
+    for tg in state['tags']:
+        tg['link_count'] = sum(1 for u in SHORT_URLS if any(x['id'] == tg['id'] for x in u.get('tags', [])))
+
+
+def apply_mock_batch_tags(links, payload):
+    """v1.40 mock：批量加/减标签，返回与真实后端一致的 updated/added/removed。"""
+    ids = {int(x) for x in (payload.get('ids') or [])}
+    add_ids = [int(x) for x in (payload.get('add_tag_ids') or [])]
+    remove_ids = {int(x) for x in (payload.get('remove_tag_ids') or [])}
+    updated = added = removed = 0
+    for u in links:
+        if u['id'] not in ids:
+            continue
+        before = {t['id'] for t in u.get('tags', [])}
+        after = [t for t in u.get('tags', []) if t['id'] not in remove_ids]
+        removed += len(u.get('tags', [])) - len(after)
+        for tid in add_ids:
+            if tid not in before:
+                tg = next((t for t in state['tags'] if t['id'] == tid), None)
+                if tg:
+                    after.append({'id': tg['id'], 'name': tg['name'], 'color': tg.get('color', '')})
+                    added += 1
+        if {t['id'] for t in after} != before:
+            updated += 1
+        u['tags'] = after
+    return {'updated': updated, 'added': added, 'removed': removed}
+
+
 def public_tryit_route(route):
     parsed = urlparse(route.request.url)
     state['tryit_last'] = {
@@ -203,12 +238,24 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.39.1',
+    'update_tag': 'v1.40.0',
     'member_links': [
-        {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
-        {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
-        {'id': 3, 'uid': 'abc125', 'long_url': 'https://example.com/promo', 'title': None, 'group_name': None, 'clicks': 908, 'expire_at': '2026-12-20T10:00:00Z', 'created_at': '2026-12-12T10:00:00Z', 'short_url': f'{BASE}/abc125', 'has_password': False},
+        {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False,
+         'tags': [{'id': 1, 'name': '活动', 'color': 'blue'}]},
+        {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True,
+         'tags': [{'id': 2, 'name': '重点', 'color': 'orange'}]},
+        {'id': 3, 'uid': 'abc125', 'long_url': 'https://example.com/promo', 'title': None, 'group_name': None, 'clicks': 908, 'expire_at': '2026-12-20T10:00:00Z', 'created_at': '2026-12-12T10:00:00Z', 'short_url': f'{BASE}/abc125', 'has_password': False,
+         'tags': []},
     ],
+    # v1.40 链接多标签（工作区内共享）
+    'tags': [
+        {'id': 1, 'workspace_id': 1, 'name': '活动', 'color': 'blue', 'link_count': 2, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-01T10:00:00Z'},
+        {'id': 2, 'workspace_id': 1, 'name': '重点', 'color': 'orange', 'link_count': 1, 'created_at': '2026-12-02T10:00:00Z', 'updated_at': '2026-12-02T10:00:00Z'},
+    ],
+    'last_tags_batch': None,
+    'last_member_tags_batch': None,
+    'member_link_queries': [],
+    'last_admin_create': None,
     'claimed': False,
     'last_create_body': None,
     'last_batch_body': None,
@@ -244,7 +291,7 @@ state = {
     'step_up_428': 0,
     'config_put_with_header': 0,
     'revoked_others': False,
-    # v1.39.1：通知设置（通知渠道可视化配置 + 告警网关接入）
+    # v1.40.0：通知设置（通知渠道可视化配置 + 告警网关接入）
     'notification_channels': [
         {'id': 1, 'name': 'Ops alerts', 'type': 'wecom', 'enabled': True, 'config': {'url': '******'},
          'created_at': '2026-12-28T09:00:00Z', 'updated_at': '2026-12-29T09:00:00Z'},
@@ -377,8 +424,10 @@ OVERVIEW = {
 
 
 SHORT_URLS = [
-    {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'clicks': 2846, 'status': 1, 'category_id': 1, 'category_name': '活动', 'expire_at': None, 'domain_id': None, 'has_password': False, 'health_status': 'healthy', 'health_http_status': 200, 'health_error': '', 'health_fail_count': 0, 'health_checked_at': '2026-12-19T08:00:00Z', 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc123'},
-    {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'clicks': 12308, 'status': 1, 'category_id': 2, 'category_name': '产品', 'expire_at': '2026-12-23T10:00:00Z', 'domain_id': None, 'has_password': True, 'health_status': 'broken', 'health_http_status': 404, 'health_error': 'HTTP 404 Not Found', 'health_fail_count': 2, 'health_checked_at': '2026-12-19T08:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc124'},
+    {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'clicks': 2846, 'status': 1, 'category_id': 1, 'category_name': '活动', 'expire_at': None, 'domain_id': None, 'has_password': False, 'health_status': 'healthy', 'health_http_status': 200, 'health_error': '', 'health_fail_count': 0, 'health_checked_at': '2026-12-19T08:00:00Z', 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc123',
+     'tags': [{'id': 1, 'name': '活动', 'color': 'blue'}, {'id': 2, 'name': '重点', 'color': 'orange'}]},
+    {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'clicks': 12308, 'status': 1, 'category_id': 2, 'category_name': '产品', 'expire_at': '2026-12-23T10:00:00Z', 'domain_id': None, 'has_password': True, 'health_status': 'broken', 'health_http_status': 404, 'health_error': 'HTTP 404 Not Found', 'health_fail_count': 2, 'health_checked_at': '2026-12-19T08:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc124',
+     'tags': [{'id': 2, 'name': '重点', 'color': 'orange'}]},
 ]
 
 
@@ -727,7 +776,7 @@ def admin_route(route):
         return json_resp(route, None)
     if path.endswith('/admin/api/members') and method == 'GET':
         return paginated(route, MEMBERS)
-    # v1.39.1：通知设置（渠道 CRUD / 测试发送 / 告警网关令牌）
+    # v1.40.0：通知设置（渠道 CRUD / 测试发送 / 告警网关令牌）
     if path.endswith('/admin/api/notification-channels/gateway-token') and method == 'GET':
         state['notification_gateway_token_calls'] = state.get('notification_gateway_token_calls', 0) + 1
         return json_resp(route, {'token': 'mock-gateway-token-0123456789',
@@ -829,9 +878,57 @@ def admin_route(route):
         results = [{'index': i, 'uid': 'mock%02d' % i, 'long_url': l.split(',')[0].strip(), 'title': ''} for i, l in enumerate(lines) if '127.0.0.1' not in l]
         errors = ['%d: host not allowed' % i for i, l in enumerate(lines) if '127.0.0.1' in l]
         return json_resp(route, {'results': results, 'errors': errors, 'error_items': [{'index': int(e.split(':')[0]), 'message': e.split(': ', 1)[1]} for e in errors], 'total': len(results)})
+    # v1.40 链接多标签：标签 CRUD + 批量打标
+    if path.endswith('/admin/api/tags') and method == 'GET':
+        return json_resp(route, state['tags'])
+    if path.endswith('/admin/api/tags') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        name = str(payload.get('name', '')).strip()
+        if any(t['name'].lower() == name.lower() for t in state['tags']):
+            return json_resp(route, None, code=40000, msg='同名标签已存在')
+        nid = max([t['id'] for t in state['tags']] + [0]) + 1
+        tag = {'id': nid, 'workspace_id': 1, 'name': name, 'color': payload.get('color') or '',
+               'link_count': 0, 'created_at': '2026-12-30T10:00:00Z', 'updated_at': '2026-12-30T10:00:00Z'}
+        state['tags'].append(tag)
+        state['last_tag_create'] = payload
+        return json_resp(route, tag)
+    m_tag = re.match(r'/admin/api/tags/(\d+)$', path)
+    if m_tag and method == 'PUT':
+        tid = int(m_tag.group(1))
+        payload = json.loads(route.request.post_data or '{}')
+        name = str(payload.get('name', '')).strip()
+        if any(t['name'].lower() == name.lower() and t['id'] != tid for t in state['tags']):
+            return json_resp(route, None, code=40000, msg='同名标签已存在')
+        for tg in state['tags']:
+            if tg['id'] == tid:
+                tg['name'] = name
+                tg['color'] = payload.get('color') or ''
+                tg['updated_at'] = '2026-12-30T10:00:00Z'
+                state['last_tag_update'] = payload
+                return json_resp(route, tg)
+        return json_resp(route, None, code=40400, msg='标签不存在')
+    if m_tag and method == 'DELETE':
+        tid = int(m_tag.group(1))
+        state['tags'] = [t for t in state['tags'] if t['id'] != tid]
+        for u in SHORT_URLS + state['member_links']:
+            u['tags'] = [x for x in u.get('tags', []) if x['id'] != tid]
+        state['last_tag_delete'] = tid
+        return json_resp(route, {'deleted': True})
+    if path.endswith('/admin/api/short-urls/batch-tags') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_tags_batch'] = payload
+        res = apply_mock_batch_tags(SHORT_URLS, payload)
+        refresh_tag_counts()
+        return json_resp(route, res)
     if path.endswith('/admin/api/short-urls') and method == 'GET':
         state['short_urls_queries'].append(urlparse(url).query)
-        return paginated(route, SHORT_URLS)
+        qs = parse_qs(urlparse(url).query)
+        tag_filter = [int(x) for x in (qs.get('tag_ids') or [''])[0].split(',') if x.strip().isdigit()]
+        items = SHORT_URLS
+        if tag_filter:
+            items = [u for u in SHORT_URLS
+                     if all(any(t['id'] == tid for t in u.get('tags', [])) for tid in tag_filter)]
+        return paginated(route, items)
     if '/admin/api/short-urls/' in path and path.endswith('/rules'):
         sid = int(path.split('/short-urls/')[1].split('/')[0])
         uid = next((u['uid'] for u in SHORT_URLS if u['id'] == sid), 'abc123')
@@ -949,18 +1046,36 @@ def member_route(route):
         }))
     if path.endswith('/member/api/summary'):
         return json_resp(route, MEMBER_SUMMARY)
+    if path.endswith('/member/api/tags') and method == 'GET':
+        return json_resp(route, state['tags'])
+    if path.endswith('/member/api/tags') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        name = str(payload.get('name', '')).strip()
+        if any(t['name'].lower() == name.lower() for t in state['tags']):
+            return json_resp(route, None, code=40000, msg='同名标签已存在')
+        nid = max([t['id'] for t in state['tags']] + [0]) + 1
+        tag = {'id': nid, 'workspace_id': 1, 'name': name, 'color': payload.get('color') or '',
+               'link_count': 0, 'created_at': '2026-12-30T10:00:00Z', 'updated_at': '2026-12-30T10:00:00Z'}
+        state['tags'].append(tag)
+        return json_resp(route, tag)
     if path.endswith('/member/api/links') and method == 'GET':
+        state.setdefault('member_link_queries', []).append(parsed.query)
         group = (qs.get('group') or [''])[0]
+        tag_filter = [int(x) for x in (qs.get('tag_ids') or [''])[0].split(',') if x.strip().isdigit()]
         items = state['member_links']
         if group:
             items = [x for x in items if (x.get('group_name') or '') == group]
+        if tag_filter:
+            items = [x for x in items
+                     if all(any(t['id'] == tid for t in x.get('tags', [])) for tid in tag_filter)]
         return json_resp(route, {'list': items, 'total': len(items)})
     if path.endswith('/member/api/links') and method == 'POST':
         payload = json.loads(route.request.post_data or '{}')
         state['last_create_body'] = payload
         new = {'id': 99, 'uid': 'abc129', 'long_url': payload.get('url'), 'title': payload.get('title'), 'group_name': payload.get('group_name'), 'clicks': 0, 'expire_at': None, 'created_at': '2026-12-16T10:00:00Z', 'short_url': f'{BASE}/abc129', 'has_password': bool(payload.get('password')),
                'forward_query': bool(payload.get('forward_query')), 'conv_track': bool(payload.get('conv_track')),
-               'og_title': payload.get('og_title') or '', 'og_description': payload.get('og_description') or '', 'og_image': payload.get('og_image') or ''}
+               'og_title': payload.get('og_title') or '', 'og_description': payload.get('og_description') or '', 'og_image': payload.get('og_image') or '',
+               'tags': tag_briefs(payload.get('tag_ids') or [])}
         state['member_links'].insert(0, new)
         return json_resp(route, {'id': 99, 'uid': 'abc129', 'short_url': new['short_url'], 'long_url': new['long_url'], 'title': new['title']})
     m_mrules = re.match(r'/member/api/links/(\d+)/rules$', path)
@@ -990,7 +1105,17 @@ def member_route(route):
     if '/member/api/links/' in path and path.endswith('/batch-action') is False and method == 'PUT':
         payload = json.loads(route.request.post_data or '{}')
         state['last_member_update'] = payload
+        sid = int(path.split('/links/')[1].split('/')[0])
+        for l in state['member_links']:
+            if l['id'] == sid and 'tag_ids' in payload:
+                l['tags'] = tag_briefs(payload.get('tag_ids') or [])
         return json_resp(route, {'id': 1})
+    if path.endswith('/member/api/links/batch-tags'):
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_member_tags_batch'] = payload
+        res = apply_mock_batch_tags(state['member_links'], payload)
+        refresh_tag_counts()
+        return json_resp(route, res)
     if path.endswith('/member/api/links/batch-action'):
         payload = json.loads(route.request.post_data or '{}')
         state['last_batch_body'] = payload
@@ -1599,7 +1724,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.39.1' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.40.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1619,7 +1744,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.39.1'
+    state['update_tag'] = 'v1.40.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -1692,6 +1817,11 @@ with sync_playwright() as p:
     health_badges = page.locator('.health-badge').all_inner_texts()
     check('管理台-短链管理: 目标健康状态徽标展示正常/失效与状态码', any('目标正常' in t for t in health_badges) and any('目标失效' in t for t in health_badges) and any('404' in t for t in health_badges), str(health_badges[:4]))
     check('管理台-短链管理: 提供按目标健康状态筛选', page.locator('[data-testid="health-filter"]').count() == 1)
+    check('管理台-链接标签: 列表行展示标签胶囊（活动/重点）',
+          page.locator('.el-table .tag-chip').count() >= 3
+          and '活动' in ' '.join(page.locator('.el-table .tag-chip').all_inner_texts())
+          and '重点' in ' '.join(page.locator('.el-table .tag-chip').all_inner_texts()),
+          ' '.join(page.locator('.el-table .tag-chip').all_inner_texts())[:120])
     page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-short-urls.png'))
     # v1.35：页头收敛、筛选折叠、选择条与行内「更多」
     head_btns = ' '.join(page.locator('.head-actions button').all_inner_texts())
@@ -1710,14 +1840,83 @@ with sync_playwright() as p:
           page.locator('.filter-advanced').is_visible()
           and page.locator('[data-testid="health-filter"]').is_visible()
           and page.locator('.filter-advanced [aria-label="按域名筛选"]').count() == 1
-          and page.locator('.filter-advanced .el-date-editor').count() == 1)
+          and page.locator('.filter-advanced .el-date-editor').count() == 1
+          and page.locator('[data-testid="tag-filter"]').is_visible())
     page.locator('[data-testid="more-filters"]').click()
     page.wait_for_timeout(200)
     page.locator('[data-testid="short-url-more"]').click()
     page.wait_for_timeout(300)
     head_more = ' '.join(page.locator('.el-dropdown-menu__item:visible').all_inner_texts())
-    check('管理台-短链管理: 页头更多菜单提供导出 CSV 与回收站',
-          '导出 CSV' in head_more and '回收站' in head_more, head_more[:160])
+    check('管理台-短链管理: 页头更多菜单提供导出 CSV、标签管理与回收站',
+          all(x in head_more for x in ('导出 CSV', '标签管理', '回收站')), head_more[:160])
+    # v1.40：标签管理 CRUD + 按标签筛选 + 批量打标签
+    page.locator('[data-testid="short-url-tags-manage"]').click()
+    page.wait_for_timeout(500)
+    tag_dialog = page.locator('.el-dialog:visible', has_text='标签管理')
+    check('管理台-标签: 打开标签管理弹窗并展示标签与关联数',
+          tag_dialog.count() == 1 and '活动' in tag_dialog.inner_text() and '重点' in tag_dialog.inner_text(),
+          tag_dialog.inner_text()[:160])
+    tag_dialog.locator('input[placeholder^="新标签名称"]').fill('回归标签')
+    tag_dialog.locator('[data-testid="tag-manager-create"]').click()
+    page.wait_for_timeout(500)
+    new_tag = next((t for t in state['tags'] if t['name'] == '回归标签'), None)
+    check('管理台-标签: 新建标签写入后端并出现在列表',
+          new_tag is not None and '回归标签' in tag_dialog.inner_text(),
+          str([t['name'] for t in state['tags']]))
+    tag_row = tag_dialog.locator('.el-table__row').last
+    tag_row.locator('[data-testid^="tag-edit-"]').click()
+    page.wait_for_timeout(250)
+    tag_row.locator('input').first.fill('回归标签改')
+    tag_row.locator('button', has_text='保存').click()
+    page.wait_for_timeout(500)
+    check('管理台-标签: 重命名生效并回显',
+          any(t['name'] == '回归标签改' for t in state['tags']) and '回归标签改' in tag_dialog.inner_text(),
+          str([t['name'] for t in state['tags']]))
+    tag_dialog.locator('.el-dialog__footer button', has_text='关闭').click()
+    page.wait_for_timeout(300)
+
+    # 标签筛选（AND 语义）：活动仅 row1；重置后恢复两行
+    page.locator('[data-testid="more-filters"]').click()
+    page.wait_for_timeout(250)
+    page.locator('[data-testid="tag-filter"]').locator('.el-select__wrapper').click()
+    page.wait_for_timeout(300)
+    page.locator('.el-select-dropdown:visible .el-select-dropdown__item', has_text='活动').first.click()
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(700)
+    check('管理台-链接标签: 按标签筛选发送 tag_ids 且仅显示带该标签的短链',
+          any('tag_ids=1' in q for q in state['short_urls_queries'])
+          and page.locator('.el-table__row').count() == 1,
+          str(state['short_urls_queries'][-3:]) + f' rows={page.locator(".el-table__row").count()}')
+    page.locator('.short-url-filters button', has_text='重置').click()
+    page.wait_for_timeout(600)
+    check('管理台-链接标签: 重置后标签筛选清空并恢复全部短链',
+          page.locator('.el-table__row').count() == 2, str(page.locator('.el-table__row').count()))
+
+    # 批量打标签：给第二条短链补充「活动」
+    page.locator('.el-table__row').nth(1).locator('.el-checkbox').click()
+    page.wait_for_timeout(300)
+    page.locator('[data-testid="short-url-batch-tag"]').click()
+    page.wait_for_timeout(400)
+    batch_tag_dialog = page.locator('.el-dialog:visible', has_text='批量打标签')
+    check('管理台-链接标签: 批量打标签弹窗提供添加/移除与标签选择',
+          batch_tag_dialog.count() == 1
+          and batch_tag_dialog.locator('[data-testid="batch-tag-mode"]').count() == 1
+          and batch_tag_dialog.locator('[data-testid="batch-tag-select"]').count() == 1)
+    batch_tag_dialog.locator('[data-testid="batch-tag-select"] .el-select__wrapper').click()
+    page.wait_for_timeout(300)
+    page.locator('.el-select-dropdown:visible .el-select-dropdown__item', has_text='活动').first.click()
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(200)
+    batch_tag_dialog.locator('[data-testid="batch-tag-submit"]').click()
+    page.wait_for_timeout(700)
+    btag = state.get('last_tags_batch') or {}
+    check('管理台-链接标签: 批量打标签提交并更新短链标签',
+          btag.get('add_tag_ids') == [1] and btag.get('ids') == [2]
+          and any(t['id'] == 1 for t in next((u for u in SHORT_URLS if u['id'] == 2), {}).get('tags', [])),
+          str(btag))
+    if page.locator('[data-testid="short-url-batch-bar"]').count():
+        page.locator('[data-testid="short-url-batch-bar"] button', has_text='取消选择').click()
+        page.wait_for_timeout(300)
     page.locator('.app-page__title').click()
     page.wait_for_timeout(250)
     page.locator('.el-table__row').first.locator('button[aria-label="更多操作"]').click()
@@ -2237,7 +2436,7 @@ with sync_playwright() as p:
           wq_text[:200])
 
     # ============================================================
-    # v1.39.1：通知设置（通知渠道可视化配置 + 测试发送 + 告警网关接入）
+    # v1.40.0：通知设置（通知渠道可视化配置 + 测试发送 + 告警网关接入）
     # ============================================================
     state['notification_channel_tested'] = None
     state['notification_channel_deleted'] = None
@@ -2502,7 +2701,7 @@ with sync_playwright() as p:
     check('管理台-国际化: 切回简体中文后导航恢复中文', '仪表盘' in page.locator('.layout__menu').inner_text())
 
     # ============================================================
-    # v1.35.0/v1.39.1：管理台信息架构（5 组 15 项 / 合并页 / 顶栏新建 / API 文档入口）
+    # v1.35.0/v1.40.0：管理台信息架构（5 组 15 项 / 合并页 / 顶栏新建 / API 文档入口）
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(600)
@@ -2955,6 +3154,12 @@ with sync_playwright() as p:
     og_panel.locator('input').nth(1).fill('会员预览描述')
     og_panel.locator('input').nth(2).fill('https://example.com/member-og.png')
     check('会员端-创建: OG 预览面板含上传按钮', og_panel.locator('[data-testid="member-og-upload"]').count() == 1)
+    # v1.40：创建表单选择标签（活动=1）
+    mp.locator('[data-testid="member-create-tags"] .el-select__wrapper').click()
+    mp.wait_for_timeout(300)
+    mp.locator('.el-select-dropdown:visible .el-select-dropdown__item', has_text='活动').first.click()
+    mp.keyboard.press('Escape')
+    mp.wait_for_timeout(200)
     mp.locator('.create-row button.el-button--primary', has_text='创建').click()
     mp.wait_for_timeout(900)
     body = state['last_create_body'] or {}
@@ -2968,6 +3173,7 @@ with sync_playwright() as p:
     check('会员端-创建: 目标网址携带已写入的 UTM 参数',
           'utm_source=newsletter' in str(body.get('url', '')) and 'utm_campaign=winter' in str(body.get('url', '')),
           str(body.get('url')))
+    check('会员端-创建: 请求携带所选标签 tag_ids', body.get('tag_ids') == [1], str(body.get('tag_ids')))
     check('会员端-创建: 成功弹窗展示短链', mp.locator('.create-result').count() == 1 and '/abc129' in mp.locator('.create-result').inner_text())
     mp.locator('.el-dialog__footer button', has_text='关闭').last.click()
     mp.wait_for_timeout(300)
@@ -2976,6 +3182,11 @@ with sync_playwright() as p:
     mp.locator('.member-tab', has_text='我的短链').click()
     mp.wait_for_timeout(800)
     check('会员端-短链: 表格渲染并展示分组标签', mp.locator('.desktop-table .el-table__row').count() >= 3 and '活动' in mp.locator('.desktop-table').inner_text())
+    check('会员端-短链: 行内展示标签胶囊（活动/重点）',
+          mp.locator('.desktop-table .tag-chip').count() >= 3
+          and '活动' in ' '.join(mp.locator('.desktop-table .tag-chip').all_inner_texts())
+          and '重点' in ' '.join(mp.locator('.desktop-table .tag-chip').all_inner_texts()),
+          ' '.join(mp.locator('.desktop-table .tag-chip').all_inner_texts())[:120])
 
     # v1.24.0：会员端条件跳转规则（更多菜单 → 条件跳转规则，复用共享弹窗与会员接口）
     mp.locator('.desktop-table .el-table__row').first.locator('button', has_text='更多').click()
@@ -2999,6 +3210,25 @@ with sync_playwright() as p:
           and saved_m[0].get('conditions', {}).get('devices') == ['mobile'],
           str(saved_m)[:220])
 
+    # v1.40：按标签筛选（重点=2）仅保留带该标签的短链，再刷新页面清空筛选
+    mp.locator('[data-testid="member-tag-filter"] .el-select__wrapper').click()
+    mp.wait_for_timeout(300)
+    mp.locator('.el-select-dropdown:visible .el-select-dropdown__item', has_text='重点').first.click()
+    mp.keyboard.press('Escape')
+    mp.wait_for_timeout(700)
+    check('会员端-短链: 按标签筛选发送 tag_ids 且结果收敛',
+          any('tag_ids=2' in q for q in state.get('member_link_queries', []))
+          and mp.locator('.desktop-table .el-table__row').count() == 1
+          and 'abc124' in mp.locator('.desktop-table').inner_text(),
+          str(state.get('member_link_queries', [])[-2:]) + f' rows={mp.locator(".desktop-table .el-table__row").count()}')
+    mp.reload(wait_until='networkidle')
+    mp.wait_for_timeout(800)
+    mp.locator('.member-tab', has_text='我的短链').click()
+    mp.wait_for_timeout(800)
+    check('会员端-短链: 刷新后标签筛选清空并恢复全部短链',
+          mp.locator('.desktop-table .el-table__row').count() >= 3,
+          str(mp.locator('.desktop-table .el-table__row').count()))
+
     # group filter
     mp.locator('.group-filter-input input').fill('活动')
     mp.locator('.card-actions button', has_text='搜索').click()
@@ -3009,6 +3239,32 @@ with sync_playwright() as p:
     mp.locator('.group-filter-input input').fill('')
     mp.locator('.card-actions button', has_text='搜索').click()
     mp.wait_for_timeout(700)
+
+    # v1.40：批量打标签（给第二条 abc123 补充「重点」）
+    mp.locator('.desktop-table .el-table__row').nth(1).locator('.el-checkbox').click()
+    mp.wait_for_timeout(300)
+    mp.locator('[data-testid="member-batch-tag"]').click()
+    mp.wait_for_timeout(400)
+    m_batch_tag = mp.locator('.el-dialog:visible', has_text='批量打标签')
+    check('会员端-批量: 打开批量打标签弹窗并选择标签',
+          m_batch_tag.count() == 1
+          and m_batch_tag.locator('[data-testid="member-batch-tag-mode"]').count() == 1
+          and m_batch_tag.locator('[data-testid="member-batch-tag-select"]').count() == 1)
+    m_batch_tag.locator('[data-testid="member-batch-tag-select"] .el-select__wrapper').click()
+    mp.wait_for_timeout(300)
+    mp.locator('.el-select-dropdown:visible .el-select-dropdown__item', has_text='重点').first.click()
+    mp.keyboard.press('Escape')
+    mp.wait_for_timeout(200)
+    m_batch_tag.locator('[data-testid="member-batch-tag-submit"]').click()
+    mp.wait_for_timeout(700)
+    mtb = state.get('last_member_tags_batch') or {}
+    check('会员端-批量: 批量打标签提交并更新本人短链标签',
+          mtb.get('add_tag_ids') == [2] and mtb.get('ids') == [1]
+          and any(t['id'] == 2 for t in next((u for u in state['member_links'] if u['id'] == 1), {}).get('tags', [])),
+          str(mtb))
+    if mp.locator('.batch-bar').count():
+        mp.locator('.batch-bar button', has_text='取消选择').click()
+        mp.wait_for_timeout(300)
 
     # batch operations
     mp.locator('.desktop-table .el-table__row').first.locator('.el-checkbox').click()

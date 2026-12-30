@@ -8,6 +8,8 @@ import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDial
 import LinkRulesDialog from '@/components/LinkRulesDialog.vue'
 import QRCodeBatchDialog, { type QRBatchPayload } from '@/components/QRCodeBatchDialog.vue'
 import BioPagesManager from '@/components/BioPagesManager.vue'
+import TagSelect from '@/components/TagSelect.vue'
+import TagChip from '@/components/TagChip.vue'
 import SecurityPanel from '../components/SecurityPanel.vue'
 import { Link, Refresh, Delete, CopyDocument, Sunny, Moon, ArrowDown } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
@@ -38,6 +40,8 @@ import {
   exportMemberLinkQRCodes,
   renewExpiring,
   batchOperateLinks,
+  batchTagMemberLinks,
+  listMemberTags,
   claimLinks,
   type ClaimLinkPayload,
   fetchTitle,
@@ -71,7 +75,8 @@ import {
   type MemberSummary,
   type MemberOverview,
   type MemberOverviewQuery,
-  type MemberUTMPreset
+  type MemberUTMPreset,
+  type MemberTag
 } from '../api'
 
 const themeStore = useThemeStore()
@@ -180,6 +185,20 @@ const summary = ref<MemberSummary>({ total_links: 0, total_clicks: 0, month_new:
 /** 单次批量上限：取后台 batch.max_urls（随 summary 下发），不要硬编码 100 */
 const batchMax = computed(() => summary.value.batch_max_urls || 100)
 
+// v1.40 链接多标签：工作区标签池（筛选下拉 / 创建编辑选择器共用）+ 当前筛选。
+const memberTags = ref<MemberTag[]>([])
+const tagFilter = ref<number[]>([])
+async function loadMemberTags() {
+  try {
+    const rows = await listMemberTags()
+    memberTags.value = Array.isArray(rows) ? rows : []
+    const valid = new Set(memberTags.value.map((tg) => tg.id))
+    tagFilter.value = tagFilter.value.filter((id) => valid.has(id))
+  } catch {
+    memberTags.value = []
+  }
+}
+
 /**
  * 列表骨架：分页 / 筛选 / 加载 / 竞态防护统一由 useListPage 提供，
  * 与管理台列表页保持同一套约定（关键字与状态进 URL，刷新后不丢）。
@@ -195,7 +214,8 @@ const list = useListPage<MemberLink>({
       Number(params.per_page),
       String(params.keyword ?? '').trim(),
       String(params.status ?? ''),
-      String(params.group ?? '').trim()
+      String(params.group ?? '').trim(),
+      tagFilter.value
     ).then((res) => {
       // 后端已按各行绑定的域名下发 short_url（#30）。这里只在缺失时退回同源拼接，
       // 不再无条件覆盖：覆盖会把绑定自有域名的短链显示成站点默认域名。
@@ -231,7 +251,9 @@ const createForm = reactive({
   conv_track: false,
   og_title: '',
   og_description: '',
-  og_image: ''
+  og_image: '',
+  // v1.40 多标签
+  tag_ids: [] as number[]
 })
 const showCreateOg = ref(false)
 // P1-9：管理端配好的域名池，会员端也能选到；加载失败时提示「仅主域名」
@@ -431,7 +453,8 @@ async function handleCreate() {
         ogTitle: createForm.og_title.trim(),
         ogDescription: createForm.og_description.trim(),
         ogImage: createForm.og_image.trim(),
-        convTrack: createForm.conv_track
+        convTrack: createForm.conv_track,
+        tagIds: createForm.tag_ids
       }
     )
     ElMessage.success('短链创建成功')
@@ -450,6 +473,7 @@ async function handleCreate() {
     createForm.og_title = ''
     createForm.og_description = ''
     createForm.og_image = ''
+    createForm.tag_ids = []
     showCreateOg.value = false
     utmPresetSel.value = null
     utmSource.value = ''
@@ -759,7 +783,9 @@ const editForm = reactive({
   conv_track: false,
   og_title: '',
   og_description: '',
-  og_image: ''
+  og_image: '',
+  // v1.40 多标签
+  tag_ids: [] as number[]
 })
 const editSaving = ref(false)
 
@@ -787,6 +813,7 @@ async function openEdit(row: MemberLink) {
   editForm.og_title = row.og_title || ''
   editForm.og_description = row.og_description || ''
   editForm.og_image = row.og_image || ''
+  editForm.tag_ids = (row.tags ?? []).map((tg) => tg.id)
   editVisible.value = true
 }
 
@@ -811,7 +838,8 @@ async function saveEdit() {
       conv_track: editForm.conv_track,
       og_title: editForm.og_title.trim(),
       og_description: editForm.og_description.trim(),
-      og_image: editForm.og_image.trim()
+      og_image: editForm.og_image.trim(),
+      tag_ids: editForm.tag_ids
     }
     if (editForm.password_mode === 'set') payload.password = editForm.password.trim()
     else if (editForm.password_mode === 'clear') payload.password = ''
@@ -1210,6 +1238,45 @@ function clearSelection() {
   selectedIds.value = []
 }
 
+/* ---------------- v1.40 批量打标签 ---------------- */
+const batchTagVisible = ref(false)
+const batchTagMode = ref<'add' | 'remove'>('add')
+const batchTagIds = ref<number[]>([])
+function openBatchTag() {
+  if (!selectedIds.value.length) return
+  batchTagMode.value = 'add'
+  batchTagIds.value = []
+  batchTagVisible.value = true
+}
+async function submitBatchTag() {
+  if (!batchTagIds.value.length) {
+    ElMessage.warning(mt('请选择要处理的标签'))
+    return
+  }
+  batchBusy.value = true
+  try {
+    const res = await batchTagMemberLinks({
+      ids: selectedIds.value,
+      ...(batchTagMode.value === 'add' ? { add_tag_ids: batchTagIds.value } : { remove_tag_ids: batchTagIds.value })
+    })
+    ElMessage.success(
+      mt('已更新 {updated} 条短链（新增 {added} 个、移除 {removed} 个标签关联）', {
+        updated: res.updated,
+        added: res.added,
+        removed: res.removed
+      })
+    )
+    batchTagVisible.value = false
+    clearSelection()
+    load()
+    void loadMemberTags()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : mt('批量打标签失败'))
+  } finally {
+    batchBusy.value = false
+  }
+}
+
 async function handleBatchGroup() {
   if (!selectedIds.value.length) return
   let groupName: string
@@ -1529,6 +1596,7 @@ onMounted(async () => {
   void loadSummary()
   void loadDomains()
   void loadUtmPresets()
+  void loadMemberTags()
 })
 </script>
 
@@ -1672,6 +1740,15 @@ onMounted(async () => {
         </div>
         <div class="create-row create-row-options">
           <el-input v-model="createForm.group_name" placeholder="分组（可选）" maxlength="32" class="group-input" />
+          <TagSelect
+            v-model="createForm.tag_ids"
+            scope="member"
+            placeholder="标签（可选，可新建）"
+            aria-label="标签（可选）"
+            class="create-tag-select"
+            data-testid="member-create-tags"
+            @created="loadMemberTags"
+          />
           <el-input v-model="createForm.custom" placeholder="自定义短码（可选，如 promo/2026）" class="custom-input" />
           <el-input
             v-model="createForm.password"
@@ -1881,6 +1958,20 @@ onMounted(async () => {
               @keyup.enter="handleSearch"
               @clear="handleSearch"
             />
+            <el-select
+              v-model="tagFilter"
+              multiple
+              collapse-tags
+              collapse-tags-tooltip
+              clearable
+              placeholder="标签筛选"
+              aria-label="按标签筛选"
+              class="tag-filter-select"
+              data-testid="member-tag-filter"
+              @change="handleSearch"
+            >
+              <el-option v-for="tg in memberTags" :key="tg.id" :label="tg.name" :value="tg.id" />
+            </el-select>
             <el-button type="primary" @click="handleSearch">搜索</el-button>
             <el-button type="warning" plain @click="handleRenewExpiring">一键续期</el-button>
             <el-button @click="handleExport">导出 CSV</el-button>
@@ -1894,6 +1985,9 @@ onMounted(async () => {
           >
           <el-button size="small" @click="openQrBatch">导出二维码</el-button>
           <el-button size="small" :loading="batchBusy" @click="handleBatchGroup">批量改分组</el-button>
+          <el-button size="small" :loading="batchBusy" data-testid="member-batch-tag" @click="openBatchTag"
+            >批量打标签</el-button
+          >
           <el-button size="small" :loading="batchBusy" @click="handleBatchRenew">批量续期 30 天</el-button>
           <el-button size="small" type="danger" plain :loading="batchBusy" @click="handleBatchDelete"
             >批量删除</el-button
@@ -1911,6 +2005,9 @@ onMounted(async () => {
           <el-table-column label="短链" min-width="200">
             <template #default="{ row }">
               <a :href="row.short_url" target="_blank" rel="noopener" class="short-link">{{ row.short_url }}</a>
+              <div v-if="row.tags?.length" class="tag-list">
+                <TagChip v-for="tg in row.tags" :key="tg.id" :color="tg.color">{{ tg.name }}</TagChip>
+              </div>
             </template>
           </el-table-column>
           <el-table-column label="目标地址" min-width="200">
@@ -2016,6 +2113,9 @@ onMounted(async () => {
             <div class="link-card__title">
               {{ row.title || '未命名短链' }}
               <el-tag v-if="row.group_name" size="small" effect="plain" round>{{ row.group_name }}</el-tag>
+            </div>
+            <div v-if="row.tags?.length" class="tag-list">
+              <TagChip v-for="tg in row.tags" :key="tg.id" :color="tg.color">{{ tg.name }}</TagChip>
             </div>
             <div class="link-card__url">{{ row.long_url }}</div>
             <div class="link-card__meta">
@@ -2827,6 +2927,16 @@ onMounted(async () => {
         <el-form-item label="分组（可选）">
           <el-input v-model="editForm.group_name" placeholder="例如：活动 / 社媒 / 产品" maxlength="32" />
         </el-form-item>
+        <el-form-item label="标签（可选）">
+          <TagSelect
+            v-model="editForm.tag_ids"
+            scope="member"
+            placeholder="选择标签，可直接输入新标签名创建"
+            aria-label="标签（可选）"
+            data-testid="member-edit-tags"
+            @created="loadMemberTags"
+          />
+        </el-form-item>
         <el-form-item label="访问密码">
           <el-select v-model="editForm.password_mode" class="u-w-full">
             <el-option :label="editLink?.has_password ? '保持当前密码' : '不设置访问密码'" value="keep" />
@@ -2900,6 +3010,39 @@ onMounted(async () => {
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
         <el-button type="primary" :loading="editSaving" @click="saveEdit">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- v1.40 会员端批量打标签（仅本人短链） -->
+    <el-dialog v-model="batchTagVisible" title="批量打标签" width="440px" align-center :close-on-click-modal="false">
+      <el-form label-position="top">
+        <el-form-item label="操作方式">
+          <el-radio-group v-model="batchTagMode" data-testid="member-batch-tag-mode">
+            <el-radio-button value="add">添加标签</el-radio-button>
+            <el-radio-button value="remove">移除标签</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item :label="batchTagMode === 'add' ? '要添加的标签' : '要移除的标签'">
+          <TagSelect
+            v-model="batchTagIds"
+            scope="member"
+            placeholder="选择标签（可输入新建）"
+            aria-label="选择批量操作的标签"
+            data-testid="member-batch-tag-select"
+            @created="loadMemberTags"
+          />
+        </el-form-item>
+        <p class="batch-tag-hint">
+          已选 {{ selectedIds.length }} 条短链；每条短链最多 20 个标签。{{
+            batchTagMode === 'remove' ? '仅解除标签关联，不会删除短链。' : ''
+          }}
+        </p>
+      </el-form>
+      <template #footer>
+        <el-button @click="batchTagVisible = false">取消</el-button>
+        <el-button type="primary" :loading="batchBusy" data-testid="member-batch-tag-submit" @click="submitBatchTag">
+          确定
+        </el-button>
       </template>
     </el-dialog>
   </div>
@@ -3636,6 +3779,24 @@ html.dark .brand-mark {
 }
 .group-filter-input {
   width: 130px;
+}
+.create-tag-select {
+  width: 190px;
+}
+.tag-filter-select {
+  width: 190px;
+}
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.batch-tag-hint {
+  margin: 0;
+  color: var(--dwz-text-dim);
+  font-size: 12px;
+  line-height: 1.6;
 }
 .group-empty {
   color: var(--dwz-text-dim);

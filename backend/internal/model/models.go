@@ -274,10 +274,14 @@ type ShortUrl struct {
 	// guessed on the client: the admin UI used to fall back to a hard-coded
 	// third-party host, which made every copied link point at someone else's
 	// domain (#30).
-	ShortURL  string  `gorm:"-" json:"short_url"`
-	CreatedBy *uint64 `json:"created_by"`
-	MemberID  *uint64 `gorm:"index" json:"member_id"`
-	Source    string  `gorm:"size:16;default:web;not null" json:"source"`
+	ShortURL string `gorm:"-" json:"short_url"`
+	// Tags are the workspace-scoped labels attached to this link (v1.40). The
+	// service hydrates them after list/detail queries; GORM never auto-preloads
+	// the many-to-many join, so the field stays out of the schema.
+	Tags      []TagBrief `gorm:"-" json:"tags"`
+	CreatedBy *uint64    `json:"created_by"`
+	MemberID  *uint64    `gorm:"index" json:"member_id"`
+	Source    string     `gorm:"size:16;default:web;not null" json:"source"`
 	// APIKeyID records which API key created the link, so the public API can
 	// scope list/read/delete/renew to the key that owns the record.
 	APIKeyID *uint64 `gorm:"index" json:"api_key_id"`
@@ -316,6 +320,38 @@ type UrlCategory struct {
 }
 
 func (UrlCategory) TableName() string { return "url_categories" }
+
+// TagBrief is the compact label shape embedded in link payloads (v1.40).
+type TagBrief struct {
+	ID    uint64 `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
+// Tag is a workspace-scoped label that can be attached to many short links
+// (v1.40). LinkCount is computed for tag-management listings, never stored.
+type Tag struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	WorkspaceID uint64    `gorm:"not null;default:1;index:idx_tags_workspace" json:"workspace_id"`
+	Name        string    `gorm:"size:32;not null" json:"name"`
+	Color       string    `gorm:"size:16;not null;default:''" json:"color"`
+	LinkCount   int64     `gorm:"-" json:"link_count"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+func (Tag) TableName() string { return "tags" }
+
+// ShortUrlTag is one association row between a short link and a tag (v1.40).
+// The table has no foreign keys (short_urls is RANGE-partitioned); cleanup is
+// handled by the tag/link services and the member hard-purge cleanup.
+type ShortUrlTag struct {
+	ShortURLID uint64    `gorm:"primaryKey;column:short_url_id" json:"short_url_id"`
+	TagID      uint64    `gorm:"primaryKey;column:tag_id" json:"tag_id"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+func (ShortUrlTag) TableName() string { return "short_url_tags" }
 
 // ClickLog represents a single click event on a short URL.
 type ClickLog struct {

@@ -92,6 +92,8 @@ type LinkOptions struct {
 	Pixels              model.LinkPixelList
 	// v1.32 internal memo shown only in the console.
 	Notes string
+	// TagIDs attaches existing workspace tags to a newly created link (v1.40).
+	TagIDs []uint64
 }
 
 // LinkUpdateOptions uses explicit Set flags so an edit can distinguish
@@ -130,6 +132,10 @@ type LinkUpdateOptions struct {
 	// v1.32 internal memo (three-state: NotesSet=false leaves it unchanged)
 	NotesSet bool
 	Notes    string
+	// v1.40 link tags (three-state: TagIDsSet=false leaves tags unchanged;
+	// TagIDsSet=true with an empty slice clears all tags).
+	TagIDsSet bool
+	TagIDs    []uint64
 }
 
 type ShortUrlService interface {
@@ -205,6 +211,15 @@ type ShortUrlService interface {
 	// Settings exposes the resolver so handlers can echo derived limits (e.g. the
 	// effective batch cap) back to clients instead of hard-coding them.
 	Settings() *RuntimeConfig
+	// v1.40 link tags: workspace-scoped CRUD, per-link replacement and batch
+	// add/remove. The member console uses the same service through its own
+	// ownership checks.
+	ListTags() ([]model.Tag, error)
+	CreateTag(name, color string) (*model.Tag, error)
+	UpdateTag(id uint64, name, color string) (*model.Tag, error)
+	DeleteTag(id uint64) error
+	SetLinkTags(linkID uint64, tagIDs []uint64) error
+	BatchSetLinkTags(ids, addTagIDs, removeTagIDs []uint64) (*BatchTagResult, error)
 }
 
 type shortUrlService struct {
@@ -411,6 +426,15 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 		return nil, err
 	}
 
+	// v1.40: validate requested tags before creating the link so an invalid tag
+	// list never leaves a half-created row behind.
+	createWS := s.effectiveWorkspace()
+	if len(opt.TagIDs) > 0 {
+		if _, err := validateTagIDs(s.db, createWS, opt.TagIDs); err != nil {
+			return nil, err
+		}
+	}
+
 	scopeKey := s.urlScope(nil, createdBy)
 	hash := urlHash(longURL, scopeKey)
 
@@ -422,12 +446,14 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 		}
 		// Renew if expired (shared semantics with the member console path).
 		s.RenewIfExpired(existing, expireDays)
+		fillLinkTagsOne(s.db, existing)
 		return existing, nil
 	}
 
 	// P0-7: a soft-deleted row still occupies the unique url_hash index, so a
 	// re-created link would collide forever. Resurrect it instead of failing.
 	if resurrected, rErr := s.resurrectDeleted(hash, expireDays, domainID, createdBy, source, ip); rErr == nil && resurrected != nil {
+		fillLinkTagsOne(s.db, resurrected)
 		return resurrected, nil
 	}
 
@@ -496,11 +522,19 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 
 		err := s.repo.CreateWithDomainCount(&record)
 		if err == nil {
+			// Attach tags on the freshly created row (v1.40). Validation above
+			// already checked that every tag exists in this workspace.
+			if len(opt.TagIDs) > 0 {
+				if tagErr := replaceLinkTags(s.db, record.WorkspaceID, record.ID, opt.TagIDs); tagErr != nil {
+					return nil, tagErr
+				}
+			}
 			// Dual-write to the public wjoy_log table so the link is redirectable
 			// via the primary PHP do.php path (/{uid}) as well as the Go /r/{uid}.
 			if s.wjoyLog != nil {
 				_ = s.wjoyLog.Create(record.UID, record.LongURL, record.URLHash, record.ExpireAt, record.PasswordHash)
 			}
+			fillLinkTagsOne(s.db, &record)
 			return &record, nil
 		}
 
@@ -509,6 +543,7 @@ func (s *shortUrlService) create(longURL, custom string, expireDays int, domainI
 			// Check if the hash already exists (race condition)
 			existing, findErr := s.repo.FindByHash(hash)
 			if findErr == nil && existing != nil {
+				fillLinkTagsOne(s.db, existing)
 				return existing, nil
 			}
 			if custom != "" {
@@ -903,6 +938,7 @@ func (s *shortUrlService) GetByID(id uint64) (*model.ShortUrl, error) {
 		return nil, ErrShortURLNotFound
 	}
 	s.FillShortURL(rec)
+	fillLinkTagsOne(s.db, rec)
 	return rec, nil
 }
 
@@ -953,6 +989,7 @@ func (s *shortUrlService) Restore(id uint64) (*model.ShortUrl, error) {
 	}
 	s.invalidateCache(record.UID)
 	s.FillShortURL(record)
+	fillLinkTagsOne(s.db, record)
 	return record, nil
 }
 
@@ -967,6 +1004,22 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 
 	if err := s.ValidateDomain(domainID); err != nil {
 		return nil, err
+	}
+
+	// v1.40: parse the update options early so requested tags can be validated
+	// before any other column is written.
+	var uopt LinkUpdateOptions
+	if len(opts) > 0 {
+		uopt = opts[0]
+	}
+	updateWS := record.WorkspaceID
+	if updateWS == 0 {
+		updateWS = s.effectiveWorkspace()
+	}
+	if uopt.TagIDsSet {
+		if _, err := validateTagIDs(s.db, updateWS, uopt.TagIDs); err != nil {
+			return nil, err
+		}
 	}
 
 	// password: nil = keep current, "" = clear protection, value = set new hash.
@@ -1026,10 +1079,6 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 		record.Status = *status
 	}
 
-	var uopt LinkUpdateOptions
-	if len(opts) > 0 {
-		uopt = opts[0]
-	}
 	if uopt.StartAtSet {
 		record.StartAt = uopt.StartAt
 	}
@@ -1096,6 +1145,12 @@ func (s *shortUrlService) Update(id uint64, longURL, title string, expireDays *i
 	if err := s.repo.UpdateWithDomainCount(record, oldDomainID); err != nil {
 		return nil, err
 	}
+	if uopt.TagIDsSet {
+		if err := replaceLinkTags(s.db, updateWS, record.ID, uopt.TagIDs); err != nil {
+			return nil, err
+		}
+	}
+	fillLinkTagsOne(s.db, record)
 
 	if s.wjoyLog != nil {
 		// Keep the public wjoy_log row in sync so the primary PHP path serves the
@@ -1218,6 +1273,7 @@ func (s *shortUrlService) List(page, perPage int, filters repository.ShortUrlFil
 		return nil, 0, err
 	}
 	s.FillShortURLs(urls)
+	_ = fillLinkTags(s.db, urls)
 	return urls, total, nil
 }
 
@@ -1260,16 +1316,17 @@ func (s *shortUrlService) Export(filters repository.ShortUrlFilters) ([]byte, er
 	if err != nil {
 		return nil, err
 	}
+	_ = fillLinkTags(s.db, urls)
 
 	var buf bytes.Buffer
 	// UTF-8 BOM: Excel on Windows reads a BOM-less CSV as GBK and mojibakes the
 	// Chinese title column. The admin stats export already wrote it; this one
 	// and the member export did not (#63 audit).
 	buf.WriteString("\xEF\xBB\xBF")
-	buf.WriteString("uid,long_url,title,clicks,status,created_at\n")
+	buf.WriteString("uid,long_url,title,clicks,status,created_at,tags\n")
 	for _, u := range urls {
-		line := fmt.Sprintf("%s,\"%s\",\"%s\",%d,%d,%s\n",
-			u.UID, csvSafeCell(u.LongURL), csvSafeCell(u.Title), u.Clicks, u.Status, u.CreatedAt.Format(time.RFC3339))
+		line := fmt.Sprintf("%s,\"%s\",\"%s\",%d,%d,%s,\"%s\"\n",
+			u.UID, csvSafeCell(u.LongURL), csvSafeCell(u.Title), u.Clicks, u.Status, u.CreatedAt.Format(time.RFC3339), csvSafeCell(LinkTagSummary(u.Tags)))
 		buf.WriteString(line)
 	}
 

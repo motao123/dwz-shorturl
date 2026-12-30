@@ -40,6 +40,8 @@ type MemberCreateLinkRequest struct {
 	OGDescription string `json:"og_description"`
 	OGImage       string `json:"og_image"`
 	ConvTrack     bool   `json:"conv_track"`
+	// v1.40 标签：本次创建要附加的工作区标签 ID。
+	TagIDs []uint64 `json:"tag_ids"`
 }
 
 func (h *MemberApiHandler) Me(c *gin.Context) {
@@ -160,7 +162,8 @@ func (h *MemberApiHandler) ExportStats(c *gin.Context) {
 func (h *MemberApiHandler) ListLinks(c *gin.Context) {
 	memberID := c.GetUint64("member_id")
 	page, perPage := pkg.ParsePagination(c)
-	list, total, err := h.svc.ListLinks(memberID, page, perPage, c.Query("keyword"), c.Query("status"), c.Query("group"))
+	tagIDs := parseTagIDsQuery(c.Query("tag_ids"))
+	list, total, err := h.svc.ListLinks(memberID, page, perPage, c.Query("keyword"), c.Query("status"), c.Query("group"), tagIDs)
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "query failed")
 		return
@@ -191,6 +194,7 @@ func (h *MemberApiHandler) CreateLink(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, growthErr.Error())
 		return
 	}
+	linkOpts.TagIDs = req.TagIDs
 	record, err := h.svc.CreateLinkWithOptions(memberID, req.URL, req.Title, req.Custom, req.ExpireDays, c.ClientIP(), req.Password, req.DomainID, linkOpts, req.GroupName)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
@@ -437,6 +441,8 @@ type MemberUpdateLinkRequest struct {
 	OGDescription *string `json:"og_description"`
 	OGImage       *string `json:"og_image"`
 	ConvTrack     *bool   `json:"conv_track"`
+	// v1.40 标签（三态：nil=不修改；空数组=清空；非空=替换）
+	TagIDs *[]uint64 `json:"tag_ids"`
 }
 
 func (h *MemberApiHandler) UpdateLink(c *gin.Context) {
@@ -460,6 +466,15 @@ func (h *MemberApiHandler) UpdateLink(c *gin.Context) {
 	}
 	if changed {
 		updateOpts = []service.LinkUpdateOptions{growth}
+	}
+	if req.TagIDs != nil {
+		o := service.LinkUpdateOptions{}
+		if len(updateOpts) > 0 {
+			o = updateOpts[0]
+		}
+		o.TagIDsSet = true
+		o.TagIDs = *req.TagIDs
+		updateOpts = []service.LinkUpdateOptions{o}
 	}
 	record, err := h.svc.UpdateLink(memberID, id, req.LongURL, req.Title, req.ExpireDays, req.Password, updateOpts...)
 	if err != nil {

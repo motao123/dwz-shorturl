@@ -500,6 +500,8 @@ func queryParamSchema(name string) map[string]any {
 		return map[string]any{"type": "boolean"}
 	case "date_from", "date_to":
 		return map[string]any{"type": "string", "format": "date"}
+	case "tag_ids":
+		return map[string]any{"type": "string", "description": "标签 ID 列表（逗号分隔，需同时包含全部标签）"}
 	case "granularity":
 		return map[string]any{"type": "string", "enum": []string{"hour", "day", "month"}}
 	case "format":
@@ -511,40 +513,44 @@ func queryParamSchema(name string) map[string]any {
 // fieldDocs supplies Chinese descriptions for fields whose Go comment is absent
 // or English-only, so the schema stays readable in api.html's language.
 var fieldDocs = map[string]string{
-	"url":          "目标长网址（http/https）",
-	"long_url":     "目标长网址",
-	"custom":       "自定义短码（1-3 段、每段 3-16 位小写字母、数字、连字符或下划线，如 promo/2026；首字符须为字母或数字，不能使用系统保留路径）",
-	"forward_path": "额外路径转发（v1.28）：开启后 /<短码>/<额外路径> 会把额外路径追加到跳转目标",
-	"expire_days":  "有效期天数（0 = 永久有效）",
-	"domain_id":    "绑定域名 ID（可选）",
-	"password":     "访问密码（可选）",
-	"start_at":     "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
-	"max_visits":   "最大访问次数（1 = 一次性链接；不传 = 不限）",
-	"title":        "标题 / 备注",
-	"group_name":   "会员端分组名",
-	"ids":          "目标记录 ID 数组",
-	"username":     "用户名",
-	"email":        "邮箱地址",
-	"status":       "状态：1=启用 / 正常，0=禁用",
-	"keyword":      "搜索关键字",
-	"role_ids":     "角色 ID 数组",
-	"note":         "内部备注（永不对外展示）",
-	"result":       "处理结果：removed / dismissed / need_info",
-	"notify":       "是否向举报人发送结果通知邮件",
-	"name":         "名称",
-	"permissions":  "权限点数组（JSON 字符串）",
-	"allowed_ips":  "IP 白名单（逗号分隔，支持 CIDR）",
-	"rate_limit":   "每小时请求上限",
-	"expires_at":   "到期时间（RFC3339，空 = 永不过期）",
-	"configs":      "待更新的配置项数组",
-	"size":         "二维码边长（128–1024，默认 320）",
-	"margin":       "二维码静区宽度（0–10，默认 2）",
-	"foreground":   "前景色 #RRGGBB",
-	"background":   "背景色 #RRGGBB（不得与前景色相同）",
-	"level":        "纠错级别 L/M/Q/H",
-	"logo":         "中心 Logo（PNG/JPEG/GIF，data URL 或裸 base64，≤256KB）",
-	"code":         "6 位动态验证码 / 恢复码",
-	"secret":       "TOTP 密钥（provision 返回）",
+	"url":            "目标长网址（http/https）",
+	"long_url":       "目标长网址",
+	"custom":         "自定义短码（1-3 段、每段 3-16 位小写字母、数字、连字符或下划线，如 promo/2026；首字符须为字母或数字，不能使用系统保留路径）",
+	"forward_path":   "额外路径转发（v1.28）：开启后 /<短码>/<额外路径> 会把额外路径追加到跳转目标",
+	"expire_days":    "有效期天数（0 = 永久有效）",
+	"domain_id":      "绑定域名 ID（可选）",
+	"password":       "访问密码（可选）",
+	"start_at":       "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+	"max_visits":     "最大访问次数（1 = 一次性链接；不传 = 不限）",
+	"title":          "标题 / 备注",
+	"group_name":     "会员端分组名",
+	"ids":            "目标记录 ID 数组",
+	"username":       "用户名",
+	"email":          "邮箱地址",
+	"status":         "状态：1=启用 / 正常，0=禁用",
+	"keyword":        "搜索关键字",
+	"role_ids":       "角色 ID 数组",
+	"note":           "内部备注（永不对外展示）",
+	"result":         "处理结果：removed / dismissed / need_info",
+	"notify":         "是否向举报人发送结果通知邮件",
+	"name":           "名称",
+	"permissions":    "权限点数组（JSON 字符串）",
+	"allowed_ips":    "IP 白名单（逗号分隔，支持 CIDR）",
+	"rate_limit":     "每小时请求上限",
+	"expires_at":     "到期时间（RFC3339，空 = 永不过期）",
+	"configs":        "待更新的配置项数组",
+	"size":           "二维码边长（128–1024，默认 320）",
+	"margin":         "二维码静区宽度（0–10，默认 2）",
+	"foreground":     "前景色 #RRGGBB",
+	"background":     "背景色 #RRGGBB（不得与前景色相同）",
+	"level":          "纠错级别 L/M/Q/H",
+	"logo":           "中心 Logo（PNG/JPEG/GIF，data URL 或裸 base64，≤256KB）",
+	"code":           "6 位动态验证码 / 恢复码",
+	"secret":         "TOTP 密钥（provision 返回）",
+	"tag_ids":        "标签 ID 数组（v1.40）：创建时附加、编辑时替换；编辑时省略=不修改，空数组=清空",
+	"add_tag_ids":    "批量添加的标签 ID 数组（v1.40；与 remove_tag_ids 不能有交集）",
+	"remove_tag_ids": "批量移除的标签 ID 数组（v1.40）",
+	"color":          "标签颜色键（v1.40，CSP 安全调色板）：空 / blue / green / orange / red / purple / cyan / pink / gray",
 }
 
 var queryDocs = map[string]string{
@@ -565,4 +571,5 @@ var queryDocs = map[string]string{
 	"include_deleted": "1 时包含回收站（软删除）中的记录",
 	"keyword_links":   "会员短链关键字",
 	"group":           "会员短链分组名",
+	"tag_ids":         "按标签筛选的标签 ID（逗号分隔；多个标签为 AND 关系）",
 }

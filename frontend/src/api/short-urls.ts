@@ -1,4 +1,5 @@
 import request, { type PageParams, type PageResult } from './request'
+import type { TagBrief } from './tags'
 
 /** 短链状态：1=启用 0=禁用 2=过期 */
 export type ShortUrlStatus = 0 | 1 | 2
@@ -48,6 +49,8 @@ export interface ShortUrl {
   domain?: string
   has_password?: boolean
   short_url?: string
+  /** v1.40 链接标签（工作区内共享、多对多） */
+  tags?: TagBrief[]
   /** 目标地址健康巡检（P1-5）：unknown / healthy / warning / broken */
   health_status?: LinkHealthState
   health_http_status?: number
@@ -79,6 +82,8 @@ export interface ShortUrlQuery extends PageParams {
   include_deleted?: 1 | 0
   /** 按目标健康状态筛选（P1-5） */
   health?: LinkHealthState | ''
+  /** 按标签筛选（v1.40，逗号分隔的标签 ID，多个标签为 AND 关系） */
+  tag_ids?: string
 }
 
 export interface ShortUrlPayload {
@@ -114,6 +119,8 @@ export interface ShortUrlPayload {
   pixels?: LinkPixel[]
   /** 内部备注（v1.32；编辑时省略不修改，空串清除） */
   notes?: string
+  /** 标签（v1.40）：创建时附加；编辑时省略=不修改，空数组=清空 */
+  tag_ids?: number[]
 }
 
 /** 链接级图片像素信标（v1.31）：meta / google / baidu 填 ID，custom 填 http(s) 图片地址 */
@@ -180,7 +187,8 @@ export function buildAdminCreatePayload(data: ShortUrlPayload) {
     interstitial_message: data.interstitial_message,
     interstitial_delay: data.interstitial_delay,
     pixels: data.pixels,
-    notes: data.notes
+    notes: data.notes,
+    tag_ids: data.tag_ids
   }
 }
 

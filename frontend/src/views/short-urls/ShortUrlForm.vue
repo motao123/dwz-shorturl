@@ -19,6 +19,8 @@ import {
 import { getActiveDomains, type ActiveDomain } from '@/api/domains'
 import { URL_CATEGORIES } from '@/utils/constants'
 import { buildUTMUrl } from '@/utils/utm'
+import TagSelect from '@/components/TagSelect.vue'
+import { t } from '@/i18n'
 
 interface Props {
   modelValue: boolean
@@ -88,6 +90,8 @@ interface FormState {
   pixels: LinkPixel[]
   /** 内部备注（v1.32）：仅管理台可见 */
   notes: string
+  /** 标签 ID（v1.40）：编辑时始终提交当前选中的完整集合 */
+  tag_ids: number[]
 }
 
 const form = reactive<FormState>({
@@ -112,7 +116,8 @@ const form = reactive<FormState>({
   interstitial_message: '',
   interstitial_delay: 3,
   pixels: [],
-  notes: ''
+  notes: '',
+  tag_ids: []
 })
 
 function addPixel() {
@@ -428,6 +433,7 @@ function resetForm() {
   form.interstitial_delay = 3
   form.pixels = []
   form.notes = ''
+  form.tag_ids = []
   showUtm.value = false
   origStartAt.value = ''
   origMaxVisits.value = ''
@@ -487,6 +493,7 @@ watch(visible, (v) => {
       Number(props.editing.interstitial_delay) > 0 ? Number(props.editing.interstitial_delay) : 3
     form.pixels = (props.editing.pixels ?? []).map((px) => ({ ...px }))
     form.notes = props.editing.notes ?? ''
+    form.tag_ids = (props.editing.tags ?? []).map((tg) => tg.id)
     origStartAt.value = form.start_at
     origMaxVisits.value = form.max_visits
   } else {
@@ -523,7 +530,8 @@ async function handleSubmit() {
           ? { type: px.type, url: (px.url ?? '').trim() }
           : { type: px.type, id: (px.id ?? '').trim() }
       ),
-      notes: form.notes.trim()
+      notes: form.notes.trim(),
+      tag_ids: form.tag_ids
     }
     // 编辑模式未改动有效期时省略 expire_days，后端保持原有效期不变
     if (!(isEdit.value && !expireChanged.value)) {
@@ -726,6 +734,15 @@ async function handleSubmit() {
           </el-form-item>
         </el-col>
       </el-row>
+
+      <el-form-item :label="t('标签')">
+        <TagSelect
+          v-model="form.tag_ids"
+          :placeholder="t('选择标签，可直接输入新标签名创建')"
+          :aria-label="t('标签')"
+          data-testid="short-url-tags"
+        />
+      </el-form-item>
 
       <el-form-item label="内部备注">
         <el-input
