@@ -39,6 +39,33 @@ export interface TopQuery {
   date_to?: string
 }
 
+/** UTM 投放归因行（v1.39）：按来源 / 媒介 / 活动等维度聚合点击与转化 */
+export interface UTMStatRow {
+  label: string
+  clicks: number
+  conversions: number
+  /** 币种 → 转化金额合计；不同币种不直接相加 */
+  values?: Record<string, number>
+}
+
+export interface UTMStatsResult {
+  total_clicks: number
+  tagged_clicks: number
+  untagged_clicks: number
+  total_conversions: number
+  sources: UTMStatRow[]
+  mediums: UTMStatRow[]
+  campaigns: UTMStatRow[]
+  terms: UTMStatRow[]
+  contents: UTMStatRow[]
+}
+
+export interface UTMQuery {
+  date_from?: string
+  date_to?: string
+  limit?: number
+}
+
 export interface RecentUrl {
   id: number
   uid: string
@@ -87,6 +114,11 @@ export function getCountries(limit = 12): Promise<TrendPoint[]> {
 /** 全局来源类型分布（近 30 天） */
 export function getReferrerTypes(limit = 8): Promise<TrendPoint[]> {
   return request.get<TrendPoint[]>('/stats/referrer-types', { params: { limit } })
+}
+
+/** UTM 投放分析（v1.39）：按当前日期区间聚合来源/媒介/活动与转化归因 */
+export function getUTMStats(params: UTMQuery = {}): Promise<UTMStatsResult> {
+  return request.get<UTMStatsResult>('/stats/utm', { params })
 }
 
 /** 全局省份分布（近 30 天，v1.31） */

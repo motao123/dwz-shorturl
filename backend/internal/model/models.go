@@ -332,6 +332,13 @@ type ClickLog struct {
 	// ClickID is the attribution token appended to conversion-tracked redirects
 	// (dwz_cid). Empty for ordinary links and legacy rows (v1.21).
 	ClickID string `gorm:"column:click_id;size:32;not null;default:''" json:"click_id,omitempty"`
+	// UTM snapshot of the final redirect target at click time (v1.39). Only
+	// new clicks carry values; historical rows stay empty (shown as 未标记).
+	UTMSource   string `gorm:"column:utm_source;size:128;not null;default:''" json:"utm_source,omitempty"`
+	UTMMedium   string `gorm:"column:utm_medium;size:128;not null;default:''" json:"utm_medium,omitempty"`
+	UTMCampaign string `gorm:"column:utm_campaign;size:128;not null;default:''" json:"utm_campaign,omitempty"`
+	UTMTerm     string `gorm:"column:utm_term;size:128;not null;default:''" json:"utm_term,omitempty"`
+	UTMContent  string `gorm:"column:utm_content;size:128;not null;default:''" json:"utm_content,omitempty"`
 	// IsBot marks automated traffic (crawlers, link previews, monitors, scripted
 	// clients). Rows stay for transparency/audit but every stats query filters
 	// is_bot = 0 and bot clicks never bump short_urls.clicks or visit caps.

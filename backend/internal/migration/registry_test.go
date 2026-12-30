@@ -177,6 +177,7 @@ func TestRealRepoDiscoversEverything(t *testing.T) {
 		"add_violation_report_fields.sql",
 		"add_v133_sms_registration.sql", "add_v134_sms_hardening.sql",
 		"add_v138_notification_channels.sql",
+		"add_v139_utm_attribution.sql",
 	} {
 		if !seen[want] {
 			t.Errorf("migration %s was not discovered (got %v)", want, keys(files))
@@ -267,6 +268,8 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		{"add_v133_sms_registration.sql", "add_v134_sms_hardening.sql"},
 		// v1.38 notification channels only depend on the v1.34 hardening chain.
 		{"add_v134_sms_hardening.sql", "add_v138_notification_channels.sql"},
+		// v1.39 UTM click snapshots extend click_logs (created by the base schema).
+		{"add_v138_notification_channels.sql", "add_v139_utm_attribution.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]
@@ -395,6 +398,34 @@ func TestV138NotificationChannelsMigration(t *testing.T) {
 	for _, banned := range []string{"webhook_url", "bot_token", "app_token", "`config` text", "`config` json"} {
 		if strings.Contains(strings.ToLower(body), strings.ToLower(banned)) {
 			t.Errorf("add_v138_notification_channels.sql must not define plaintext credential column %q", banned)
+		}
+	}
+}
+
+// v1.39: UTM attribution snapshots add five nullable/default-empty columns to
+// click_logs (which is RANGE-partitioned) and must be idempotent; historical
+// rows must not be backfilled from the current target URL.
+func TestV139UTMAttributionMigration(t *testing.T) {
+	body := readRepoFile(t, "backend", "migrations", "add_v139_utm_attribution.sql")
+	if !strings.HasPrefix(body, "-- migrate: after add_v138_notification_channels.sql") {
+		t.Fatalf("add_v139_utm_attribution.sql must declare '-- migrate: after add_v138_notification_channels.sql' on its first line")
+	}
+	for _, col := range []string{"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"} {
+		if !strings.Contains(body, "COLUMN_NAME = '"+col+"'") {
+			t.Errorf("migration must guard existence of click_logs.%s", col)
+		}
+		if !strings.Contains(body, "ADD COLUMN "+col+" VARCHAR(128) NOT NULL DEFAULT ''''") {
+			t.Errorf("migration must add click_logs.%s as VARCHAR(128) NOT NULL DEFAULT ''", col)
+		}
+	}
+	if !strings.Contains(body, "information_schema.COLUMNS") {
+		t.Error("migration must be idempotent (information_schema.COLUMNS guard)")
+	}
+	// No UPDATE/backfill statements: old clicks stay untagged rather than being
+	// rewritten to the link's current UTM parameters.
+	for _, banned := range []string{"UPDATE click_logs", "UPDATE `click_logs`", "short_urls SET utm"} {
+		if strings.Contains(strings.ToUpper(body), strings.ToUpper(banned)) {
+			t.Errorf("migration must not backfill historical clicks (%q)", banned)
 		}
 	}
 }

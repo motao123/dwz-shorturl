@@ -691,5 +691,15 @@
   "Authorization、Cookie、Token、API Key 等敏感请求头的值会在保存后脱敏；保持 ****** 表示不修改。": "Sensitive header values such as Authorization, Cookie, Token and API Key are masked after saving; keep ****** to leave them unchanged.",
   "请求体模板（可选）": "Body template (optional)",
   "支持占位符 {title}、{content}、{status}，值会自动做 JSON 字符串转义；留空发送默认 JSON 结构。": "Supports {title}, {content} and {status} placeholders with JSON string escaping; leave blank to send the default JSON payload.",
-  "保存并测试": "Save & test"
+  "保存并测试": "Save & test",
+  "媒介": "Medium",
+  "活动": "Campaign",
+  "未指定币种": "Unspecified currency",
+  "UTM 投放分析": "UTM attribution",
+  "按跳转最终目标的 utm_source / utm_medium / utm_campaign 归因；旧点击与未带 UTM 的链接计入「未标记」，转化按 click_id 关联。": "Attributed by utm_source / utm_medium / utm_campaign on the final redirect target; historical clicks and links without UTM are counted as “Untagged”, and conversions are matched by click_id.",
+  "已标记 {tagged} / 共 {total} 次点击 · {conversions} 次转化": "{tagged} of {total} clicks tagged · {conversions} conversions",
+  "转化": "Conversions",
+  "转化金额": "Conversion value",
+  "当前区间暂无 UTM 数据": "No UTM data in this period",
+  "未标记": "Untagged"
 }

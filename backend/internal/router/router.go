@@ -518,6 +518,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				stats.GET("/provinces", middleware.RequirePermission("stats", "read"), h.Stats.Provinces)
 				stats.GET("/cities", middleware.RequirePermission("stats", "read"), h.Stats.Cities)
 				stats.GET("/referrer-types", middleware.RequirePermission("stats", "read"), h.Stats.ReferrerTypes)
+				stats.GET("/utm", middleware.RequirePermission("stats", "read"), h.Stats.UTMStats)
 				// 实时分析 SSE（v1.17）：按当前工作区推送已记录的非机器人点击。
 				stats.GET("/stream", middleware.RequirePermission("stats", "read"), h.Stats.Stream)
 			}

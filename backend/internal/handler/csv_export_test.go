@@ -103,6 +103,9 @@ func (f *fakeStatsForExport) SharedLinkStats(string) (*service.SharedLinkStatsRe
 	return nil, nil
 }
 func (f *fakeStatsForExport) ReferrerTypes(int) ([]service.TrendPoint, error) { return nil, nil }
+func (f *fakeStatsForExport) UTMStats(*time.Time, *time.Time, int) (*service.UTMStatsResult, error) {
+	return &service.UTMStatsResult{}, nil
+}
 func (f *fakeStatsForExport) Clicks(service.ClickFilter) ([]service.ClickRecord, int64, error) {
 	return nil, 0, nil
 }

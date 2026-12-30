@@ -475,7 +475,7 @@ curl -fsS -X POST http://127.0.0.1:9093/api/v2/alerts \
 
 仓库新增 [deploy/monitoring/](deploy/monitoring/README.md) 参考实现：Prometheus v2.55.1、Alertmanager v0.27.0、Grafana OSS 11.3.1 以独立 Compose 项目运行，全部 `network_mode: host` 且只监听 `127.0.0.1`（9090 / 9093 / 3000），并设置内存上限；Prometheus 抓取 `127.0.0.1:8088/metrics`，Grafana 自动配置数据源和 `deploy/grafana/dwz-shorturl-dashboard.json`。Alertmanager 路由到本地告警网关 `alert_gateway.py`（`127.0.0.1:9095`）：网关始终写审计日志 `alerts.log`，并按后台「通知设置」拉取到的已启用渠道（或本地 root 600 的 `alert_channels.json`）转发到企业微信 / 钉钉 / 飞书群机器人、Telegram、WxPusher 或自定义 Webhook（负载格式参考 MIT 许可的 [netcccyun/dnsmgr](https://github.com/netcccyun/dnsmgr)）；没有任何渠道时仅落盘，**不是真实值班通知**。远程拉取、缓存降级、测试与失败语义见 3.9 与该目录 README；真实送达仍按 3.4 实测。
 
-生产 `1.xk7.cn` 已按此结构部署（2026-12-30）：Prometheus Targets `dwz-backend` = up、13 条规则加载、Grafana 数据源健康检查通过且看板自动导入（26 面板）；告警网关 `dwz-alert-gateway` 监听 `127.0.0.1:9095`，Alertmanager 经 `dwz-gateway` 路由，`DwzTestAlert` firing/resolved 及后续模拟 WeCom/Webhook 投递均已验证；随后完成一次真实恢复演练，`DwzRestoreDrillNotHealthy` 消失、当前无活动告警。**v1.38.0 上线后**：`init` 应用 `add_v138_notification_channels.sql`（`schema_migrations=58`），网关配置切换到远程拉取模式（`alert_gateway.env` 600、`/health` 为 `source=remote`）；用一条临时自定义渠道验证了「后台加密存储 → `gateway-config` 解密 → 网关拉取 → 本机模拟 Webhook 收到告警」，测试渠道随后删除（缓存空且 600）。**随后管理员已通过后台「通知设置」新增真实 WxPusher 渠道「测试」并测试发送成功（审计 `sent:true`），网关已在 TTL 内自动拉取（当前 `source=remote, channels=1`）**；建议再按 3.4 用真实 Alertmanager 测试告警确认值班接收端收到，之后即可视为值班通知已接通。异地备份目标仍待提供（见 2.4.1）。默认安装/Compose 仍不自动携带本监控栈，本项以实际部署验证记录为准。
+生产 `1.xk7.cn` 已按此结构部署（2026-12-30）：Prometheus Targets `dwz-backend` = up、13 条规则加载、Grafana 数据源健康检查通过且看板自动导入（26 面板）；告警网关 `dwz-alert-gateway` 监听 `127.0.0.1:9095`，Alertmanager 经 `dwz-gateway` 路由，`DwzTestAlert` firing/resolved 及后续模拟 WeCom/Webhook 投递均已验证；随后完成一次真实恢复演练，`DwzRestoreDrillNotHealthy` 消失、当前无活动告警。**v1.38.0 上线后**：`init` 应用 `add_v138_notification_channels.sql`（`schema_migrations=58`），网关配置切换到远程拉取模式（`alert_gateway.env` 600、`/health` 为 `source=remote`）；用一条临时自定义渠道验证了「后台加密存储 → `gateway-config` 解密 → 网关拉取 → 本机模拟 Webhook 收到告警」，测试渠道随后删除（缓存空且 600）。**随后管理员已通过后台「通知设置」新增真实 WxPusher 渠道「测试」并测试发送成功（审计 `sent:true`），网关已在 TTL 内自动拉取（`source=remote, channels=1`）；13:27–13:28 经真实 Alertmanager 发送 `DwzV138RealChannelTest` firing/resolved，网关两次 `channel=测试 type=wxpusher ok=True detail=ok`、`POST /alerts` 200，活动告警清空，真实值班送达链路已端到端通过。** 异地备份目标仍待提供（见 2.4.1）。默认安装/Compose 仍不自动携带本监控栈，本项以实际部署验证记录为准。
 
 ### 3.9 通知设置与告警网关接入（v1.38）
 
@@ -542,7 +542,7 @@ SELECT phone, COUNT(*) AS c FROM members WHERE phone <> '' GROUP BY phone HAVING
 
 ```sql
 SHOW INDEX FROM members WHERE Key_name = 'uniq_members_phone_unique';
-SELECT COUNT(*) FROM schema_migrations;   -- 截至 v1.38.0 共 58 条（v1.34.0 为 57 条；以 cmd/migrate -status 为准）
+SELECT COUNT(*) FROM schema_migrations;   -- 截至 v1.39.0 共 59 条（v1.38.0 为 58 条、v1.34.0 为 57 条；以 cmd/migrate -status 为准）
 ```
 
 迁移是幂等的（列/索引存在则跳过，配置 `INSERT IGNORE`/`UPDATE`）；若升级失败在唯一索引步骤，先清理重复号再重跑 `init`/迁移，不要把失败记录手工写进 `schema_migrations`。不确定时恢复升级前备份再处理。

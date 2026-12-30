@@ -3,6 +3,19 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.39.0 — 2026-12-30
+
+**UTM 投放分析：把 UTM 构建器接上点击与转化归因复盘（参考 Dub / Umami）**
+
+- **背景与选型**：对照 Shlink、Dub、Kutt、YOURLS、dnsmgr 等优秀开源项目，筛选出「链接多标签」「UTM 投放分析」「失效短链兜底」「转化事件幂等」等高价值可借鉴项；本版本优先落地 **UTM 投放分析**，补齐现有 UTM 构建器只“打标”不“复盘”的缺口（借鉴 Dub / Umami 的 UTM 归因模型与报表思路，非照搬其商业版实现）。
+- **点击采集**：跳转管线在生成**最终目标 URL**（条件规则/A-B、额外路径转发、查询透传合并之后）时解析 `utm_source` / `utm_medium` / `utm_campaign` / `utm_term` / `utm_content`，随点击事件入队并写入 `click_logs`。只采集最终目标本身：未开启查询透传时，访客附在短链上的 `utm_*` 不会被误记为投放归因；值会 trim 并限制 128 字符；`/r/:code` 与历史 `/do.php` 共用同一管线，行为一致；Bot 点击仍保留 `is_bot=1` 并被统计口径排除。
+- **数据与迁移**：新增 `add_v139_utm_attribution.sql`（锚定 `add_v138_notification_channels.sql`，`schema_migrations` 共 59 条）：`click_logs` 增加 5 个 `VARCHAR(128) NOT NULL DEFAULT ''` 列（幂等、兼容 RANGE 分区表）；**不回填历史点击**，旧点击与未带 UTM 的目标统一计入「未标记」。
+- **统计 API**：新增 `GET /admin/api/stats/utm`（`stats.read`、工作区隔离；`date_from`/`date_to` 可选，未传默认近 30 天；`limit` 默认 8、最大 20）：按来源/媒介/活动/术语/内容五个维度返回点击、转化数与**按币种分组**的转化金额（不跨币种相加）；转化通过 `conversions.click_id = click_logs.click_id` 关联，日期范围按转化时间筛选，Bot 与其他工作区不会混入。
+- **前端**：数据分析（点击分析）页新增「UTM 投放分析」卡片——来源 / 媒介 / 活动三列展示点击、转化、按币种转化金额，包含「未标记」行；顶部显示已标记点击/总点击/转化总数，随页面日期范围、刷新与保存筛选自动更新；移动端单列布局；中英文词条补齐；通过 `data-testid="stats-utm-card"` / `utm-sources` 等供回归定位。
+- **测试**：新增 UTM 提取、最终目标采集（含 `forward_query` 与访客参数不采集）、点击队列快照持久化、UTM 归因统计（工作区/日期/Bot/旧点击/按币种/limit）Go 测试；`go test ./...`、`go vet ./...`、staticcheck、前端 137 项单测/build/lint/format、全量浏览器回归 320 项通过（含 UTM 卡片中文/英文/移动端断言与 axe 检查）、API/产物/文档/版本门禁与脚本检查通过；迁移注册表/顺序契约、路由匿名拒绝、`deploy/selfcheck.sh`（关键迁移 30/30、关键列 28/28）同步。
+- **文档与门禁**：OpenAPI 更新为 229 条路径 / 285 个操作（新增 `/admin/api/stats/utm`）；README / README.en、DESIGN、SECURITY、ROADMAP、PRODUCT-STRATEGY、OPERATIONS-RUNBOOK、官网同步；版本 1.39.0（package/lock/Chart/OpenAPI/Issue/Workflow 示例/浏览器断言）。
+- **未纳入本版（后续借鉴项）**：Shlink 式链接多标签（多对多、重命名/删除、批量标签与标签筛选）；Shlink 式按域名配置的失效短链兜底重定向（过期/耗尽/未知码，默认关闭）；Dub 式转化事件 `Idempotency-Key` 防重；UTM 的会员端/公开只读 API/CSV 导出、标签专属分析、二维码扫码归因；邮件 HTTP API 与导入续跑等依赖外部凭据或更大改造的项。以上均已列入后续迭代建议，不在本版宣称已具备。
+
 ## v1.38.0 — 2026-12-30
 
 **通知设置：后台可视化配置监控告警渠道，告警网关动态拉取（参考 dnsmgr）**
@@ -20,7 +33,7 @@
 - **告警网关联动（运维）**：`deploy/monitoring/alert_gateway.py` 支持通过 `ALERT_CONFIG_URL` + `ALERT_CONFIG_TOKEN` 从后台拉取已启用渠道（`ALERT_CONFIG_TTL` 默认 15 秒），并原子写入 root 600 缓存文件 `alert_channels.cache.json`；远程失败时依次使用缓存、本地 `alert_channels.json`，保证短链后台不可用或重启期间仍可发送 `DwzBackendDown` 等告警。远程成功返回空列表视为权威（停用全部渠道）；`/health` 增加 `source` 与 `cache_age_seconds` 且不泄露 Token/URL；`dwz-alert-gateway.service` 增加可选 `EnvironmentFile=-/data/dwz/monitoring/alert_gateway.env`；新增 `alert_gateway.env.example`。Alertmanager 仍投递到独立本地网关（`dwz-gateway`），不依赖短链后端存活。监控目录 README 与根目录运维手册同步接入步骤和缓存降级语义。
 - **文档与门禁**：OpenAPI 更新为 228 条路径 / 284 个操作（新增通知渠道管理端点与 `gatewayBearer` 安全方案）；README / README.en、DESIGN、SECURITY、ROADMAP、OPERATIONS-RUNBOOK、`deploy/selfcheck.sh`（关键迁移 29/29 与通知渠道表）同步；官网与 Issue/Workflow 示例版本更新为 v1.38.0。
 - **测试**：新增通知配置加解密、渠道服务（掩码/保留密文/校验/测试发送）、六类发送器、handler 权限与网关令牌、路由匿名拒绝、迁移注册表、OpenAPI 生成器与前端 API 契约测试；`go test ./...`、`go vet ./...`、前端 137 项单测 / build / lint / format、全量浏览器回归 318 项通过（含新增通知设置页创建/编辑/删除/测试成功与失败/掩码保留/网关令牌/英文切换/移动端卡片与 axe 无障碍检查）、API/文档/版本一致性门禁通过。
-- **生产上线与验证（2026-12-30）**：PR #93 的 7 项 CI 全绿后 squash 合并为 `b244d79`，annotated tag `v1.38.0`（对象 `5d59d0e`），`release-pipeline` 完成 E2E → init/backend/web 三镜像 → `latest` → GitHub Release（多架构镜像与 `latest` 一致）。生产从 v1.37.0 升级：备份数据库/部署/监控配置后重建 init/backend/frontend；`init` 应用 `add_v138_notification_channels.sql`，`schema_migrations=58`、`notification_channels` 表存在、5 个应用容器健康、`/openapi.json` 版本 1.38.0。部署新网关并写入 root 600 的 `alert_gateway.env` 后 `/health` 为 `source=remote`、`channels=0`；另以一条临时自定义渠道完成「后台加密存储 → `gateway-config` 解密 → 网关远程拉取 → 本机模拟 Webhook 收到 firing 告警（含自定义 Header 与 body）」的全链路验证，随后删除临时渠道并确认 `notification_channels=0`、缓存清空且保持 600、`/health` 回到 `source=remote, channels=0`。**随后管理员已通过新页面新增真实 WxPusher 渠道「测试」，后台测试发送成功（审计 `sent:true`），网关已在 15 秒 TTL 内自动拉取（`source=remote, channels=1`）**；完整值班链路仍建议按 3.4 再发一条真实 Alertmanager 测试告警确认。
+- **生产上线与验证（2026-12-30）**：PR #93 的 7 项 CI 全绿后 squash 合并为 `b244d79`，annotated tag `v1.38.0`（对象 `5d59d0e`），`release-pipeline` 完成 E2E → init/backend/web 三镜像 → `latest` → GitHub Release（多架构镜像与 `latest` 一致）。生产从 v1.37.0 升级：备份数据库/部署/监控配置后重建 init/backend/frontend；`init` 应用 `add_v138_notification_channels.sql`，`schema_migrations=58`、`notification_channels` 表存在、5 个应用容器健康、`/openapi.json` 版本 1.38.0。部署新网关并写入 root 600 的 `alert_gateway.env` 后 `/health` 为 `source=remote`、`channels=0`；另以一条临时自定义渠道完成「后台加密存储 → `gateway-config` 解密 → 网关远程拉取 → 本机模拟 Webhook 收到 firing 告警（含自定义 Header 与 body）」的全链路验证，随后删除临时渠道并确认 `notification_channels=0`、缓存清空且保持 600、`/health` 回到 `source=remote, channels=0`。**随后管理员已通过新页面新增真实 WxPusher 渠道「测试」，后台测试发送成功（审计 `sent:true`），网关已在 15 秒 TTL 内自动拉取（`source=remote, channels=1`）**；当日 13:27–13:28 经真实 Alertmanager 发送 `DwzV138RealChannelTest` firing/resolved，两次网关日志均 `channel=测试 type=wxpusher ok=True detail=ok`、`POST /alerts` 200，活动告警清空，真实值班送达链路端到端验证通过。
 - **边界与后续**：本页仅管理监控告警通知渠道，验证码/找回密码等邮件仍走「系统配置」的 SMTP 设置；真实 WxPusher 渠道已可接收告警。后续待外部条件的项目（异地备份目标、0654 短信真实凭据、产品决策等）不在本版本范围。
 
 ## v1.37.0 — 2026-12-30
