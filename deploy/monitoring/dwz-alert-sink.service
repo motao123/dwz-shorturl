@@ -1,0 +1,17 @@
+[Unit]
+Description=DWZ local Alertmanager webhook sink
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /data/dwz/monitoring/alert_sink.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/data/dwz/monitoring
+
+[Install]
+WantedBy=multi-user.target

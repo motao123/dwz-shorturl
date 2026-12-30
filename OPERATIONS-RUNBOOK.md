@@ -186,6 +186,17 @@ bash deploy/restore.sh --check --admin-only --file=dwz-YYYYMMDD-HHMMSS.sql.gz.en
 
 > 若备份未加密：先启用 `BACKUP_ENCRYPTION_KEY` 并确认新备份可恢复，再把历史明文备份移出共享存储/按保留策略清理。
 
+#### 2.4.1 Compose 一键脚本（`deploy/backup_offsite.sh`）
+
+仓库提供把「Compose 备份卷 → 异地 rclone remote」的自动化脚本，适合标准 `docker compose` 部署；它不复制明文 `.sql.gz`，不删除远端历史，且不会触碰主业务：
+
+- 配置：`/data/dwz/offsite/offsite.env`（root 600，模板 `deploy/offsite.env.example`）+ `/data/dwz/offsite/rclone.conf`（root 600，rclone remote 凭据，只授予目标前缀写/列权限）。`OFFSITE_RCLONE_REMOTE` 例如 `s3dwz:my-dwz-backups/compose`。
+- 脚本：`deploy/backup_offsite.sh`（安装位置 `/data/dwz/dwz-shorturl/deploy/backup_offsite.sh`）以只读方式挂载 `dwz-shorturl_backup_data` 卷，用 `rclone/rclone:1.68.2` 容器执行 `rclone copy` 与 `rclone check --one-way`，同步 `*.sql.gz.enc`、`*.sql.gz.enc.sha256` 与 `restore_drill.json`。
+- 定时：`deploy/systemd/dwz-offsite-sync.service` 与 `.timer`（每天 14:30，示例；按 `dwz-backup` 实际启动时间顺延 30–60 分钟），**先配置目标并手工跑通一次再 `systemctl enable --now dwz-offsite-sync.timer`**。
+- 本地演练：`OFFSITE_TEST_MOUNT_DIR=/data/dwz/offsite/test-target OFFSITE_RCLONE_REMOTE=/offsite-test OFFSITE_LOG_FILE=/data/dwz/offsite/test-sync.log OFFSITE_LOCK_FILE=/data/dwz/offsite/test-sync.lock deploy/backup_offsite.sh` 可验证复制、校验与锁逻辑（不是异地副本，演练后清理测试目录）。
+- 校验：脚本失败退出非 0；日志 `/data/dwz/offsite/offsite-sync.log`，锁文件 `offsite-sync.lock`（`flock`）。远端取回后仍需按本节上方步骤做 `sha256sum -c`、解密与 `restore.sh --check`；对象存储侧配置版本控制/生命周期，不要用 `rclone sync` 删除历史。
+- 生产现状（2026-12-30）：脚本与 systemd 单元已部署到 `/data/dwz/offsite` / `/data/dwz/dwz-shorturl/deploy`，并用本地暂存目标完成复制+校验演练（3 个文件；目标 `sha256sum -c` 通过）；**异地目标未提供，`offsite.env` 未创建、timer 未启用，因此尚无异地副本**。详见 `/data/dwz/offsite/README.md`。
+
 ### 2.5 Helm 的备份
 
 Helm Chart **不会创建备份 CronJob**，也不备份外部 MySQL/Redis。`values.yaml` 的 `backup.dir` / `backup.encryptionKey` 只用于让 `deploy/backup.sh` 等脚本与后端读取；`backup.dir` 默认为空。可选做法：
@@ -459,6 +470,12 @@ curl -fsS -X POST http://127.0.0.1:9093/api/v2/alerts \
 - [ ] 备份/演练序列存在（或明确由外部监控覆盖）；`dwz_backup_last_success_timestamp_seconds` 每日更新。
 - [ ] 已演练至少一次：停止/模拟故障 → 收到告警 → 按手册处置。
 - [ ] 维护窗口有 silence 流程，避免升级时误报干扰。
+
+### 3.8 单机 Compose 参考部署（`deploy/monitoring/`）
+
+仓库新增 [deploy/monitoring/](deploy/monitoring/README.md) 参考实现：Prometheus v2.55.1、Alertmanager v0.27.0、Grafana OSS 11.3.1 以独立 Compose 项目运行，全部 `network_mode: host` 且只监听 `127.0.0.1`（9090 / 9093 / 3000），并设置内存上限；Prometheus 抓取 `127.0.0.1:8088/metrics`，Grafana 自动配置数据源和 `deploy/grafana/dwz-shorturl-dashboard.json`。其中 `alertmanager.yml` 默认只有本地 `alert_sink.py` 测试接收端（日志 `alerts.log`），用于验证 routing，**不是真实值班通知**；接入真实 Webhook/值班平台后替换 receiver，并按 3.4 实测送达。完整操作见该目录 README。
+
+生产 `1.xk7.cn` 已按此结构部署（2026-12-30）：Prometheus Targets `dwz-backend` = up、13 条规则加载、Grafana 数据源健康检查通过且看板自动导入（26 面板）；`DwzTestAlert` 的 firing/resolved 已投递到本地 sink；随后完成一次真实恢复演练，`DwzRestoreDrillNotHealthy` 消失、当前无活动告警。**尚未接入外部告警接收人**，因此仍不能算完整值班告警；异地备份目标也待提供（见 2.4.1）。默认安装/Compose 仍不自动携带本监控栈，本项以实际部署验证记录为准。
 
 ---
 
@@ -750,6 +767,8 @@ DWZ_ADMIN_USERNAME=admin DWZ_ADMIN_PASSWORD='<生产管理员密码>' \
 - [deploy/backup.sh](deploy/backup.sh)、[deploy/restore.sh](deploy/restore.sh) — 源码/裸机备份恢复脚本
 - [docker-compose.deploy.yml](docker-compose.deploy.yml) — 预构建镜像 Compose（含自动备份服务）
 - [deploy/prometheus/prometheus.yml](deploy/prometheus/prometheus.yml)、[deploy/prometheus/alert-rules.yml](deploy/prometheus/alert-rules.yml)、[deploy/grafana/README.md](deploy/grafana/README.md) — 监控配置与面板说明
+- [deploy/monitoring/README.md](deploy/monitoring/README.md) — 单机 Prometheus + Alertmanager + Grafana 参考部署（含本地告警测试接收端与本机告警接入步骤）
+- [deploy/backup_offsite.sh](deploy/backup_offsite.sh)、[deploy/offsite.env.example](deploy/offsite.env.example)、[deploy/systemd/](deploy/systemd/) — Compose 备份卷加密备份的异地 rclone 同步脚本、配置模板与每日 systemd timer
 - [deploy/helm/dwz-shorturl/README.md](deploy/helm/dwz-shorturl/README.md) — Helm 部署与备份注意事项
 - [deploy/demo/readonly_demo.py](deploy/demo/readonly_demo.py) — 公开只读 Demo 的幂等创建 / 重置脚本
 - [.env.example](.env.example) — 必填项、备份密钥与加密说明
