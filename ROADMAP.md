@@ -77,7 +77,7 @@
 | ✅ | 后台只读 Demo（v1.37.0） | 已上线生产只读 Demo（`https://1.xk7.cn/admin/login`，账号 `demo`）；专用「只读演示工作区」仅含 4 条示例短链与合成点击；`demo_readonly` 角色只授予读取/导出权限，后端 `DemoReadOnly` 中间件拒绝除退出登录外的一切写请求；重置脚本 `deploy/demo/readonly_demo.py`，边界与步骤见 [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md) 第 8 节。 |
 | ⬜ | 广告平台回传：先决策后评估 | 在 90 天验证的第一次月度复盘前完成「是否做、为何做、合规边界与宣传口径」决策；如批准，仅做受控试点，不同时扩大宣传口径；未拍板继续维持「未接入」表述 |
 | ⬜ | 匿名建链治理 | 评估公网部署是否应默认收紧（如引导开启 `shorturl.require_registration` 或关闭注册）；评估验证码、URL 信誉或自动下架是否立项。**生产 1.xk7.cn 已设为 `shorturl.require_registration=true`**；代码默认值、验证码与自动下架仍待决策（评估记录见 [PRODUCT-STRATEGY.md](PRODUCT-STRATEGY.md) 8.2）。当前**没有**自动风险识别 / 自动下架，不得对外暗示已具备 |
-| ⬜ | 监控与异地备份落地（部分完成） | 2026-12-30 生产已部署 Prometheus/Grafana/Alertmanager（仅回环，13 条规则、看板、告警路由验证）并完成真实恢复演练；v1.38.0 已上线后台「通知设置」与告警网关远程拉取/缓存降级；生产以临时自定义渠道验证「后台加密存储 → gateway-config → 网关 → 模拟 Webhook」全链路后清理（当前 channels=0、source=remote），本地模拟验证了 6 渠道与故障降级；异地同步脚本 `deploy/backup_offsite.sh` 已就绪并通过本地暂存演练。**仍待外部条件**：真实外部告警渠道凭据（企业微信/钉钉/飞书/Telegram/WxPusher/自定义 Webhook 任一）与异地备份目标/凭据，之后做真实送达与远端回取恢复演练；默认安装不声称已接入监控，本项以实际验证记录为准 |
+| ⬜ | 监控与异地备份落地（部分完成） | 2026-12-30 生产已部署 Prometheus/Grafana/Alertmanager（仅回环，13 条规则、看板、告警路由验证）并完成真实恢复演练；v1.38.0 已上线后台「通知设置」与告警网关远程拉取/缓存降级；生产以临时自定义渠道验证「后台加密存储 → gateway-config → 网关 → 模拟 Webhook」全链路后清理，本地模拟验证了 6 渠道与故障降级；**管理员随后已通过后台新增真实 WxPusher 渠道「测试」并测试发送成功，网关已自动拉取（source=remote, channels=1）**。异地同步脚本 `deploy/backup_offsite.sh` 已就绪并通过本地暂存演练。**仍待**：用真实 Alertmanager 告警确认端到端值班送达，以及异地备份目标/凭据与远端回取恢复演练；默认安装不声称已接入监控，本项以实际验证记录为准 |
 | ⬜ | 迁移与升级体验 | 依据设计伙伴的导入 / 升级记录，补齐高频失败原因、文档与工具；追踪迁移完成率、升级成功率与工单分布；是否新增能力以证据为准 |
 
 ## Later：更多渠道与商业化落地（待决策）
