@@ -68,9 +68,11 @@ var groupPrefix = map[string]string{
 	"configs":    "/admin/api/configs",
 	// v1.38
 	"notificationChannels": "/admin/api/notification-channels",
-	"auditLogs":            "/admin/api/audit-logs",
-	"apiKeys":              "/admin/api/api-keys",
-	"webhooks":             "/admin/api/webhooks",
+	// v1.40 链接多标签
+	"tags":      "/admin/api/tags",
+	"auditLogs": "/admin/api/audit-logs",
+	"apiKeys":   "/admin/api/api-keys",
+	"webhooks":  "/admin/api/webhooks",
 	// v1.20
 	"reportSchedules": "/admin/api/report-schedules",
 	"utmPresets":      "/admin/api/utm-presets",
@@ -472,7 +474,8 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 		prefix == "/admin/api/audit-logs" || prefix == "/admin/api/api-keys" ||
 		prefix == "/admin/api/webhooks" || prefix == "/admin/api/report-schedules" ||
 		prefix == "/admin/api/utm-presets" || prefix == "/admin/api/bio-pages" ||
-		prefix == "/admin/api/conversions" || prefix == "/admin/api/notification-channels":
+		prefix == "/admin/api/conversions" || prefix == "/admin/api/notification-channels" ||
+		prefix == "/admin/api/tags":
 		// /admin/api/auth/* and /admin/api/domains/active are public by design
 		// (the router registers them before the auth middleware).
 		publicAdmin := strings.HasPrefix(full, "/admin/api/auth/") || full == "/admin/api/domains/active"
@@ -742,7 +745,7 @@ func isArrayResponse(rd routeDecl, full string) bool {
 	}
 	for _, suffix := range []string{"/stats/trend", "/stats/top", "/stats/recent", "/stats/countries",
 		"/stats/provinces", "/stats/cities", "/analytics/provinces", "/analytics/cities",
-		"/stats/referrer-types", "/roles/{id}/permissions", "/permissions", "/security/sessions"} {
+		"/stats/referrer-types", "/roles/{id}/permissions", "/permissions", "/security/sessions", "/tags"} {
 		if strings.HasSuffix(full, suffix) {
 			return suffix != "/security/sessions"
 		}
@@ -759,6 +762,8 @@ func isListRoute(rd routeDecl, full string) bool {
 // modelForRoute maps a URL to the model struct that describes its payload.
 func modelForRoute(full string) string {
 	switch {
+	case strings.Contains(full, "/api/tags"):
+		return "Tag"
 	case strings.Contains(full, "/short-urls"):
 		return "ShortUrl"
 	case strings.Contains(full, "/domains"):

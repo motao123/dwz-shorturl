@@ -68,6 +68,8 @@ type CreateShortUrlRequest struct {
 	Pixels              []model.LinkPixel `json:"pixels"`
 	// v1.32 internal memo
 	Notes string `json:"notes"`
+	// v1.40 link tags: existing workspace tag ids to attach on creation.
+	TagIDs []uint64 `json:"tag_ids"`
 }
 
 type BatchCreateRequest struct {
@@ -116,6 +118,8 @@ type UpdateShortUrlRequest struct {
 	Pixels              *[]model.LinkPixel `json:"pixels"`
 	// v1.32 内部备注（三态：nil=不修改；空串=清除）
 	Notes *string `json:"notes"`
+	// v1.40 标签（三态：nil=不修改；空数组=清空；非空=替换为指定标签）
+	TagIDs *[]uint64 `json:"tag_ids"`
 }
 
 type BatchDeleteRequest struct {
@@ -406,6 +410,7 @@ func (h *ShortUrlHandler) Create(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, nErr.Error())
 		return
 	}
+	linkOpts.TagIDs = req.TagIDs
 	record, err := h.scoped(c).Create(req.URL, req.Custom, req.ExpireDays, req.DomainID, &userID, "admin", c.ClientIP(), req.Password, linkOpts)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
@@ -835,6 +840,15 @@ func (h *ShortUrlHandler) Update(c *gin.Context) {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, nErr.Error())
 		return
 	}
+	if req.TagIDs != nil {
+		o := service.LinkUpdateOptions{}
+		if len(updateOpts) > 0 {
+			o = updateOpts[0]
+		}
+		o.TagIDsSet = true
+		o.TagIDs = *req.TagIDs
+		updateOpts = []service.LinkUpdateOptions{o}
+	}
 	record, err := h.scoped(c).Update(id, req.LongURL, req.Title, req.ExpireDays, req.Status, req.CategoryID, req.DomainID, req.Password, updateOpts...)
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
@@ -1003,6 +1017,9 @@ func parseShortUrlFilters(c *gin.Context) repository.ShortUrlFilters {
 		case pkg.HealthStatusUnknown, pkg.HealthStatusHealthy, pkg.HealthStatusWarning, pkg.HealthStatusBroken:
 			filters.Health = health
 		}
+	}
+	if raw := c.Query("tag_ids"); raw != "" {
+		filters.TagIDs = parseTagIDsQuery(raw)
 	}
 
 	filters.Sort = c.Query("sort")

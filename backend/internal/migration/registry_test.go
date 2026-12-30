@@ -178,6 +178,7 @@ func TestRealRepoDiscoversEverything(t *testing.T) {
 		"add_v133_sms_registration.sql", "add_v134_sms_hardening.sql",
 		"add_v138_notification_channels.sql",
 		"add_v139_utm_attribution.sql",
+		"add_v140_link_tags.sql",
 	} {
 		if !seen[want] {
 			t.Errorf("migration %s was not discovered (got %v)", want, keys(files))
@@ -270,6 +271,8 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		{"add_v134_sms_hardening.sql", "add_v138_notification_channels.sql"},
 		// v1.39 UTM click snapshots extend click_logs (created by the base schema).
 		{"add_v138_notification_channels.sql", "add_v139_utm_attribution.sql"},
+		// v1.40 link multi-tags create the new tags/short_url_tags tables after v1.39.
+		{"add_v139_utm_attribution.sql", "add_v140_link_tags.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]
@@ -427,6 +430,38 @@ func TestV139UTMAttributionMigration(t *testing.T) {
 		if strings.Contains(strings.ToUpper(body), strings.ToUpper(banned)) {
 			t.Errorf("migration must not backfill historical clicks (%q)", banned)
 		}
+	}
+}
+
+// v1.40: link multi-tags introduce a workspace-scoped tags table and a
+// short_url_tags join table. Both must be idempotent, short_urls (partitioned)
+// must not be altered, and no foreign keys may block partition maintenance.
+func TestV140LinkTagsMigration(t *testing.T) {
+	body := readRepoFile(t, "backend", "migrations", "add_v140_link_tags.sql")
+	if !strings.HasPrefix(body, "-- migrate: after add_v139_utm_attribution.sql") {
+		t.Fatalf("add_v140_link_tags.sql must declare '-- migrate: after add_v139_utm_attribution.sql' on its first line")
+	}
+	for _, want := range []string{
+		"CREATE TABLE IF NOT EXISTS `tags`",
+		"`workspace_id` bigint unsigned NOT NULL DEFAULT 1",
+		"`name` varchar(32) NOT NULL",
+		"`color` varchar(16) NOT NULL DEFAULT ''",
+		"UNIQUE KEY `uk_tags_workspace_name` (`workspace_id`, `name`)",
+		"CREATE TABLE IF NOT EXISTS `short_url_tags`",
+		"`short_url_id` bigint unsigned NOT NULL",
+		"`tag_id` bigint unsigned NOT NULL",
+		"PRIMARY KEY (`short_url_id`, `tag_id`)",
+		"KEY `idx_short_url_tags_tag` (`tag_id`)",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("add_v140_link_tags.sql must contain %q", want)
+		}
+	}
+	if strings.Contains(strings.ToLower(body), "alter table short_urls") {
+		t.Error("v1.40 must not alter the partitioned short_urls table")
+	}
+	if strings.Contains(strings.ToLower(body), "foreign key") {
+		t.Error("v1.40 join table must not use foreign keys (short_urls is partitioned)")
 	}
 }
 

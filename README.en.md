@@ -30,7 +30,7 @@ Turn campaign, SMS and offline-material URLs into manageable, targetable, measur
 - **AI & collaboration**: an MCP endpoint at `POST /mcp` lets AI assistants create links and read analytics under their API-key scopes; links carry internal notes, a change history and bulk find-and-replace (preview first, single-transaction rollback).
 - **Team-ready governance**: isolated workspaces, role-based permissions (RBAC), audit logs, TOTP 2FA with recovery codes, login-device management, high-risk operation step-up, OIDC / SAML single sign-on and SCIM 2.0 user/group provisioning.
 - **Security & compliance**: SSRF protection, anti-spoofing `X-Forwarded-For`, rate-limit buckets, bot filtering, three visitor-IP privacy modes (truncate / hash / none), abuse reports with a review workflow, link health checks (observe only, never auto-disable); SMS verification is off by default, uses only the 0654 SMS channel 3 over HTTPS (redirects are not followed), and is bounded by per-phone cooldown, per-phone daily caps and a site-wide daily budget.
-- **Developer friendly**: 229 OpenAPI paths (285 operations), bilingual API reference, JS/Python/Go SDKs, a CLI, a persistent webhook delivery queue, Prometheus metrics and a Grafana dashboard.
+- **Developer friendly**: 234 OpenAPI paths (293 operations), bilingual API reference, JS/Python/Go SDKs, a CLI, a persistent webhook delivery queue, Prometheus metrics and a Grafana dashboard.
 - **Chinese-first**: complete Simplified Chinese UI and docs with a 简体中文 / English switch; imports from YOURLS / Kutt / Shlink / Bitly files and remote API pull from Shlink / Kutt / Bitly.
 
 **Three core scenarios**:
@@ -50,15 +50,15 @@ DWZ ShortURL focuses on **self-hosted campaign short links and conversion analyt
 
 | Area | Highlights |
 | --- | --- |
-| Short links & redirects | 1–3 segment custom codes (e.g. `promo/2026`), extra path forwarding (`forward_path`), multiple domains, passwords, start time, expiry, max visits, query passthrough, OG/Twitter previews, customisable QR codes (size / colors / error correction / logo, plus v1.31 SVG vector / PDF print / card & poster templates / square·rounded·dot modules) with bulk ZIP export; `/r/:code`, `/<code>` and legacy `.php` entries share the same redirect pipeline; optional interstitial page (countdown + continue, script-free) with image pixel beacons; v1.32 adds searchable internal notes, per-link history and bulk find-and-replace (dry-run preview + single-transaction apply). |
+| Short links & redirects | 1–3 segment custom codes (e.g. `promo/2026`), extra path forwarding (`forward_path`), multiple domains, passwords, start time, expiry, max visits, query passthrough, OG/Twitter previews, customisable QR codes (size / colors / error correction / logo, plus v1.31 SVG vector / PDF print / card & poster templates / square·rounded·dot modules) with bulk ZIP export; `/r/:code`, `/<code>` and legacy `.php` entries share the same redirect pipeline; optional interstitial page (countdown + continue, script-free) with image pixel beacons; v1.32 adds searchable internal notes, per-link history and bulk find-and-replace (dry-run preview + single-transaction apply); v1.40 adds **link multi-tags** (workspace tag pool, many-to-many, up to 20 tags per link, create/edit/batch tag/filter by tag, rename & delete tags, tags column in CSV exports). |
 | Conditional redirects & A/B | Match device (mobile / tablet / desktop), language, country/region, visitor IP or CIDR range, query parameters (`eq` / `ne` / `contains` / `present` / `absent`); v1.31 adds operating system (iOS / Android / HarmonyOS …), browser and in-app browser (WeChat / Weibo / QQ / Alipay / Douyin / Baidu …), weekday / time window (wrap across midnight) / date range, referer host and GeoIP province / city; rules are evaluated in priority order with AND across conditions; each rule redirects to one target or performs a weighted A/B split (deterministic and sticky per visitor); targets are SSRF-checked on save and changes invalidate the redirect cache immediately. |
 | Conversions & growth | Conversion events API (event name, value, currency, metadata, URL, referrer), conversion attribution views for members and admins, UTM builder with member/admin presets, custom OG preview images (local upload supported), social preview cards, query passthrough. |
 | Analytics | Click details (time, referrer, device, browser, OS, country/region), bot filtering, visitor-IP privacy modes, zero-config GeoIP (country plus province / city), AI assistant referrer detection (ChatGPT / Perplexity / Claude / Doubao / Kimi / DeepSeek …), 7/30/90-day and custom range comparisons, realtime visits (SSE), saved filters and custom reports, CSV export, scheduled email reports, read-only open analytics API, a **public read-only share page** (per-link toggle, `/share/:token` plus JSON API), and **UTM attribution** (v1.39: snapshots the final target's UTM parameters at click time, aggregates clicks and conversions/value-by-currency by source / medium / campaign, and reports untagged and legacy clicks separately). |
 | Link-in-bio | Public `/bio/:slug` pages (SSR, script-free): avatar, bio, link cards with click counts, `light` / `dark` / `auto` themes; v1.32 adds 8 whitelisted accent palettes, 3 button shapes, role/company/location/email/phone contact card, 14 social platforms as inline SVG icons, `/bio/:slug/vcard` contact download and a lead-capture form (honeypot + rate limit, leads viewable and CSV-exportable from admin and member consoles); manageable from both the admin console and the member center. |
-| Member center | Guest links, my links (copy, edit, QR, click stats, bulk group/renew/delete, CSV import/export), three-step import preview, data center, link-in-bio pages, 2FA and recovery codes, login devices, password/email changes, account deletion; v1.33 adds phone + SMS verification-code registration (configurable 0654 SMS channel 3), a registration switch and three modes (email only / email or phone / phone required); v1.34 adds password recovery via registered email or bound phone number. |
+| Member center | Guest links, my links (copy, edit, QR, click stats, bulk group/renew/delete, v1.40 multi-tag create/edit/batch tag/filter, CSV import/export), three-step import preview, data center, link-in-bio pages, 2FA and recovery codes, login devices, password/email changes, account deletion; v1.33 adds phone + SMS verification-code registration (configurable 0654 SMS channel 3), a registration switch and three modes (email only / email or phone / phone required); v1.34 adds password recovery via registered email or bound phone number. |
 | Team & enterprise | Multiple workspaces (short links, domains, API keys, webhooks, audit logs and analytics isolated per workspace), RBAC roles, separate admin/member accounts, audit logs, global search (`Ctrl+K`), notification center, OIDC / SAML SSO, SCIM 2.0, admin 2FA and high-risk operation step-up. |
 | Security & governance | Profanity/abuse blocklists, public report page (16-character ticket ID), violation review, URL categories, destination health checks (every 2 hours; flag only, never auto-disable), link disabling, config redaction, rate limiting, CSRF and signed sessions, account lockout; HTTPS-only SMS endpoint with no redirects, unique phone numbers, shared per-phone cooldown/daily caps and a site-wide daily budget (`sms.global_daily_limit`, default 500, 0 = unlimited) for registration and reset codes. |
-| Open platform & integrations | OpenAPI 229 paths / 285 operations (`/public/api/v1/*`), scoped API keys and workspace isolation, an **MCP endpoint `/mcp`** (JSON-RPC 2.0, 8 tools: create / list / get / update links, link stats, workspace overview, domains, bio pages) plus `llms.txt`, persistent webhook queue, JS/Python/Go SDKs, CLI, online Try-it, ShareX preset, Chrome/Edge extension, Prometheus `/metrics`, Grafana dashboard and alert rules. |
+| Open platform & integrations | OpenAPI 234 paths / 293 operations (`/public/api/v1/*`), scoped API keys and workspace isolation, an **MCP endpoint `/mcp`** (JSON-RPC 2.0, 8 tools: create / list / get / update links, link stats, workspace overview, domains, bio pages) plus `llms.txt`, persistent webhook queue, JS/Python/Go SDKs, CLI, online Try-it, ShareX preset, Chrome/Edge extension, Prometheus `/metrics`, Grafana dashboard and alert rules. |
 | Deployment & operations | Docker Compose one-liner/manual install, Helm chart, source install; Go `initdb` auto-creates DB/migrations/GeoIP/admin; AES-256 encrypted backups with checksums, daily backups, restore script and restore drill, forward-only migrations (`-status` / `-dry-run` / `-baseline`). |
 
 ## Screenshots
@@ -91,7 +91,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.39.1
+  --url=https://s.example.com --tag=v1.40.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -101,7 +101,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.39.1`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.40.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -187,7 +187,7 @@ DWZ_IMAGE_TAG=vX.Y.Z docker compose -f docker-compose.deploy.yml up -d --force-r
 docker compose -f docker-compose.deploy.yml logs init
 ```
 
-For script deployments use `bash docker-oneclick.sh --tag=vX.Y.Z`. `pull_policy: always` pulls the matching images, `init` re-runs migrations (already-applied ones are skipped) and regenerates config. **Before upgrading, make sure `APP_SECRET_KEY` is pinned in `.env`**: since v1.39.1, when it is omitted, `init` keeps the existing JWT secret from `config.yaml` instead of rotating it; pinning it explicitly is still safest, because changing it invalidates existing sign-in sessions, password-protected links, member TOTP secrets, encrypted notification channels and the alert gateway token. For source-built `docker-compose.yml`, run `git fetch --tags && git checkout vX.Y.Z` then `docker compose up -d --build --force-recreate`.
+For script deployments use `bash docker-oneclick.sh --tag=vX.Y.Z`. `pull_policy: always` pulls the matching images, `init` re-runs migrations (already-applied ones are skipped) and regenerates config. **Before upgrading, make sure `APP_SECRET_KEY` is pinned in `.env`**: since the secret-preservation fix, when it is omitted, `init` keeps the existing JWT secret from `config.yaml` instead of rotating it; pinning it explicitly is still safest, because changing it invalidates existing sign-in sessions, password-protected links, member TOTP secrets, encrypted notification channels and the alert gateway token. For source-built `docker-compose.yml`, run `git fetch --tags && git checkout vX.Y.Z` then `docker compose up -d --build --force-recreate`.
 
 **Source / bare-metal upgrade:**
 
@@ -324,7 +324,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.39.1`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.40.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 

@@ -23,10 +23,14 @@ type ShortUrlFilters struct {
 	MemberID   *uint64
 	APIKeyID   *uint64
 	GroupName  string
-	DateFrom   *time.Time
-	DateTo     *time.Time
-	Sort       string
-	Order      string
+	// TagIDs filters links that carry ALL listed tags (v1.40). Each tag is an
+	// EXISTS subquery so multiple tags narrow the result (AND semantics) while
+	// soft-deleted rows still work in the recycle-bin view.
+	TagIDs   []uint64
+	DateFrom *time.Time
+	DateTo   *time.Time
+	Sort     string
+	Order    string
 	// IncludeDeleted lists only soft-deleted rows (回收站/trash view).
 	IncludeDeleted bool
 }
@@ -325,6 +329,9 @@ func (r *shortUrlRepo) List(page, perPage int, filters ShortUrlFilters) ([]model
 	}
 	if filters.GroupName != "" {
 		query = query.Where("group_name = ?", filters.GroupName)
+	}
+	for _, tid := range filters.TagIDs {
+		query = query.Where("EXISTS (SELECT 1 FROM short_url_tags st WHERE st.short_url_id = short_urls.id AND st.tag_id = ?)", tid)
 	}
 	if filters.DateFrom != nil {
 		query = query.Where("created_at >= ?", *filters.DateFrom)

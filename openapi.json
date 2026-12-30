@@ -161,7 +161,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html (Chinese) / api.en.html (English); machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.39.1"
+    "version": "1.40.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -8455,6 +8455,15 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "tag_ids",
+            "in": "query",
+            "description": "按标签筛选的标签 ID（逗号分隔；多个标签为 AND 关系）",
+            "schema": {
+              "description": "标签 ID 列表（逗号分隔，需同时包含全部标签）",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8619,6 +8628,13 @@
                               "status": {
                                 "description": "状态：1=启用 / 正常，0=禁用",
                                 "type": "integer"
+                              },
+                              "tags": {
+                                "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                                "items": {
+                                  "type": "object"
+                                },
+                                "type": "array"
                               },
                               "title": {
                                 "description": "标题 / 备注",
@@ -8785,6 +8801,13 @@
                   "start_at": {
                     "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
                     "type": "string"
+                  },
+                  "tag_ids": {
+                    "description": "标签 ID 数组（v1.40）：创建时附加、编辑时替换；编辑时省略=不修改，空数组=清空",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
                   },
                   "url": {
                     "description": "目标长网址（http/https）",
@@ -8959,6 +8982,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -9247,6 +9277,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -9529,6 +9566,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -9801,6 +9845,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -9872,6 +9923,289 @@
           }
         ],
         "summary": "POST /admin/api/short-urls/batch-replace",
+        "tags": [
+          "short-urls"
+        ]
+      }
+    },
+    "/admin/api/short-urls/batch-tags": {
+      "post": {
+        "description": "需要权限点 `short_urls.update`。 请求体：BatchTagsRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "add_tag_ids": {
+                    "description": "批量添加的标签 ID 数组（v1.40；与 remove_tag_ids 不能有交集）",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "ids": {
+                    "description": "目标记录 ID 数组",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minLength": 1,
+                    "type": "array"
+                  },
+                  "remove_tag_ids": {
+                    "description": "批量移除的标签 ID 数组（v1.40）",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "api_key_id": {
+                          "description": "APIKeyID records which API key created the link, so the public API can scope list/read/delete/renew to the key that owns the record.",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "category_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "clicks": {
+                          "type": "integer"
+                        },
+                        "conv_track": {
+                          "description": "ConvTrack appends a per-click attribution id (dwz_cid) to the redirect target so the destination page can report conversion events back to /public/api/v1/conversions (v1.21).",
+                          "type": "boolean"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "domain_id": {
+                          "description": "绑定域名 ID（可选）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "expire_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "forward_path": {
+                          "description": "额外路径转发（v1.28）：开启后 /\u003c短码\u003e/\u003c额外路径\u003e 会把额外路径追加到跳转目标",
+                          "type": "boolean"
+                        },
+                        "forward_query": {
+                          "description": "ForwardQuery appends the visitor's query string to the redirect target (parameters already on the target win). v1.19.",
+                          "type": "boolean"
+                        },
+                        "group_name": {
+                          "description": "会员端分组名",
+                          "type": "string"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "health_checked_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "health_error": {
+                          "type": "string"
+                        },
+                        "health_fail_count": {
+                          "type": "integer"
+                        },
+                        "health_final_url": {
+                          "type": "string"
+                        },
+                        "health_http_status": {
+                          "type": "integer"
+                        },
+                        "health_status": {
+                          "description": "Health check state (P1-5). Only observes the destination URL; a broken link is flagged for manual review and never disabled automatically.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "interstitial_delay": {
+                          "type": "integer"
+                        },
+                        "interstitial_enabled": {
+                          "description": "v1.31 marketing loop: interstitial page (countdown + pixels) and optional public read-only statistics share token.",
+                          "type": "boolean"
+                        },
+                        "interstitial_message": {
+                          "type": "string"
+                        },
+                        "interstitial_title": {
+                          "type": "string"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "is_demo": {
+                          "description": "IsDemo marks links created by the one-click demo data generator (v1.20). The cleanup endpoint only removes rows with is_demo=1 in the caller's workspace, so seeded examples can always be removed without touching real links.",
+                          "type": "boolean"
+                        },
+                        "long_url": {
+                          "description": "目标长网址",
+                          "type": "string"
+                        },
+                        "max_visits": {
+                          "description": "最大访问次数（1 = 一次性链接；不传 = 不限）",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "member_id": {
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "notes": {
+                          "description": "Notes is the free-form internal memo shown only in the console (v1.32).",
+                          "type": "string"
+                        },
+                        "og_description": {
+                          "type": "string"
+                        },
+                        "og_image": {
+                          "type": "string"
+                        },
+                        "og_title": {
+                          "description": "Per-link Open Graph overrides served to link-preview crawlers (v1.19).",
+                          "type": "string"
+                        },
+                        "pixels": {
+                          "type": "object"
+                        },
+                        "public_stats_token": {
+                          "type": "string"
+                        },
+                        "reminder_sent_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "short_url": {
+                          "description": "ShortURL is the absolute, copy-ready address of this link. A link may live on its own bound domain, which the client cannot know from uid alone, so the service fills it in (see ShortUrlService.FillShortURLs). It is never guessed on the client: the admin UI used to fall back to a hard-coded third-party host, which made every copied link point at someone else's domain (#30).",
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "start_at": {
+                          "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "title": {
+                          "description": "标题 / 备注",
+                          "type": "string"
+                        },
+                        "uid": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "url_hash": {
+                          "description": "URLHash is MD5(long_url + 0x1F + owner scope). It is unique per owner instead of globally unique, so the same URL can back one link per member (each with its own expiry/password) while dedup no longer depends on a bare MD5 of the URL.",
+                          "type": "string"
+                        },
+                        "visit_count": {
+                          "type": "integer"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "POST /admin/api/short-urls/batch-tags",
         "tags": [
           "short-urls"
         ]
@@ -10073,6 +10407,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -10245,6 +10586,15 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "tag_ids",
+            "in": "query",
+            "description": "按标签筛选的标签 ID（逗号分隔；多个标签为 AND 关系）",
+            "schema": {
+              "description": "标签 ID 列表（逗号分隔，需同时包含全部标签）",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10406,6 +10756,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -10689,6 +11046,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -10962,6 +11326,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -11244,6 +11615,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -11544,6 +11922,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -11881,6 +12266,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -12076,6 +12468,14 @@
                     "nullable": true,
                     "type": "integer"
                   },
+                  "tag_ids": {
+                    "description": "标签 ID 数组（v1.40）：创建时附加、编辑时替换；编辑时省略=不修改，空数组=清空",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
                   "title": {
                     "description": "标题 / 备注",
                     "type": "string"
@@ -12246,6 +12646,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -12495,6 +12902,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -12754,6 +13168,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -13091,6 +13512,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -13350,6 +13778,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -13598,6 +14033,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -13883,6 +14325,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -14704,6 +15153,13 @@
                             "description": "状态：1=启用 / 正常，0=禁用",
                             "type": "integer"
                           },
+                          "tags": {
+                            "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                            "items": {
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
                           "title": {
                             "description": "标题 / 备注",
                             "type": "string"
@@ -15098,6 +15554,13 @@
                             "description": "状态：1=启用 / 正常，0=禁用",
                             "type": "integer"
                           },
+                          "tags": {
+                            "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                            "items": {
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
                           "title": {
                             "description": "标题 / 备注",
                             "type": "string"
@@ -15383,6 +15846,429 @@
         "summary": "GET /admin/api/system/geoip-check",
         "tags": [
           "public"
+        ]
+      }
+    },
+    "/admin/api/tags": {
+      "get": {
+        "description": "需要权限点 `short_urls.read`。",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "list": {
+                          "items": {
+                            "properties": {
+                              "color": {
+                                "description": "标签颜色键（v1.40，CSP 安全调色板）：空 / blue / green / orange / red / purple / cyan / pink / gray",
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "integer"
+                              },
+                              "link_count": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "description": "名称",
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "workspace_id": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "分页列表"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "GET /admin/api/tags",
+        "tags": [
+          "tags"
+        ]
+      },
+      "post": {
+        "description": "需要权限点 `short_urls.update`。 请求体：TagRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "color": {
+                    "description": "标签颜色键（v1.40，CSP 安全调色板）：空 / blue / green / orange / red / purple / cyan / pink / gray",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "名称",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "color": {
+                          "description": "标签颜色键（v1.40，CSP 安全调色板）：空 / blue / green / orange / red / purple / cyan / pink / gray",
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "link_count": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "description": "名称",
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "POST /admin/api/tags",
+        "tags": [
+          "tags"
+        ]
+      }
+    },
+    "/admin/api/tags/{id}": {
+      "delete": {
+        "description": "需要权限点 `short_urls.update`。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功（data 为 null）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "DELETE /admin/api/tags/{id}",
+        "tags": [
+          "tags"
+        ]
+      },
+      "put": {
+        "description": "需要权限点 `short_urls.update`。 请求体：TagUpdateRequest。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "color": {
+                    "description": "标签颜色键（v1.40，CSP 安全调色板）：空 / blue / green / orange / red / purple / cyan / pink / gray",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "名称",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "color": {
+                          "description": "标签颜色键（v1.40，CSP 安全调色板）：空 / blue / green / orange / red / purple / cyan / pink / gray",
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "link_count": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "description": "名称",
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "无权限：缺少权限点 / scope、来源校验失败（code 40300）"
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "summary": "PUT /admin/api/tags/{id}",
+        "tags": [
+          "tags"
         ]
       }
     },
@@ -21568,6 +22454,15 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "tag_ids",
+            "in": "query",
+            "description": "按标签筛选的标签 ID（逗号分隔；多个标签为 AND 关系）",
+            "schema": {
+              "description": "标签 ID 列表（逗号分隔，需同时包含全部标签）",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -21743,6 +22638,13 @@
                   "start_at": {
                     "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
                     "type": "string"
+                  },
+                  "tag_ids": {
+                    "description": "标签 ID 数组（v1.40）：创建时附加、编辑时替换；编辑时省略=不修改，空数组=清空",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
                   },
                   "title": {
                     "description": "标题 / 备注",
@@ -22172,6 +23074,164 @@
           }
         ],
         "summary": "POST /member/api/links/batch-action",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
+    "/member/api/links/batch-tags": {
+      "post": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。 请求体：BatchTagsRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "add_tag_ids": {
+                    "description": "批量添加的标签 ID 数组（v1.40；与 remove_tag_ids 不能有交集）",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "ids": {
+                    "description": "目标记录 ID 数组",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minLength": 1,
+                    "type": "array"
+                  },
+                  "remove_tag_ids": {
+                    "description": "批量移除的标签 ID 数组（v1.40）",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "email": {
+                          "description": "邮箱地址",
+                          "type": "string"
+                        },
+                        "email_verified": {
+                          "type": "integer"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "last_login_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_login_ip": {
+                          "type": "string"
+                        },
+                        "phone": {
+                          "description": "Phone / PhoneVerified back SMS registration (v1.33). Phone is stored in normalised 11-digit mainland form; a member registered by phone has PhoneVerified=1 and a placeholder Email (`sms_\u003cphone\u003e@phone.invalid`).",
+                          "type": "string"
+                        },
+                        "phone_verified": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "description": "状态：1=启用 / 正常，0=禁用",
+                          "type": "integer"
+                        },
+                        "token_version": {
+                          "type": "integer"
+                        },
+                        "totp_enabled": {
+                          "type": "integer"
+                        },
+                        "totp_enabled_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "username": {
+                          "description": "用户名",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "POST /member/api/links/batch-tags",
         "tags": [
           "member/api"
         ]
@@ -23326,6 +24386,14 @@
                     "description": "访问密码（可选）",
                     "nullable": true,
                     "type": "string"
+                  },
+                  "tag_ids": {
+                    "description": "标签 ID 数组（v1.40）：创建时附加、编辑时替换；编辑时省略=不修改，空数组=清空",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
                   },
                   "title": {
                     "description": "标题 / 备注",
@@ -25179,6 +26247,236 @@
         ]
       }
     },
+    "/member/api/tags": {
+      "get": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "items": {
+                        "properties": {
+                          "color": {
+                            "description": "标签颜色键（v1.40，CSP 安全调色板）：空 / blue / green / orange / red / purple / cyan / pink / gray",
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "integer"
+                          },
+                          "link_count": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "description": "名称",
+                            "type": "string"
+                          },
+                          "updated_at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "workspace_id": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "GET /member/api/tags",
+        "tags": [
+          "member/api"
+        ]
+      },
+      "post": {
+        "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。 请求体：TagRequest。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "color": {
+                    "description": "标签颜色键（v1.40，CSP 安全调色板）：空 / blue / green / orange / red / purple / cyan / pink / gray",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "名称",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "0 = 成功",
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "color": {
+                          "description": "标签颜色键（v1.40，CSP 安全调色板）：空 / blue / green / orange / red / purple / cyan / pink / gray",
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "link_count": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "description": "名称",
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "workspace_id": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功（统一信封 code / msg / data）"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "请求非法或参数校验失败（code 40000 / 42200）"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "未认证：缺少或无效的凭证（code 40100）"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "超出频率或配额限制（code 42900）"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "服务端错误（code 50000）"
+          }
+        },
+        "security": [
+          {
+            "memberCookie": []
+          },
+          {
+            "memberJWT": []
+          }
+        ],
+        "summary": "POST /member/api/tags",
+        "tags": [
+          "member/api"
+        ]
+      }
+    },
     "/member/api/utm-presets": {
       "get": {
         "description": "需要会员会话（Cookie dwz_member_token，或 Authorization: Bearer JWT）。",
@@ -26077,6 +27375,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -26239,6 +27544,13 @@
                   "start_at": {
                     "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
                     "type": "string"
+                  },
+                  "tag_ids": {
+                    "description": "标签 ID 数组（v1.40）：创建时附加、编辑时替换；编辑时省略=不修改，空数组=清空",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
                   },
                   "url": {
                     "description": "目标长网址（http/https）",
@@ -26413,6 +27725,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -26691,6 +28010,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -27030,6 +28356,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -27309,6 +28642,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -28148,6 +29488,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -28309,6 +29656,13 @@
                   "start_at": {
                     "description": "生效时间（YYYY-MM-DD HH:MM:SS；空 = 立即生效）",
                     "type": "string"
+                  },
+                  "tag_ids": {
+                    "description": "标签 ID 数组（v1.40）：创建时附加、编辑时替换；编辑时省略=不修改，空数组=清空",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
                   },
                   "url": {
                     "description": "目标长网址（http/https）",
@@ -28483,6 +29837,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -28760,6 +30121,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",
@@ -29097,6 +30465,13 @@
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
                         },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "标题 / 备注",
                           "type": "string"
@@ -29375,6 +30750,13 @@
                         "status": {
                           "description": "状态：1=启用 / 正常，0=禁用",
                           "type": "integer"
+                        },
+                        "tags": {
+                          "description": "Tags are the workspace-scoped labels attached to this link (v1.40). The service hydrates them after list/detail queries; GORM never auto-preloads the many-to-many join, so the field stays out of the schema.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "title": {
                           "description": "标题 / 备注",

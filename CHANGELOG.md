@@ -3,6 +3,20 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.40.0 — 2026-12-30
+
+**链接多标签：工作区标签池 + 短链多对多、批量打标、标签筛选与标签管理（参考 Shlink / Dub）**
+
+- **背景**：v1.39 调研把「链接多标签」列为下一项优先改进；本版把现有单值分组/会员分组字符串之外的标签能力补齐为可复用的工作区标签体系，同时保留原有 `category_id` 与 `group_name` 语义不变。
+- **数据模型与迁移**：新增 `add_v140_link_tags.sql`（锚定 `add_v139_utm_attribution.sql`，`schema_migrations` 60 条）：`tags`（`workspace_id`、`name` 工作区内唯一、CSP 安全调色板 `color`、时间戳）与 `short_url_tags`（`short_url_id + tag_id` 复合主键、`tag_id` 索引）。不改动 RANGE 分区的 `short_urls`、不加外键；删标签只解除关联、不删短链，重复执行安全，历史短链初始无标签。
+- **容量与校验**：标签名 trim 后 1–32 字符、不允许控制字符；工作区最多 200 个标签；每条短链最多 20 个标签；单次批量最多 200 条短链、添加/移除标签各最多 20 个且不可交集；颜色仅接受 `blue/green/orange/red/purple/cyan/pink/gray` 或空（前端以 CSS class 渲染，避免内联样式触发严格 CSP）。
+- **API（管理台）**：新增 `GET/POST /admin/api/tags`、`PUT/DELETE /admin/api/tags/:id`、`POST /admin/api/short-urls/batch-tags`；创建/编辑短链支持 `tag_ids`（编辑三态：省略不改、空数组清空）；列表与导出支持 `tag_ids`（逗号分隔，多标签 AND）。标签读取复用 `short_urls.read`、维护复用 `short_urls.update`；写操作记审计 `tag_create/tag_update/tag_delete/short_url_batch_tags`。
+- **API（会员端）**：新增 `GET/POST /member/api/tags`、`POST /member/api/links/batch-tags`；会员创建/编辑本人短链支持 `tag_ids`、列表支持 `tag_ids` 筛选。会员可在默认工作区标签池新建标签并给本人短链打标，但不能改名/删除共享标签；跨会员短链批量操作返回 404，不泄露归属。
+- **短链响应与导出**：管理台/会员端列表、详情、创建、编辑、恢复等路径统一水合 `tags: [{id,name,color}]`；工作区隔离与软删除链接不计入标签关联数；管理台与会员端 CSV 导出末尾新增 `tags` 列（分号分隔，公式注入防护沿用统一实现）。
+- **前端**：新增共享 `TagSelect`（多选/可输入即时新建/重名复用）、`TagChip`（调色板胶囊）与 `TagManagerDialog`（新建、改名/改色、删除与关联数展示）；管理台短链列表新增标签胶囊、更多筛选中的标签筛选、批量打标签、页头更多里的「标签管理」，新建/编辑表单支持标签；会员端创建/编辑表单、短链列表、批量操作与筛选接入标签。管理台新文案补齐英文词典，会员端补齐公共英文词典。
+- **测试与门禁**：新增 Go 测试覆盖标签 CRUD/校验、创建/编辑/筛选/水合/工作区隔离、批量增删与 20 个上限、会员归属校验、CSV 标签列、管理员/会员 handler 端到端、路由匿名 401、迁移发现/顺序/内容、OpenAPI 标签端点与请求字段；`go test ./...`、`go vet ./...`、staticcheck、gofmt、前端 137 项单测/build/lint/format、全量浏览器回归 **334 项（0 失败、0 控制台错误）**（含管理台标签管理/筛选/批量打标/表单与会员端创建/筛选/批量断言、中英文、移动端、严格 CSP 与 axe 无障碍检查）、版本/API 产物/文档/脚本门禁通过；`deploy/selfcheck.sh` 关键迁移 31/31、新增 `tags/short_url_tags` 表检查；OpenAPI 234 路径 / 293 操作。
+- **未纳入本版（后续借鉴项）**：Shlink 式按域名配置的失效短链兜底重定向（过期/耗尽/未知码，默认关闭）；Dub 式转化事件 `Idempotency-Key` 防重；标签专属分析、二维码扫码归因、UTM 的会员端/公开只读 API/CSV 导出；邮件 HTTP API 与导入续跑等依赖外部凭据或更大改造的项。
+
 ## v1.39.1 — 2026-12-30
 
 **修复：未固定 `APP_SECRET_KEY` 时 `init` 每次重建都会轮换 JWT/会员密钥，导致会话、成员 TOTP、通知渠道密文与告警网关令牌失效**

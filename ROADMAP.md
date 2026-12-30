@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-30
 >
-> 当前版本：v1.39.1（版本号已同步；实际发布以 git tag / GitHub Release 为准）
+> 当前版本：v1.40.0（版本号已同步；实际发布以 git tag / GitHub Release 为准）
 >
 > 状态图例：✅ 已完成并进入版本 ｜ 🔄 已实现、待发布验证 ｜ ⬜ 待办 ｜ ⏸ 待决策 / 暂缓
 >
@@ -20,6 +20,7 @@
 | ✅ | v1.38.0 | 通知设置：参考 [netcccyun/dnsmgr](https://github.com/netcccyun/dnsmgr) 的通知实现，在后台新增「通知设置」（侧栏 5 组 15 项），可视化维护企业微信/钉钉/飞书群机器人、Telegram、WxPusher、自定义 Webhook 六类监控告警渠道，支持启用开关、编辑、删除、行内测试与「保存并测试」；凭据 AES-256-GCM 加密并脱敏；新增网关令牌与 `gateway-config` 拉取接口；本地告警网关支持远程拉取 + TTL 缓存 + 后台故障降级；迁移 `add_v138_notification_channels.sql`（`schema_migrations` 58 条）。生产随后已接入真实 WxPusher 渠道并通过 Alertmanager firing/resolved 端到端实测。 |
 | ✅ | v1.39.0 | UTM 投放分析：对照 Shlink/Dub/Umami 等优秀项目，补齐「UTM 构建器 → 点击/转化复盘」闭环。跳转最终目标解析 `utm_*` 并随点击写入 `click_logs`（5 个快照列，历史点击不回填）；新增 `/admin/api/stats/utm` 按来源/媒介/活动等维度聚合点击与按币种转化金额（Bot/工作区/日期隔离）；数据分析页新增 UTM 投放分析卡片；迁移 `add_v139_utm_attribution.sql`（`schema_migrations` 59 条）、OpenAPI 229 路径 / 285 操作。 |
 | ✅ | v1.39.1 | 修复 `initdb` 在未固定 `APP_SECRET_KEY` 时每次重建轮换 JWT/会员密钥的问题：现改为沿用现有 `config.yaml` 密钥（仅首次安装/占位值才随机生成），显式 `APP_SECRET_KEY` 仍优先；生产已固定密钥、按当前密钥恢复通知渠道密文与告警网关令牌，并验证 `source=remote, channels=1`。无新增迁移（仍 59 条）。 |
+| ✅ | v1.40.0 | 链接多标签：对照 Shlink/Dub 落地工作区级标签体系。新增 `tags` + `short_url_tags`（多对多、每条最多 20 个、工作区最多 200 个），管理台支持标签新建/改名/删除、短链创建/编辑多选标签、批量打标、按标签 AND 筛选与 CSV 标签列；会员端支持创建/编辑/批量打标/筛选本人短链并在标签池新建标签（不可改名/删除共享标签）。迁移 `add_v140_link_tags.sql`（`schema_migrations` 60 条）、OpenAPI 234 路径 / 293 操作；`deploy/selfcheck.sh` 关键迁移 31/31 并新增标签表检查。 |
 
 > 维护版本不改变路线图的冻结边界；Next / Later 仍按下文门槛与待决策推进。v1.37.0 的只读 Demo 与工作区待办隔离、v1.38.0 的通知设置与告警网关联动由项目负责人要求补齐，属于既有监控/通知能力的交付与安全加固，不新增业务模块；冻结边界保持不变。管理台英文覆盖面向界面标签、提示与无障碍名称，用户输入/业务数据（如站点名称、自定义分组、GeoIP 地名）保持原值。
 
@@ -33,7 +34,7 @@
 | --- | --- | --- |
 | ✅ | Go 单栈架构 | Go（Gin + GORM）单进程承接跳转、管理 / 会员 / 公开 API、MCP、定时任务与 Webhook worker；Vue3 管理台 / 会员中心 + Nginx + MySQL 8 + Redis（可选）；历史 `.php` 入口由 Go 兼容承接，不运行 PHP |
 | ✅ | 活动投放核心链路 | 条件分流 2.0 与加权 A/B、转化事件 API 与 `/conv.js`、二维码 2.0（SVG / PDF / 卡片 / 海报、批量 ZIP）、UTM 构建器与预设、导入迁移（YOURLS / Kutt / Shlink / Bitly） |
-| ✅ | 团队治理与扩展 | 多工作区、RBAC、审计、2FA / 高风险操作二次验证、OIDC / SAML、SCIM 2.0、Webhook 持久化队列、MCP（8 个工具）、OpenAPI（229 条路径 / 285 个操作）、SDK / CLI |
+| ✅ | 团队治理与扩展 | 多工作区、RBAC、审计、2FA / 高风险操作二次验证、OIDC / SAML、SCIM 2.0、Webhook 持久化队列、MCP（8 个工具）、OpenAPI（234 条路径 / 293 个操作）、SDK / CLI |
 | ✅ | 稳定性与运维基础 | SSRF 防护、限流、Bot 过滤、IP 隐私模式、违规举报与审核、健康巡检、备份加密与恢复演练、Prometheus / Grafana |
 | ✅ | 短信注册（v1.33） | 0654 短信通道 3 可配置；注册开关与「仅邮箱 / 邮箱或手机号 / 强制手机号」三种注册方式；短信默认关闭 |
 

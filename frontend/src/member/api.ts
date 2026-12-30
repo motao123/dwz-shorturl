@@ -296,6 +296,21 @@ export interface MemberLink {
   og_description?: string
   og_image?: string
   conv_track?: boolean
+  /** v1.40 链接标签（工作区内共享） */
+  tags?: MemberTagBrief[]
+}
+
+export interface MemberTagBrief {
+  id: number
+  name: string
+  color?: string
+}
+
+export interface MemberTag extends MemberTagBrief {
+  workspace_id?: number
+  link_count?: number
+  created_at?: string
+  updated_at?: string
 }
 
 export function buildShortUrl(uid: string): string {
@@ -411,13 +426,40 @@ export async function getMyLinks(
   perPage = 20,
   keyword = '',
   status = '',
-  group = ''
+  group = '',
+  tagIds: number[] = []
 ): Promise<{ list: MemberLink[]; total: number }> {
   const q = new URLSearchParams({ page: String(page), per_page: String(perPage) })
   if (keyword) q.set('keyword', keyword)
   if (status) q.set('status', status)
   if (group) q.set('group', group)
+  if (tagIds.length) q.set('tag_ids', tagIds.join(','))
   return go(`/member/api/links?${q.toString()}`)
+}
+
+/** v1.40 会员端标签：查看默认工作区标签池 */
+export async function listMemberTags(): Promise<MemberTag[]> {
+  return go('/member/api/tags')
+}
+
+/** v1.40 会员端标签：新建标签（重名返回后端业务错误） */
+export async function createMemberTag(data: { name: string; color?: string }): Promise<MemberTag> {
+  return go('/member/api/tags', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  })
+}
+
+/** v1.40 会员端标签：对本人短链批量添加/移除标签 */
+export async function batchTagMemberLinks(data: {
+  ids: number[]
+  add_tag_ids?: number[]
+  remove_tag_ids?: number[]
+}): Promise<{ updated: number; added: number; removed: number }> {
+  return go('/member/api/links/batch-tags', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  })
 }
 
 /** 批量操作（改分组 / 续期 / 删除） */
@@ -479,6 +521,8 @@ export interface MemberLinkCreateLimits {
   ogDescription?: string
   ogImage?: string
   convTrack?: boolean
+  /** v1.40 创建时附加的标签 ID */
+  tagIds?: number[]
 }
 
 export async function createLink(
@@ -508,7 +552,8 @@ export async function createLink(
       og_title: limits.ogTitle || '',
       og_description: limits.ogDescription || '',
       og_image: limits.ogImage || '',
-      conv_track: Boolean(limits.convTrack)
+      conv_track: Boolean(limits.convTrack),
+      tag_ids: limits.tagIds || []
     })
   })
 }
@@ -697,6 +742,8 @@ export interface MemberLinkUpdate {
   og_description?: string
   og_image?: string
   conv_track?: boolean
+  /** v1.40 标签（三态：省略=不修改，空数组=清空） */
+  tag_ids?: number[]
 }
 
 export async function updateLink(id: number, data: MemberLinkUpdate): Promise<MemberLink> {

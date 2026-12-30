@@ -30,7 +30,7 @@
 - **AI 与协作**：MCP 端点 `POST /mcp` 让 AI 助手按 API Key 权限建链、查统计；链接支持内部备注、变更历史与批量查找替换（先预览后执行、单事务回滚）。
 - **团队级治理**：多工作区隔离、角色权限（RBAC）、审计日志、两步验证与恢复码、登录设备管理、高风险操作二次验证、OIDC / SAML 单点登录与 SCIM 2.0 用户/组同步。
 - **安全与合规**：SSRF 防护、防伪造 `X-Forwarded-For`、限流桶、Bot 过滤、访客 IP 三档隐私模式（截断/哈希/不存）、违规举报与审核、链接健康巡检（只提示不自动停用）；短信验证码默认关闭，启用后通过 0654 短信通道 3 发送，接口强制 HTTPS、禁止重定向，并受同号冷却、每号每日上限与全站每日预算约束。
-- **开发者友好**：229 条 OpenAPI 路径（285 个操作）、中英双语 API 文档、JS/Python/Go SDK、CLI、Webhook 持久化投递队列、Prometheus 指标与 Grafana 面板。
+- **开发者友好**：234 条 OpenAPI 路径（293 个操作）、中英双语 API 文档、JS/Python/Go SDK、CLI、Webhook 持久化投递队列、Prometheus 指标与 Grafana 面板。
 - **中文优先**：完整的简体中文界面与文档，支持 简体中文 / English 切换；支持 YOURLS / Kutt / Shlink / Bitly 文件导入，以及 Shlink / Kutt / Bitly 远端 API 拉取。
 
 **三大场景**：
@@ -50,15 +50,15 @@ DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转�
 
 | 模块 | 主要能力 |
 | --- | --- |
-| 短链与跳转 | 1–3 段自定义短码（如 `promo/2026`）、额外路径转发 `forward_path`、多域名、密码保护、生效时间、有效期、最大访问次数、查询参数透传、OG/Twitter 预览、二维码自定义（尺寸/颜色/容错级别/Logo，v1.31 支持 SVG 矢量 / PDF 打印 / 卡片与海报模板 / 方角·圆角·圆点样式）与批量 ZIP 导出；`/r/:code`、`/<短码>` 与历史 `.php` 入口共用同一跳转管线；可选跳转中间页（倒计时 + 立即继续，无脚本）与图片像素信标；v1.32 新增内部备注（可搜索）、变更历史与批量查找替换（dry-run 预览 + 单事务执行）。 |
+| 短链与跳转 | 1–3 段自定义短码（如 `promo/2026`）、额外路径转发 `forward_path`、多域名、密码保护、生效时间、有效期、最大访问次数、查询参数透传、OG/Twitter 预览、二维码自定义（尺寸/颜色/容错级别/Logo，v1.31 支持 SVG 矢量 / PDF 打印 / 卡片与海报模板 / 方角·圆角·圆点样式）与批量 ZIP 导出；`/r/:code`、`/<短码>` 与历史 `.php` 入口共用同一跳转管线；可选跳转中间页（倒计时 + 立即继续，无脚本）与图片像素信标；v1.32 新增内部备注（可搜索）、变更历史与批量查找替换（dry-run 预览 + 单事务执行）；v1.40 新增**链接多标签**（工作区标签池、多对多、每条最多 20 个、创建/编辑/批量打标/按标签筛选、标签改名与删除、CSV 带标签列）。 |
 | 条件跳转与 A/B | 设备（手机/平板/桌面）、语言、国家/地区、访客 IP 或 CIDR 网段、查询参数（等于/不等于/包含/存在/不存在）；v1.31 新增操作系统（iOS/Android/HarmonyOS 等）、浏览器与内置浏览器（微信/微博/QQ/支付宝/抖音/百度…）、星期 / 时间段（可跨午夜）/ 日期范围、来源域名、GeoIP 省份 / 城市；多条规则按优先级匹配；命中后可跳转到固定地址或按权重做 A/B 分流（确定性、同一访客稳定命中）；保存前 SSRF 校验，改动即时失效跳转缓存。 |
 | 转化与增长 | 转化事件 API（事件名、金额、币种、元数据、URL、来源）、会员与管理员转化归因视图、UTM 构建器与个人/管理员预设、自定义 OG 预览图（支持本地上传）、社交分享预览、查询透传。 |
 | 数据分析 | 点击明细（时间、来源、设备、浏览器、操作系统、国家/地区）、Bot 过滤、访客 IP 隐私模式、GeoIP 开箱即用（国家 + 省份 / 城市）、AI 来源识别（ChatGPT / Perplexity / Claude / 豆包 / Kimi / DeepSeek 等）、近 7/30/90 天与自定义日期区间环比、实时访问（SSE）、保存筛选与自定义报表、CSV 导出、定时邮件报表、只读开放分析 API、**公开只读统计分享页**（链接级开关，`/share/:token` 与 JSON 接口）、**UTM 投放分析**（v1.39：点击时快照最终目标 UTM，按来源/媒介/活动聚合点击与按币种转化金额，未标记与旧点击单列）。 |
 | 个人主页 | `/bio/:slug` 公网主页（SSR、无脚本）：头像、简介、链接卡片与点击统计、`light` / `dark` / `auto` 主题；v1.32 新增 8 套配色色板与 3 种按钮样式、职位/公司/所在地/邮箱/电话名片、14 个平台社交图标（内联 SVG）、`/bio/:slug/vcard` 联系人下载、留资表单（蜜罐 + 限流，管理台/会员中心查看与 CSV 导出）；管理台与会员中心均可创建管理。 |
-| 会员中心 | 游客短链、我的短链（复制、编辑、二维码、点击统计、批量改分组/续期/删除、CSV 导入导出）、导入预览三步向导、数据中心、个人主页、两步验证与恢复码、登录设备、修改密码/邮箱、注销账号；v1.33 支持手机号 + 短信验证码注册（0654 短信通道 3 可配置）、注册开关与「仅邮箱 / 邮箱或手机号 / 强制手机号」三种注册方式；v1.34 支持通过注册邮箱或已绑定手机号找回密码。 |
+| 会员中心 | 游客短链、我的短链（复制、编辑、二维码、点击统计、批量改分组/续期/删除、v1.40 多标签创建/编辑/批量打标/按标签筛选、CSV 导入导出）、导入预览三步向导、数据中心、个人主页、两步验证与恢复码、登录设备、修改密码/邮箱、注销账号；v1.33 支持手机号 + 短信验证码注册（0654 短信通道 3 可配置）、注册开关与「仅邮箱 / 邮箱或手机号 / 强制手机号」三种注册方式；v1.34 支持通过注册邮箱或已绑定手机号找回密码。 |
 | 团队与企业 | 多工作区（短链、域名、API 密钥、Webhook、审计与统计按工作区隔离）、RBAC 角色权限、管理员与会员双体系、审计日志、全局搜索（`Ctrl+K`）、通知中心、OIDC / SAML 单点登录、SCIM 2.0、管理员两步验证与高风险操作 step-up。 |
 | 安全与治理 | 违规词库拦截、举报页（16 位查询编号）、违规审核、URL 分类、目标健康巡检（每 2 小时检查，失效仅提示不自动停用）、短链停用、敏感配置脱敏、速率限制、CSRF 与签名会话、账号锁定；短信接口强制 HTTPS、禁止重定向，手机号唯一，注册/找回共享同号冷却、每号日限与全站每日预算（`sms.global_daily_limit`，默认 500，0 = 不限）。 |
-| 开放与集成 | OpenAPI 229 条路径 / 285 个操作（`/public/api/v1/*`）、API Key 权限与工作区隔离、**MCP 端点 `/mcp`**（JSON-RPC 2.0，8 个工具：建链 / 查询 / 更新 / 统计 / 域名 / 个人主页）与 `llms.txt`、Webhook 持久化队列、JS/Python/Go SDK、CLI、在线 Try it、ShareX 预设、Chrome/Edge 浏览器扩展、Prometheus `/metrics`、Grafana 面板与告警规则。 |
+| 开放与集成 | OpenAPI 234 条路径 / 293 个操作（`/public/api/v1/*`）、API Key 权限与工作区隔离、**MCP 端点 `/mcp`**（JSON-RPC 2.0，8 个工具：建链 / 查询 / 更新 / 统计 / 域名 / 个人主页）与 `llms.txt`、Webhook 持久化队列、JS/Python/Go SDK、CLI、在线 Try it、ShareX 预设、Chrome/Edge 浏览器扩展、Prometheus `/metrics`、Grafana 面板与告警规则。 |
 | 部署与运维 | Docker Compose 一键/手动部署、Helm Chart、源码部署；Go `initdb` 自动建库/迁移/GeoIP/管理员；AES-256 加密备份与校验、每日自动备份、恢复脚本与恢复演练、迁移只向前（支持 `-status` / `-dry-run` / `-baseline`）。 |
 
 ## 界面预览
@@ -91,7 +91,7 @@ DWZ ShortURL 聚焦**国内运营与市场团队的自托管活动短链与转�
 ```bash
 # 在任意空目录执行；脚本会下载 compose 与 .env 模板、生成随机密码并启动服务
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.39.1
+  --url=https://s.example.com --tag=v1.40.0
 ```
 
 脚本结束会打印管理员账号密码与访问地址。启动后可访问：
@@ -101,7 +101,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master
 - `/member/` 会员中心
 - `/health` 健康检查，`/api.html` / `/api.en.html` 中英文 API 文档
 
-> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.39.1`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
+> 已克隆仓库可直接运行 `bash deploy/docker-oneclick.sh --url=https://你的域名 --tag=v1.40.0`。默认镜像标签为 `latest`，生产环境请始终用 `--tag=vX.Y.Z` 固定版本。
 
 ### 2. 三分钟体验路径
 
@@ -187,7 +187,7 @@ DWZ_IMAGE_TAG=vX.Y.Z docker compose -f docker-compose.deploy.yml up -d --force-r
 docker compose -f docker-compose.deploy.yml logs init
 ```
 
-脚本部署可简写为 `bash docker-oneclick.sh --tag=vX.Y.Z`。`pull_policy: always` 会自动拉取对应版本镜像，`init` 会重跑迁移并生成配置，已应用的迁移不会重复执行；确认日志无报错、后台可登录即可。**升级前请确认 `.env` 已固定 `APP_SECRET_KEY`**：v1.39.1 起即使漏填，`init` 也会沿用现有 `config.yaml` 的 JWT 密钥而不再轮换；但显式固定最稳妥——该密钥变化会使旧登录会话、密码保护短链、成员 TOTP、通知渠道密文与告警网关令牌失效。若仍使用源码构建的 `docker-compose.yml`，改为 `git fetch --tags && git checkout vX.Y.Z` 后执行 `docker compose up -d --build --force-recreate`。
+脚本部署可简写为 `bash docker-oneclick.sh --tag=vX.Y.Z`。`pull_policy: always` 会自动拉取对应版本镜像，`init` 会重跑迁移并生成配置，已应用的迁移不会重复执行；确认日志无报错、后台可登录即可。**升级前请确认 `.env` 已固定 `APP_SECRET_KEY`**：自密钥沿用修复版本起，即使漏填，`init` 也会沿用现有 `config.yaml` 的 JWT 密钥而不再轮换；但显式固定最稳妥——该密钥变化会使旧登录会话、密码保护短链、成员 TOTP、通知渠道密文与告警网关令牌失效。若仍使用源码构建的 `docker-compose.yml`，改为 `git fetch --tags && git checkout vX.Y.Z` 后执行 `docker compose up -d --build --force-recreate`。
 
 **源码 / 裸机更新：**
 
@@ -324,7 +324,7 @@ CI 在 GitHub Actions 与 CNB 双平台运行：Go 竞态测试、覆盖率棘�
 
 ## 版本与发布
 
-当前发布版本：`v1.39.1`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+当前发布版本：`v1.40.0`。**只发布 tag**，`master` 不是发布渠道；升级请使用发布标签并遵循「先备份 → 再迁移 → 最后启动」。发布流程为 tag → E2E → 镜像 → Release，门禁与回滚说明见 [RELEASE-PROCESS.md](RELEASE-PROCESS.md)；完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 相关链接
 

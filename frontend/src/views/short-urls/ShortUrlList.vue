@@ -21,7 +21,8 @@ import {
   Guide,
   Share,
   Clock,
-  ArrowDown
+  ArrowDown,
+  PriceTag
 } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import {
@@ -53,6 +54,7 @@ import {
   type ShortUrlHistoryEntry
 } from '@/api/short-urls'
 import { listDomains, type Domain } from '@/api/domains'
+import { batchTagShortUrls, listTags, type Tag } from '@/api/tags'
 import { SHORT_URL_STATUS, URL_CATEGORIES, categoryName, shortUrlOf } from '@/utils/constants'
 import { copyText } from '@/utils/clipboard'
 import { buildImportErrorCsv } from '@/utils/importErrors'
@@ -61,6 +63,9 @@ import { useResponsive } from '@/composables/useResponsive'
 import { notifySyncResult, useBatchAction } from '@/composables/useBatchAction'
 import { useExportCsv } from '@/composables/useExportCsv'
 import ShortUrlForm from './ShortUrlForm.vue'
+import TagManagerDialog from '@/components/TagManagerDialog.vue'
+import TagChip from '@/components/TagChip.vue'
+import TagSelect from '@/components/TagSelect.vue'
 import QRCodeBatchDialog, { type QRBatchPayload } from '@/components/QRCodeBatchDialog.vue'
 import LinkStatsDialog, { type NormalizedStat } from '@/components/LinkStatsDialog.vue'
 import LinkRulesDialog from '@/components/LinkRulesDialog.vue'
@@ -163,6 +168,24 @@ void listDomains(1)
   .catch(() => {
     ElMessage.warning('域名列表加载失败，域名筛选暂不可用')
   })
+
+// v1.40 链接标签：筛选下拉与列表胶囊共用同一份工作区标签池。
+const allTags = ref<Tag[]>([])
+const tagFilter = ref<number[]>([])
+const tagManagerVisible = ref(false)
+async function loadTags() {
+  try {
+    const rows = await listTags()
+    allTags.value = Array.isArray(rows) ? rows : []
+    // 标签被删除后，清掉筛选里已不存在的 ID，避免列表空得莫名其妙。
+    const valid = new Set(allTags.value.map((tg) => tg.id))
+    tagFilter.value = tagFilter.value.filter((id) => valid.has(id))
+  } catch {
+    allTags.value = []
+  }
+}
+void loadTags()
+
 const dateStart = page.filterRef<string>('date_start')
 const dateEnd = page.filterRef<string>('date_end')
 
@@ -182,7 +205,7 @@ const dateRange = computed({
 const advancedOpen = ref(false)
 const advancedCount = computed(
   () =>
-    [healthFilter.value, domainFilter.value, dateStart.value, dateEnd.value].filter(
+    [healthFilter.value, domainFilter.value, dateStart.value, dateEnd.value, tagFilter.value.length ? 1 : ''].filter(
       (v) => v !== '' && v !== null && v !== undefined
     ).length
 )
@@ -236,6 +259,7 @@ function buildParams(params: Record<string, unknown>): ShortUrlQuery {
   next.include_deleted = showTrash.value ? 1 : 0
   next.date_from = dateStart.value ? dayjs(String(dateStart.value)).format('YYYY-MM-DD') : ''
   next.date_to = dateEnd.value ? dayjs(String(dateEnd.value)).format('YYYY-MM-DD') : ''
+  next.tag_ids = tagFilter.value.length ? tagFilter.value.join(',') : ''
   return next
 }
 
@@ -263,6 +287,7 @@ async function handleRestore(row: ShortUrl) {
 
 /** 重置：清空全部筛选（含日期范围），回到第 1 页 */
 function handleReset() {
+  tagFilter.value = []
   page.resetFilters()
   void page.search()
 }
@@ -342,10 +367,17 @@ function handleRowCommand(command: string, row: ShortUrl) {
   }
 }
 
-/** 页头「更多」菜单：导出 CSV / 回收站 */
+/** 页头「更多」菜单：导出 CSV / 回收站 / 标签管理 */
 function handleHeaderCommand(command: string) {
   if (command === 'export') handleExport()
   else if (command === 'trash') toggleTrash()
+  else if (command === 'tags') tagManagerVisible.value = true
+}
+
+/** 表单保存后同时刷新列表与标签池（新建时可能顺带创建了新标签） */
+function handleFormSaved() {
+  void loadTags()
+  void loadData()
 }
 
 function openCreate() {
@@ -535,6 +567,41 @@ async function submitBatchEdit() {
     ElMessage.error(err instanceof Error ? err.message : '批量更新失败')
   } finally {
     batchUpdating.value = false
+  }
+}
+
+/* ---------------- v1.40 批量打标签 ---------------- */
+const batchTagVisible = ref(false)
+const batchTagMode = ref<'add' | 'remove'>('add')
+const batchTagIds = ref<number[]>([])
+const batchTagging = ref(false)
+
+function openBatchTag() {
+  if (!page.ensureSelection()) return
+  batchTagMode.value = 'add'
+  batchTagIds.value = []
+  batchTagVisible.value = true
+}
+
+async function submitBatchTag() {
+  if (!batchTagIds.value.length) {
+    ElMessage.warning('请选择要处理的标签')
+    return
+  }
+  batchTagging.value = true
+  try {
+    const res = await batchTagShortUrls({
+      ids: selected.value.map((s) => s.id),
+      ...(batchTagMode.value === 'add' ? { add_tag_ids: batchTagIds.value } : { remove_tag_ids: batchTagIds.value })
+    })
+    ElMessage.success(`已更新 ${res.updated} 条短链（新增 ${res.added} 个、移除 ${res.removed} 个标签关联）`)
+    batchTagVisible.value = false
+    void loadTags()
+    void loadData()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '批量打标签失败')
+  } finally {
+    batchTagging.value = false
   }
 }
 
@@ -952,6 +1019,9 @@ function formatExpire(row: ShortUrl): string {
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="export" :icon="Download" :disabled="exporting"> 导出 CSV </el-dropdown-item>
+                <el-dropdown-item command="tags" :icon="PriceTag" data-testid="short-url-tags-manage">
+                  标签管理
+                </el-dropdown-item>
                 <el-dropdown-item command="trash" :icon="DeleteFilled">回收站</el-dropdown-item>
               </el-dropdown-menu>
             </template>
@@ -968,6 +1038,9 @@ function formatExpire(row: ShortUrl): string {
         查找替换
       </el-button>
       <el-button size="small" :icon="Download" @click="openQRExport">二维码</el-button>
+      <el-button size="small" :icon="PriceTag" data-testid="short-url-batch-tag" @click="openBatchTag">
+        批量打标签
+      </el-button>
       <el-button size="small" type="danger" plain :icon="Delete" @click="handleBatchRemove"> 批量删除 </el-button>
       <el-button size="small" text @click="handleClearSelection">取消选择</el-button>
     </div>
@@ -1051,6 +1124,20 @@ function formatExpire(row: ShortUrl): string {
             class="u-w-250"
             @change="handleSearch"
           />
+          <el-select
+            v-model="tagFilter"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="标签（全部满足）"
+            aria-label="按标签筛选"
+            data-testid="tag-filter"
+            clearable
+            class="u-w-250"
+            @change="handleSearch"
+          >
+            <el-option v-for="tg in allTags" :key="tg.id" :label="tg.name" :value="tg.id" />
+          </el-select>
         </div>
       </div>
 
@@ -1084,6 +1171,9 @@ function formatExpire(row: ShortUrl): string {
                 </el-tooltip>
               </div>
               <div v-if="row.title" class="row-sub">{{ row.title }}</div>
+              <div v-if="row.tags?.length" class="tag-list">
+                <TagChip v-for="tg in row.tags" :key="tg.id" :color="tg.color">{{ tg.name }}</TagChip>
+              </div>
             </template>
           </el-table-column>
           <el-table-column label="目标 URL" min-width="146">
@@ -1237,6 +1327,9 @@ function formatExpire(row: ShortUrl): string {
               </el-tag>
             </div>
             <div v-if="row.title" class="mobile-card__title">{{ row.title }}</div>
+            <div v-if="row.tags?.length" class="tag-list">
+              <TagChip v-for="tg in row.tags" :key="tg.id" :color="tg.color">{{ tg.name }}</TagChip>
+            </div>
             <div class="mobile-card__url">{{ row.long_url }}</div>
             <div v-if="row.health_status && row.health_status !== 'unknown'" class="health-badge health-badge--card">
               <span class="health-dot" :class="`health-dot--${row.health_status}`" aria-hidden="true"></span>
@@ -1309,7 +1402,42 @@ function formatExpire(row: ShortUrl): string {
       </div>
     </section>
 
-    <ShortUrlForm v-model="formVisible" :editing="editingRow" @saved="loadData" />
+    <ShortUrlForm v-model="formVisible" :editing="editingRow" @saved="handleFormSaved" />
+
+    <!-- v1.40 标签管理：工作区标签池的新建 / 改名改色 / 删除 -->
+    <TagManagerDialog v-model="tagManagerVisible" @changed="loadTags" />
+
+    <!-- v1.40 批量打标签 -->
+    <el-dialog v-model="batchTagVisible" title="批量打标签" width="440px" :close-on-click-modal="false">
+      <el-form label-position="top">
+        <el-form-item label="操作方式">
+          <el-radio-group v-model="batchTagMode" data-testid="batch-tag-mode">
+            <el-radio-button value="add">添加标签</el-radio-button>
+            <el-radio-button value="remove">移除标签</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item :label="batchTagMode === 'add' ? '要添加的标签' : '要移除的标签'">
+          <TagSelect
+            v-model="batchTagIds"
+            placeholder="选择标签（可输入新建）"
+            aria-label="选择批量操作的标签"
+            data-testid="batch-tag-select"
+            @created="loadTags"
+          />
+        </el-form-item>
+        <p class="batch-tag-hint">
+          已选 {{ selected.length }} 条短链；每条短链最多 20 个标签。{{
+            batchTagMode === 'remove' ? '仅解除标签关联，不会删除短链。' : ''
+          }}
+        </p>
+      </el-form>
+      <template #footer>
+        <el-button @click="batchTagVisible = false">取消</el-button>
+        <el-button type="primary" :loading="batchTagging" data-testid="batch-tag-submit" @click="submitBatchTag">
+          确定
+        </el-button>
+      </template>
+    </el-dialog>
 
     <!-- 导入弹窗：文件导入三步向导（v1.23：填写内容 → 预览校验 → 导入结果），远端 API 拉取保持一步直连 -->
     <el-dialog v-model="importVisible" title="批量导入短链" width="720px" :close-on-click-modal="false">
@@ -1700,6 +1828,20 @@ function formatExpire(row: ShortUrl): string {
 
 .batch-bar .el-button {
   margin-left: 0;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.batch-tag-hint {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .short-url-filters {

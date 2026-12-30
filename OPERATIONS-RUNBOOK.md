@@ -543,7 +543,7 @@ SELECT phone, COUNT(*) AS c FROM members WHERE phone <> '' GROUP BY phone HAVING
 
 ```sql
 SHOW INDEX FROM members WHERE Key_name = 'uniq_members_phone_unique';
-SELECT COUNT(*) FROM schema_migrations;   -- 截至 v1.39.0 共 59 条（v1.38.0 为 58 条、v1.34.0 为 57 条；以 cmd/migrate -status 为准）
+SELECT COUNT(*) FROM schema_migrations;   -- 截至 v1.40.0 共 60 条（v1.39.0 为 59 条、v1.38.0 为 58 条；以 cmd/migrate -status 为准）
 ```
 
 迁移是幂等的（列/索引存在则跳过，配置 `INSERT IGNORE`/`UPDATE`）；若升级失败在唯一索引步骤，先清理重复号再重跑 `init`/迁移，不要把失败记录手工写进 `schema_migrations`。不确定时恢复升级前备份再处理。

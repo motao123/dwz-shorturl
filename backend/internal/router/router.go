@@ -351,6 +351,10 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 		// v1.25 会员导入预览（与正式导入同解析/同上限、不落库）与本人短链转化数据
 		member.POST("/links/import/preview", h.MemberApi.PreviewImportLinks)
 		member.POST("/links/batch-action", h.MemberApi.BatchLinks)
+		// v1.40 链接多标签：会员可查看/新建工作区标签并批量打标（仅本人短链）
+		member.GET("/tags", h.MemberApi.ListTags)
+		member.POST("/tags", h.MemberApi.CreateTag)
+		member.POST("/links/batch-tags", h.MemberApi.BatchTagLinks)
 		member.POST("/links/claim", h.MemberApi.ClaimLinks)
 		member.POST("/links/renew-expiring", h.MemberApi.RenewExpiring)
 		member.PUT("/links/:id", h.MemberApi.UpdateLink)
@@ -461,6 +465,16 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 			scoped.Use(middleware.WorkspaceContext(workspaceResolver))
 
 			// Short URLs
+			// v1.40 链接多标签：工作区级标签池（读取需 short_urls.read，维护需
+			// short_urls.update；成员端只读/新建，改名删除仅管理台）。
+			tags := scoped.Group("/tags")
+			{
+				tags.GET("", middleware.RequirePermission("short_urls", "read"), h.ShortUrl.ListTags)
+				tags.POST("", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.CreateTag)
+				tags.PUT("/:id", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.UpdateTag)
+				tags.DELETE("/:id", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.DeleteTag)
+			}
+
 			shortUrls := scoped.Group("/short-urls")
 			{
 				shortUrls.GET("", middleware.RequirePermission("short_urls", "read"), h.ShortUrl.List)
@@ -479,6 +493,7 @@ func Setup(engine *gin.Engine, h *Handlers, permFunc func(uint64) ([]string, err
 				shortUrls.POST("/import-remote", middleware.RequirePermission("short_urls", "create"), h.ShortUrl.ImportRemote)
 				shortUrls.POST("/batch-delete", middleware.RequirePermission("short_urls", "delete"), stepUp, h.ShortUrl.BatchDelete)
 				shortUrls.POST("/batch-update", middleware.RequirePermission("short_urls", "update"), stepUp, h.ShortUrl.BatchUpdate)
+				shortUrls.POST("/batch-tags", middleware.RequirePermission("short_urls", "update"), h.ShortUrl.BatchTags)
 				// v1.32 批量查找替换（dry_run=true 仅预览不写库）与链接变更历史。
 				shortUrls.POST("/batch-replace", middleware.RequirePermission("short_urls", "update"), stepUp, h.LinkCollab.BatchReplace)
 				shortUrls.GET("/:id/history", middleware.RequirePermission("short_urls", "read"), h.LinkCollab.History)

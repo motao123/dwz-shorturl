@@ -87,7 +87,7 @@ type MemberOverview struct {
 }
 
 type MemberApiService interface {
-	ListLinks(memberID uint64, page, perPage int, keyword, status string, group ...string) ([]model.ShortUrl, int64, error)
+	ListLinks(memberID uint64, page, perPage int, keyword, status, group string, tagIDs []uint64) ([]model.ShortUrl, int64, error)
 	CreateLink(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, group ...string) (*model.ShortUrl, error)
 	CreateLinkWithOptions(memberID uint64, url, title, custom string, expireDays int, ip, password string, domainID *uint64, options LinkOptions, group ...string) (*model.ShortUrl, error)
 	// BatchOperate applies group / delete / renew to a set of the member's own
@@ -132,6 +132,11 @@ type MemberApiService interface {
 	// resolved from the batch.max_urls runtime switch so the member console and
 	// the admin/public paths enforce the same number (#50/#63).
 	BatchMaxURLs() int
+	// v1.40 member-side tags: list the default workspace's tag pool, create new
+	// tags, and batch add/remove tags on the member's own links.
+	ListTags() ([]model.Tag, error)
+	CreateTag(name, color string) (*model.Tag, error)
+	BatchTagLinks(memberID uint64, ids, addTagIDs, removeTagIDs []uint64) (*BatchTagResult, error)
 }
 
 // MemberSummary is the member console overview dashboard.
@@ -218,11 +223,9 @@ func (s *memberApiService) invalidateCache(uid string) {
 	}
 }
 
-func (s *memberApiService) ListLinks(memberID uint64, page, perPage int, keyword, status string, group ...string) ([]model.ShortUrl, int64, error) {
-	filters := repository.ShortUrlFilters{MemberID: &memberID, Keyword: strings.TrimSpace(keyword)}
-	if len(group) > 0 {
-		filters.GroupName = strings.TrimSpace(group[0])
-	}
+func (s *memberApiService) ListLinks(memberID uint64, page, perPage int, keyword, status, group string, tagIDs []uint64) ([]model.ShortUrl, int64, error) {
+	filters := repository.ShortUrlFilters{MemberID: &memberID, Keyword: strings.TrimSpace(keyword), TagIDs: tagIDs}
+	filters.GroupName = strings.TrimSpace(group)
 	now := time.Now()
 
 	switch status {
@@ -231,9 +234,9 @@ func (s *memberApiService) ListLinks(memberID uint64, page, perPage int, keyword
 		filters.Status = &one
 	case "expired":
 		// status=2 (cron) OR expire_at already passed but not yet marked.
-		return s.listByStatus(memberID, page, perPage, keyword, "expired", now, filters.GroupName)
+		return s.listByStatus(memberID, page, perPage, keyword, "expired", now, filters.GroupName, tagIDs)
 	case "expiring":
-		return s.listByStatus(memberID, page, perPage, keyword, "expiring", now, filters.GroupName)
+		return s.listByStatus(memberID, page, perPage, keyword, "expiring", now, filters.GroupName, tagIDs)
 	case "disabled":
 		zero := int8(0)
 		filters.Status = &zero
@@ -243,19 +246,23 @@ func (s *memberApiService) ListLinks(memberID uint64, page, perPage int, keyword
 	// default (#30).
 	urls, total, err := s.shortUrlRepo.List(page, perPage, filters)
 	s.shortUrlSvc.FillShortURLs(urls)
+	_ = fillLinkTags(s.db, urls)
 	return urls, total, err
 }
 
 // listByStatus runs a custom query for statuses that can't be expressed with the
 // simple status column filter (expired / expiring-soon).
-func (s *memberApiService) listByStatus(memberID uint64, page, perPage int, keyword, status string, now time.Time, group ...string) ([]model.ShortUrl, int64, error) {
+func (s *memberApiService) listByStatus(memberID uint64, page, perPage int, keyword, status string, now time.Time, group string, tagIDs []uint64) ([]model.ShortUrl, int64, error) {
 	query := s.db.Model(&model.ShortUrl{}).Where("member_id = ? AND deleted_at IS NULL", memberID)
 	if kw := strings.TrimSpace(keyword); kw != "" {
 		like := "%" + kw + "%"
 		query = query.Where("(uid LIKE ? OR long_url LIKE ? OR title LIKE ?)", like, like, like)
 	}
-	if len(group) > 0 && strings.TrimSpace(group[0]) != "" {
-		query = query.Where("group_name = ?", strings.TrimSpace(group[0]))
+	if strings.TrimSpace(group) != "" {
+		query = query.Where("group_name = ?", strings.TrimSpace(group))
+	}
+	for _, tid := range tagIDs {
+		query = query.Where("EXISTS (SELECT 1 FROM short_url_tags st WHERE st.short_url_id = short_urls.id AND st.tag_id = ?)", tid)
 	}
 	switch status {
 	case "expired":
@@ -272,6 +279,7 @@ func (s *memberApiService) listByStatus(memberID uint64, page, perPage int, keyw
 	var list []model.ShortUrl
 	err := query.Order("created_at DESC").Offset((page - 1) * perPage).Limit(perPage).Find(&list).Error
 	s.shortUrlSvc.FillShortURLs(list)
+	_ = fillLinkTags(s.db, list)
 	return list, total, err
 }
 
@@ -338,6 +346,7 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 		if s.shortUrlSvc != nil {
 			s.shortUrlSvc.RenewIfExpired(existing, expireDays)
 		}
+		fillLinkTagsOne(s.db, existing)
 		return existing, nil
 	}
 
@@ -347,6 +356,12 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 			return nil, err
 		}
 		if err := s.shortUrlSvc.CheckMemberQuota(memberID); err != nil {
+			return nil, err
+		}
+	}
+	createWS := uint64(DefaultWorkspaceID)
+	if len(options.TagIDs) > 0 {
+		if _, err := validateTagIDs(s.db, createWS, options.TagIDs); err != nil {
 			return nil, err
 		}
 	}
@@ -403,6 +418,12 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 			IP:            ip,
 		}
 		if err := s.shortUrlRepo.CreateWithDomainCount(&record); err == nil {
+			if len(options.TagIDs) > 0 {
+				if tagErr := replaceLinkTags(s.db, createWS, record.ID, options.TagIDs); tagErr != nil {
+					return nil, tagErr
+				}
+			}
+			fillLinkTagsOne(s.db, &record)
 			if s.wjoyLog != nil {
 				_ = s.wjoyLog.Create(record.UID, record.LongURL, record.URLHash, record.ExpireAt, record.PasswordHash)
 			}
@@ -417,6 +438,7 @@ func (s *memberApiService) createLink(memberID uint64, url, title, custom string
 			if s.shortUrlSvc != nil {
 				s.shortUrlSvc.RenewIfExpired(existing, expireDays)
 			}
+			fillLinkTagsOne(s.db, existing)
 			return existing, nil
 		}
 		if custom != "" {
@@ -466,18 +488,19 @@ func (s *memberApiService) ExportLinks(memberID uint64) ([]byte, error) {
 		return nil, err
 	}
 	s.shortUrlSvc.FillShortURLs(urls)
+	_ = fillLinkTags(s.db, urls)
 
 	var buf bytes.Buffer
 	// UTF-8 BOM so Excel does not read the Chinese title column as GBK (#63 audit).
 	buf.WriteString("\xEF\xBB\xBF")
-	buf.WriteString("uid,short_url,long_url,title,clicks,expire_at,created_at\n")
+	buf.WriteString("uid,short_url,long_url,title,clicks,expire_at,created_at,tags\n")
 	for _, u := range urls {
 		expireAt := ""
 		if u.ExpireAt != nil {
 			expireAt = u.ExpireAt.Format(time.RFC3339)
 		}
-		line := fmt.Sprintf("%s,\"%s\",\"%s\",\"%s\",%d,%s,%s\n",
-			u.UID, u.ShortURL, csvSafeCell(u.LongURL), csvSafeCell(u.Title), u.Clicks, expireAt, u.CreatedAt.Format(time.RFC3339))
+		line := fmt.Sprintf("%s,\"%s\",\"%s\",\"%s\",%d,%s,%s,\"%s\"\n",
+			u.UID, u.ShortURL, csvSafeCell(u.LongURL), csvSafeCell(u.Title), u.Clicks, expireAt, u.CreatedAt.Format(time.RFC3339), csvSafeCell(LinkTagSummary(u.Tags)))
 		buf.WriteString(line)
 	}
 	return buf.Bytes(), nil
@@ -800,6 +823,21 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 		return nil, ErrMemberLinkNotFound
 	}
 
+	// v1.40: validate requested tags before any column is written.
+	var upd LinkUpdateOptions
+	if len(opts) > 0 {
+		upd = opts[0]
+	}
+	updateWS := record.WorkspaceID
+	if updateWS == 0 {
+		updateWS = DefaultWorkspaceID
+	}
+	if upd.TagIDsSet {
+		if _, err := validateTagIDs(s.db, updateWS, upd.TagIDs); err != nil {
+			return nil, err
+		}
+	}
+
 	longURL = strings.TrimSpace(longURL)
 	if longURL != "" {
 		if err := validateURL(longURL); err != nil {
@@ -873,7 +911,6 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 	// v1.24: growth options share the admin three-state update semantics
 	// (Set flags distinguish "leave unchanged" from "clear").
 	if len(opts) > 0 {
-		upd := opts[0]
 		if upd.ForwardQuerySet {
 			record.ForwardQuery = upd.ForwardQuery
 			updates["forward_query"] = upd.ForwardQuery
@@ -902,12 +939,18 @@ func (s *memberApiService) UpdateLink(memberID, linkID uint64, longURL string, t
 	if err := s.shortUrlRepo.UpdatesByID(record.ID, updates); err != nil {
 		return nil, err
 	}
+	if upd.TagIDsSet {
+		if err := replaceLinkTags(s.db, updateWS, record.ID, upd.TagIDs); err != nil {
+			return nil, err
+		}
+	}
 	s.invalidateCache(record.UID)
 	// Refresh the returned record so the caller sees the persisted state.
 	record, err = s.shortUrlRepo.FindByID(linkID)
 	if err != nil {
 		return nil, err
 	}
+	fillLinkTagsOne(s.db, record)
 	if s.wjoyLog != nil {
 		var passwordHash *string
 		if password != nil {
@@ -1474,4 +1517,59 @@ func (s *memberApiService) ClaimLinks(memberID uint64, items []MemberClaimItem) 
 		res.Claimed = append(res.Claimed, uid)
 	}
 	return res, nil
+}
+
+// ---- v1.40 member-side tags ----
+
+// ListTags returns the default workspace's tag pool for the member console.
+// Member-created links live in the default workspace, so members share the
+// same labels as the default workspace's admins (workspace-level taxonomy).
+func (s *memberApiService) ListTags() ([]model.Tag, error) {
+	return listTags(s.db, DefaultWorkspaceID)
+}
+
+// CreateTag lets a member add a new label to the default workspace pool.
+// Renaming/deleting shared tags stays admin-only so one member cannot break
+// another member's labels.
+func (s *memberApiService) CreateTag(name, color string) (*model.Tag, error) {
+	return createTag(s.db, DefaultWorkspaceID, name, color)
+}
+
+// BatchTagLinks adds/removes tags on links owned by memberID. Ownership is
+// checked per link before delegating to the shared batch helper; foreign ids
+// are reported as ErrMemberLinkNotFound and never disclosed.
+func (s *memberApiService) BatchTagLinks(memberID uint64, ids, addTagIDs, removeTagIDs []uint64) (*BatchTagResult, error) {
+	if len(ids) == 0 {
+		return nil, errors.New("ids 不能为空")
+	}
+	if len(ids) > maxBatchTagLinks {
+		return nil, fmt.Errorf("too many ids; maximum is %d", maxBatchTagLinks)
+	}
+	seen := make(map[uint64]bool, len(ids))
+	owned := make([]uint64, 0, len(ids))
+	ws := uint64(0)
+	for _, id := range ids {
+		if id == 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		rec, err := s.shortUrlRepo.FindByID(id)
+		if err != nil || rec.MemberID == nil || *rec.MemberID != memberID {
+			return nil, ErrMemberLinkNotFound
+		}
+		w := rec.WorkspaceID
+		if w == 0 {
+			w = DefaultWorkspaceID
+		}
+		if ws == 0 {
+			ws = w
+		} else if ws != w {
+			return nil, errors.New("选中的短链不属于同一工作区")
+		}
+		owned = append(owned, id)
+	}
+	if ws == 0 {
+		ws = DefaultWorkspaceID
+	}
+	return batchSetLinkTags(s.db, ws, owned, addTagIDs, removeTagIDs)
 }

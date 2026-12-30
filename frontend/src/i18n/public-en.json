@@ -876,5 +876,21 @@
   "网络异常，请稍后重试或手动填写标题": "Network error. Try again later or fill in the title manually.",
   "无法访问目标网站，请检查网址是否正确或稍后重试": "Could not reach the target site. Check the URL or try again later.",
   "无法获取标题，请手动填写": "Could not fetch the title; please fill it in manually.",
-  "无法获取标题": "Unable to fetch the title"
+  "无法获取标题": "Unable to fetch the title",
+  "标签": "Tags",
+  "标签（可选）": "Tags (optional)",
+  "标签（可选，可新建）": "Tags (optional, create new)",
+  "标签筛选": "Tag filter",
+  "按标签筛选": "Filter by tag",
+  "批量打标签": "Batch tag",
+  "操作方式": "Mode",
+  "添加标签": "Add tags",
+  "移除标签": "Remove tags",
+  "要添加的标签": "Tags to add",
+  "要移除的标签": "Tags to remove",
+  "选择标签（可输入新建）": "Select tags (type to create)",
+  "选择标签，可直接输入新标签名创建": "Select tags, or type a new tag name to create one",
+  "请选择要处理的标签": "Select at least one tag",
+  "批量打标签失败": "Failed to apply tags",
+  "已更新 {updated} 条短链（新增 {added} 个、移除 {removed} 个标签关联）": "Updated {updated} links ({added} tag links added, {removed} removed)"
 }

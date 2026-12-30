@@ -34,6 +34,7 @@ func newV121TestDB(t *testing.T) *gorm.DB {
 	models := []interface{}{
 		&model.User{}, &model.Role{}, &model.WorkspaceMember{},
 		&model.ShortUrl{}, &model.ClickLog{}, &model.Conversion{},
+		&model.Tag{}, &model.ShortUrlTag{},
 		&model.BioPage{}, &model.BioLink{}, &model.BioLead{},
 		&model.LinkRule{}, &model.OGImage{}, &model.UTMPreset{},
 		&model.AuditLog{},
