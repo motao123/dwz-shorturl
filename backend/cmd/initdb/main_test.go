@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +38,8 @@ func initTestDB(t *testing.T) *gorm.DB {
 }
 
 func TestLoadInitConfigValidation(t *testing.T) {
+	t.Setenv("APP_SECRET_KEY", "")
+	t.Setenv("DWZ_CONFIG_DIR", t.TempDir())
 	t.Setenv("DB_PASSWORD", "")
 	t.Setenv("ADMIN_PASSWORD", "AdminPass#2026")
 	t.Setenv("DB_NAME", "bad-name!")
@@ -73,6 +77,78 @@ func TestLoadInitConfigValidation(t *testing.T) {
 	}
 	if got := parseTrustedProxies("not-json"); len(got) != 2 || got[0] != "127.0.0.1" {
 		t.Errorf("fallback trusted proxies = %v", got)
+	}
+}
+
+// v1.39.1: when APP_SECRET_KEY is omitted from .env, initdb must preserve the
+// existing config.yaml jwt secret instead of rotating it on every container
+// recreation (which logged users out, invalidated member TOTP and broke
+// member_secret-encrypted notification channels + the alert gateway token).
+func TestValidateAndFillPreservesExistingAppKey(t *testing.T) {
+	dir := t.TempDir()
+	const existing = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	cfg := "jwt:\n  secret: \"" + existing + "\"\n  member_secret: \"" + existing + "\"\npublic:\n  base_url: http://localhost\n"
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("APP_SECRET_KEY", "")
+	t.Setenv("DWZ_CONFIG_DIR", dir)
+	t.Setenv("DB_PASSWORD", "dbpass")
+	t.Setenv("ADMIN_PASSWORD", "AdminPass#2026")
+	t.Setenv("DB_NAME", "dwz")
+	c, err := loadInitConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.validateAndFill(); err != nil {
+		t.Fatalf("validateAndFill: %v", err)
+	}
+	if c.AppKey != existing {
+		t.Fatalf("initdb rotated the existing jwt secret (len=%d)", len(c.AppKey))
+	}
+	y := buildYAML(c)
+	if strings.Count(y, existing) != 2 {
+		t.Fatalf("buildYAML did not keep existing secret for both jwt fields")
+	}
+	// Explicit APP_SECRET_KEY still wins (supports intentional rotation).
+	const explicit = "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd"
+	t.Setenv("APP_SECRET_KEY", explicit)
+	c, err = loadInitConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.validateAndFill(); err != nil {
+		t.Fatalf("validateAndFill explicit: %v", err)
+	}
+	if c.AppKey != explicit {
+		t.Fatalf("explicit APP_SECRET_KEY was not used")
+	}
+}
+
+func TestExistingAppKeyFromConfigFallbacks(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"member_secret wins", "jwt:\n  secret: legacysecret\n  member_secret: \"membersecret\"\n", "membersecret"},
+		{"single quoted", "jwt:\n  member_secret: 'single-secret'\n", "single-secret"},
+		{"fallback to secret", "jwt:\n  secret: only-secret # comment\n", "only-secret"},
+		{"missing", "public:\n  base_url: http://localhost\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := existingAppKeyFromConfig(dir); got != tc.want {
+				t.Fatalf("existingAppKeyFromConfig = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	if got := existingAppKeyFromConfig(filepath.Join(dir, "missing")); got != "" {
+		t.Fatalf("missing config dir = %q, want empty", got)
 	}
 }
 
