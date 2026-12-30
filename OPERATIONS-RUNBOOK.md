@@ -548,6 +548,8 @@ SELECT COUNT(*) FROM schema_migrations;   -- 截至 v1.40.0 共 60 条（v1.39.0
 
 迁移是幂等的（列/索引存在则跳过，配置 `INSERT IGNORE`/`UPDATE`）；若升级失败在唯一索引步骤，先清理重复号再重跑 `init`/迁移，不要把失败记录手工写进 `schema_migrations`。不确定时恢复升级前备份再处理。
 
+> **v1.40.0 生产升级（2026-12-30）**：`init` 应用 `add_v140_link_tags.sql`，`schema_migrations=60`、`tags/short_url_tags` 表创建、UTM 5 列保留；`/openapi.json` 1.40.0 / 234 路径 / 293 操作；标签 API 全流程冒烟（创建标签与带标签短链、筛选、批量添加、改名、删标签保留短链）通过并清理临时数据；升级前后 `member_secret` 哈希一致、网关 `source=remote, channels=1`。完整记录见生产 `UPGRADE-NOTES.md`。
+
 ### 4.4 手机号找回流程验收
 
 在预发环境（或生产低预算灰度窗口）用测试手机号完成并记录：

@@ -16,6 +16,7 @@
 - **前端**：新增共享 `TagSelect`（多选/可输入即时新建/重名复用）、`TagChip`（调色板胶囊）与 `TagManagerDialog`（新建、改名/改色、删除与关联数展示）；管理台短链列表新增标签胶囊、更多筛选中的标签筛选、批量打标签、页头更多里的「标签管理」，新建/编辑表单支持标签；会员端创建/编辑表单、短链列表、批量操作与筛选接入标签。管理台新文案补齐英文词典，会员端补齐公共英文词典。
 - **测试与门禁**：新增 Go 测试覆盖标签 CRUD/校验、创建/编辑/筛选/水合/工作区隔离、批量增删与 20 个上限、会员归属校验、CSV 标签列、管理员/会员 handler 端到端、路由匿名 401、迁移发现/顺序/内容、OpenAPI 标签端点与请求字段；`go test ./...`、`go vet ./...`、staticcheck、gofmt、前端 137 项单测/build/lint/format、全量浏览器回归 **334 项（0 失败、0 控制台错误）**（含管理台标签管理/筛选/批量打标/表单与会员端创建/筛选/批量断言、中英文、移动端、严格 CSP 与 axe 无障碍检查）、版本/API 产物/文档/脚本门禁通过；`deploy/selfcheck.sh` 关键迁移 31/31、新增 `tags/short_url_tags` 表检查；OpenAPI 234 路径 / 293 操作。
 - **未纳入本版（后续借鉴项）**：Shlink 式按域名配置的失效短链兜底重定向（过期/耗尽/未知码，默认关闭）；Dub 式转化事件 `Idempotency-Key` 防重；标签专属分析、二维码扫码归因、UTM 的会员端/公开只读 API/CSV 导出；邮件 HTTP API 与导入续跑等依赖外部凭据或更大改造的项。
+- **生产上线与验证（2026-12-30）**：PR #98 的 7 项 CI 全绿后 squash 合并 master `1e80e61`；annotated tag `v1.40.0`（对象 `b53500e` → commit `1e80e61`），三远端同步；`release-pipeline` run `52733970300` 成功，GitHub Release `2026-12-30T10:55:39Z`。升级前备份 DB（29,980B）/部署（18,601B）/监控配置（21,551B）与 `.env`；`init` 退出 0 并应用 `add_v140_link_tags.sql`，`schema_migrations=60`、`tags/short_url_tags` 表存在、UTM 5 列仍在；`/openapi.json` 1.40.0 / 234 路径 / 293 操作；`/admin/api/tags` 与 `/admin/api/short-urls/batch-tags` 未认证 401；升级前后 `member_secret` 哈希一致（未轮换），网关 `source=remote, channels=1`。以本机管理员会话完成真实标签 API 冒烟：创建两个标签与带标签短链 → 按标签筛选与关联数 → 批量添加 + 双标签 AND 筛选 → 标签改名同步到链接 → 删除标签仅解除关联且短链保留；随后清理临时标签/短链（`tags=0`、`short_url_tags=0`、`smoke_links=0`，审计保留）。完整记录见生产 `UPGRADE-NOTES.md`。
 
 ## v1.39.1 — 2026-12-30
 
