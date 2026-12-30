@@ -303,7 +303,7 @@ func (s *httpNotificationSender) SendTest(ctx context.Context, channelType strin
 		}
 		ok, _ := data["ok"].(bool)
 		if !ok {
-			return fmt.Errorf("Telegram 返回错误：%s", providerMessage(data, "description", "message"))
+			return fmt.Errorf("通知发送失败（Telegram）：%s", providerMessage(data, "description", "message"))
 		}
 		return nil
 
@@ -328,7 +328,7 @@ func (s *httpNotificationSender) SendTest(ctx context.Context, channelType strin
 		ok, _ := data["success"].(bool)
 		code, hasCode := providerNumber(data, "code")
 		if !ok && !(hasCode && code == 1000) {
-			return fmt.Errorf("WxPusher 返回错误：%s", providerMessage(data, "msg", "message"))
+			return fmt.Errorf("通知发送失败（WxPusher）：%s", providerMessage(data, "msg", "message"))
 		}
 		return nil
 
