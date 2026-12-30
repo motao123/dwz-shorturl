@@ -594,5 +594,7 @@
   "数据库状态：{status}": "Database status: {status}",
   "Redis 状态：{status}": "Redis status: {status}",
   "点击日志分区状态：{status}": "Click log partition status: {status}",
-  "备份状态：{status}": "Backup status: {status}"
+  "备份状态：{status}": "Backup status: {status}",
+  "只读演示": "Read-only demo",
+  "只读演示环境：可浏览示例数据，所有写操作均已禁用": "Read-only demo: browse sample data; all modifications are disabled."
 }

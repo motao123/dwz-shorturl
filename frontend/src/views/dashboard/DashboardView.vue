@@ -17,12 +17,14 @@ import { useChartTheme } from '@/composables/useChartTheme'
 import { getTodo, type TodoSummary } from '@/api/todo'
 import { t, todoText } from '@/i18n'
 import { seedDemoData, cleanupDemoData } from '@/api/short-urls'
+import { useAuthStore } from '@/stores/auth'
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, DataZoomComponent])
 type ECOption = ComposeOption<LineSeriesOption | GridComponentOption | TooltipComponentOption | DataZoomComponentOption>
 
 const chart = useChartTheme()
 const router = useRouter()
+const authStore = useAuthStore()
 
 const loading = ref(false)
 const chartLoading = ref(false)
@@ -303,7 +305,11 @@ onMounted(() => {
     </section>
 
     <!-- 新装引导（v1.19，v1.30 视觉刷新）：首次使用展示初始化清单，可一键不再提示 -->
-    <section v-if="onboardingVisible" class="onboarding-card app-card" data-testid="onboarding-card">
+    <section
+      v-if="onboardingVisible && !authStore.isDemoReadonly"
+      class="onboarding-card app-card"
+      data-testid="onboarding-card"
+    >
       <header class="onboarding-head">
         <div>
           <h3 class="chart-card__title">快速上手</h3>

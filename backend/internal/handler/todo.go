@@ -18,10 +18,10 @@ func NewTodoHandler(svc service.TodoService) *TodoHandler {
 }
 
 func (h *TodoHandler) Summary(c *gin.Context) {
-	summary, err := h.svc.Summary()
+	summary, err := h.svc.Summary(workspaceID(c))
 	if err != nil {
 		pkg.Fail(c, http.StatusInternalServerError, pkg.CodeInternalError, "todo query failed")
 		return
 	}
-	pkg.Success(c, summary)
+	pkg.Success(c, filterTodoByPermission(c, summary, false))
 }

@@ -359,7 +359,8 @@ const roleLabel = computed(() => {
     super_admin: t('超级管理员'),
     admin: t('管理员'),
     operator: t('运营'),
-    viewer: t('只读')
+    viewer: t('只读'),
+    demo_readonly: t('只读演示')
   }
   const first = authStore.roles[0]
   return first ? (map[first] ?? first) : '—'
@@ -766,10 +767,10 @@ function handleUserCommand(cmd: string) {
                     t('当前账号：{name}', { name: authStore.userInfo?.username ?? '' })
                   }}</span>
                 </el-dropdown-item>
-                <el-dropdown-item command="sessions">
+                <el-dropdown-item v-if="!authStore.isDemoReadonly" command="sessions">
                   <el-icon><Monitor /></el-icon>{{ t('登录设备') }}
                 </el-dropdown-item>
-                <el-dropdown-item command="totp">
+                <el-dropdown-item v-if="!authStore.isDemoReadonly" command="totp">
                   <el-icon><Lock /></el-icon>{{ t('两步验证') }}
                 </el-dropdown-item>
                 <el-dropdown-item divided command="logout">
@@ -834,6 +835,10 @@ function handleUserCommand(cmd: string) {
 
       <!-- 内容区 -->
       <el-main id="main-content" tabindex="-1" class="layout__main">
+        <div v-if="authStore.isDemoReadonly" class="demo-banner" role="status" data-testid="demo-readonly-banner">
+          <el-icon :size="15"><Lock /></el-icon>
+          <span>{{ t('只读演示环境：可浏览示例数据，所有写操作均已禁用') }}</span>
+        </div>
         <router-view v-slot="{ Component }">
           <transition name="dwz-fade" mode="out-in">
             <component :is="Component" />
@@ -1413,6 +1418,27 @@ html.dark .user-chip__avatar {
   height: calc(100vh - 58px);
 }
 
+.demo-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: calc(100% - 52px);
+  max-width: 1628px;
+  margin: 16px auto 0;
+  padding: 9px 14px;
+  border: 1px solid color-mix(in srgb, var(--el-color-warning) 40%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--el-color-warning) 11%, var(--dwz-paper));
+  color: var(--el-color-warning-dark-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.demo-banner .el-icon {
+  flex: 0 0 auto;
+}
+
 /* ---------------- 命令面板 ---------------- */
 .palette-backdrop {
   position: fixed;
@@ -1890,6 +1916,10 @@ html.dark .user-chip__avatar {
   }
   .layout__main {
     height: calc(100vh - 58px);
+  }
+  .demo-banner {
+    width: calc(100% - 24px);
+    margin-top: 12px;
   }
   .app-page {
     padding: 14px 12px 22px;

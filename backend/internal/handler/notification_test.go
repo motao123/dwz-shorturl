@@ -12,11 +12,15 @@ import (
 )
 
 type fakeTodoService struct {
-	sum *service.TodoSummary
-	err error
+	sum             *service.TodoSummary
+	err             error
+	lastWorkspaceID uint64
 }
 
-func (f *fakeTodoService) Summary() (*service.TodoSummary, error) { return f.sum, f.err }
+func (f *fakeTodoService) Summary(workspaceID uint64) (*service.TodoSummary, error) {
+	f.lastWorkspaceID = workspaceID
+	return f.sum, f.err
+}
 
 func todoFixture() *service.TodoSummary {
 	return &service.TodoSummary{

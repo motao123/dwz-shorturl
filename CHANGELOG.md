@@ -3,6 +3,19 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.37.0 — 2026-12-30
+
+**公开只读管理台 Demo、工作区待办隔离与监控入口加固**
+
+- **公开只读 Demo**：
+  - 新增 `demo_readonly` 角色约定与后端 `DemoReadOnly` 中间件：持有该角色的账号除 `POST /admin/api/auth/logout` 外，所有非 GET/HEAD/OPTIONS 请求一律返回 403；自服务工作区创建、TOTP 绑定与会话管理同样被拒绝，不依赖各路由的权限点是否齐全。
+  - `deploy/demo/readonly_demo.py` 幂等创建 / 校正只读角色、`demo` 账号与专用「只读演示工作区」（仅含 4 条示例短链与合成点击），通过现有 `demo/cleanup` + `demo/seed` 重建示例数据；不读写默认工作区的真实短链、统计与配置。
+  - 演示账号只授予 `short_urls.read`、`short_urls.export`、`stats.read`、`stats.export`、`domains.read`、`api_keys.read`、`webhooks.read`，不授予配置、监控、管理员 / 角色、会员、违规审核与审计日志读取权限。
+  - 前端在只读演示账号下显示「只读演示环境」横幅，隐藏登录设备 / 两步验证菜单、工作区写入口与首次引导；官网、README / README.en 与运维手册公布只读 Demo 入口、账号与边界。
+- **工作区待办 / 通知隔离**：仪表盘待办与通知中心的域名证书、Webhook 失败、过期 / 失效短链计数改为按当前工作区统计；服务端统一按调用者权限过滤待办条目，工作台不再返回无权限模块的计数（工作区成员此前会看到全局计数）。全局模块（违规审核、会员、邮件 outbox）保持全局统计，并仅在具备对应权限时返回。
+- **监控入口加固**：外层 Nginx 对公网 `1.xk7.cn/metrics` 与 `/metrics/*` 返回 404，本机 `127.0.0.1:8088/metrics` 继续供 Prometheus 抓取；运维手册补充外层反向代理部署必须在边缘限制 `/metrics` 的说明。
+- **测试**：新增只读中间件、待办权限过滤与工作区计数隔离的 Go 测试；Go test/vet、前端单测 / build / lint / format、浏览器回归、CI 全栈 E2E 与发布门禁通过；生产只读 Demo 账号实测写入全部被拒、演示工作区与默认工作区数据互相隔离。无数据库迁移（`schema_migrations` 仍为 57）。
+
 ## v1.36.0 — 2026-12-29
 
 **管理后台收尾：全部列表行操作统一、管理台英文覆盖补齐、文档与截图同步**
