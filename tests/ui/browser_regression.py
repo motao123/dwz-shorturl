@@ -152,6 +152,47 @@ def paginated(route, items, total=None):
     json_resp(route, {'list': items, 'total': len(items) if total is None else total, 'page': 1, 'per_page': 20})
 
 
+# ---------------- v1.38 通知设置 mock 辅助 ----------------
+NOTIFY_MASK = '******'
+NOTIFY_SECRET_HEADER_PARTS = ('authorization', 'cookie', 'token', 'secret', 'password', 'api-key', 'apikey', 'credential')
+
+
+def mask_notify_config(typ, cfg):
+    """与后端服务一致：列表/响应里的敏感字段只返回掩码。"""
+    out = dict(cfg or {})
+    if typ in ('wecom', 'dingtalk', 'feishu', 'webhook') and out.get('url'):
+        out['url'] = NOTIFY_MASK
+    if typ == 'telegram' and out.get('bot_token'):
+        out['bot_token'] = NOTIFY_MASK
+    if typ == 'wxpusher' and out.get('app_token'):
+        out['app_token'] = NOTIFY_MASK
+    if typ == 'webhook' and isinstance(out.get('headers'), dict):
+        out['headers'] = {
+            k: (NOTIFY_MASK if any(part in k.lower() for part in NOTIFY_SECRET_HEADER_PARTS) else v)
+            for k, v in out['headers'].items()
+        }
+    return out
+
+
+def merge_notify_config(typ, old, incoming):
+    """更新时保持 ****** 或留空表示不修改已保存的凭据。"""
+    old = old or {}
+    out = dict(incoming or {})
+    if typ in ('wecom', 'dingtalk', 'feishu', 'webhook'):
+        if not out.get('url') or out.get('url') == NOTIFY_MASK:
+            out['url'] = old.get('url', '')
+    if typ == 'telegram' and (not out.get('bot_token') or out.get('bot_token') == NOTIFY_MASK):
+        out['bot_token'] = old.get('bot_token', '')
+    if typ == 'wxpusher' and (not out.get('app_token') or out.get('app_token') == NOTIFY_MASK):
+        out['app_token'] = old.get('app_token', '')
+    if typ == 'webhook' and isinstance(out.get('headers'), dict):
+        old_headers = old.get('headers') or {}
+        out['headers'] = {
+            k: (old_headers.get(k, v) if v == NOTIFY_MASK else v) for k, v in out['headers'].items()
+        }
+    return out
+
+
 # ---------------- shared mock state ----------------
 state = {
     'config_value': 'Verify Site',
@@ -162,7 +203,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.37.0',
+    'update_tag': 'v1.38.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False},
         {'id': 2, 'uid': 'abc124', 'long_url': 'https://example.com/launch', 'title': '产品发布页', 'group_name': '产品', 'clicks': 12308, 'expire_at': '2026-12-23T10:00:00Z', 'created_at': '2026-12-10T10:00:00Z', 'short_url': f'{BASE}/abc124', 'has_password': True},
@@ -203,6 +244,21 @@ state = {
     'step_up_428': 0,
     'config_put_with_header': 0,
     'revoked_others': False,
+    # v1.38.0：通知设置（通知渠道可视化配置 + 告警网关接入）
+    'notification_channels': [
+        {'id': 1, 'name': 'Ops alerts', 'type': 'wecom', 'enabled': True, 'config': {'url': '******'},
+         'created_at': '2026-12-28T09:00:00Z', 'updated_at': '2026-12-29T09:00:00Z'},
+        {'id': 2, 'name': 'Build hook', 'type': 'webhook', 'enabled': False,
+         'config': {'url': '******', 'method': 'POST', 'content_type': 'application/json',
+                    'headers': {'Authorization': '******', 'X-Source': 'dwz'}},
+         'created_at': '2026-12-28T09:00:00Z', 'updated_at': '2026-12-29T09:00:00Z'},
+    ],
+    'notification_channel_last_create': None,
+    'notification_channel_last_update': None,
+    'notification_channel_tested': None,
+    'notification_channel_test_fail': False,
+    'notification_channel_deleted': None,
+    'notification_gateway_token_calls': 0,
 }
 
 ADMIN_ME = {'id': 1, 'username': 'admin', 'display_name': '管理员', 'roles': ['super_admin'], 'permissions': ['*']}
@@ -646,6 +702,58 @@ def admin_route(route):
         return json_resp(route, None)
     if path.endswith('/admin/api/members') and method == 'GET':
         return paginated(route, MEMBERS)
+    # v1.38.0：通知设置（渠道 CRUD / 测试发送 / 告警网关令牌）
+    if path.endswith('/admin/api/notification-channels/gateway-token') and method == 'GET':
+        state['notification_gateway_token_calls'] = state.get('notification_gateway_token_calls', 0) + 1
+        return json_resp(route, {'token': 'mock-gateway-token-0123456789',
+                                 'config_path': '/admin/api/notification-channels/gateway-config'})
+    if path.endswith('/admin/api/notification-channels') and method == 'GET':
+        return json_resp(route, state['notification_channels'])
+    if path.endswith('/admin/api/notification-channels') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        typ = payload.get('type', 'wecom')
+        nid = max([c['id'] for c in state['notification_channels']] + [0]) + 1
+        ch = {
+            'id': nid,
+            'name': payload.get('name', ''),
+            'type': typ,
+            'enabled': payload.get('enabled', True),
+            'config': mask_notify_config(typ, payload.get('config') or {}),
+            'created_at': '2026-12-30T10:00:00Z',
+            'updated_at': '2026-12-30T10:00:00Z',
+        }
+        state['notification_channels'].append(ch)
+        state['notification_channel_last_create'] = payload
+        return json_resp(route, ch)
+    m_notify = re.match(r'/admin/api/notification-channels/(\d+)$', path)
+    if m_notify and method == 'PUT':
+        nid = int(m_notify.group(1))
+        payload = json.loads(route.request.post_data or '{}')
+        for ch in state['notification_channels']:
+            if ch['id'] == nid:
+                cfg = merge_notify_config(ch['type'], ch.get('config'), payload.get('config') or {})
+                ch['name'] = payload.get('name', ch['name'])
+                ch['enabled'] = payload.get('enabled', ch.get('enabled', True))
+                ch['config'] = mask_notify_config(ch['type'], cfg)
+                ch['updated_at'] = '2026-12-30T10:00:00Z'
+                state['notification_channel_last_update'] = payload
+                return json_resp(route, ch)
+        return route.fulfill(status=404, content_type='application/json',
+                             body=json.dumps({'code': 40400, 'msg': '通知渠道不存在', 'data': None}))
+    if m_notify and method == 'DELETE':
+        nid = int(m_notify.group(1))
+        state['notification_channels'] = [c for c in state['notification_channels'] if c['id'] != nid]
+        state['notification_channel_deleted'] = nid
+        return json_resp(route, None)
+    m_notify_test = re.match(r'/admin/api/notification-channels/(\d+)/test$', path)
+    if m_notify_test and method == 'POST':
+        nid = int(m_notify_test.group(1))
+        state['notification_channel_tested'] = nid
+        if state.get('notification_channel_test_fail'):
+            # 后端真实失败为 502（Go handler 测试覆盖）；浏览器 mock 用 200 + 业务错误码
+            # 触发同一条前端错误提示，避免 Playwright 把故意注入的 502 记成控制台资源错误。
+            return json_resp(route, None, code=50000, msg='测试发送失败：HTTP 500: upstream exploded')
+        return json_resp(route, {'sent': True})
     if path.endswith('/admin/api/configs') and method == 'GET':
         return json_resp(route, CONFIGS)
     if path.endswith('/admin/api/configs') and method == 'PUT':
@@ -1466,7 +1574,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.37.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.38.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1486,7 +1594,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.37.0'
+    state['update_tag'] = 'v1.38.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -2103,6 +2211,145 @@ with sync_playwright() as p:
           and page.locator('[data-testid="webhook-queue-alert"]').count() == 1,
           wq_text[:200])
 
+    # ============================================================
+    # v1.38.0：通知设置（通知渠道可视化配置 + 测试发送 + 告警网关接入）
+    # ============================================================
+    state['notification_channel_tested'] = None
+    state['notification_channel_deleted'] = None
+    state['notification_channel_last_create'] = None
+    state['notification_channel_last_update'] = None
+    state['notification_channel_test_fail'] = False
+    page.goto(BASE + '/admin/notification-settings', wait_until='networkidle')
+    page.wait_for_timeout(850)
+    notify_card = page.locator('.notify-list-card')
+    check('管理台-通知设置: 侧栏入口、页面标题与渠道列表渲染',
+          page.locator('.app-page__title').inner_text().strip() == '通知设置'
+          and page.locator('.layout__menu .el-menu-item', has_text='通知设置').count() == 1
+          and notify_card.locator('.el-table__row').count() == 2
+          and 'Ops alerts' in notify_card.inner_text() and 'Build hook' in notify_card.inner_text()
+          and '企业微信群机器人' in notify_card.inner_text() and '自定义 Webhook' in notify_card.inner_text(),
+          f"title={page.locator('.app-page__title').inner_text() if page.locator('.app-page__title').count() else 'missing'} rows={notify_card.locator('.el-table__row').count()}")
+    webhook_row = notify_card.locator('.el-table__row', has_text='Build hook')
+    check('管理台-通知设置: 渠道行展示启用状态与类型，凭据仅显示掩码',
+          webhook_row.count() == 1 and '已停用' in webhook_row.inner_text()
+          and '自定义 Webhook' in webhook_row.inner_text()
+          and 'Bearer' not in notify_card.inner_text()
+          and 'test-token' not in notify_card.inner_text(),
+          webhook_row.inner_text()[:160] if webhook_row.count() else 'missing')
+
+    # 测试发送已保存渠道：成功提示 + 失败展示后端具体错误
+    page.locator('[data-testid="notify-test-1"]').click()
+    page.wait_for_timeout(650)
+    check('管理台-通知设置: 行内测试发送调用接口并提示成功',
+          state.get('notification_channel_tested') == 1
+          and '测试消息已发送' in ' '.join(page.locator('.el-message').all_inner_texts()),
+          f"tested={state.get('notification_channel_tested')} msg={page.locator('.el-message').all_inner_texts()}")
+    wait_toasts(page)
+    state['notification_channel_test_fail'] = True
+    page.locator('[data-testid="notify-test-1"]').click()
+    page.wait_for_timeout(650)
+    notify_fail_msg = ' '.join(page.locator('.el-message').all_inner_texts())
+    check('管理台-通知设置: 测试失败展示后端具体错误',
+          '测试发送失败' in notify_fail_msg and 'upstream exploded' in notify_fail_msg, notify_fail_msg[:200])
+    state['notification_channel_test_fail'] = False
+    wait_toasts(page)
+
+    # 列表开关切换启用状态
+    page.locator('.notify-switch-2').click()
+    page.wait_for_timeout(650)
+    notify_ch2 = next((c for c in state['notification_channels'] if c['id'] == 2), {})
+    check('管理台-通知设置: 列表开关切换启用状态并保存',
+          notify_ch2.get('enabled') is True and '已启用' in webhook_row.inner_text(),
+          f"enabled={notify_ch2.get('enabled')} body={webhook_row.inner_text()[:120]}")
+    wait_toasts(page)
+
+    # 新增钉钉渠道：动态表单 + 保存并测试
+    page.locator('[data-testid="notify-add"]').click()
+    page.wait_for_timeout(400)
+    notify_dialog = page.locator('.el-dialog:visible', has_text='新增通知渠道')
+    check('管理台-通知设置: 新增弹窗展示渠道类型与动态表单',
+          notify_dialog.count() == 1 and '渠道类型' in notify_dialog.inner_text()
+          and 'Webhook 地址' in notify_dialog.inner_text(),
+          notify_dialog.inner_text()[:140] if notify_dialog.count() else 'missing')
+    notify_dialog.locator('input[placeholder="如：运维告警群"]').fill('DingTalk Ops')
+    notify_dialog.locator('.el-select').first.click()
+    page.wait_for_timeout(300)
+    page.locator('.el-select-dropdown__item:visible', has_text='钉钉群机器人').click()
+    page.wait_for_timeout(350)
+    notify_dialog = page.locator('.el-dialog:visible', has_text='新增通知渠道')
+    notify_dialog.locator('input[placeholder^="https://oapi.dingtalk.com"]').fill(
+        'https://oapi.dingtalk.com/robot/send?access_token=test-token')
+    notify_dialog.locator('input[placeholder^="多个手机号"]').fill('13800000000, 13900000000')
+    notify_dialog.locator('[data-testid="notify-form-at-all"]').click()
+    page.wait_for_timeout(200)
+    notify_dialog.locator('[data-testid="notify-save-test"]').click()
+    page.wait_for_timeout(1100)
+    notify_created = next((c for c in state['notification_channels'] if c['name'] == 'DingTalk Ops'), {})
+    notify_create_payload = state.get('notification_channel_last_create') or {}
+    notify_create_cfg = notify_create_payload.get('config') or {}
+    check('管理台-通知设置: 保存并测试创建钉钉渠道、提交动态配置并触发测试',
+          notify_created.get('type') == 'dingtalk' and notify_created.get('enabled') is True
+          and notify_create_cfg.get('url') == 'https://oapi.dingtalk.com/robot/send?access_token=test-token'
+          and notify_create_cfg.get('at_all') is True
+          and notify_create_cfg.get('at_mobiles') == ['13800000000', '13900000000']
+          and state.get('notification_channel_tested') == notify_created.get('id')
+          and notify_card.locator('.el-table__row', has_text='DingTalk Ops').count() == 1,
+          f"created={notify_created} tested={state.get('notification_channel_tested')} payload={notify_create_payload}")
+    check('管理台-通知设置: 新增成功后列表不显示渠道凭据明文',
+          'test-token' not in notify_card.inner_text(), notify_card.inner_text()[:200])
+    wait_toasts(page)
+
+    # 编辑 Webhook：回显掩码；保持 ****** 时保留旧凭据，只更新非敏感 Header
+    page.locator('[data-testid="notify-edit-2"]').click()
+    page.wait_for_timeout(450)
+    notify_edit = page.locator('.el-dialog:visible', has_text='编辑通知渠道')
+    edit_headers_before = notify_edit.locator('textarea').first.input_value() if notify_edit.count() else ''
+    check('管理台-通知设置: 编辑弹窗回显已保存 URL 与敏感 Header 的掩码',
+          notify_edit.count() == 1 and '******' in edit_headers_before
+          and 'Authorization: ******' in edit_headers_before,
+          edit_headers_before[:160])
+    notify_edit.locator('textarea').first.fill('Authorization: ******\nX-Source: dwz-updated')
+    notify_edit.locator('[data-testid="notify-save"]').click()
+    page.wait_for_timeout(850)
+    notify_update_payload = state.get('notification_channel_last_update') or {}
+    notify_update_headers = (notify_update_payload.get('config') or {}).get('headers') or {}
+    notify_ch2 = next((c for c in state['notification_channels'] if c['id'] == 2), {})
+    check('管理台-通知设置: 编辑保存保留已保存凭据并更新非敏感配置',
+          notify_update_headers.get('Authorization') == '******'
+          and notify_update_headers.get('X-Source') == 'dwz-updated'
+          and (notify_update_payload.get('config') or {}).get('url') == '******'
+          and notify_ch2.get('config', {}).get('headers', {}).get('Authorization') == '******'
+          and notify_card.locator('.el-table__row', has_text='Build hook').count() == 1,
+          f"update={notify_update_payload} stored={notify_ch2.get('config')}")
+    wait_toasts(page)
+
+    # 删除新增渠道
+    notify_created_id = notify_created.get('id')
+    page.locator(f'[data-testid="notify-delete-{notify_created_id}"]').click()
+    page.wait_for_timeout(350)
+    page.locator('.el-message-box__btns button', has_text='删除渠道').click()
+    page.wait_for_timeout(750)
+    check('管理台-通知设置: 删除渠道后列表移除并调用删除接口',
+          state.get('notification_channel_deleted') == notify_created_id
+          and notify_card.locator('.el-table__row', has_text='DingTalk Ops').count() == 0,
+          f"deleted={state.get('notification_channel_deleted')} rows={notify_card.locator('.el-table__row').count()}")
+    wait_toasts(page)
+
+    # 告警网关接入（仅 configs.update）：展开 → 获取令牌 → env 片段
+    page.locator('[data-testid="notify-gateway-toggle"]').click()
+    page.wait_for_timeout(300)
+    page.locator('[data-testid="notify-gateway-token-btn"]').click()
+    page.wait_for_timeout(650)
+    notify_gateway_text = page.locator('.notify-gateway').inner_text()
+    check('管理台-通知设置: 网关接入展示配置接口、令牌与 env 片段',
+          state.get('notification_gateway_token_calls') == 1
+          and page.locator('[data-testid="notify-gateway-token"]').inner_text().strip() == 'mock-gateway-token-0123456789'
+          and 'ALERT_CONFIG_URL=http://127.0.0.1:8088/admin/api/notification-channels/gateway-config' in notify_gateway_text
+          and 'ALERT_CONFIG_TOKEN=mock-gateway-token-0123456789' in notify_gateway_text
+          and 'alert_gateway.env' in notify_gateway_text,
+          notify_gateway_text[:260])
+    page.screenshot(path=os.path.join(SHOT_DIR, 'reg-admin-notification-settings.png'))
+
     # 中英文切换：切到 English 后导航、页面标题、登录页与仪表盘待办均切换，再切回中文
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(500)
@@ -2142,6 +2389,19 @@ with sync_playwright() as p:
           all(d in en_domains for d in ('Site basics', 'Links & members', 'Notifications & SMS', 'Security & rate limits', 'Data & operations'))
           and 'Parameters' in en_tabs and 'History' in en_tabs,
           f'domains={en_domains} tabs={en_tabs[:80]}')
+    page.goto(BASE + '/admin/notification-settings', wait_until='networkidle')
+    page.wait_for_timeout(850)
+    en_notify_card = page.locator('.notify-list-card')
+    en_notify_head = en_notify_card.locator('.el-table__header').inner_text() if en_notify_card.count() else ''
+    en_notify_text = page.locator('.notify-page').inner_text() if page.locator('.notify-page').count() else ''
+    check('管理台-国际化: 通知设置标题/按钮/表头/类型标签英文',
+          page.locator('.app-page__title').inner_text().strip() == 'Notification Settings'
+          and page.locator('.head-actions button', has_text='Add channel').count() == 1
+          and all(t in en_notify_head for t in ('Channel name', 'Channel type', 'Status', 'Actions'))
+          and 'WeCom group bot' in en_notify_text
+          and 'Send test' in en_notify_text
+          and all(t not in en_notify_text for t in ('通知设置', '新增渠道', '测试发送', '企业微信群机器人')),
+          f"title={page.locator('.app-page__title').inner_text()!r} head={en_notify_head[:120]!r}")
     page.goto(BASE + '/admin/api-keys', wait_until='networkidle')
     page.wait_for_timeout(700)
     check('管理台-国际化: API 密钥行操作与更多无障碍名称英文',
@@ -2155,6 +2415,7 @@ with sync_playwright() as p:
             ('/admin/users', 'users'),
             ('/admin/roles', 'roles'),
             ('/admin/configs', 'configs'),
+            ('/admin/notification-settings', 'notification-settings'),
             ('/admin/monitor', 'monitor'),
             ('/admin/api-keys', 'api-keys'),
             ('/admin/violations', 'violations'),
@@ -2207,16 +2468,16 @@ with sync_playwright() as p:
     check('管理台-国际化: 切回简体中文后导航恢复中文', '仪表盘' in page.locator('.layout__menu').inner_text())
 
     # ============================================================
-    # v1.35.0：管理台信息架构（5 组 14 项 / 合并页 / 顶栏新建 / API 文档入口）
+    # v1.35.0/v1.38.0：管理台信息架构（5 组 15 项 / 合并页 / 顶栏新建 / API 文档入口）
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(600)
     menu_groups = [x.strip() for x in page.locator('.layout__menu-group').all_inner_texts()]
     menu_text = page.locator('.layout__menu').inner_text()
-    check('管理台-导航: 侧栏收敛为 5 组 14 项并统一命名',
+    check('管理台-导航: 侧栏收敛为 5 组 15 项并统一命名',
           menu_groups == ['工作台', '链接运营', '团队与合规', '系统', '开发者']
-          and page.locator('.layout__menu .el-menu-item').count() == 14
-          and all(t in menu_text for t in ('仪表盘', '数据分析', '会员', '管理员与角色', 'Webhook'))
+          and page.locator('.layout__menu .el-menu-item').count() == 15
+          and all(t in menu_text for t in ('仪表盘', '数据分析', '会员', '管理员与角色', 'Webhook', '通知设置'))
           and all(t not in menu_text for t in ('用户管理', '注册用户', '角色管理', '转化追踪', 'API 文档')),
           f'groups={menu_groups} items={page.locator(".layout__menu .el-menu-item").count()}')
     page.locator('.layout__menu .el-menu-item', has_text='数据分析').click()
@@ -2452,6 +2713,7 @@ with sync_playwright() as p:
         ('/admin/api-keys', '.apikey-mobile .apikey-card', 1, 'API Key'),
         ('/admin/webhooks', '.webhook-mobile .webhook-card', 1, 'Webhook'),
         ('/admin/audit-logs', '.audit-mobile .audit-card', 1, '审计日志'),
+        ('/admin/notification-settings', '.notify-mobile .notify-card', 2, '通知设置'),
     ]
     for path, sel, min_count, label in mobile_pages:
         m.goto(BASE + path, wait_until='networkidle')
@@ -2981,6 +3243,7 @@ with sync_playwright() as p:
         ('/admin/members', '管理台注册用户'),
         ('/admin/configs', '管理台系统配置'),
         ('/admin/monitor', '管理台系统监控'),
+        ('/admin/notification-settings', '管理台通知设置'),
     ]
     for path, label in admin_axe_pages:
         ap.goto(BASE + path, wait_until='networkidle')

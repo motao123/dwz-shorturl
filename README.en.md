@@ -30,7 +30,7 @@ Turn campaign, SMS and offline-material URLs into manageable, targetable, measur
 - **AI & collaboration**: an MCP endpoint at `POST /mcp` lets AI assistants create links and read analytics under their API-key scopes; links carry internal notes, a change history and bulk find-and-replace (preview first, single-transaction rollback).
 - **Team-ready governance**: isolated workspaces, role-based permissions (RBAC), audit logs, TOTP 2FA with recovery codes, login-device management, high-risk operation step-up, OIDC / SAML single sign-on and SCIM 2.0 user/group provisioning.
 - **Security & compliance**: SSRF protection, anti-spoofing `X-Forwarded-For`, rate-limit buckets, bot filtering, three visitor-IP privacy modes (truncate / hash / none), abuse reports with a review workflow, link health checks (observe only, never auto-disable); SMS verification is off by default, uses only the 0654 SMS channel 3 over HTTPS (redirects are not followed), and is bounded by per-phone cooldown, per-phone daily caps and a site-wide daily budget.
-- **Developer friendly**: 223 OpenAPI paths (277 operations), bilingual API reference, JS/Python/Go SDKs, a CLI, a persistent webhook delivery queue, Prometheus metrics and a Grafana dashboard.
+- **Developer friendly**: 228 OpenAPI paths (284 operations), bilingual API reference, JS/Python/Go SDKs, a CLI, a persistent webhook delivery queue, Prometheus metrics and a Grafana dashboard.
 - **Chinese-first**: complete Simplified Chinese UI and docs with a 简体中文 / English switch; imports from YOURLS / Kutt / Shlink / Bitly files and remote API pull from Shlink / Kutt / Bitly.
 
 **Three core scenarios**:
@@ -58,7 +58,7 @@ DWZ ShortURL focuses on **self-hosted campaign short links and conversion analyt
 | Member center | Guest links, my links (copy, edit, QR, click stats, bulk group/renew/delete, CSV import/export), three-step import preview, data center, link-in-bio pages, 2FA and recovery codes, login devices, password/email changes, account deletion; v1.33 adds phone + SMS verification-code registration (configurable 0654 SMS channel 3), a registration switch and three modes (email only / email or phone / phone required); v1.34 adds password recovery via registered email or bound phone number. |
 | Team & enterprise | Multiple workspaces (short links, domains, API keys, webhooks, audit logs and analytics isolated per workspace), RBAC roles, separate admin/member accounts, audit logs, global search (`Ctrl+K`), notification center, OIDC / SAML SSO, SCIM 2.0, admin 2FA and high-risk operation step-up. |
 | Security & governance | Profanity/abuse blocklists, public report page (16-character ticket ID), violation review, URL categories, destination health checks (every 2 hours; flag only, never auto-disable), link disabling, config redaction, rate limiting, CSRF and signed sessions, account lockout; HTTPS-only SMS endpoint with no redirects, unique phone numbers, shared per-phone cooldown/daily caps and a site-wide daily budget (`sms.global_daily_limit`, default 500, 0 = unlimited) for registration and reset codes. |
-| Open platform & integrations | OpenAPI 223 paths / 277 operations (`/public/api/v1/*`), scoped API keys and workspace isolation, an **MCP endpoint `/mcp`** (JSON-RPC 2.0, 8 tools: create / list / get / update links, link stats, workspace overview, domains, bio pages) plus `llms.txt`, persistent webhook queue, JS/Python/Go SDKs, CLI, online Try-it, ShareX preset, Chrome/Edge extension, Prometheus `/metrics`, Grafana dashboard and alert rules. |
+| Open platform & integrations | OpenAPI 228 paths / 284 operations (`/public/api/v1/*`), scoped API keys and workspace isolation, an **MCP endpoint `/mcp`** (JSON-RPC 2.0, 8 tools: create / list / get / update links, link stats, workspace overview, domains, bio pages) plus `llms.txt`, persistent webhook queue, JS/Python/Go SDKs, CLI, online Try-it, ShareX preset, Chrome/Edge extension, Prometheus `/metrics`, Grafana dashboard and alert rules. |
 | Deployment & operations | Docker Compose one-liner/manual install, Helm chart, source install; Go `initdb` auto-creates DB/migrations/GeoIP/admin; AES-256 encrypted backups with checksums, daily backups, restore script and restore drill, forward-only migrations (`-status` / `-dry-run` / `-baseline`). |
 
 ## Screenshots
@@ -91,7 +91,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.37.0
+  --url=https://s.example.com --tag=v1.38.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -101,7 +101,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.37.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.38.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -232,6 +232,7 @@ Drop `--dry-run` once satisfied; when database names are omitted the script read
   ```
 - **Restore drill**: `bash deploy/restore.sh --check` restores the dump into a temporary database and verifies table counts and key rows, writing `restore_drill.json` (requires a CREATE/DROP-capable account).
 - **Monitoring**: `/metrics` exposes click queue, webhook queue, mail outbox, backup and restore-drill freshness metrics; `deploy/prometheus/alert-rules.yml` ships alert rules and `deploy/grafana/dwz-shorturl-dashboard.json` a ready-to-import Grafana dashboard (see [deploy/grafana/README.md](deploy/grafana/README.md)).
+- **Notification settings (v1.38)**: configure monitoring alert channels in **Notification Settings** — WeCom / DingTalk / Feishu group bots, Telegram Bot, WxPusher or a custom webhook — with enable switches, edit/delete, per-row tests and **Save & test**. Credentials are AES-256-GCM encrypted at rest and masked as `******` in the UI and audit logs. The local alert gateway (`deploy/monitoring/alert_gateway.py`) pulls enabled channels from the admin API with a derived bearer token and caches them, so `DwzBackendDown` and other alerts can still be delivered while the backend is down or restarting; real external channels require your own webhook/token and an end-to-end test. Verification/password-reset emails remain under **System settings → Mail**.
 
 See [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md) for backup/restore drills, alert routing, the SMS launch checklist and anonymous-link governance.
 
@@ -253,7 +254,7 @@ See [OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md) for backup/restore drills, al
 - **Web container (plain Nginx)**: serves the prebuilt Vue admin/member console, API docs and static pages, and reverse-proxies `/`, legacy `.php` entries, `/sitemap.xml`, `/r/<code>`, `/<code>`, `/admin/api`, `/member/api`, `/public/api`, `/scim`, `/bio`, `/conv.js`, `/health` and `/metrics` to the backend.
 - **MySQL 8 (single database) + Redis**: short links, partitioned click logs, workspaces, webhook queue, API keys, audit logs, system configs and members; Redis handles short-link caching, rate limits and token revocation; shared volumes store `config.yaml`, GeoIP data and encrypted backups.
 
-**Admin console highlights**: the sidebar is grouped into 5 sections and 14 entries — Workspace, Link operations, Team & compliance, System, Developer. Admins & roles and Analytics (click/conversion tabs) are merged under secondary tabs; API docs remain reachable from API Keys and the command palette. The top-bar **New** menu opens link, bio-page and webhook creation according to permissions; batch actions live in a selection bar and low-frequency row actions in a **More** menu, advanced link filters expand on demand, and settings are grouped into five business domains with operations tasks moved to Monitoring. Also includes `Ctrl+K` global search (permission-filtered across links, members, domains and report tickets), a notification center (pending violations, expiring certificates, failed deliveries, unverified members, expired/broken links), account security (login devices, self-service TOTP, high-risk step-up), workspace switching, webhook delivery queue with manual retry, trust & privacy settings, conditional rule editor, realtime visits (SSE), online Try-it, saved filters/custom reports, and full-view English switching.
+**Admin console highlights**: the sidebar is grouped into 5 sections and 15 entries — Workspace, Link operations, Team & compliance, System, Developer. Admins & roles and Analytics (click/conversion tabs) are merged under secondary tabs; API docs remain reachable from API Keys and the command palette. The top-bar **New** menu opens link, bio-page and webhook creation according to permissions; batch actions live in a selection bar and low-frequency row actions in a **More** menu, advanced link filters expand on demand, settings are grouped into five business domains with operations tasks moved to Monitoring, and monitoring alert channels are configured visually under **Notification Settings**. Also includes `Ctrl+K` global search (permission-filtered across links, members, domains and report tickets), a notification center (pending violations, expiring certificates, failed deliveries, unverified members, expired/broken links), account security (login devices, self-service TOTP, high-risk step-up), workspace switching, webhook delivery queue with manual retry, notification channels with test sends, trust & privacy settings, conditional rule editor, realtime visits (SSE), online Try-it, saved filters/custom reports, and full-view English switching.
 
 **Conditional rule details** (`GET/PUT /admin/api/short-urls/:id/rules`): conditions support device, language (`Accept-Language` prefix), country/region (ISO alpha-2; ip2region ships with Docker deployments), visitor IP/CIDR and query parameters (`eq` / `ne` / `contains` / `present` / `absent`); v1.31 adds operating system, browser / in-app browser, weekday, time window (may wrap across midnight), date range, referer host (suffix match) and province / city (administrative suffixes ignored); conditions are ANDed and rules are evaluated by priority. Actions redirect to a fixed URL or perform a weighted A/B split (`crc32(uid|visitor IP)` deterministic and sticky). `/r/:code`, `/<code>` and the legacy `do.php` entry share one evaluator implementation.
 
@@ -323,7 +324,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.37.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.38.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 

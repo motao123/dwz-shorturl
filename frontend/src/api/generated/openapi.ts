@@ -88,6 +88,13 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "POST", path: "/admin/api/monitor/run-task", tag: "public", summary: "POST /admin/api/monitor/run-task", deprecated: false, auth: "public", permission: "monitor.update" },
   { method: "GET", path: "/admin/api/monitor/update-check", tag: "public", summary: "GET /admin/api/monitor/update-check", deprecated: false, auth: "public", permission: "monitor.read" },
   { method: "GET", path: "/admin/api/monitor/webhooks", tag: "public", summary: "GET /admin/api/monitor/webhooks", deprecated: false, auth: "public", permission: "monitor.read" },
+  { method: "GET", path: "/admin/api/notification-channels", tag: "notification-channels", summary: "GET /admin/api/notification-channels", deprecated: false, auth: "adminCookie", permission: "configs.read" },
+  { method: "POST", path: "/admin/api/notification-channels", tag: "notification-channels", summary: "POST /admin/api/notification-channels", deprecated: false, auth: "adminCookie", permission: "configs.update" },
+  { method: "GET", path: "/admin/api/notification-channels/gateway-config", tag: "public", summary: "GET /admin/api/notification-channels/gateway-config", deprecated: false, auth: "gatewayBearer", permission: "" },
+  { method: "GET", path: "/admin/api/notification-channels/gateway-token", tag: "notification-channels", summary: "GET /admin/api/notification-channels/gateway-token", deprecated: false, auth: "adminCookie", permission: "configs.update" },
+  { method: "PUT", path: "/admin/api/notification-channels/{id}", tag: "notification-channels", summary: "PUT /admin/api/notification-channels/{id}", deprecated: false, auth: "adminCookie", permission: "configs.update" },
+  { method: "DELETE", path: "/admin/api/notification-channels/{id}", tag: "notification-channels", summary: "DELETE /admin/api/notification-channels/{id}", deprecated: false, auth: "adminCookie", permission: "configs.update" },
+  { method: "POST", path: "/admin/api/notification-channels/{id}/test", tag: "notification-channels", summary: "POST /admin/api/notification-channels/{id}/test", deprecated: false, auth: "adminCookie", permission: "configs.update" },
   { method: "GET", path: "/admin/api/notifications", tag: "public", summary: "GET /admin/api/notifications", deprecated: false, auth: "public", permission: "" },
   { method: "POST", path: "/admin/api/og-images", tag: "public", summary: "POST /admin/api/og-images", deprecated: false, auth: "public", permission: "short_urls.update" },
   { method: "GET", path: "/admin/api/permissions", tag: "public", summary: "GET /admin/api/permissions", deprecated: false, auth: "public", permission: "roles.read" },
@@ -294,7 +301,7 @@ export const API_OPERATIONS: readonly ApiOperationMeta[] = [
   { method: "GET", path: "/share/{token}", tag: "public", summary: "GET /share/{token}", deprecated: false, auth: "public", permission: "" },
 ] as const
 
-export const API_OPERATION_COUNT = 277
+export const API_OPERATION_COUNT = 284
 
 /** 统一错误信封（Go 管理/会员/公开 API 与 PHP 入口共用同一形状） */
 export type Error = {

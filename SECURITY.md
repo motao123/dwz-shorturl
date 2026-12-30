@@ -40,6 +40,7 @@
 
 这些是有意的取舍，不是 bug，写在这里免得被当成回归：
 
+- **通知设置与告警网关安全边界（v1.38.0）**：通知渠道配置（群机器人 Webhook URL、Telegram Bot Token、WxPusher AppToken、自定义 Webhook URL 与敏感 Header）以 AES-256-GCM 密文存放于 `notification_channels.config_enc`，密钥由部署 `jwt.member_secret` 派生；管理 API 列表与编辑回显只返回 `******`，更新时保持 `******` 或留空保留原密文，渠道类型不可修改，凭据不写入审计日志或错误消息。查看渠道需 `configs.read`，新增/编辑/删除/测试与读取网关令牌需 `configs.update`，写操作沿用高风险操作二次验证（step-up）；测试发送按管理员限流 10 次/10 分钟。测试发送器复用 SSRF 安全 HTTP 客户端（拒绝回环/内网/元数据地址与不安全重定向），企业微信/钉钉/飞书仅允许官方域名白名单，传输错误只返回脱敏原因而不回显含 Token 的 URL。本地告警网关令牌由 `jwt.member_secret` 经 HMAC-SHA256 独立派生（与管理员/会员会话密钥域分离），`GET /admin/api/notification-channels/gateway-config` 位于管理员 Cookie 鉴权之外但必须以 `Authorization: Bearer` 常量时间比较通过，按 IP 限流，仅返回已启用渠道的解密配置；令牌可在后台仅向 `configs.update` 展示，`jwt.member_secret` 轮换后旧令牌立即失效。告警网关远程配置请求不跟随重定向、不使用环境代理、限制响应体积，缓存与 `alert_gateway.env` 均为 root 600；日志与 `/health` 不输出令牌或凭据。真实外部渠道凭据由运维通过后台填写，不应提交到代码仓库或生产 `UPGRADE-NOTES`。
 - **配了 Redis 却连不上时，后台接口会返回 503**（不是放行）。登出、禁用账号、改密、
   改角色的吊销记录都存在 Redis 里；"读不到就当没吊销"等于把吊销存储打挂即可绕过。
   没有配置 Redis 的部署不受影响，此时该能力按未启用处理。

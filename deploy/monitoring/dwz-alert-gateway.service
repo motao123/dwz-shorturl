@@ -5,6 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+EnvironmentFile=-/data/dwz/monitoring/alert_gateway.env
 ExecStart=/usr/bin/python3 /data/dwz/monitoring/alert_gateway.py
 Restart=always
 RestartSec=3

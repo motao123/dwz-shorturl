@@ -91,7 +91,7 @@ interface MenuGroup {
   entries: MenuEntry[]
 }
 
-// 后台菜单按职能分组：工作台 / 链接运营 / 团队与合规 / 系统 / 开发者（5 组 14 项）。
+// 后台菜单按职能分组：工作台 / 链接运营 / 团队与合规 / 系统 / 开发者（5 组 15 项）。
 // perm 为该菜单项所需权限点，无权限时整项隐藏，分组内全部隐藏时整组隐藏。
 const canAdminRoles = computed(() => hasPermission('users.read') || hasPermission('roles.read'))
 const adminRolePath = computed(() => (hasPermission('users.read') ? '/users' : '/roles'))
@@ -138,7 +138,8 @@ const menuGroups = computed<MenuGroup[]>(() => [
     title: t('系统'),
     entries: [
       { path: '/monitor', title: t('系统监控'), icon: Monitor, perm: 'monitor.read' },
-      { path: '/configs', title: t('系统配置'), icon: Setting, perm: 'configs.read' }
+      { path: '/configs', title: t('系统配置'), icon: Setting, perm: 'configs.read' },
+      { path: '/notification-settings', title: t('通知设置'), icon: Bell, perm: 'configs.read' }
     ]
   },
   {
@@ -602,7 +603,7 @@ function handleUserCommand(cmd: string) {
       >
         <!-- 分组标题不再用 el-menu-item-group：它渲染 <li><div/><ul><li role=menuitem>，
              直接嵌在 el-menu 的 <ul role=menubar> 里立刻构成两处 axe 违规
-             （aria-required-children / aria-required-parent，各 1+14 个节点）。
+             （aria-required-children / aria-required-parent，各 1+15 个节点）。
              改成把分组标题作为 role=presentation 的兄弟节点，菜单项直接挂在 menubar 下。 -->
         <template v-for="group in visibleMenus" :key="group.title">
           <li v-if="!appStore.sidebarCollapsed" class="layout__menu-group" role="presentation">

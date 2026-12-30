@@ -305,7 +305,7 @@ curl -fsS https://s.example.com/health
 ### 3.1 现状：默认没有接入监控
 
 - 后端暴露 Prometheus 文本格式的 `/metrics`；仓库提供 `deploy/prometheus/prometheus.yml`、`deploy/prometheus/alert-rules.yml`、`deploy/grafana/dwz-shorturl-dashboard.json`。
-- **主应用 Compose 不包含 Prometheus、Alertmanager、Grafana 服务；仓库不附带任何真实通知渠道凭据。** `deploy/monitoring/` 提供参考监控栈与多渠道告警网关（`alertmanager.yml` + `alert_gateway.py` + `alert_channels.example.json`），默认只有本地落盘；必须配置真实渠道并在 3.4 实测送达。不部署抓取时没有指标；只部署 Prometheus 不部署 Alertmanager/接收人时，告警不会通知到人；`alert-rules.yml` 里没有自动发送短信/IM 的逻辑。
+- **主应用 Compose 不包含 Prometheus、Alertmanager、Grafana 服务；仓库不附带任何真实通知渠道凭据。** `deploy/monitoring/` 提供参考监控栈与多渠道告警网关（`alertmanager.yml` + `alert_gateway.py` + `alert_channels.example.json`），默认只有本地落盘。v1.38 起可在后台「通知设置」维护渠道，由网关通过 `alert_gateway.env` 拉取；必须填写真实渠道并在 3.4 / 3.9 实测送达。不部署抓取时没有指标；只部署 Prometheus 不部署 Alertmanager/接收人时，告警不会通知到人；`alert-rules.yml` 里没有自动发送短信/IM 的逻辑。
 - 请把"部署监控 + 配置 Alertmanager 接收人 + 实测一条告警送达"列为上线必做项；不要因为部署后没收到告警就认为系统健康。
 
 ### 3.2 `/metrics` 访问
@@ -362,7 +362,7 @@ scrape_configs:
 
 ### 3.4 Alertmanager：必须配置可达接收人
 
-主应用 Compose 不包含 Alertmanager。可以使用 `deploy/monitoring/` 的参考栈（Alertmanager + 多渠道通知网关，见该目录 README），也可以自行部署 Alertmanager（或兼容告警路由）：在 `prometheus.yml` 的 `alerting.alertmanagers` 指向它，并配置真实可达的接收人（邮件、IM 机器人、Webhook、值班平台等）。参考网关的渠道配置在 `alert_channels.json`（企业微信/钉钉/飞书群机器人、Telegram、WxPusher、自定义 Webhook）；以下为通用最小示例（`alertmanager.yml`，请替换为你的地址/凭据）：
+主应用 Compose 不包含 Alertmanager。可以使用 `deploy/monitoring/` 的参考栈（Alertmanager + 多渠道通知网关，见该目录 README），也可以自行部署 Alertmanager（或兼容告警路由）：在 `prometheus.yml` 的 `alerting.alertmanagers` 指向它，并配置真实可达的接收人（邮件、IM 机器人、Webhook、值班平台等）。**v1.38 起推荐在管理后台「通知设置」配置渠道**（企业微信/钉钉/飞书群机器人、Telegram、WxPusher、自定义 Webhook），网关通过 `alert_gateway.env` 的 `ALERT_CONFIG_URL` / `ALERT_CONFIG_TOKEN` 拉取并缓存；未设置 `ALERT_CONFIG_URL` 时仍读取本地 root 600 的 `alert_channels.json`，本地文件同时作为远程不可用时的兜底。接入步骤见 3.9；以下为通用最小示例（`alertmanager.yml`，请替换为你的地址/凭据）：
 
 ```yaml
 route:
@@ -473,9 +473,19 @@ curl -fsS -X POST http://127.0.0.1:9093/api/v2/alerts \
 
 ### 3.8 单机 Compose 参考部署（`deploy/monitoring/`）
 
-仓库新增 [deploy/monitoring/](deploy/monitoring/README.md) 参考实现：Prometheus v2.55.1、Alertmanager v0.27.0、Grafana OSS 11.3.1 以独立 Compose 项目运行，全部 `network_mode: host` 且只监听 `127.0.0.1`（9090 / 9093 / 3000），并设置内存上限；Prometheus 抓取 `127.0.0.1:8088/metrics`，Grafana 自动配置数据源和 `deploy/grafana/dwz-shorturl-dashboard.json`。Alertmanager 路由到本地告警网关 `alert_gateway.py`（`127.0.0.1:9095`）：网关始终写审计日志 `alerts.log`，并按 root 600 的 `alert_channels.json` 转发到企业微信 / 钉钉 / 飞书群机器人、Telegram、WxPusher 或自定义 Webhook（负载格式参考 MIT 许可的 [netcccyun/dnsmgr](https://github.com/netcccyun/dnsmgr)）；未配置渠道文件时仅落盘，**不是真实值班通知**。渠道配置、测试与失败语义见该目录 README；真实送达仍按 3.4 实测。
+仓库新增 [deploy/monitoring/](deploy/monitoring/README.md) 参考实现：Prometheus v2.55.1、Alertmanager v0.27.0、Grafana OSS 11.3.1 以独立 Compose 项目运行，全部 `network_mode: host` 且只监听 `127.0.0.1`（9090 / 9093 / 3000），并设置内存上限；Prometheus 抓取 `127.0.0.1:8088/metrics`，Grafana 自动配置数据源和 `deploy/grafana/dwz-shorturl-dashboard.json`。Alertmanager 路由到本地告警网关 `alert_gateway.py`（`127.0.0.1:9095`）：网关始终写审计日志 `alerts.log`，并按后台「通知设置」拉取到的已启用渠道（或本地 root 600 的 `alert_channels.json`）转发到企业微信 / 钉钉 / 飞书群机器人、Telegram、WxPusher 或自定义 Webhook（负载格式参考 MIT 许可的 [netcccyun/dnsmgr](https://github.com/netcccyun/dnsmgr)）；没有任何渠道时仅落盘，**不是真实值班通知**。远程拉取、缓存降级、测试与失败语义见 3.9 与该目录 README；真实送达仍按 3.4 实测。
 
 生产 `1.xk7.cn` 已按此结构部署（2026-12-30）：Prometheus Targets `dwz-backend` = up、13 条规则加载、Grafana 数据源健康检查通过且看板自动导入（26 面板）；`DwzTestAlert` 的 firing/resolved 已投递到本地 sink；随后完成一次真实恢复演练，`DwzRestoreDrillNotHealthy` 消失、当前无活动告警。**尚未接入外部告警接收人**，因此仍不能算完整值班告警；异地备份目标也待提供（见 2.4.1）。默认安装/Compose 仍不自动携带本监控栈，本项以实际部署验证记录为准。
+
+### 3.9 通知设置与告警网关接入（v1.38）
+
+管理后台「系统 → 通知设置」用于维护监控告警渠道（仅 `configs.read` 可查看，`configs.update` 可写/测试；写操作沿用高风险操作二次验证）：
+
+1. **填写并测试渠道**：新增渠道（企业微信/钉钉/飞书群机器人、Telegram、WxPusher、自定义 Webhook），保存后点击行内「测试发送」或弹窗「保存并测试」。列表/编辑回显只显示 `******`；保持 `******` 或留空表示不修改已存凭据。测试发送限流 10 次/10 分钟；失败会显示上游具体原因。真实渠道需由运营者提供自己的 Webhook/Token；仓库与默认部署不包含任何凭据。
+2. **写入网关配置**：以 `configs.update` 管理员打开展开「告警网关接入（运维）」→「获取接入令牌」，将 `ALERT_CONFIG_URL=http://127.0.0.1:8088/admin/api/notification-channels/gateway-config` 与 `ALERT_CONFIG_TOKEN=<令牌>` 写入 `/data/dwz/monitoring/alert_gateway.env`（`chmod 600`，不入库/不进工单）；`dwz-alert-gateway.service` 通过 `EnvironmentFile=-/data/dwz/monitoring/alert_gateway.env` 加载。令牌由 `jwt.member_secret` 派生，`jwt.member_secret` 轮换后需重新获取并重启网关；**不要**把令牌贴进聊天、Issue 或 `UPGRADE-NOTES`。
+3. **重启并核验**：`systemctl restart dwz-alert-gateway.service`；`curl -sS http://127.0.0.1:9095/health` 应显示 `source: "remote"` 与预期 `channels`（未配置任何渠道时 `channels: 0`、`source: "remote"` 仍属正常）。网关默认 15 秒（`ALERT_CONFIG_TTL`）内复用结果并原子写入 `/data/dwz/monitoring/alert_channels.cache.json`（root 600）。
+4. **后台不可用时的行为**：网关远程拉取失败（超时/401/格式错误）时先使用内存或文件缓存，再回退本地 `alert_channels.json`，最后才无渠道；因此短链后端停机/重启时仍可用最近一次缓存发送 `DwzBackendDown`。远程成功返回空列表是权威结果（停用全部渠道），不会回退旧本地文件。`/health` 的 `source` 为 `remote` / `cache` / `file` / `none`，不输出令牌或 URL。
+5. **真实送达验收**：在后台创建至少一个真实渠道并测试成功；再按 3.4 向 Alertmanager 投递一条 firing + resolved 测试告警，确认群/接收端实际收到，随后恢复队列清空。仅模拟端点成功不等于真实值班链路已验证。
 
 ---
 
@@ -532,7 +542,7 @@ SELECT phone, COUNT(*) AS c FROM members WHERE phone <> '' GROUP BY phone HAVING
 
 ```sql
 SHOW INDEX FROM members WHERE Key_name = 'uniq_members_phone_unique';
-SELECT COUNT(*) FROM schema_migrations;   -- v1.34.0 共 57 条（以 cmd/migrate -status 为准）
+SELECT COUNT(*) FROM schema_migrations;   -- 截至 v1.38.0 共 58 条（v1.34.0 为 57 条；以 cmd/migrate -status 为准）
 ```
 
 迁移是幂等的（列/索引存在则跳过，配置 `INSERT IGNORE`/`UPDATE`）；若升级失败在唯一索引步骤，先清理重复号再重跑 `init`/迁移，不要把失败记录手工写进 `schema_migrations`。不确定时恢复升级前备份再处理。

@@ -166,6 +166,7 @@ func main() {
 	webhookRepo := repository.NewWebhookRepo(db)
 	webhookQueueRepo := repository.NewWebhookQueueRepo(db)
 	workspaceRepo := repository.NewWorkspaceRepo(db)
+	notificationChannelRepo := repository.NewNotificationChannelRepo(db)
 
 	// Runtime governance switches (#4): one resolver, consulted by the create path,
 	// and invalidated whenever the admin UI saves a config so a toggle takes effect
@@ -213,6 +214,7 @@ func main() {
 	monitorSvc := service.NewMonitorService(db, rdb, clickQueue, cronSvc, zapLogger).WithBackupReader(backupReader)
 	webhookSvc := service.NewWebhookService(webhookRepo, zapLogger).WithQueue(webhookQueueRepo)
 	webhookSvc.Start()
+	notificationChannelSvc := service.NewNotificationChannelService(notificationChannelRepo, cfg.JWT.MemberSecret, nil)
 	// Background lifecycle events: expired links and newly broken destinations.
 	cronSvc.SetWebhookDispatchHook(func(workspaceID uint64, event string, payload map[string]interface{}) {
 		webhookSvc.Dispatch(workspaceID, event, payload)
@@ -342,7 +344,10 @@ func main() {
 		Search:       handler.NewSearchHandler(service.NewSearchService(db)),
 		Notification: handler.NewNotificationHandler(todoSvc),
 		Workspace:    handler.NewWorkspaceHandler(workspaceSvc, auditSvc).WithWebhooks(webhookSvc),
-		LinkRule:     handler.NewLinkRuleHandler(linkRuleStore, shortUrlSvc, auditSvc).WithMemberService(memberApiSvc),
+		NotificationChannel: handler.NewNotificationChannelHandler(notificationChannelSvc, auditSvc).
+			WithLimiter(rateLimiter).
+			WithGatewayToken(pkg.NotifyGatewayToken(cfg.JWT.MemberSecret)),
+		LinkRule: handler.NewLinkRuleHandler(linkRuleStore, shortUrlSvc, auditSvc).WithMemberService(memberApiSvc),
 		OIDC: handler.NewOIDCHandler(
 			service.NewOIDCService(runtimeCfg.OIDCSettings, userRepo, repository.NewOIDCUserStore(db)),
 			adminSessions, auditSvc).

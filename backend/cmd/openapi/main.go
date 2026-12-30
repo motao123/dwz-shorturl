@@ -66,9 +66,11 @@ var groupPrefix = map[string]string{
 	"violations": "/admin/api/violations",
 	"roles":      "/admin/api/roles",
 	"configs":    "/admin/api/configs",
-	"auditLogs":  "/admin/api/audit-logs",
-	"apiKeys":    "/admin/api/api-keys",
-	"webhooks":   "/admin/api/webhooks",
+	// v1.38
+	"notificationChannels": "/admin/api/notification-channels",
+	"auditLogs":            "/admin/api/audit-logs",
+	"apiKeys":              "/admin/api/api-keys",
+	"webhooks":             "/admin/api/webhooks",
 	// v1.20
 	"reportSchedules": "/admin/api/report-schedules",
 	"utmPresets":      "/admin/api/utm-presets",
@@ -425,6 +427,10 @@ func specFromRouterSource(root, src, version string) (map[string]any, error) {
 					"type": "http", "scheme": "bearer",
 					"description": "SCIM 2.0 供应接口静态 Bearer Token（系统配置 security.scim_token）",
 				},
+				"gatewayBearer": map[string]any{
+					"type": "http", "scheme": "bearer",
+					"description": "本地告警网关令牌（由 jwt.member_secret 派生；后台「通知设置 → 告警网关接入」获取，仅用于 GET /admin/api/notification-channels/gateway-config）",
+				},
 			},
 		},
 	}, nil
@@ -466,7 +472,7 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 		prefix == "/admin/api/audit-logs" || prefix == "/admin/api/api-keys" ||
 		prefix == "/admin/api/webhooks" || prefix == "/admin/api/report-schedules" ||
 		prefix == "/admin/api/utm-presets" || prefix == "/admin/api/bio-pages" ||
-		prefix == "/admin/api/conversions":
+		prefix == "/admin/api/conversions" || prefix == "/admin/api/notification-channels":
 		// /admin/api/auth/* and /admin/api/domains/active are public by design
 		// (the router registers them before the auth middleware).
 		publicAdmin := strings.HasPrefix(full, "/admin/api/auth/") || full == "/admin/api/domains/active"
@@ -497,11 +503,16 @@ func buildOperation(rd routeDecl, full, prefix string, fieldTypes map[string]str
 	default:
 		security = append(security, map[string][]string{})
 	}
+	if full == "/admin/api/notification-channels/gateway-config" {
+		security = []map[string][]string{{"gatewayBearer": {}}}
+	}
 	op["security"] = security
 
 	// permission / scope description
 	authNote := ""
-	if rd.perm != "" {
+	if full == "/admin/api/notification-channels/gateway-config" {
+		authNote = "需要本地告警网关令牌（Authorization: Bearer <token>，由 jwt.member_secret 派生）；令牌可在后台「通知设置 → 告警网关接入」或通过拥有 configs.update 权限的管理员调用 GET /admin/api/notification-channels/gateway-token 获取。"
+	} else if rd.perm != "" {
 		authNote = "需要权限点 `" + rd.perm + "`。"
 	} else if rd.scope != "" {
 		authNote = "需要 API 密钥持有 scope `" + rd.scope + "`。"
