@@ -63,6 +63,9 @@ interface FormState {
   project: string
   priority: number
   status: 0 | 1
+  fallback_invalid_url: string
+  fallback_expired_url: string
+  fallback_exhausted_url: string
 }
 
 const form = reactive<FormState>({
@@ -71,12 +74,40 @@ const form = reactive<FormState>({
   name: '',
   project: '',
   priority: 50,
-  status: 1
+  status: 1,
+  fallback_invalid_url: '',
+  fallback_expired_url: '',
+  fallback_exhausted_url: ''
 })
+
+/** 兜底地址校验（v1.41）：允许留空；非空时必须是 http/https 完整网址且不含账号密码 */
+function validateFallbackURL(_rule: unknown, value: string, callback: (err?: Error) => void) {
+  const v = String(value ?? '').trim()
+  if (!v) return callback()
+  if (v.length > 2048) return callback(new Error('网址不能超过 2048 个字符'))
+  try {
+    const u = new URL(v)
+    if (
+      (u.protocol !== 'http:' && u.protocol !== 'https:') ||
+      !u.hostname ||
+      u.username ||
+      u.password ||
+      /[\r\n\t]/.test(v)
+    ) {
+      return callback(new Error('请输入 http:// 或 https:// 开头的完整网址'))
+    }
+  } catch {
+    return callback(new Error('请输入 http:// 或 https:// 开头的完整网址'))
+  }
+  callback()
+}
 
 const rules: FormRules = {
   domain: [{ required: true, message: '请输入域名', trigger: 'blur' }],
-  scheme: [{ required: true, message: '请选择协议', trigger: 'change' }]
+  scheme: [{ required: true, message: '请选择协议', trigger: 'change' }],
+  fallback_invalid_url: [{ validator: validateFallbackURL, trigger: 'blur' }],
+  fallback_expired_url: [{ validator: validateFallbackURL, trigger: 'blur' }],
+  fallback_exhausted_url: [{ validator: validateFallbackURL, trigger: 'blur' }]
 }
 
 /* ---------------- 状态映射 ---------------- */
@@ -124,6 +155,9 @@ function resetForm() {
   form.project = ''
   form.priority = 50
   form.status = 1
+  form.fallback_invalid_url = ''
+  form.fallback_expired_url = ''
+  form.fallback_exhausted_url = ''
   formRef.value?.clearValidate()
 }
 
@@ -141,6 +175,9 @@ function openEdit(row: Domain) {
   form.project = row.project ?? ''
   form.priority = row.priority ?? 50
   form.status = row.status === 1 ? 1 : 0
+  form.fallback_invalid_url = row.fallback_invalid_url ?? ''
+  form.fallback_expired_url = row.fallback_expired_url ?? ''
+  form.fallback_exhausted_url = row.fallback_exhausted_url ?? ''
   dialogVisible.value = true
 }
 
@@ -160,7 +197,10 @@ async function handleSubmit() {
       name: form.name.trim() || undefined,
       project: form.project.trim() || undefined,
       priority: form.priority,
-      status: form.status
+      status: form.status,
+      fallback_invalid_url: form.fallback_invalid_url.trim(),
+      fallback_expired_url: form.fallback_expired_url.trim(),
+      fallback_exhausted_url: form.fallback_exhausted_url.trim()
     }
     if (isEdit.value && editingRow.value) {
       await updateDomain(editingRow.value.id, payload)
@@ -260,6 +300,15 @@ onMounted(loadData)
 function sslDaysLeft(expireAt: string): number {
   return Math.ceil((new Date(expireAt).getTime() - Date.now()) / 86400000)
 }
+
+/** v1.41 已配置的兜底跳转摘要（如「无效码 / 过期」），未配置返回空串 */
+function fallbackSummary(row: Domain): string {
+  const parts: string[] = []
+  if (row.fallback_invalid_url) parts.push('无效码')
+  if (row.fallback_expired_url) parts.push('过期')
+  if (row.fallback_exhausted_url) parts.push('次数耗尽')
+  return parts.join(' / ')
+}
 </script>
 
 <template>
@@ -327,6 +376,9 @@ function sslDaysLeft(expireAt: string): number {
             <template #default="{ row }">
               <span class="domain mono">{{ row.domain }}</span>
               <div v-if="row.name" class="row-sub">{{ row.name }}</div>
+              <div v-if="fallbackSummary(row as Domain)" class="row-sub fallback-badge">
+                兜底：{{ fallbackSummary(row as Domain) }}
+              </div>
             </template>
           </el-table-column>
           <el-table-column label="协议" width="80" align="center">
@@ -437,6 +489,7 @@ function sslDaysLeft(expireAt: string): number {
               <span>项目 {{ row.project || '-' }}</span>
               <span class="mono">优先级 {{ row.priority }}</span>
               <span class="mono">链接数 {{ row.link_count ?? 0 }}</span>
+              <span v-if="fallbackSummary(row as Domain)">兜底 {{ fallbackSummary(row as Domain) }}</span>
             </div>
             <div class="mobile-card__meta">
               <el-tag :type="CHECK_MAP[row.dns_status]?.type ?? 'info'" size="small" effect="plain" round>
@@ -529,6 +582,37 @@ function sslDaysLeft(expireAt: string): number {
             <el-radio :value="0">停用</el-radio>
           </el-radio-group>
         </el-form-item>
+
+        <div class="fallback-section">
+          <div class="fallback-head">
+            <span class="fallback-title">失效兜底跳转</span>
+            <span class="fallback-tip">可选：异常时 302 跳转到指定页面，留空保持默认错误页，不计点击</span>
+          </div>
+          <el-form-item label="无效短码兜底地址" prop="fallback_invalid_url">
+            <el-input
+              v-model="form.fallback_invalid_url"
+              placeholder="短码不存在或格式错误时跳转，如 https://example.com/404"
+              clearable
+              class="mono"
+            />
+          </el-form-item>
+          <el-form-item label="已过期短链兜底地址" prop="fallback_expired_url">
+            <el-input
+              v-model="form.fallback_expired_url"
+              placeholder="短链过期后跳转，如 https://example.com/expired"
+              clearable
+              class="mono"
+            />
+          </el-form-item>
+          <el-form-item label="访问次数耗尽兜底地址" prop="fallback_exhausted_url">
+            <el-input
+              v-model="form.fallback_exhausted_url"
+              placeholder="短链达到访问上限后跳转，如 https://example.com/limit"
+              clearable
+              class="mono"
+            />
+          </el-form-item>
+        </div>
       </el-form>
 
       <template #footer>
@@ -655,6 +739,36 @@ function sslDaysLeft(expireAt: string): number {
   color: var(--dwz-bad);
 }
 .ssl-none {
+  color: var(--dwz-text-dim);
+}
+
+.fallback-badge {
+  color: var(--dwz-petrol);
+}
+
+.fallback-section {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--dwz-line);
+}
+
+.fallback-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: baseline;
+  margin-bottom: 10px;
+}
+
+.fallback-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dwz-ink);
+}
+
+.fallback-tip {
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--dwz-text-dim);
 }
 </style>

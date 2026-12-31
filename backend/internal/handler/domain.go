@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"dwz-admin/internal/model"
 	"dwz-admin/internal/pkg"
 	"dwz-admin/internal/service"
 
@@ -30,6 +31,11 @@ type CreateDomainRequest struct {
 	Name     string `json:"name"`
 	Project  string `json:"project"`
 	Priority int    `json:"priority"`
+	// v1.41 special redirects: optional per-domain fallback targets (empty =
+	// keep the historical 404/410 error pages).
+	FallbackInvalidURL   string `json:"fallback_invalid_url"`
+	FallbackExpiredURL   string `json:"fallback_expired_url"`
+	FallbackExhaustedURL string `json:"fallback_exhausted_url"`
 }
 
 type UpdateDomainRequest struct {
@@ -39,6 +45,11 @@ type UpdateDomainRequest struct {
 	Project  string `json:"project"`
 	Status   *int8  `json:"status"`
 	Priority *int   `json:"priority"`
+	// v1.41 special redirects: omitted = unchanged, "" = clear, URL = 302 on
+	// unknown/invalid code, expired link or exhausted visit cap respectively.
+	FallbackInvalidURL   *string `json:"fallback_invalid_url"`
+	FallbackExpiredURL   *string `json:"fallback_expired_url"`
+	FallbackExhaustedURL *string `json:"fallback_exhausted_url"`
 }
 
 type BatchStatusRequest struct {
@@ -96,7 +107,11 @@ func (h *DomainHandler) Create(c *gin.Context) {
 		return
 	}
 
-	domain, err := h.scoped(c).Create(req.Domain, req.Scheme, req.Name, req.Project, req.Priority)
+	domain, err := h.scoped(c).Create(req.Domain, req.Scheme, req.Name, req.Project, req.Priority, service.DomainFallbackSettings{
+		InvalidURL:   req.FallbackInvalidURL,
+		ExpiredURL:   req.FallbackExpiredURL,
+		ExhaustedURL: req.FallbackExhaustedURL,
+	})
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
@@ -119,13 +134,57 @@ func (h *DomainHandler) Update(c *gin.Context) {
 		return
 	}
 
-	domain, err := h.scoped(c).Update(id, req.Domain, req.Scheme, req.Name, req.Project, req.Status, req.Priority)
+	hasFallbackUpdate := req.FallbackInvalidURL != nil || req.FallbackExpiredURL != nil || req.FallbackExhaustedURL != nil
+	var fallback service.DomainFallbackSettings
+	if hasFallbackUpdate {
+		// Merge omitted fallback fields with the current values so a partial
+		// update never silently clears an existing fallback. The service still
+		// validates everything before the single domain row write.
+		current, gerr := h.scoped(c).GetByID(id)
+		if gerr != nil {
+			pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, gerr.Error())
+			return
+		}
+		fallback = service.DomainFallbackSettings{
+			InvalidURL:   current.FallbackInvalidURL,
+			ExpiredURL:   current.FallbackExpiredURL,
+			ExhaustedURL: current.FallbackExhaustedURL,
+		}
+		// A fallback-only request (no base fields at all) must not wipe the
+		// domain's name/project; Update sets those unconditionally.
+		if req.Domain == "" && req.Scheme == "" && req.Name == "" && req.Project == "" && req.Status == nil && req.Priority == nil {
+			req.Name = current.Name
+			req.Project = current.Project
+		}
+		if req.FallbackInvalidURL != nil {
+			fallback.InvalidURL = *req.FallbackInvalidURL
+		}
+		if req.FallbackExpiredURL != nil {
+			fallback.ExpiredURL = *req.FallbackExpiredURL
+		}
+		if req.FallbackExhaustedURL != nil {
+			fallback.ExhaustedURL = *req.FallbackExhaustedURL
+		}
+	}
+
+	var domain *model.Domain
+	if hasFallbackUpdate {
+		domain, err = h.scoped(c).Update(id, req.Domain, req.Scheme, req.Name, req.Project, req.Status, req.Priority, fallback)
+	} else {
+		domain, err = h.scoped(c).Update(id, req.Domain, req.Scheme, req.Name, req.Project, req.Status, req.Priority)
+	}
 	if err != nil {
 		pkg.Fail(c, http.StatusBadRequest, pkg.CodeBadRequest, err.Error())
 		return
 	}
 
 	auditLog(c, h.auditSvc, "domain", "domain_update", id, "")
+	if hasFallbackUpdate {
+		auditLog(c, h.auditSvc, "domain", "domain_fallbacks_update", id,
+			`{"invalid":`+strconv.FormatBool(fallback.InvalidURL != "")+
+				`,"expired":`+strconv.FormatBool(fallback.ExpiredURL != "")+
+				`,"exhausted":`+strconv.FormatBool(fallback.ExhaustedURL != "")+`}`)
+	}
 	pkg.Success(c, domain)
 }
 

@@ -824,6 +824,15 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>Member view fields</strong>: <code>member.php</code> responses gain <code>phone</code> and <code>phone_verified</code>; the admin member list (<code>GET /admin/api/members</code>) returns the same fields and shows the phone number and verified badge for phone-registered accounts.</li>
   </ul>
 
+  <h2>Fallback redirects for broken links (v1.41)</h2>
+  <p>Inspired by Shlink special redirects, each domain can carry three optional fallback targets. A fallback only answers when a short link cannot redirect normally, always with a 302; empty values keep the historical 404/410 error pages (disabled by default).</p>
+  <ul>
+    <li><strong>Domain fields</strong>: <code>POST /admin/api/domains</code> and <code>PUT /admin/api/domains/{id}</code> accept <code>fallback_invalid_url</code> (unknown / malformed code), <code>fallback_expired_url</code> (expired link) and <code>fallback_exhausted_url</code> (visit cap reached). Each is up to 2048 characters, must be an absolute <code>http://</code> or <code>https://</code> URL without embedded credentials, and is echoed by the domain list / detail endpoints. Updates are tri-state: omitted = unchanged, empty string = clear, non-empty = replace; a fallback-only update keeps the domain's base fields, and any invalid URL rejects the whole request (400) without partial writes.</li>
+    <li><strong>Trigger rules</strong>: links bound to a domain use that domain's configuration (<code>DOMAIN_ID</code>); unknown / malformed codes match the request <code>Host</code> (case-insensitive, port ignored). The response is <code>302</code> with <code>Cache-Control: no-store</code>, <code>X-Robots-Tag: noindex, nofollow</code> and other privacy headers, and <strong>does not count as a click</strong>. Disabled links, not-yet-started links, password-protected links and invalid targets keep their original gates and error pages without consulting fallbacks; missing configuration (or a tampered non-http(s) value) falls back to the default error pages.</li>
+    <li><strong>Admin console</strong>: the add / edit domain dialog gains a "fallback redirects" section (three optional URLs with client-side http/https validation), and the domain list shows a short summary of the configured fallback kinds (invalid code / expired / exhausted). Changing domains still requires <code>domains.update</code> and records <code>domain_update</code> / <code>domain_fallbacks_update</code> audit entries.</li>
+    <li><strong>Migration</strong>: <code>add_v141_special_redirects.sql</code> (migration #61) adds <code>fallback_invalid_url</code> / <code>fallback_expired_url</code> / <code>fallback_exhausted_url</code> to <code>domains</code>; idempotent and non-destructive.</li>
+  </ul>
+
   <div class="footer">
     <p>© 2020–2026 <a href="https://github.com/motao123/dwz-shorturl">DWZ ShortURL</a></p>
   </div>

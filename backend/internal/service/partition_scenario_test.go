@@ -15,10 +15,10 @@ func TestEndToEndScenario(t *testing.T) {
 	now := time.Now()
 	// Start: covered through the target, plus a small p_future.
 	db, scripted := newPartitionTestDB(t, []partitionRow{
-		monthRow(pname(now.AddDate(0, -1, 0)), 1000),
+		monthRow(pnameAhead(now, -1), 1000),
 		monthRow(pname(now), 1000),
-		monthRow(pname(now.AddDate(0, 1, 0)), 1000),
-		monthRow(pname(now.AddDate(0, 2, 0)), 1000),
+		monthRow(pnameAhead(now, 1), 1000),
+		monthRow(pnameAhead(now, 2), 1000),
 		// A few rows naturally fall into the catch-all during a month rollover;
 		// well below the overflow threshold.
 		futureRow(5),
@@ -37,9 +37,9 @@ func TestEndToEndScenario(t *testing.T) {
 	// Re-seed so coverage now stops one month short of the target (as if the
 	// calendar advanced without the daily task managing to keep up).
 	scripted.partitionRows = []partitionRow{
-		monthRow(pname(now.AddDate(0, -1, 0)), 1000),
+		monthRow(pnameAhead(now, -1), 1000),
 		monthRow(pname(now), 1000),
-		monthRow(pname(now.AddDate(0, 1, 0)), 1000),
+		monthRow(pnameAhead(now, 1), 1000),
 		futureRow(5),
 	}
 	scripted.execFunc = func(query string, args []driver.Value) error {

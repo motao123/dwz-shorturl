@@ -1,8 +1,8 @@
 # DWZ ShortURL 路线图
 
-> 更新日期：2026-12-30
+> 更新日期：2026-12-31
 >
-> 当前版本：v1.40.0（版本号已同步；实际发布以 git tag / GitHub Release 为准）
+> 当前版本：v1.41.0（版本号已同步；实际发布以 git tag / GitHub Release 为准）
 >
 > 状态图例：✅ 已完成并进入版本 ｜ 🔄 已实现、待发布验证 ｜ ⬜ 待办 ｜ ⏸ 待决策 / 暂缓
 >
@@ -21,6 +21,7 @@
 | ✅ | v1.39.0 | UTM 投放分析：对照 Shlink/Dub/Umami 等优秀项目，补齐「UTM 构建器 → 点击/转化复盘」闭环。跳转最终目标解析 `utm_*` 并随点击写入 `click_logs`（5 个快照列，历史点击不回填）；新增 `/admin/api/stats/utm` 按来源/媒介/活动等维度聚合点击与按币种转化金额（Bot/工作区/日期隔离）；数据分析页新增 UTM 投放分析卡片；迁移 `add_v139_utm_attribution.sql`（`schema_migrations` 59 条）、OpenAPI 229 路径 / 285 操作。 |
 | ✅ | v1.39.1 | 修复 `initdb` 在未固定 `APP_SECRET_KEY` 时每次重建轮换 JWT/会员密钥的问题：现改为沿用现有 `config.yaml` 密钥（仅首次安装/占位值才随机生成），显式 `APP_SECRET_KEY` 仍优先；生产已固定密钥、按当前密钥恢复通知渠道密文与告警网关令牌，并验证 `source=remote, channels=1`。无新增迁移（仍 59 条）。 |
 | ✅ | v1.40.0 | 链接多标签：对照 Shlink/Dub 落地工作区级标签体系。新增 `tags` + `short_url_tags`（多对多、每条最多 20 个、工作区最多 200 个），管理台支持标签新建/改名/删除、短链创建/编辑多选标签、批量打标、按标签 AND 筛选与 CSV 标签列；会员端支持创建/编辑/批量打标/筛选本人短链并在标签池新建标签（不可改名/删除共享标签）。迁移 `add_v140_link_tags.sql`（`schema_migrations` 60 条）、OpenAPI 234 路径 / 293 操作；`deploy/selfcheck.sh` 关键迁移 31/31 并新增标签表检查。生产已于 2026-12-30 升级验证：迁移应用、标签 API 全流程冒烟通过并清理测试数据。 |
+| ✅ | v1.41.0 | 失效短链兜底重定向：参考 Shlink special redirects，域名字段新增 3 个可选兜底地址（`fallback_invalid_url` 未知/畸形短码、`fallback_expired_url` 已过期、`fallback_exhausted_url` 访问次数耗尽），命中时 302 跳转且不计点击；停用/未生效/密码/非法目标等既有门禁与默认 404/410 保持不变；管理台域名新建/编辑弹窗可配置并校验 http/https 网址、列表展示兜底摘要；迁移 `add_v141_special_redirects.sql`（`schema_migrations` 61 条）。 |
 
 > 维护版本不改变路线图的冻结边界；Next / Later 仍按下文门槛与待决策推进。v1.37.0 的只读 Demo 与工作区待办隔离、v1.38.0 的通知设置与告警网关联动由项目负责人要求补齐，属于既有监控/通知能力的交付与安全加固，不新增业务模块；冻结边界保持不变。管理台英文覆盖面向界面标签、提示与无障碍名称，用户输入/业务数据（如站点名称、自定义分组、GeoIP 地名）保持原值。
 

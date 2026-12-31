@@ -238,7 +238,7 @@ state = {
         {'id': 1, 'user_id': 1, 'name': '小程序后端', 'key_prefix': 'dwz_abc1', 'permissions': ['short_urls.create'], 'allowed_ips': '203.0.113.10', 'rate_limit': 100, 'last_used_at': None, 'expires_at': None, 'status': 1, 'created_at': '2026-12-01T10:00:00Z'},
     ],
     'webhook_secret': 'new-secret-0123456789abcdef0123456789abcdef0123456789abcdef',
-    'update_tag': 'v1.40.0',
+    'update_tag': 'v1.41.0',
     'member_links': [
         {'id': 1, 'uid': 'abc123', 'long_url': 'https://example.com/very/long/path?utm_source=newsletter', 'title': '春季活动落地页', 'group_name': '活动', 'clicks': 2846, 'expire_at': None, 'created_at': '2026-12-01T10:00:00Z', 'short_url': f'{BASE}/abc123', 'has_password': False,
          'tags': [{'id': 1, 'name': '活动', 'color': 'blue'}]},
@@ -291,7 +291,7 @@ state = {
     'step_up_428': 0,
     'config_put_with_header': 0,
     'revoked_others': False,
-    # v1.40.0：通知设置（通知渠道可视化配置 + 告警网关接入）
+    # v1.41.0：通知设置（通知渠道可视化配置 + 告警网关接入）
     'notification_channels': [
         {'id': 1, 'name': 'Ops alerts', 'type': 'wecom', 'enabled': True, 'config': {'url': '******'},
          'created_at': '2026-12-28T09:00:00Z', 'updated_at': '2026-12-29T09:00:00Z'},
@@ -343,7 +343,7 @@ CONFIGS = [
 SSL_EXPIRE_AT = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=15)).strftime('%Y-%m-%dT%H:%M:%SZ')
 SSL_EXPIRE_DATE = SSL_EXPIRE_AT[:10]
 DOMAINS = [
-    {'id': 1, 'domain': 'verify-ssl.example.com', 'scheme': 'https', 'name': 'verify', 'project': 'verify', 'status': 1, 'priority': 1, 'dns_status': 'ok', 'ssl_status': 'expiring', 'ssl_expire_at': SSL_EXPIRE_AT, 'last_checked_at': '2026-12-16T10:00:00Z', 'link_count': 3, 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z'},
+    {'id': 1, 'domain': 'verify-ssl.example.com', 'scheme': 'https', 'name': 'verify', 'project': 'verify', 'status': 1, 'priority': 1, 'dns_status': 'ok', 'ssl_status': 'expiring', 'ssl_expire_at': SSL_EXPIRE_AT, 'last_checked_at': '2026-12-16T10:00:00Z', 'link_count': 3, 'fallback_invalid_url': 'https://example.com/404', 'fallback_expired_url': '', 'fallback_exhausted_url': '', 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-16T10:00:00Z'},
 ]
 WEBHOOKS = [
     {'id': 1, 'name': '通知服务', 'url': 'https://example.com/hook', 'events': ['link.created'], 'status': 1, 'created_at': '2026-12-01T10:00:00Z', 'secret_rotated_at': None},
@@ -776,7 +776,7 @@ def admin_route(route):
         return json_resp(route, None)
     if path.endswith('/admin/api/members') and method == 'GET':
         return paginated(route, MEMBERS)
-    # v1.40.0：通知设置（渠道 CRUD / 测试发送 / 告警网关令牌）
+    # v1.41.0：通知设置（渠道 CRUD / 测试发送 / 告警网关令牌）
     if path.endswith('/admin/api/notification-channels/gateway-token') and method == 'GET':
         state['notification_gateway_token_calls'] = state.get('notification_gateway_token_calls', 0) + 1
         return json_resp(route, {'token': 'mock-gateway-token-0123456789',
@@ -856,6 +856,18 @@ def admin_route(route):
         return route.fulfill(status=200, content_type='text/csv; charset=utf-8', body=body)
     if path.endswith('/admin/api/audit-logs'):
         return paginated(route, AUDIT_LOGS)
+    m_domain = re.match(r'/admin/api/domains/(\d+)$', path)
+    if m_domain and method == 'PUT':
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_domain_update'] = payload
+        merged = dict(DOMAINS[0])
+        merged.update({k: v for k, v in payload.items() if v is not None})
+        return json_resp(route, merged)
+    if path.endswith('/admin/api/domains') and method == 'POST':
+        payload = json.loads(route.request.post_data or '{}')
+        state['last_domain_create'] = payload
+        return json_resp(route, {'id': 99, 'dns_status': 'pending', 'ssl_status': 'pending', 'link_count': 0,
+                                 'created_at': '2026-12-31T10:00:00Z', 'updated_at': '2026-12-31T10:00:00Z', **payload})
     if path.endswith('/admin/api/domains'):
         return json_resp(route, DOMAINS)
     if path.endswith('/admin/api/violations'):
@@ -1649,6 +1661,36 @@ with sync_playwright() as p:
     body_text = page.locator('.el-table').inner_text()
     check('管理台-域名: 展示证书到期列与临期提示', '证书到期' in body_text and '天后到期' in body_text, body_text[:120])
 
+    # v1.41：失效短链兜底重定向（域名编辑弹窗）
+    check('管理台-域名: 列表展示已配置的兜底跳转摘要', '兜底：无效码' in body_text, body_text[:200])
+    page.locator('.el-table__row button[aria-label="编辑域名"]').first.click()
+    page.wait_for_timeout(400)
+    fdlg = page.locator('.el-dialog').last
+    inv_input = fdlg.locator('input[placeholder*="404"]')
+    check('管理台-域名: 编辑弹窗含三个兜底地址字段且回显已配置值',
+          fdlg.locator('.fallback-section').count() == 1 and inv_input.count() == 1
+          and inv_input.input_value() == 'https://example.com/404'
+          and fdlg.locator('input[placeholder*="expired"]').count() == 1
+          and fdlg.locator('input[placeholder*="limit"]').count() == 1,
+          'inputs=%d value=%r' % (fdlg.locator('.fallback-section input').count(), inv_input.input_value() if inv_input.count() else ''))
+    inv_input.fill('javascript:alert(1)')
+    fdlg.locator('.el-dialog__footer button', has_text='保存修改').click()
+    page.wait_for_timeout(600)
+    check('管理台-域名: 非 http/https 兜底地址被前端拦截',
+          state.get('last_domain_update') is None and fdlg.count() == 1 and 'http' in fdlg.inner_text(),
+          str(state.get('last_domain_update')))
+    inv_input.fill('https://example.com/404-v2')
+    fdlg.locator('input[placeholder*="expired"]').fill('https://example.com/expired')
+    fdlg.locator('.el-dialog__footer button', has_text='保存修改').click()
+    page.wait_for_timeout(900)
+    dup = state.get('last_domain_update') or {}
+    check('管理台-域名: 保存时提交三个兜底地址与基础字段',
+          dup.get('domain') == 'verify-ssl.example.com'
+          and dup.get('fallback_invalid_url') == 'https://example.com/404-v2'
+          and dup.get('fallback_expired_url') == 'https://example.com/expired'
+          and dup.get('fallback_exhausted_url') == '',
+          str(dup)[:240])
+
     # api keys: create with allowed_ips, rotate, edit ips
     page.goto(BASE + '/admin/api-keys', wait_until='networkidle')
     page.wait_for_timeout(700)
@@ -1724,7 +1766,7 @@ with sync_playwright() as p:
     page.goto(BASE + '/admin/monitor', wait_until='networkidle')
     page.wait_for_timeout(700)
     upd = page.locator('[data-testid="update-status"]').inner_text()
-    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.40.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
+    check('管理台-监控: 版本与更新卡展示当前版本与最新发布', 'v1.41.0' in page.locator('.app-page').inner_text() and '已是最新' in upd, upd)
     check('管理台-监控: 已是最新时不显示手动更新提示', page.locator('[data-testid="update-notice"]').count() == 0)
     # 模拟远端出现新版本（必须与当前构建版本不同）：卡片应给出醒目提示与手动更新命令，且不自动升级
     state['update_tag'] = 'v9.9.9'
@@ -1744,7 +1786,7 @@ with sync_playwright() as p:
     check('管理台-监控: 更新提醒卡占整行且不挤压状态卡', bool(info_box) and bool(update_box) and bool(notice_box) and info_box['width'] > 180 and update_box['width'] >= info_box['width'] * 3 and notice_box['width'] > 700, f"info={info_box} update={update_box} notice={notice_box}")
     card_pad = page.locator('.monitor-card--update').evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
     check('管理台-监控: 内容卡片具备统一内边距（不贴卡片边框）', card_pad >= 12, f'paddingLeft={card_pad}')
-    state['update_tag'] = 'v1.40.0'
+    state['update_tag'] = 'v1.41.0'
     # P2-3: 备份与恢复演练卡片（最近备份时间/大小/数量/演练结果）
     backup_card = page.locator('[data-testid="backup-card"]')
     check('管理台-监控: 展示备份与恢复演练卡片', backup_card.count() == 1, 'missing backup-card')
@@ -2436,7 +2478,7 @@ with sync_playwright() as p:
           wq_text[:200])
 
     # ============================================================
-    # v1.40.0：通知设置（通知渠道可视化配置 + 测试发送 + 告警网关接入）
+    # v1.41.0：通知设置（通知渠道可视化配置 + 测试发送 + 告警网关接入）
     # ============================================================
     state['notification_channel_tested'] = None
     state['notification_channel_deleted'] = None
@@ -2701,7 +2743,7 @@ with sync_playwright() as p:
     check('管理台-国际化: 切回简体中文后导航恢复中文', '仪表盘' in page.locator('.layout__menu').inner_text())
 
     # ============================================================
-    # v1.35.0/v1.40.0：管理台信息架构（5 组 15 项 / 合并页 / 顶栏新建 / API 文档入口）
+    # v1.35.0/v1.41.0：管理台信息架构（5 组 15 项 / 合并页 / 顶栏新建 / API 文档入口）
     # ============================================================
     page.goto(BASE + '/admin/dashboard', wait_until='networkidle')
     page.wait_for_timeout(600)
