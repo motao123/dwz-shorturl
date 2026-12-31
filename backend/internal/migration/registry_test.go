@@ -179,6 +179,7 @@ func TestRealRepoDiscoversEverything(t *testing.T) {
 		"add_v138_notification_channels.sql",
 		"add_v139_utm_attribution.sql",
 		"add_v140_link_tags.sql",
+		"add_v141_special_redirects.sql",
 	} {
 		if !seen[want] {
 			t.Errorf("migration %s was not discovered (got %v)", want, keys(files))
@@ -273,6 +274,8 @@ func TestRealRepoApplyOrderContract(t *testing.T) {
 		{"add_v138_notification_channels.sql", "add_v139_utm_attribution.sql"},
 		// v1.40 link multi-tags create the new tags/short_url_tags tables after v1.39.
 		{"add_v139_utm_attribution.sql", "add_v140_link_tags.sql"},
+		// v1.41 special redirects extend the domains table after v1.40.
+		{"add_v140_link_tags.sql", "add_v141_special_redirects.sql"},
 	}
 	for _, pair := range before {
 		a, okA := pos[pair[0]]
@@ -462,6 +465,31 @@ func TestV140LinkTagsMigration(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(body), "foreign key") {
 		t.Error("v1.40 join table must not use foreign keys (short_urls is partitioned)")
+	}
+}
+
+// v1.41: special redirects add three optional fallback columns to domains. The
+// migration must be idempotent and must not touch short links or other tables.
+func TestV141SpecialRedirectsMigration(t *testing.T) {
+	body := readRepoFile(t, "backend", "migrations", "add_v141_special_redirects.sql")
+	if !strings.HasPrefix(body, "-- migrate: after add_v140_link_tags.sql") {
+		t.Fatalf("add_v141_special_redirects.sql must declare '-- migrate: after add_v140_link_tags.sql' on its first line")
+	}
+	for _, col := range []string{"fallback_invalid_url", "fallback_expired_url", "fallback_exhausted_url"} {
+		if !strings.Contains(body, "COLUMN_NAME = '"+col+"'") {
+			t.Errorf("migration must guard existence of domains.%s", col)
+		}
+		if !strings.Contains(body, "ADD COLUMN "+col+" VARCHAR(2048) NOT NULL DEFAULT ''''") {
+			t.Errorf("migration must add domains.%s as VARCHAR(2048) NOT NULL DEFAULT ''", col)
+		}
+	}
+	if !strings.Contains(body, "information_schema.COLUMNS") {
+		t.Error("migration must be idempotent (information_schema.COLUMNS guard)")
+	}
+	for _, banned := range []string{"UPDATE domains", "UPDATE `domains`", "ALTER TABLE short_urls"} {
+		if strings.Contains(strings.ToUpper(body), strings.ToUpper(banned)) {
+			t.Errorf("migration must not modify existing rows or short_urls (%q)", banned)
+		}
 	}
 }
 

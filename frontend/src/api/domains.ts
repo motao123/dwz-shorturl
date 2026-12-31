@@ -13,6 +13,10 @@ export interface Domain {
   ssl_expire_at?: string | null
   last_checked_at?: string | null
   link_count: number
+  /** v1.41 失效短链兜底跳转地址（空串 = 使用默认 404/410 错误页） */
+  fallback_invalid_url?: string
+  fallback_expired_url?: string
+  fallback_exhausted_url?: string
   created_at: string
   updated_at: string
 }
@@ -24,6 +28,10 @@ export interface DomainPayload {
   project?: string
   priority?: number
   status?: number
+  /** v1.41 失效短链兜底跳转地址（编辑时省略不变、空串清除） */
+  fallback_invalid_url?: string
+  fallback_expired_url?: string
+  fallback_exhausted_url?: string
 }
 
 export interface ActiveDomain {

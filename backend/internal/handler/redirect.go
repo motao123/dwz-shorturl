@@ -644,6 +644,9 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 	// so only the first segment is format-checked here; reservation of top-level
 	// names happens at creation time while legacy rows must keep resolving.
 	if !pkg.IsPlausibleCodePath(code) {
+		if h.redirectFallback(c, fallbackInvalid, nil) {
+			return
+		}
 		renderErrorPage(c, http.StatusNotFound, errorPageNotFound)
 		return
 	}
@@ -656,6 +659,9 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 			renderErrorPage(c, http.StatusForbidden, errorPageNotStarted)
 			return
 		case contains(msg, "expired"):
+			if h.redirectFallback(c, fallbackExpired, nil) {
+				return
+			}
 			renderErrorPage(c, http.StatusGone, errorPageExpired)
 			return
 		case contains(msg, "disabled"):
@@ -666,6 +672,9 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 			renderErrorPage(c, http.StatusGone, errorPageInvalidTarget)
 			return
 		default:
+			if h.redirectFallback(c, fallbackInvalid, nil) {
+				return
+			}
 			renderErrorPage(c, http.StatusNotFound, errorPageNotFound)
 			return
 		}
@@ -705,10 +714,18 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 	// Defensive re-check: never serve a soft-deleted or expired record even if
 	// the cache/DB layer handed one back (mirrors PHP do.php's explicit checks).
 	if record.Status != 1 {
+		// Status 2 (soft-expired row) qualifies for the expired fallback; a
+		// deliberately disabled link (0) keeps the ordinary error page.
+		if record.Status == 2 && h.redirectFallback(c, fallbackExpired, record) {
+			return
+		}
 		renderErrorPage(c, http.StatusNotFound, errorPageNotFound)
 		return
 	}
 	if record.ExpireAt != nil && !record.ExpireAt.After(time.Now()) {
+		if h.redirectFallback(c, fallbackExpired, record) {
+			return
+		}
 		renderErrorPage(c, http.StatusGone, errorPageExpired)
 		return
 	}
@@ -732,6 +749,9 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 			return
 		}
 		if !allowed {
+			if h.redirectFallback(c, fallbackExhausted, record) {
+				return
+			}
 			renderErrorPage(c, http.StatusGone, errorPageExhausted)
 			return
 		}
@@ -791,11 +811,7 @@ func (h *RedirectHandler) redirectCode(c *gin.Context, code string) {
 	// has always sent these on its 302, and now that do.php may delegate to
 	// /r/:code both stacks must answer with the same anti-caching / no-referrer /
 	// noindex headers (also asserted by php_entry_test).
-	c.Header("Cache-Control", "no-store, private, max-age=0")
-	c.Header("Pragma", "no-cache")
-	c.Header("Expires", "0")
-	c.Header("Referrer-Policy", "no-referrer")
-	c.Header("X-Robots-Tag", "noindex, nofollow")
+	setRedirectPrivacyHeaders(c)
 
 	// Enqueue click event (non-blocking)
 	h.enqueueClick(c, record, linkCode, clickID, target)

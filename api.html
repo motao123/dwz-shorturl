@@ -823,6 +823,15 @@ stats, err := client.AnalyticsOverview(ctx)</code></pre>
     <li><strong>账号与会话相关字段</strong>：<code>member.php</code> 的 <code>member</code> 视图新增 <code>phone</code>、<code>phone_verified</code>；管理端会员列表（<code>GET /admin/api/members</code>）返回同名字段，手机号注册账号在列表中展示手机号与已验证状态。</li>
   </ul>
 
+  <h2>失效短链兜底重定向（v1.41）</h2>
+  <p>参考 Shlink special redirects，按域名配置三个可选的兜底跳转地址；仅当短链无法正常跳转时返回 302，留空则保持原有 404/410 错误页（默认关闭）。</p>
+  <ul>
+    <li><strong>域名接口字段</strong>：<code>POST /admin/api/domains</code> 与 <code>PUT /admin/api/domains/{id}</code> 新增 <code>fallback_invalid_url</code>（未知/畸形短码）、<code>fallback_expired_url</code>（已过期）、<code>fallback_exhausted_url</code>（访问次数耗尽）。每个字段 ≤ 2048 字符，须为 <code>http://</code> 或 <code>https://</code> 开头的完整网址，不能包含账号密码；域名列表与详情接口返回同名字段。更新时三态生效：省略 = 不修改、空串 = 清除、非空 = 替换；只传兜底字段时保留域名原有基础信息，任一地址非法则整体拒绝（400）且不写入任何字段。</li>
+    <li><strong>触发规则</strong>：短链绑定域名时以该域名的配置为准（<code>DOMAIN_ID</code>），未知/畸形短码按请求 <code>Host</code>（忽略大小写与端口）匹配域名；命中后返回 <code>302</code> 到对应兜底地址，并带 <code>Cache-Control: no-store</code>、<code>X-Robots-Tag: noindex, nofollow</code> 等隐私响应头，<strong>不计入点击统计</strong>。已停用、尚未生效、密码未验证、目标地址非法等既有门禁不触发兜底，保持原错误状态与页面；未配置兜底或地址被篡改为非 http/https 时同样回落到原错误页。</li>
+    <li><strong>管理台</strong>：域名「添加域名 / 编辑域名」弹窗新增「失效兜底跳转」分区（三个可选地址 + 前端 http/https 校验），域名列表对已配置的域名展示「兜底：无效码 / 过期 / 次数耗尽」摘要；管理端改域名仍需 <code>domains.update</code> 权限并写入 <code>domain_update</code> / <code>domain_fallbacks_update</code> 审计。</li>
+    <li><strong>迁移</strong>：<code>add_v141_special_redirects.sql</code>（<code>schema_migrations</code> 第 61 条）为 <code>domains</code> 增加 <code>fallback_invalid_url</code> / <code>fallback_expired_url</code> / <code>fallback_exhausted_url</code> 三列，幂等、不修改存量数据。</li>
+  </ul>
+
   <div class="footer">
     <p>© 2020–2026 <a href="https://github.com/motao123/dwz-shorturl">DWZ ShortURL</a></p>
   </div>

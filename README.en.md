@@ -50,7 +50,7 @@ DWZ ShortURL focuses on **self-hosted campaign short links and conversion analyt
 
 | Area | Highlights |
 | --- | --- |
-| Short links & redirects | 1–3 segment custom codes (e.g. `promo/2026`), extra path forwarding (`forward_path`), multiple domains, passwords, start time, expiry, max visits, query passthrough, OG/Twitter previews, customisable QR codes (size / colors / error correction / logo, plus v1.31 SVG vector / PDF print / card & poster templates / square·rounded·dot modules) with bulk ZIP export; `/r/:code`, `/<code>` and legacy `.php` entries share the same redirect pipeline; optional interstitial page (countdown + continue, script-free) with image pixel beacons; v1.32 adds searchable internal notes, per-link history and bulk find-and-replace (dry-run preview + single-transaction apply); v1.40 adds **link multi-tags** (workspace tag pool, many-to-many, up to 20 tags per link, create/edit/batch tag/filter by tag, rename & delete tags, tags column in CSV exports). |
+| Short links & redirects | 1–3 segment custom codes (e.g. `promo/2026`), extra path forwarding (`forward_path`), multiple domains, passwords, start time, expiry, max visits, query passthrough, OG/Twitter previews, customisable QR codes (size / colors / error correction / logo, plus v1.31 SVG vector / PDF print / card & poster templates / square·rounded·dot modules) with bulk ZIP export; `/r/:code`, `/<code>` and legacy `.php` entries share the same redirect pipeline; optional interstitial page (countdown + continue, script-free) with image pixel beacons; v1.32 adds searchable internal notes, per-link history and bulk find-and-replace (dry-run preview + single-transaction apply); v1.40 adds **link multi-tags** (workspace tag pool, many-to-many, up to 20 tags per link, create/edit/batch tag/filter by tag, rename & delete tags, tags column in CSV exports); v1.41 adds **per-domain fallback redirects for broken links** (optional targets for unknown/invalid codes, expired links and exhausted visit caps — 302 without counting clicks; disabled, not-started, password-protected and invalid-target gates keep their original error pages, and empty values keep the historical 404/410). |
 | Conditional redirects & A/B | Match device (mobile / tablet / desktop), language, country/region, visitor IP or CIDR range, query parameters (`eq` / `ne` / `contains` / `present` / `absent`); v1.31 adds operating system (iOS / Android / HarmonyOS …), browser and in-app browser (WeChat / Weibo / QQ / Alipay / Douyin / Baidu …), weekday / time window (wrap across midnight) / date range, referer host and GeoIP province / city; rules are evaluated in priority order with AND across conditions; each rule redirects to one target or performs a weighted A/B split (deterministic and sticky per visitor); targets are SSRF-checked on save and changes invalidate the redirect cache immediately. |
 | Conversions & growth | Conversion events API (event name, value, currency, metadata, URL, referrer), conversion attribution views for members and admins, UTM builder with member/admin presets, custom OG preview images (local upload supported), social preview cards, query passthrough. |
 | Analytics | Click details (time, referrer, device, browser, OS, country/region), bot filtering, visitor-IP privacy modes, zero-config GeoIP (country plus province / city), AI assistant referrer detection (ChatGPT / Perplexity / Claude / Doubao / Kimi / DeepSeek …), 7/30/90-day and custom range comparisons, realtime visits (SSE), saved filters and custom reports, CSV export, scheduled email reports, read-only open analytics API, a **public read-only share page** (per-link toggle, `/share/:token` plus JSON API), and **UTM attribution** (v1.39: snapshots the final target's UTM parameters at click time, aggregates clicks and conversions/value-by-currency by source / medium / campaign, and reports untagged and legacy clicks separately). |
@@ -91,7 +91,7 @@ All you need on the server is Docker Engine and Docker Compose v2 — no Go, Nod
 ```bash
 # Run in any empty directory; the script downloads compose + .env, generates passwords and starts the stack
 bash <(curl -fsSL https://raw.githubusercontent.com/motao123/dwz-shorturl/master/deploy/docker-oneclick.sh) \
-  --url=https://s.example.com --tag=v1.40.0
+  --url=https://s.example.com --tag=v1.41.0
 ```
 
 The script prints the admin credentials and URL when done. Entry points:
@@ -101,7 +101,7 @@ The script prints the admin credentials and URL when done. Entry points:
 - `/member/` member center
 - `/health` liveness, `/api.html` / `/api.en.html` Chinese/English API docs
 
-> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.40.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
+> In a cloned checkout run `bash deploy/docker-oneclick.sh --url=https://your-domain --tag=v1.41.0`. The default tag is `latest`; for production always pin a version with `--tag=vX.Y.Z`.
 
 ### 2. A three-minute tour
 
@@ -324,7 +324,7 @@ CI runs on both GitHub Actions and CNB: Go race tests, coverage ratchet, staticc
 
 ## Versioning and releases
 
-Current release: `v1.40.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
+Current release: `v1.41.0`. **Releases are published as tags only** — `master` is not a release channel. Upgrade from release tags and follow "back up → migrate → start". The release flow is tag → E2E → images → Release; see [RELEASE-PROCESS.md](RELEASE-PROCESS.md) for gates and rollback and [CHANGELOG.md](CHANGELOG.md) for the complete history.
 
 ## Links
 

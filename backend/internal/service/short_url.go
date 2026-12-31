@@ -1398,7 +1398,7 @@ func (s *shortUrlService) resolveAndCache(uid string) (*model.ShortUrl, error) {
 		}
 	}
 	rec := cachedShortURL{
-		UID: record.UID, WorkspaceID: record.WorkspaceID, LongURL: record.LongURL, Status: record.Status,
+		UID: record.UID, WorkspaceID: record.WorkspaceID, DomainID: record.DomainID, LongURL: record.LongURL, Status: record.Status,
 		ExpireAt: record.ExpireAt, StartAt: record.StartAt, MaxVisits: record.MaxVisits, PasswordHash: record.PasswordHash,
 		ForwardQuery: record.ForwardQuery, ForwardPath: record.ForwardPath,
 		OGTitle: record.OGTitle, OGDescription: record.OGDescription, OGImage: record.OGImage,
@@ -1429,6 +1429,7 @@ func (s *shortUrlService) validateRecord(record *model.ShortUrl) error {
 type cachedShortURL struct {
 	UID           string     `json:"uid"`
 	WorkspaceID   uint64     `json:"workspace_id,omitempty"`
+	DomainID      *uint64    `json:"domain_id,omitempty"`
 	LongURL       string     `json:"long_url"`
 	Status        int8       `json:"status"`
 	ExpireAt      *time.Time `json:"expire_at"`
@@ -1456,6 +1457,7 @@ func (c cachedShortURL) toShortUrl() *model.ShortUrl {
 	return &model.ShortUrl{
 		UID:           c.UID,
 		WorkspaceID:   c.WorkspaceID,
+		DomainID:      c.DomainID,
 		LongURL:       c.LongURL,
 		Status:        c.Status,
 		ExpireAt:      c.ExpireAt,

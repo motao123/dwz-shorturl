@@ -161,7 +161,7 @@
   "info": {
     "description": "Go router paths (with request/query/response schemas derived from the handlers) plus the PHP front-end endpoints. Public API-key endpoints are versioned under /public/api/v1/* (canonical, X-DWZ-API-Version: v1); the unversioned /public/api/* aliases are deprecated (Deprecation: true + Link rel=successor-version). Field-level guide: api.html (Chinese) / api.en.html (English); machine-readable spec: openapi.json.",
     "title": "DWZ ShortURL API",
-    "version": "1.40.0"
+    "version": "1.41.0"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -3561,6 +3561,16 @@
                               "domain": {
                                 "type": "string"
                               },
+                              "fallback_exhausted_url": {
+                                "type": "string"
+                              },
+                              "fallback_expired_url": {
+                                "type": "string"
+                              },
+                              "fallback_invalid_url": {
+                                "description": "v1.41 special redirects (Shlink-style): optional fallback targets used by the redirect pipeline for unknown/invalid codes, expired links and exhausted visit caps. Empty string keeps the historical 404/410 pages.",
+                                "type": "string"
+                              },
                               "id": {
                                 "type": "integer"
                               },
@@ -3683,6 +3693,16 @@
                   "domain": {
                     "type": "string"
                   },
+                  "fallback_exhausted_url": {
+                    "type": "string"
+                  },
+                  "fallback_expired_url": {
+                    "type": "string"
+                  },
+                  "fallback_invalid_url": {
+                    "description": "v1.41 special redirects: optional per-domain fallback targets (empty = keep the historical 404/410 error pages).",
+                    "type": "string"
+                  },
                   "name": {
                     "description": "名称",
                     "type": "string"
@@ -3726,6 +3746,16 @@
                           "type": "string"
                         },
                         "domain": {
+                          "type": "string"
+                        },
+                        "fallback_exhausted_url": {
+                          "type": "string"
+                        },
+                        "fallback_expired_url": {
+                          "type": "string"
+                        },
+                        "fallback_invalid_url": {
+                          "description": "v1.41 special redirects (Shlink-style): optional fallback targets used by the redirect pipeline for unknown/invalid codes, expired links and exhausted visit caps. Empty string keeps the historical 404/410 pages.",
                           "type": "string"
                         },
                         "id": {
@@ -3850,6 +3880,16 @@
                           "type": "string"
                         },
                         "domain": {
+                          "type": "string"
+                        },
+                        "fallback_exhausted_url": {
+                          "type": "string"
+                        },
+                        "fallback_expired_url": {
+                          "type": "string"
+                        },
+                        "fallback_invalid_url": {
+                          "description": "v1.41 special redirects (Shlink-style): optional fallback targets used by the redirect pipeline for unknown/invalid codes, expired links and exhausted visit caps. Empty string keeps the historical 404/410 pages.",
                           "type": "string"
                         },
                         "id": {
@@ -3979,6 +4019,16 @@
                           "type": "string"
                         },
                         "domain": {
+                          "type": "string"
+                        },
+                        "fallback_exhausted_url": {
+                          "type": "string"
+                        },
+                        "fallback_expired_url": {
+                          "type": "string"
+                        },
+                        "fallback_invalid_url": {
+                          "description": "v1.41 special redirects (Shlink-style): optional fallback targets used by the redirect pipeline for unknown/invalid codes, expired links and exhausted visit caps. Empty string keeps the historical 404/410 pages.",
                           "type": "string"
                         },
                         "id": {
@@ -4172,6 +4222,16 @@
                         "domain": {
                           "type": "string"
                         },
+                        "fallback_exhausted_url": {
+                          "type": "string"
+                        },
+                        "fallback_expired_url": {
+                          "type": "string"
+                        },
+                        "fallback_invalid_url": {
+                          "description": "v1.41 special redirects (Shlink-style): optional fallback targets used by the redirect pipeline for unknown/invalid codes, expired links and exhausted visit caps. Empty string keeps the historical 404/410 pages.",
+                          "type": "string"
+                        },
                         "id": {
                           "type": "integer"
                         },
@@ -4300,6 +4360,19 @@
                   "domain": {
                     "type": "string"
                   },
+                  "fallback_exhausted_url": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "fallback_expired_url": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "fallback_invalid_url": {
+                    "description": "v1.41 special redirects: omitted = unchanged, \"\" = clear, URL = 302 on unknown/invalid code, expired link or exhausted visit cap respectively.",
+                    "nullable": true,
+                    "type": "string"
+                  },
                   "name": {
                     "description": "名称",
                     "type": "string"
@@ -4346,6 +4419,16 @@
                           "type": "string"
                         },
                         "domain": {
+                          "type": "string"
+                        },
+                        "fallback_exhausted_url": {
+                          "type": "string"
+                        },
+                        "fallback_expired_url": {
+                          "type": "string"
+                        },
+                        "fallback_invalid_url": {
+                          "description": "v1.41 special redirects (Shlink-style): optional fallback targets used by the redirect pipeline for unknown/invalid codes, expired links and exhausted visit caps. Empty string keeps the historical 404/410 pages.",
                           "type": "string"
                         },
                         "id": {
@@ -4480,6 +4563,16 @@
                           "type": "string"
                         },
                         "domain": {
+                          "type": "string"
+                        },
+                        "fallback_exhausted_url": {
+                          "type": "string"
+                        },
+                        "fallback_expired_url": {
+                          "type": "string"
+                        },
+                        "fallback_invalid_url": {
+                          "description": "v1.41 special redirects (Shlink-style): optional fallback targets used by the redirect pipeline for unknown/invalid codes, expired links and exhausted visit caps. Empty string keeps the historical 404/410 pages.",
                           "type": "string"
                         },
                         "id": {

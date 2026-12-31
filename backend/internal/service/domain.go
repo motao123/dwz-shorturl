@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
+	"net/url"
 	"strings"
 	"time"
 
@@ -12,6 +14,50 @@ import (
 	"dwz-admin/internal/model"
 	"dwz-admin/internal/repository"
 )
+
+// DomainFallbackSettings carries the three optional special-redirect targets
+// for one domain (v1.41). Empty strings disable that fallback and keep the
+// historical 404/410 error pages.
+type DomainFallbackSettings struct {
+	InvalidURL   string
+	ExpiredURL   string
+	ExhaustedURL string
+}
+
+// normalize trims the three URLs and validates the syntactic shape. Fallbacks
+// are browser redirects (never fetched by the server), so only http/https URLs
+// with a host and without embedded credentials are accepted.
+func (f DomainFallbackSettings) normalize() (DomainFallbackSettings, error) {
+	out := DomainFallbackSettings{
+		InvalidURL:   strings.TrimSpace(f.InvalidURL),
+		ExpiredURL:   strings.TrimSpace(f.ExpiredURL),
+		ExhaustedURL: strings.TrimSpace(f.ExhaustedURL),
+	}
+	for _, field := range []struct {
+		label string
+		value *string
+	}{
+		{"无效短链兜底地址", &out.InvalidURL},
+		{"已过期短链兜底地址", &out.ExpiredURL},
+		{"访问次数耗尽兜底地址", &out.ExhaustedURL},
+	} {
+		raw := *field.value
+		if raw == "" {
+			continue
+		}
+		if len(raw) > 2048 {
+			return DomainFallbackSettings{}, fmt.Errorf("%s不能超过 2048 个字符", field.label)
+		}
+		if strings.ContainsAny(raw, "\r\n\t") {
+			return DomainFallbackSettings{}, fmt.Errorf("%s格式不正确", field.label)
+		}
+		u, err := url.Parse(raw)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+			return DomainFallbackSettings{}, fmt.Errorf("%s需为 http/https 开头的完整网址", field.label)
+		}
+	}
+	return out, nil
+}
 
 var (
 	ErrDomainInvalid  = errors.New("domain is invalid")
@@ -23,8 +69,8 @@ var (
 type DomainService interface {
 	List(status *int8) ([]model.Domain, error)
 	GetByID(id uint64) (*model.Domain, error)
-	Create(domain, scheme, name, project string, priority int) (*model.Domain, error)
-	Update(id uint64, domain, scheme, name, project string, status *int8, priority *int) (*model.Domain, error)
+	Create(domain, scheme, name, project string, priority int, fallback ...DomainFallbackSettings) (*model.Domain, error)
+	Update(id uint64, domain, scheme, name, project string, status *int8, priority *int, fallback ...DomainFallbackSettings) (*model.Domain, error)
 	Delete(id uint64) error
 	CheckDomain(id uint64) error
 	BuildShortURL(uid string, domainID *uint64) string
@@ -85,7 +131,7 @@ func (s *domainService) GetByID(id uint64) (*model.Domain, error) {
 	return d, nil
 }
 
-func (s *domainService) Create(domain, scheme, name, project string, priority int) (*model.Domain, error) {
+func (s *domainService) Create(domain, scheme, name, project string, priority int, fallback ...DomainFallbackSettings) (*model.Domain, error) {
 	domain = strings.TrimSpace(domain)
 	if !isValidDomainName(domain) {
 		return nil, ErrDomainInvalid
@@ -109,17 +155,31 @@ func (s *domainService) Create(domain, scheme, name, project string, priority in
 		priority = 100
 	}
 
+	// v1.41 special redirects are optional at creation time; invalid URLs are
+	// rejected before the row is written so a failed create leaves no residue.
+	var fb DomainFallbackSettings
+	if len(fallback) > 0 {
+		normalized, ferr := fallback[0].normalize()
+		if ferr != nil {
+			return nil, ferr
+		}
+		fb = normalized
+	}
+
 	d := &model.Domain{
-		WorkspaceID: s.effectiveWorkspace(),
-		Domain:      domain,
-		Scheme:      scheme,
-		Name:        name,
-		Project:     project,
-		Status:      1,
-		Priority:    priority,
-		DNSStatus:   "pending",
-		SSLStatus:   "pending",
-		LinkCount:   0,
+		WorkspaceID:          s.effectiveWorkspace(),
+		Domain:               domain,
+		Scheme:               scheme,
+		Name:                 name,
+		Project:              project,
+		Status:               1,
+		Priority:             priority,
+		DNSStatus:            "pending",
+		SSLStatus:            "pending",
+		LinkCount:            0,
+		FallbackInvalidURL:   fb.InvalidURL,
+		FallbackExpiredURL:   fb.ExpiredURL,
+		FallbackExhaustedURL: fb.ExhaustedURL,
 	}
 
 	if err := s.repo.Create(d); err != nil {
@@ -134,7 +194,7 @@ func (s *domainService) Create(domain, scheme, name, project string, priority in
 	return d, nil
 }
 
-func (s *domainService) Update(id uint64, domain, scheme, name, project string, status *int8, priority *int) (*model.Domain, error) {
+func (s *domainService) Update(id uint64, domain, scheme, name, project string, status *int8, priority *int, fallback ...DomainFallbackSettings) (*model.Domain, error) {
 	d, err := s.repo.FindByID(id)
 	if err != nil || !s.inWorkspace(d) {
 		return nil, ErrDomainNotFound
@@ -172,6 +232,16 @@ func (s *domainService) Update(id uint64, domain, scheme, name, project string, 
 			*priority = 100
 		}
 		d.Priority = *priority
+	}
+
+	if len(fallback) > 0 {
+		normalized, ferr := fallback[0].normalize()
+		if ferr != nil {
+			return nil, ferr
+		}
+		d.FallbackInvalidURL = normalized.InvalidURL
+		d.FallbackExpiredURL = normalized.ExpiredURL
+		d.FallbackExhaustedURL = normalized.ExhaustedURL
 	}
 
 	if err := s.repo.Update(d); err != nil {

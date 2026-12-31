@@ -3,6 +3,16 @@
 遵循 [SemVer](https://semver.org/lang/zh-CN/)。**只发布 tag**，`master` 不是发布渠道。
 安全修复的披露方式见 [SECURITY.md](SECURITY.md)：按能力分组说明，不逐条列出可利用路径。
 
+## v1.41.0 — 2026-12-31
+
+**失效短链兜底重定向（参考 Shlink special redirects）**
+
+- **域名兜底配置**：`domains` 新增 `fallback_invalid_url`（未知/畸形短码）、`fallback_expired_url`（已过期）、`fallback_exhausted_url`（访问次数耗尽）三列；`POST /admin/api/domains` 与 `PUT /admin/api/domains/{id}` 支持这三个字段（≤2048 字符、仅 http/https、不含账号密码；更新三态：省略不变 / 空串清除 / 非空替换；局部更新合并且校验失败整体不落库），域名列表/详情返回同名字段。管理台「添加/编辑域名」弹窗新增「失效兜底跳转」分区（含前端地址校验），域名列表展示已配置兜底摘要（如「兜底：无效码 / 过期」）。
+- **跳转兜底**：未知名/畸形短码按请求 `Host`（忽略大小写与端口）匹配域名兜底，绑定域名的短链（`DomainID`）使用所属域名配置；命中后 302 跳转并带 `no-store` / `noindex` 隐私响应头，且不计点击。已停用、尚未生效、密码未验证、非法目标等原有门禁保持原错误页不触发兜底；留空或地址被篡改为非 http/https 时回落到默认 404/410。
+- **缓存与兼容**：短链缓存补齐 `DomainID` 快照，避免缓存命中丢失域名归属；迁移 `add_v141_special_redirects.sql`（`schema_migrations` 61 条，幂等、不改存量数据）。OpenAPI 234 路径 / 293 操作（域名请求体新增三个字段）。
+- **修复**：修正分区场景测试 `TestEndToEndScenario` 在月末日期（如 12 月 31 日）因 `time.AddDate` 溢出导致 `pname(now.AddDate(0,-1,0))` 与当月重名而失败的问题（改用月初锚定的 `pnameAhead`）。
+- **测试与文档**：新增 `handler/redirect_fallback.go`、`handler/redirect_fallback_test.go`、`handler/domain_fallback_test.go`、`service/domain_fallback_test.go`、`tests/integration/v141_test.py`（接入 `deploy/e2e.sh`），浏览器回归补充域名兜底表单与请求断言（338 项全过）；`deploy/selfcheck.sh` 关键迁移 32/32 并新增域名兜底列检查；同步 README / README.en / ROADMAP / PRODUCT-STRATEGY / api.html / api.en.html。
+
 ## v1.40.0 — 2026-12-30
 
 **链接多标签：工作区标签池 + 短链多对多、批量打标、标签筛选与标签管理（参考 Shlink / Dub）**
