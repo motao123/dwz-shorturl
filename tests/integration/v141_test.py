@@ -191,12 +191,12 @@ try:
     check("未配置域名上未知短码仍返回 404 且无跳转",
           r.status == 404 and not r.h("Location"), f"{r.status} loc={r.h('Location')}")
 
-    # malformed code path (/r/<short>) through Go
-    r = host_request("/r/ab", HOST)
-    check("畸形短码路径在已配置域名上 302 到无效码兜底",
+    # unknown code with extra path segments via /r/<code>/extra (still routed by nginx)
+    r = host_request("/r/%s/extra" % unknown_uid, HOST)
+    check("未知多段短码路径在已配置域名上 302 到无效码兜底",
           r.status == 302 and r.h("Location") == FB_INVALID, f"{r.status} loc={r.h('Location')}")
-    r = host_request("/r/ab", OTHER_HOST)
-    check("畸形短码路径在未配置域名上返回 404", r.status == 404 and not r.h("Location"), f"{r.status}")
+    r = host_request("/r/%s/extra" % unknown_uid, OTHER_HOST)
+    check("未知多段短码路径在未配置域名上返回 404", r.status == 404 and not r.h("Location"), f"{r.status}")
 
     # --- 4) exhausted visit cap uses per-domain fallback ---
     target = "https://example.com/v141-landing-" + SUFFIX
